@@ -14,16 +14,17 @@ fetch('/version.json')
   .then(({ version, tag, dmg }) => {
     const dmgUrl = `${REPO}/releases/download/${tag}/${dmg}`;
     // Each element carries its own translated text in data-versioned, with a {version} slot.
-    const fill = (id) => {
+    // English fallback if a page has no data-versioned.
+    const fill = (id, fallback) => {
       const el = document.getElementById(id);
-      if (el && el.dataset.versioned) el.textContent = el.dataset.versioned.replace('{version}', version);
+      if (el) el.textContent = (el.dataset.versioned || fallback).split('{version}').join(version);
       return el;
     };
-    const main = fill('dl-main');
+    const main = fill('dl-main', 'Download {version} (.dmg)');
     if (main) main.href = dmgUrl;
     const hero = document.getElementById('dl-hero');
     if (hero) hero.href = dmgUrl;
-    fill('meta-download');
-    fill('meta-hero');
+    fill('meta-download', 'FilmCan {version}, universal, requires macOS 13 Ventura or later');
+    fill('meta-hero', 'FilmCan {version}, universal, macOS 13 Ventura or later');
   })
   .catch(() => { /* fallback: buttons already point at /releases */ });
