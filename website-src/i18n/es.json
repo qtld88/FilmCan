@@ -16,12 +16,12 @@
   "hero.h1_yellow": "Verificado.",
   "hero.h1_post": "A todas las unidades a la vez.",
   "hero.lead": "FilmCan copia tu contenido multimedia a múltiples unidades en un solo paso, verifica con hash cada byte y escribe los manifiestos, para que sepas que el backup es seguro antes de borrar la tarjeta.",
-  "hero.dl_button": "⬇ Descargar para macOS",
+  "hero.dl_button": "Descargar para macOS",
   "hero.view_github": "Ver en GitHub",
   "hero.meta": "Universal, macOS 13 Ventura o posterior",
+  "hero.meta_versioned": "FilmCan {version}, universal, macOS 13 Ventura o posterior",
   "hero.shot_alt": "Aplicación FilmCan mostrando un backup copiando a dos unidades, verificado con hash.",
 
-  "how.eyebrow": "Cómo funciona",
   "how.h2": "Tres pasos. FilmCan hace el resto.",
   "how.step1_h3": "Añade orígenes",
   "how.step1_p": "Arrastra tu tarjeta o carpeta a Copiar desde.",
@@ -32,7 +32,6 @@
   "how.step4_h3": "Verificado para ti",
   "how.step4_p": "FilmCan verifica automáticamente con hash cada byte y escribe el manifiesto.",
 
-  "features.eyebrow": "Funciones",
   "features.h2": "Diseñado para el carro DIT",
 
   "feat.fanout_h3": "Copia distribuida",
@@ -62,12 +61,13 @@
 
   "dl.h2": "Descargar FilmCan",
   "dl.sub": "Gratuito y de código abierto. Compilación universal para Apple Silicon e Intel.",
-  "dl.main_button": "⬇ Descargar (.dmg)",
+  "dl.main_button": "Descargar (.dmg)",
+  "dl.main_button_versioned": "Descargar {version} (.dmg)",
   "dl.all_releases": "Todas las versiones, versiones anteriores",
   "dl.meta": "Requiere macOS 13 Ventura o posterior",
+  "dl.meta_versioned": "FilmCan {version}, universal, requiere macOS 13 Ventura o posterior",
   "dl.note": "Primer lanzamiento: si macOS dice que la aplicación no es segura de abrir, ve a Configuración del Sistema › Privacidad y seguridad y haz clic en <strong>Abrir igualmente</strong> (macOS 15 y posteriores). En macOS 13 y 14, haz clic derecho en la aplicación y elige <strong>Abrir</strong>.",
 
-  "faq.eyebrow": "Preguntas y respuestas",
   "faq.h2": "Preguntas frecuentes",
   "faq.q1": "¿Es gratuito?",
   "faq.a1": "Sí. Licenciado bajo GPL-3.0 y completamente de código abierto.",
