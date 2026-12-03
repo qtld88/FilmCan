@@ -138,14 +138,14 @@ def rewrite_links(html, src, loc):
 
 
 def switcher(src, loc):
-    labels = {"en": "EN", "fr": "FR", "de": "DE", "es": "ES"}
+    labels = {"en": "en", "fr": "fr", "de": "de", "es": "es"}
     slug = f"docs/{out_path(src)}" if src else ""
     items = []
     for l in LOCALES:
         href = f"{locale_root(l)}{slug}" if slug else locale_root(l)
         cls = ' class="active"' if l == loc else ""
         items.append(f'<a{cls} href="{href}">{labels[l]}</a>')
-    return '<div class="lang-switch">' + " · ".join(items) + "</div>"
+    return '<div class="lang-switch">' + " ".join(items) + "</div>"
 
 
 def hreflang_tags(src):
