@@ -36,7 +36,7 @@
     <a class="btn" id="dl-hero" href="https://github.com/qtld88/FilmCan/releases">{{hero.dl_button}}</a>
     <a class="btn ghost" href="https://github.com/qtld88/FilmCan">{{hero.view_github}}</a>
   </div>
-  <div class="meta" id="meta-hero">{{hero.meta}}</div>
+  <div class="meta" id="meta-hero" data-versioned="{{hero.meta_versioned}}">{{hero.meta}}</div>
   <img class="shot" src="/assets/screenshot-main.png" alt="{{hero.shot_alt}}">
 </div></header>
 
@@ -73,10 +73,10 @@
     <h2>{{dl.h2}}</h2>
     <p class="sub">{{dl.sub}}</p>
     <div class="cta">
-      <a class="btn" id="dl-main" href="https://github.com/qtld88/FilmCan/releases">{{dl.main_button}}</a>
+      <a class="btn" id="dl-main" data-versioned="{{dl.main_button_versioned}}" href="https://github.com/qtld88/FilmCan/releases">{{dl.main_button}}</a>
       <a class="btn ghost" href="https://github.com/qtld88/FilmCan/releases">{{dl.all_releases}}</a>
     </div>
-    <div class="meta" id="meta-download">{{dl.meta}}</div>
+    <div class="meta" id="meta-download" data-versioned="{{dl.meta_versioned}}">{{dl.meta}}</div>
     <p class="note">{{dl.note}}</p>
   </div>
 </div></section>
