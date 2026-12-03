@@ -19,6 +19,7 @@
   "hero.dl_button": "Descargar para macOS",
   "hero.view_github": "Ver en GitHub",
   "hero.meta": "Universal, macOS 13 Ventura o posterior",
+  "hero.meta_versioned": "FilmCan {version}, universal, macOS 13 Ventura o posterior",
   "hero.shot_alt": "Aplicación FilmCan mostrando un backup copiando a dos unidades, verificado con hash.",
 
   "how.h2": "Tres pasos. FilmCan hace el resto.",
@@ -61,8 +62,10 @@
   "dl.h2": "Descargar FilmCan",
   "dl.sub": "Gratuito y de código abierto. Compilación universal para Apple Silicon e Intel.",
   "dl.main_button": "Descargar (.dmg)",
+  "dl.main_button_versioned": "Descargar {version} (.dmg)",
   "dl.all_releases": "Todas las versiones, versiones anteriores",
   "dl.meta": "Requiere macOS 13 Ventura o posterior",
+  "dl.meta_versioned": "FilmCan {version}, universal, requiere macOS 13 Ventura o posterior",
   "dl.note": "Primer lanzamiento: si macOS dice que la aplicación no es segura de abrir, ve a Configuración del Sistema › Privacidad y seguridad y haz clic en <strong>Abrir igualmente</strong> (macOS 15 y posteriores). En macOS 13 y 14, haz clic derecho en la aplicación y elige <strong>Abrir</strong>.",
 
   "faq.h2": "Preguntas frecuentes",

@@ -13,13 +13,17 @@ fetch('/version.json')
   .then((r) => (r.ok ? r.json() : Promise.reject()))
   .then(({ version, tag, dmg }) => {
     const dmgUrl = `${REPO}/releases/download/${tag}/${dmg}`;
-    const main = document.getElementById('dl-main');
+    // Each element carries its own translated text in data-versioned, with a {version} slot.
+    const fill = (id) => {
+      const el = document.getElementById(id);
+      if (el && el.dataset.versioned) el.textContent = el.dataset.versioned.replace('{version}', version);
+      return el;
+    };
+    const main = fill('dl-main');
+    if (main) main.href = dmgUrl;
     const hero = document.getElementById('dl-hero');
-    if (main) { main.href = dmgUrl; main.textContent = `Download ${version} (.dmg)`; }
-    if (hero) { hero.href = dmgUrl; }
-    const md = document.getElementById('meta-download');
-    const mh = document.getElementById('meta-hero');
-    if (md) md.textContent = `FilmCan ${version}, universal, requires macOS 13 Ventura or later`;
-    if (mh) mh.textContent = `FilmCan ${version}, universal, macOS 13 Ventura or later`;
+    if (hero) hero.href = dmgUrl;
+    fill('meta-download');
+    fill('meta-hero');
   })
   .catch(() => { /* fallback: buttons already point at /releases */ });
