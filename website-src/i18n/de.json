@@ -33,6 +33,10 @@
   "how.step4_p": "FilmCan überprüft automatisch jedes Byte mit Hash und schreibt das Manifest.",
 
   "features.h2": "Gebaut für den DIT-Wagen",
+  "features.group_copy": "Kopieren",
+  "features.group_verify": "Prüfen",
+  "features.group_organize": "Ordnen",
+  "features.group_track": "Überblick behalten",
 
   "feat.fanout_h3": "Fan-Out-Kopie",
   "feat.fanout_p": "N Quellen auf M Laufwerke, einmal gelesen, überall geschrieben in einem Durchgang.",

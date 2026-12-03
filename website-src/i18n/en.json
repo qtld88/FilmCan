@@ -33,6 +33,10 @@
   "how.step4_p": "FilmCan automatically hash-checks every byte and writes the manifest.",
 
   "features.h2": "Built for the DIT cart",
+  "features.group_copy": "Copy",
+  "features.group_verify": "Verify",
+  "features.group_organize": "Organize",
+  "features.group_track": "Keep track",
 
   "feat.fanout_h3": "Fan-out copy",
   "feat.fanout_p": "N sources → M drives, read once, written everywhere in a single pass.",

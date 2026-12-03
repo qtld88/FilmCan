@@ -33,6 +33,10 @@
   "how.step4_p": "FilmCan verifica automáticamente con hash cada byte y escribe el manifiesto.",
 
   "features.h2": "Diseñado para el carro DIT",
+  "features.group_copy": "Copiar",
+  "features.group_verify": "Verificar",
+  "features.group_organize": "Organizar",
+  "features.group_track": "Seguimiento",
 
   "feat.fanout_h3": "Copia distribuida",
   "feat.fanout_p": "N orígenes a M unidades, se lee una vez, se escribe en todas en un solo paso.",

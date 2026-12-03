@@ -1,6 +1,6 @@
 /* Hallmark · shape: kept · genre: modern-minimal · theme: brand (the FilmCan app palette) · redesign: polish · hero: kept · nav: kept · footer: kept · signature: the app screenshot under the hero
  * axes: kept · contrast: pass · fold: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: polish only, tokens, focus, overflow and tells fixed · weakest: the twelve equal feature tiles, kept for now */
+/* Hallmark · pre-emit critique: polish plus a grouped feature list in four DIT steps, no icon tiles · weakest: the hero copy still runs long 
 /* Hallmark · waive 24b · spacing in 6, 10, 14, 18 and 22 px · FilmCan site spacing mirrors the macOS app paddings it screenshots */
 /* Hallmark · waive 38iii · one yellow word, Verified, in the hero h1 only · verification is the FilmCan promise and the app uses the same yellow */
 :root{
@@ -12,7 +12,6 @@
   --on-accent:#1B1B1B;
   --text-70:var(--text-70); --text-65:var(--text-65); --text-55:var(--text-55); --text-50:var(--text-50);
   --green-tint:rgba(59,153,83,.15); --green-edge:rgba(59,153,83,.4);
-  --yellow-tint:rgba(255,201,0,.10); --yellow-edge:rgba(255,201,0,.22);
   --nav-bg:rgba(27,27,27,.85); --shadow:rgba(0,0,0,.5);
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -62,14 +61,12 @@ section{padding:64px 0;border-top:1px solid var(--stroke)}
 .step .n.auto{background:var(--green);color:var(--on-accent)}
 .step h3{font-size:17px;margin-bottom:6px}
 .step p{font-size:14px;color:var(--text-65)}
-.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:36px}
-.fc{background:var(--card);border:1px solid var(--stroke);border-radius:14px;padding:22px}
-.fc .tile{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--yellow-tint);border:1px solid var(--yellow-edge);margin-bottom:14px}
-.fc .tile svg{width:27px;height:27px;overflow:visible}
-.fc .tile svg path,.fc .tile svg circle{fill:var(--yellow);stroke:none}
-.fc .tile svg .ink{filter:url(#ink)}
-.fc h3{font-size:16px;margin-bottom:6px}
-.fc p{font-size:13.5px;color:var(--text-65)}
+.groups{margin-top:36px;border-top:1px solid var(--stroke)}
+.group{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:24px;padding:28px 0;border-bottom:1px solid var(--stroke)}
+.group h3{font-size:22px;font-weight:700;color:var(--yellow);letter-spacing:-.3px}
+.group ul{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.group h4{font-size:16px;font-weight:600;margin-bottom:6px}
+.group p{font-size:14px;color:var(--text-65)}
 
 /* DOWNLOAD */
 .dl{padding:8px 0;text-align:center}
@@ -107,13 +104,14 @@ footer a:hover{color:var(--yellow)}
 /* RESPONSIVE */
 @media(max-width:820px){
   .steps{grid-template-columns:repeat(2,1fr)}
-  .feat{grid-template-columns:repeat(2,1fr)}
+  .group{grid-template-columns:minmax(0,1fr)}
+  .group ul{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:640px){
   .hero h1{font-size:38px}
   .hero p.lead{font-size:17px}
   nav .links a:not(.btn){display:none}
-  .steps,.feat,.cols{grid-template-columns:1fr}
+  .steps,.cols,.group ul{grid-template-columns:1fr}
   footer .wrap{flex-direction:column;gap:10px}
 }
 
