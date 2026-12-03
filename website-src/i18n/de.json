@@ -11,17 +11,17 @@
   "nav.support": "Support",
   "nav.download": "Download",
 
-  "hero.badge": "Kostenlos · GPL-3.0 · macOS 13+",
+  "hero.badge": "Kostenlos, GPL-3.0, macOS 13+",
   "hero.h1_pre": "Backup von Speicherkarten.",
   "hero.h1_yellow": "Verifiziert.",
   "hero.h1_post": "Auf jedes Laufwerk gleichzeitig.",
   "hero.lead": "FilmCan kopiert deine Medien auf mehrere Laufwerke in einem Durchgang, verifiziert jedes Byte mit Hash und schreibt die Manifeste, damit du weißt, dass das Backup sicher ist, bevor du die Karte löscht.",
-  "hero.dl_button": "⬇ Download für macOS",
+  "hero.dl_button": "Download für macOS",
   "hero.view_github": "Auf GitHub ansehen",
-  "hero.meta": "Universal · macOS 13 Ventura oder später",
+  "hero.meta": "Universal, macOS 13 Ventura oder später",
+  "hero.meta_versioned": "FilmCan {version}, Universal, macOS 13 Ventura oder später",
   "hero.shot_alt": "FilmCan-App zeigt ein Backup, das auf zwei Laufwerke kopiert wird, mit Hash-Verifizierung.",
 
-  "how.eyebrow": "So funktioniert es",
   "how.h2": "Drei Schritte. FilmCan macht den Rest.",
   "how.step1_h3": "Quellen hinzufügen",
   "how.step1_p": "Ziehe deine Karte oder den Ordner in Kopieren von.",
@@ -32,7 +32,6 @@
   "how.step4_h3": "Verifiziert für dich",
   "how.step4_p": "FilmCan überprüft automatisch jedes Byte mit Hash und schreibt das Manifest.",
 
-  "features.eyebrow": "Funktionen",
   "features.h2": "Gebaut für den DIT-Wagen",
 
   "feat.fanout_h3": "Fan-Out-Kopie",
@@ -62,12 +61,13 @@
 
   "dl.h2": "FilmCan herunterladen",
   "dl.sub": "Kostenlos und Open Source. Universal-Build für Apple Silicon und Intel.",
-  "dl.main_button": "⬇ Herunterladen (.dmg)",
+  "dl.main_button": "Herunterladen (.dmg)",
+  "dl.main_button_versioned": "{version} herunterladen (.dmg)",
   "dl.all_releases": "Alle Versionen / ältere Versionen",
   "dl.meta": "Benötigt macOS 13 Ventura oder später",
+  "dl.meta_versioned": "FilmCan {version}, Universal, benötigt macOS 13 Ventura oder später",
   "dl.note": "Beim ersten Start: Wenn macOS sagt, dass die App nicht sicher zu öffnen ist, gehe zu Systemeinstellungen › Datenschutz und Sicherheit und klicke auf <strong>Dennoch öffnen</strong> (macOS 15 und neuer). Unter macOS 13 und 14 klicke mit der rechten Maustaste auf die App und wähle <strong>Öffnen</strong>.",
 
-  "faq.eyebrow": "Fragen und Antworten",
   "faq.h2": "Häufig gestellt",
   "faq.q1": "Ist es kostenlos?",
   "faq.a1": "Ja. GPL-3.0 lizenziert und vollständig Open Source.",
