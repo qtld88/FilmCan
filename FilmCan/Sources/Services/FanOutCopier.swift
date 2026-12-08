@@ -346,7 +346,7 @@ actor FanOutCopier {
 
     /// Per destination: each folder this run wrote a file into that has a source
     /// counterpart, mapped to that source folder. Dated at the end of the run.
-    private var folderDateSourcesByDest: [String: [String: String]] = [:]
+    nonisolated let folderDates = FolderDateLedger()
 
     /// Roll folder per destination and root name (resume, ledger and proof lookups).
     private var rollFolderByDestRoot: [String: [String: String]] = [:]
@@ -448,25 +448,22 @@ actor FanOutCopier {
     /// Dates every folder recorded so far. Called once the run's last write into
     /// those folders is done (manifests finalized), on success and on abort.
     private func applyRecordedFolderDates() {
-        for (_, sourceByDest) in folderDateSourcesByDest {
-            FileDates.applyFolderDates(sourceByDest, simulateFailure: simulateDateFailure)
-        }
+        folderDates.applyFolderDates(simulateFailure: simulateDateFailure)
     }
 
     /// Records the folders of a written file that match a source folder. The roll
-    /// folder itself counts only when it is a folder of its own (not the destination
-    /// root, not a template folder the contents were poured into).
-    private func recordFolderDates(destPath: String, plannedFilePath: String,
-                                   rootPath: String, relPath: String, rollFolder: String) {
-        guard !relPath.isEmpty, plannedFilePath.hasSuffix("/" + relPath) else { return }
+    /// folder itself counts only when it is a folder of its own (not a template
+    /// folder the contents were poured into). A folder already recorded is skipped.
+    nonisolated func recordFolderDates(plannedFilePath: String, rootPath: String,
+                                       relPath: String, rollFolder: String) {
+        guard !relPath.isEmpty, plannedFilePath.hasSuffix("/" + relPath),
+              !folderDates.covers((plannedFilePath as NSString).deletingLastPathComponent)
+        else { return }
         let destTop = String(plannedFilePath.dropLast(relPath.count + 1))
-        let includeTop = destTop == rollFolder && destTop != destPath
-        let pairs = FileDates.folderPairs(
+        folderDates.record(FileDates.folderPairs(
             sourceTop: rootPath, destTop: destTop,
-            relDir: (relPath as NSString).deletingLastPathComponent, includeTop: includeTop)
-        for pair in pairs {
-            folderDateSourcesByDest[destPath, default: [:]][pair.dest] = pair.source
-        }
+            relDir: (relPath as NSString).deletingLastPathComponent,
+            includeTop: destTop == rollFolder))
     }
 
     /// Only an explicit Overwrite or Add-counter answer may touch an existing file.
@@ -849,7 +846,7 @@ actor FanOutCopier {
 
 
         runPlan = RunPlan()
-        folderDateSourcesByDest.removeAll()
+        folderDates.reset()
         rollFolderByDestRoot.removeAll()
         ledgerAtStart.removeAll()
         wildcardedRollFolders.removeAll()
@@ -2025,10 +2022,10 @@ actor FanOutCopier {
                     date: jobStartTime, metadata: config.shootMetadata,
                     mediaKind: self.mediaKind(forRoot: rootPath), rollNameIsAssigned: self.isAssignedRoll(rootPath))
                 if !adoptedExisting {
-                    FileDates.copy(from: sourcePath, to: actualWrittenPath,
-                                   simulateFailure: self.simulateDateFailure)
-                    await self.recordFolderDates(
-                        destPath: destCfg.destPath, plannedFilePath: destFileURL.path,
+                    self.folderDates.copyDates(from: sourcePath, to: actualWrittenPath,
+                                               simulateFailure: self.simulateDateFailure)
+                    self.recordFolderDates(
+                        plannedFilePath: destFileURL.path,
                         rootPath: rootPath, relPath: relPath, rollFolder: rollFolder)
                 }
                 let writtenRelPath = actualWrittenPath.hasPrefix(rollFolder + "/")

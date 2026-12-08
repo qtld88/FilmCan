@@ -184,8 +184,10 @@ final class PreserveDatesTests: XCTestCase {
         let other = card.appendingPathComponent("CLIPS/ZZZ")
         try fm.createDirectory(at: other, withIntermediateDirectories: true)
         try Data(repeating: 9, count: 1000).write(to: other.appendingPathComponent("Z999.mov"))
-        let (subCreated, subModified) = folderDates["CLIPS/SUB"]!
-        try setDates(card.appendingPathComponent("CLIPS/SUB"), created: subCreated, modified: subModified)
+        for rel in ["CLIPS/SUB", "CLIPS", ""] {
+            let (c, m) = folderDates[rel]!
+            try setDates(rel.isEmpty ? card : card.appendingPathComponent(rel), created: c, modified: m)
+        }
         let dst = tmp.appendingPathComponent("dst")
         try fm.createDirectory(at: dst, withIntermediateDirectories: true)
         var cfg = FanOutCopier.Configuration(
@@ -200,9 +202,12 @@ final class PreserveDatesTests: XCTestCase {
             XCTFail("source corruption aborts the run")
         } catch FanOutCopier.Error.sourceCorruption {}
 
-        let sub = dst.appendingPathComponent("CARD/CLIPS/SUB")
+        let roll = dst.appendingPathComponent("CARD")
+        let sub = roll.appendingPathComponent("CLIPS/SUB")
         XCTAssertTrue(fm.fileExists(atPath: sub.appendingPathComponent("A001.mov").path))
-        try assertDates(sub, created: subCreated, modified: subModified)
+        for (rel, d) in folderDates {
+            try assertDates(rel.isEmpty ? roll : roll.appendingPathComponent(rel), created: d.0, modified: d.1)
+        }
         try assertDates(sub.appendingPathComponent("A001.mov"), created: fileCreated, modified: fileModified)
     }
 
@@ -266,5 +271,17 @@ final class PreserveDatesTests: XCTestCase {
             try assertRecent(parent, since: beforeRun)
             parent = parent.deletingLastPathComponent()
         }
+    }
+
+    /// FilmCan's own folders are never dated: `ascmhl` right under the roll and
+    /// `.filmcan` anywhere. A camera folder deeper down that happens to be named
+    /// `ascmhl` is the card's own and is dated.
+    func testFolderPairsSkipOnlyFilmCanFolders() {
+        func dests(_ relDir: String) -> [String] {
+            FileDates.folderPairs(sourceTop: "/s", destTop: "/d", relDir: relDir, includeTop: true).map(\.dest)
+        }
+        XCTAssertEqual(dests("ascmhl"), ["/d"])
+        XCTAssertEqual(dests("CLIPS/ascmhl"), ["/d", "/d/CLIPS", "/d/CLIPS/ascmhl"])
+        XCTAssertEqual(dests("CLIPS/.filmcan/x"), ["/d", "/d/CLIPS"])
     }
 }
