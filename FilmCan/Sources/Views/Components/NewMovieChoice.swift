@@ -76,6 +76,12 @@ struct NewMovieChoice: View {
         panel.canChooseDirectories = false
         panel.message = "Choose a FilmCan movie settings file"
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        importSettingsFile(at: url, appState: appState)
+    }
+
+    /// Creates a new movie from a `.filmcan-movie` file (open panel or Finder double-click).
+    @MainActor
+    static func importSettingsFile(at url: URL, appState: AppState) {
         do {
             let data = try Data(contentsOf: url)
             try appState.createNewConfig(fromSettingsFile: data,

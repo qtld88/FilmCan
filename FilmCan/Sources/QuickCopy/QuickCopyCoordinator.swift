@@ -49,10 +49,10 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
         let existing = paths.filter { FileManager.default.fileExists(atPath: $0) }
         guard !existing.isEmpty else { return }
 
-        // No launch date → never treat the request as launch-triggered (never auto-quit).
-        if sessions.isEmpty, !launchedForQuickCopy,
-           let launchDate = NSRunningApplication.current.launchDate,
-           Date().timeIntervalSince(launchDate) < Self.launchWindow {
+        if OpenRequestRouting.countsAsQuickCopyLaunch(
+            hasSessions: !sessions.isEmpty, alreadyFlagged: launchedForQuickCopy,
+            launchDate: NSRunningApplication.current.launchDate, now: Date(),
+            window: Self.launchWindow) {
             launchedForQuickCopy = true
         }
         if launchedForQuickCopy { scheduleMainWindowHiding() }

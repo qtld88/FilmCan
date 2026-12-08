@@ -120,9 +120,22 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = QuickCopyCoordinator.shared   // instantiate early so its window-key observer is registered
     }
 
-    /// Dock-icon drop of files/folders.
+    private var didFinishLaunching = false
+
+    /// Finder double-click of a `.filmcan-movie` → new movie in the main window;
+    /// any other file/folder (Dock drop) → Quick Copy.
     func application(_ application: NSApplication, open urls: [URL]) {
-        QuickCopyCoordinator.shared.open(paths: urls.filter(\.isFileURL).map(\.path))
+        let routed = OpenRequestRouting.split(urls)
+        let coordinator = QuickCopyCoordinator.shared
+        if !routed.quickCopyPaths.isEmpty { coordinator.open(paths: routed.quickCopyPaths) }
+        guard !routed.movieFiles.isEmpty else { return }
+        // After any Quick Copy open: clears its launch flag, so the main window
+        // is neither hidden nor auto-quit. At launch the WindowGroup opens it itself.
+        coordinator.userOpenedMainWindow()
+        if didFinishLaunching { coordinator.showMainWindow() }
+        for url in routed.movieFiles {
+            NewMovieChoice.importSettingsFile(at: url, appState: AppState.shared)
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -131,6 +144,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        didFinishLaunching = true
         NSApp.servicesProvider = QuickCopyServiceProvider.shared
         FinderEjectGuard.start()
         #if DEBUG
