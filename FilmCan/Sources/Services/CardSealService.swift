@@ -68,7 +68,10 @@ enum CardSealService {
         struct Stamp: Equatable { let size: Int64; let modified: Int64 }
         let currentByRel = Dictionary(current.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
                                       uniquingKeysWith: { a, _ in a })
-        let sealByRel = Dictionary(seal.entries.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
+        // A seal written before the root's own ascmhl/ stopped being media lists it;
+        // the walk no longer does. That history is not the card's media.
+        let sealEntries = seal.entries.filter { !isRootHistory($0.relPath) }
+        let sealByRel = Dictionary(sealEntries.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
                                    uniquingKeysWith: { a, _ in a })
 
         var added: [String] = []
@@ -122,6 +125,11 @@ enum CardSealService {
     }
 
     // MARK: - Helpers
+
+    private static func isRootHistory(_ relPath: String) -> Bool {
+        relPath.split(separator: "/").first?.lowercased() == CardHistory.folderName
+            && relPath.contains("/")
+    }
 
     private static func enumerate(source: URL, preset: OrganizationPreset?) async -> [CardSeal.Entry] {
         let result = await FileEnumerator.enumerateFiles(sources: [source.path], preset: preset)

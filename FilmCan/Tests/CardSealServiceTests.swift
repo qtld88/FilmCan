@@ -54,6 +54,38 @@ final class CardSealServiceTests: XCTestCase {
         XCTAssertEqual(state, .sealed)
     }
 
+    /// A seal written before the card's own ascmhl/ stopped being media lists its
+    /// files; the walk no longer finds them. The card has not changed: still sealed.
+    func test_legacySealListingRootAscmhl_staysSealed() async throws {
+        try write("A001.MOV", bytes: 10)
+        try write("ascmhl/0001_A001_2026-01-01_000000Z.mhl", bytes: 40)
+        try write("ascmhl/ascmhl_chain.xml", bytes: 30)
+        let walked = await FileEnumerator.enumerateFiles(sources: [root.path], preset: nil)
+        var entries = walked.entries.map {
+            CardSeal.Entry(relPath: $0.relativePath, size: $0.logicalSize, modified: $0.modified)
+        }
+        XCTAssertEqual(entries.map(\.relPath), ["A001.MOV"])
+        entries += [CardSeal.Entry(relPath: "ascmhl/0001_A001_2026-01-01_000000Z.mhl", size: 40, modified: 0),
+                    CardSeal.Entry(relPath: "ASCMHL/ascmhl_chain.xml", size: 30, modified: 0)]
+        try await CardSealService.seal(source: root, entries: entries, preset: nil,
+                                       destinationsVerified: [], mhlRef: nil)
+        let state = await CardSealService.evaluate(source: root)
+        XCTAssertEqual(state, .sealed)
+    }
+
+    /// Only the root's own history is set aside: a clip folder named ascmhl deeper
+    /// down still counts.
+    func test_nestedAscmhlFolder_stillCounts() async throws {
+        // /var → /private/var: the walk's paths must start with the root's own.
+        root = URL(fileURLWithPath: try XCTUnwrap(realpath(root.path, nil).map { p in defer { free(p) }; return String(cString: p) }))
+        try write("A001.MOV", bytes: 10)
+        try write("sub/ascmhl/B.MOV", bytes: 20)
+        try await CardSealService.seal(source: root, preset: nil, destinationsVerified: [], mhlRef: nil)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("sub/ascmhl/B.MOV"))
+        let state = await CardSealService.evaluate(source: root)
+        XCTAssertEqual(state, .broken(added: [], missing: ["sub/ascmhl/B.MOV"], modified: []))
+    }
+
     func test_addedFile_breaksSeal() async throws {
         try write("A001.MOV", bytes: 10)
         try await CardSealService.seal(source: root, preset: nil,
