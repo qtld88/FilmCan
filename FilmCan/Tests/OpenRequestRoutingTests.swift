@@ -57,6 +57,12 @@ final class OpenRequestRoutingTests: XCTestCase {
             launchDate: launch, now: launch.addingTimeInterval(11), window: 10))
     }
 
+    func test_launchRule_exactlyAtWindowEnd_doesNotCount() {
+        XCTAssertFalse(OpenRequestRouting.countsAsQuickCopyLaunch(
+            hasSessions: false, alreadyFlagged: false, userClaimedApp: false,
+            launchDate: launch, now: launch.addingTimeInterval(10), window: 10))
+    }
+
     func test_launchRule_noLaunchDate_neverCounts() {
         XCTAssertFalse(OpenRequestRouting.countsAsQuickCopyLaunch(
             hasSessions: false, alreadyFlagged: false, userClaimedApp: false,

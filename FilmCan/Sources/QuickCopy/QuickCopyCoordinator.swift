@@ -30,6 +30,7 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
 
     private func hiddenWindowBecameKey(_ id: ObjectIdentifier) {
         guard hiddenWindows.remove(id) != nil else { return }
+        userClaimedApp = true
         launchedForQuickCopy = false
     }
 
@@ -67,7 +68,8 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
         present(session)
     }
 
-    /// File › New Window: the user wants the real app, so never auto-quit under it.
+    /// File › New Window or a `.filmcan-movie` open: the user wants the real app,
+    /// so never auto-quit under it.
     func userOpenedMainWindow() {
         userClaimedApp = true
         launchedForQuickCopy = false
@@ -190,6 +192,7 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
             hiddenWindows.contains(ObjectIdentifier($0)) && !$0.isVisible
         }) else { return false }
         hiddenWindows.remove(ObjectIdentifier(window))
+        userClaimedApp = true
         launchedForQuickCopy = false
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
