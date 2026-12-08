@@ -58,6 +58,32 @@ final class SourceReadMemoryTests: XCTestCase {
                           "reading 1.28 GB in chunks must not keep the chunks in memory")
     }
 
+    /// The engine's retrying source read (pread into its own buffer) frees each chunk
+    /// as soon as it is dropped.
+    func test_sourceReads_readChunk_doesNotKeepChunksAlive() async throws {
+        let url = try makeFile(megabytes: 32)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let reads = SourceReads(policy: SourceReadPolicy(), shouldCancel: nil)
+        let chunk = 4 * 1024 * 1024
+        let before = footprintBytes()
+        var total = 0
+        for _ in 0..<40 {
+            var offset: Int64 = 0
+            while let data = try await reads.readChunk(
+                fd: handle.fileDescriptor, path: url.path, root: url.path, offset: offset, count: chunk) {
+                total += data.count
+                offset += Int64(data.count)
+            }
+        }
+        let grown = footprintBytes() - before
+        XCTAssertEqual(total, 40 * 32 * 1024 * 1024)
+        XCTAssertLessThan(grown, 256 * 1_000_000,
+                          "reading 1.28 GB in chunks must not keep the chunks in memory")
+        XCTAssertEqual(reads.snapshot[url.path] ?? SourceHealth(), SourceHealth())
+    }
+
     /// Control, reported only: the same reads without a pool, to show in the log
     /// whether this macOS still autoreleases the Data that `read(upToCount:)` returns.
     func test_control_plainRead_growthIsLogged() throws {

@@ -143,6 +143,7 @@ class CustomCopierService: ObservableObject, TransferService {
         )
         result.destinationResults = destResults
         result.runPlan = await copier.runPlan
+        result.sourceHealth = copier.sourceHealth
         return result
     }
 

@@ -32,6 +32,9 @@ struct TransferResult: Identifiable {
     /// What the engine enumerated for this run and which unreadable items were ignored.
     /// Set on the aggregate fan-out result only; nil when the engine never got that far.
     var runPlan: RunPlan? = nil
+    /// How each source root behaved while read (keyed by source path). Aggregate
+    /// fan-out result only.
+    var sourceHealth: [String: SourceHealth] = [:]
 
     var isAlreadyAtDestination: Bool {
         if filesTransferred > 0 {

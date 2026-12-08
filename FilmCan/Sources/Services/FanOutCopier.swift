@@ -174,6 +174,8 @@ struct CopyResult: Sendable {
     let cancelledEarly: Bool
     /// The source root name (for MHL writer lookup in the verify lane).
     let rootName: String
+    /// The source root path (the `SourceHealth` key for the Paranoid re-read).
+    var rootPath: String = ""
     /// Source mtime at copy time; carried to the verify lane for MHL entries.
     let srcMtime: Int64?
     /// Set when reading the source failed mid-file. No destination finalized the
@@ -258,7 +260,11 @@ actor FanOutCopier {
         /// into the existing roll (same card), false to save this source as a fresh
         /// "-N" roll (different card). When nil, the recommendation is applied silently.
         var rollIdentityHandler: (@Sendable (RollIdentityQuery) async -> Bool)? = nil
+        /// Retry pauses and slow-read limit for source reads (not a user setting).
+        var sourceReadPolicy = SourceReadPolicy()
         #if DEBUG
+        /// Called before every source read attempt; throwing fails that attempt.
+        var _testSourceReadAttempt: SourceReads.AttemptHook? = nil
         var _testForceDestReadHashNil: Bool = false
         /// Called when a destination re-read starts (after any settle), with the time
         /// the file was written. Lets tests prove the settle guarantee.
@@ -358,6 +364,13 @@ actor FanOutCopier {
     /// Per destination: each folder this run wrote a file into that has a source
     /// counterpart, mapped to that source folder. Dated at the end of the run.
     nonisolated let folderDates = FolderDateLedger()
+
+    /// Every source read of the run goes through this; it keeps each root's health.
+    nonisolated let sourceReads: SourceReads
+
+    /// Health of each source root (keyed by the path in `config.sources`), read by
+    /// the caller after `run()`. Every root starts `good`.
+    nonisolated var sourceHealth: [String: SourceHealth] { sourceReads.snapshot }
 
     /// Roll folder per destination and root name (resume, ledger and proof lookups).
     private var rollFolderByDestRoot: [String: [String: String]] = [:]
@@ -867,6 +880,13 @@ actor FanOutCopier {
         var config = config
         config.rollNames = config.rollNames.compactMapValues(OrganizationTemplate.rollNameAsWritten)
         self.config = config
+        #if DEBUG
+        let attemptHook = config._testSourceReadAttempt
+        #else
+        let attemptHook: SourceReads.AttemptHook? = nil
+        #endif
+        self.sourceReads = SourceReads(
+            policy: config.sourceReadPolicy, shouldCancel: config.shouldCancel, attemptHook: attemptHook)
     }
 
     /// Pure space check: sums each volume's demand across the destinations that
@@ -903,6 +923,7 @@ actor FanOutCopier {
 
         runPlan = RunPlan()
         folderDates.reset()
+        sourceReads.reset(roots: config.sources)
         rollFolderByDestRoot.removeAll()
         ledgerAtStart.removeAll()
         wildcardedRollFolders.removeAll()
@@ -1126,7 +1147,7 @@ actor FanOutCopier {
                 // and is therefore re-copied.
                 sourceHashForReverify = try? await Self.rereadHashDetached(
                     url: URL(fileURLWithPath: f.absPath), chunkSz: 8 * 1024 * 1024,
-                    perfKey: "resume re-verify")
+                    perfKey: "resume re-verify", sourceReads: sourceReads, sourceRoot: f.rootPath)
             }
             var needed: [DestWriter.Config] = []
             for dest in config.destinations {
@@ -2174,6 +2195,7 @@ actor FanOutCopier {
             let failReadAfterFirstChunk = config._testSourceReadFailsFileNames
                 .contains(sourceURL.lastPathComponent)
             #endif
+            var readOffset: Int64 = 0
             while true {
                 // User cancel: stop reading; channels are finished below so the
                 // writer tasks drain and abort before finalizing (no partial file).
@@ -2185,8 +2207,18 @@ actor FanOutCopier {
                 chunksSent += 1
                 #endif
                 let readStart = DispatchTime.now()
-                guard let chunkData = try Self.readChunk(sourceHandle, upTo: chunkSz)
-                else { break }
+                // Retried at the same offset until it works: only a complete,
+                // successful chunk is ever hashed and broadcast.
+                let readResult: Data?
+                do {
+                    readResult = try await sourceReads.readChunk(
+                        fd: sourceHandle.fileDescriptor, path: sourcePath, root: rootPath,
+                        offset: readOffset, count: chunkSz)
+                } catch is CancellationError where config.shouldCancel?() == true {
+                    break   // Stop during a retry pause: same as the cancel check above.
+                }
+                guard let chunkData = readResult else { break }
+                readOffset += Int64(chunkData.count)
                 IOPerfProbe.shared.record(
                     .sourceRead, key: "source",
                     nanos: DispatchTime.now().uptimeNanoseconds &- readStart.uptimeNanoseconds,
@@ -2250,6 +2282,7 @@ actor FanOutCopier {
             jobStartTime: jobStartTime,
             cancelledEarly: config.shouldCancel?() == true,
             rootName: rootName,
+            rootPath: rootPath,
             srcMtime: srcMtime,
             sourceReadError: readFailure
         )
@@ -2384,9 +2417,18 @@ actor FanOutCopier {
             await emitSourceRereadProgress(read: 0)
             var sourceHashFromDisk: String?
             do {
-                sourceHashFromDisk = try await rereadHash(
+                sourceHashFromDisk = try await Self.rereadHashDetached(
                     url: c.sourceURL, chunkSz: c.chunkSz, perfKey: "source re-read",
+                    sourceReads: sourceReads, sourceRoot: c.rootPath,
                     onProgress: { read in await emitSourceRereadProgress(read: read) })
+            } catch is CancellationError where config.shouldCancel?() == true {
+                // Stop during a retry pause: stopped, not a verification failure.
+                let cancelled = await emitCancelled()
+                return PerSourceOutcome(
+                    sourcePath: c.sourcePath, writerResults: c.writerResults,
+                    verifyFailedDestPaths: verifyFailed, sourceCorrupted: false,
+                    cancelledDestPaths: cancelled.subtracting(verifyFailed)
+                )
             } catch {
                 DebugLog.error("FanOutCopier: paranoid source re-read failed for \(c.sourcePath): \(error.localizedDescription)")
                 sourceHashFromDisk = nil
@@ -2730,24 +2772,20 @@ actor FanOutCopier {
         return (speed, eta)
     }
 
-    nonisolated private func rereadHash(
-        url: URL, chunkSz: Int,
-        perfKey: String = "verify",
-        onProgress: (@Sendable (Int64) async -> Void)? = nil
-    ) async throws -> String {
-        try await Self.rereadHashDetached(url: url, chunkSz: chunkSz, perfKey: perfKey, onProgress: onProgress)
-    }
-
     /// Re-reads `url` with caching disabled and returns its xxh128 hex hash.
     /// Any open or read error is thrown — never mistaken for end of file.
     /// `onProgress`, if provided, is called with the cumulative bytes read so far
     /// each time another `reportEveryBytes` have been read (and once more at EOF if
     /// the tail since the last report is non-empty). Throttling by bytes (not time)
     /// keeps reporting deterministic and the hash loop tight.
+    /// A SOURCE re-read passes `sourceReads` (and its root): every chunk then goes
+    /// through the retrying, timed source read. Destination re-reads pass nil.
     nonisolated static func rereadHashDetached(
         url: URL, chunkSz: Int,
         reportEveryBytes: Int64 = 16 * 1024 * 1024,
         perfKey: String = "verify",
+        sourceReads: SourceReads? = nil,
+        sourceRoot: String = "",
         onProgress: (@Sendable (Int64) async -> Void)? = nil
     ) async throws -> String {
         try await Task.detached(priority: .utility) { () async throws -> String in
@@ -2759,6 +2797,31 @@ actor FanOutCopier {
             }
             var readSoFar: Int64 = 0
             var lastReported: Int64 = 0
+            if let sourceReads {
+                while true {
+                    let readStart = DispatchTime.now()
+                    guard let data = try await sourceReads.readChunk(
+                        fd: handle.fileDescriptor, path: url.path, root: sourceRoot,
+                        offset: readSoFar, count: chunkSz)
+                    else { break }
+                    IOPerfProbe.shared.record(
+                        .verifyRead, key: perfKey,
+                        nanos: DispatchTime.now().uptimeNanoseconds &- readStart.uptimeNanoseconds,
+                        bytes: Int64(data.count))
+                    IOPerfProbe.shared.measure(.verifyHash, key: perfKey, bytes: Int64(data.count)) {
+                        hasher.update(data: data)
+                    }
+                    readSoFar += Int64(data.count)
+                    if let onProgress, readSoFar - lastReported >= reportEveryBytes {
+                        lastReported = readSoFar
+                        await onProgress(readSoFar)
+                    }
+                }
+                if let onProgress, readSoFar > lastReported {
+                    await onProgress(readSoFar)
+                }
+                return hasher.finalize().hexString
+            }
             // This is a tight synchronous loop with no `await` to drain the
             // autorelease pool, so FileHandle.read's autoreleased Data would
             // accumulate for the ENTIRE file (observed: 2 dests + source re-read
