@@ -176,4 +176,95 @@ final class PreserveDatesTests: XCTestCase {
             try assertDates(rel.isEmpty ? roll : roll.appendingPathComponent(rel), created: d.0, modified: d.1)
         }
     }
+
+    /// A run that aborts on source corruption still dates the folders it filled
+    /// with files that landed before the abort.
+    func testAbortedRunStillDatesFilledFolders() async throws {
+        let (card, folderDates) = try makeCard()
+        let other = card.appendingPathComponent("CLIPS/ZZZ")
+        try fm.createDirectory(at: other, withIntermediateDirectories: true)
+        try Data(repeating: 9, count: 1000).write(to: other.appendingPathComponent("Z999.mov"))
+        let (subCreated, subModified) = folderDates["CLIPS/SUB"]!
+        try setDates(card.appendingPathComponent("CLIPS/SUB"), created: subCreated, modified: subModified)
+        let dst = tmp.appendingPathComponent("dst")
+        try fm.createDirectory(at: dst, withIntermediateDirectories: true)
+        var cfg = FanOutCopier.Configuration(
+            sources: [card.path],
+            destinations: [DestWriter.Config(destPath: dst.path, displayName: "dst",
+                                             verifyMode: .paranoid, requiresFullFsync: false, chunkSize: nil)],
+            verifyMode: .paranoid, mhlBasePath: nil, dryRun: false, progressHandler: nil)
+        cfg._testCorruptSourceRereadFileNames = ["Z999.mov"]
+
+        do {
+            _ = try await FanOutCopier(config: cfg).run()
+            XCTFail("source corruption aborts the run")
+        } catch FanOutCopier.Error.sourceCorruption {}
+
+        let sub = dst.appendingPathComponent("CARD/CLIPS/SUB")
+        XCTAssertTrue(fm.fileExists(atPath: sub.appendingPathComponent("A001.mov").path))
+        try assertDates(sub, created: subCreated, modified: subModified)
+        try assertDates(sub.appendingPathComponent("A001.mov"), created: fileCreated, modified: fileModified)
+    }
+
+    private func assertRecent(_ url: URL, since: Date, file: StaticString = #filePath, line: UInt = #line) throws {
+        XCTAssertGreaterThan(try dates(url).modified, since.addingTimeInterval(-5),
+                             "\(url.path) must keep its real date", file: file, line: line)
+    }
+
+    /// Netflix Ingest: the template parents ({date}_…/Camera_Media/{format}) have no
+    /// source counterpart and keep today's date; the roll folder and below get the card's.
+    func testNetflixLayoutDatesRollAndSubfoldersOnly() async throws {
+        let (card, folderDates) = try makeCard()
+        let dst = tmp.appendingPathComponent("dst")
+        try fm.createDirectory(at: dst, withIntermediateDirectories: true)
+        var cfg = config(source: card, dests: [dst])
+        cfg.organizationPreset = OrganizationPreset.netflixIngest()
+        cfg.shootMetadata = ShootMetadata(episode: "EP01", day: "Day01", unit: "MU", cameraFormat: "ARRI")
+        let beforeRun = Date()
+
+        let results = try await FanOutCopier(config: cfg).run()
+        XCTAssertTrue(results.allSatisfy(\.success))
+        let rollPath = try XCTUnwrap(results.first?.rollFolders[card.path])
+        let roll = URL(fileURLWithPath: rollPath)
+        XCTAssertTrue(rollPath.contains("/Camera_Media/"), rollPath)
+        for (rel, d) in folderDates {
+            try assertDates(rel.isEmpty ? roll : roll.appendingPathComponent(rel), created: d.0, modified: d.1)
+        }
+        var parent = roll.deletingLastPathComponent()
+        while parent.path.count > dst.path.count {
+            try assertRecent(parent, since: beforeRun)
+            parent = parent.deletingLastPathComponent()
+        }
+        try assertRecent(dst, since: beforeRun)
+    }
+
+    /// Preset + copy folder contents: the card's contents are poured into the template
+    /// folder, which is not the card's folder, so only the card's subfolders are dated.
+    func testPresetWithFolderContentsDatesSubfoldersOnly() async throws {
+        let (card, folderDates) = try makeCard()
+        let dst = tmp.appendingPathComponent("dst")
+        try fm.createDirectory(at: dst, withIntermediateDirectories: true)
+        var cfg = config(source: card, dests: [dst])
+        cfg.organizationPreset = OrganizationPreset.netflixIngest()
+        cfg.shootMetadata = ShootMetadata(episode: "EP01", day: "Day01", unit: "MU", cameraFormat: "ARRI")
+        cfg.copyFolderContents = true
+        let beforeRun = Date()
+
+        let results = try await FanOutCopier(config: cfg).run()
+        XCTAssertTrue(results.allSatisfy(\.success))
+        let all = try fm.subpathsOfDirectory(atPath: dst.path)
+        let clipRel = try XCTUnwrap(all.first { $0.hasSuffix("CLIPS/SUB/A001.mov") }, "\(all)")
+        let clip = dst.appendingPathComponent(clipRel)
+        let top = clip.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        XCTAssertFalse(top.lastPathComponent == "CARD", "contents poured into the template folder: \(clipRel)")
+        try assertDates(clip, created: fileCreated, modified: fileModified)
+        for rel in ["CLIPS", "CLIPS/SUB"] {
+            try assertDates(top.appendingPathComponent(rel), created: folderDates[rel]!.0, modified: folderDates[rel]!.1)
+        }
+        var parent = top
+        while parent.path.count > dst.path.count {
+            try assertRecent(parent, since: beforeRun)
+            parent = parent.deletingLastPathComponent()
+        }
+    }
 }

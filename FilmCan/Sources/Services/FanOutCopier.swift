@@ -445,6 +445,14 @@ actor FanOutCopier {
         #endif
     }
 
+    /// Dates every folder recorded so far. Called once the run's last write into
+    /// those folders is done (manifests finalized), on success and on abort.
+    private func applyRecordedFolderDates() {
+        for (_, sourceByDest) in folderDateSourcesByDest {
+            FileDates.applyFolderDates(sourceByDest, simulateFailure: simulateDateFailure)
+        }
+    }
+
     /// Records the folders of a written file that match a source folder. The roll
     /// folder itself counts only when it is a folder of its own (not the destination
     /// root, not a template folder the contents were poured into).
@@ -1476,10 +1484,12 @@ actor FanOutCopier {
         // certifying the interrupted generation in the chain.
         if let copyError {
             await finalizeManifestsAsPartial(sharedMHLsByDest, reason: "Run failed: \(copyError.localizedDescription)")
+            applyRecordedFolderDates()
             throw copyError
         }
         if let corrupt = outcomes.first(where: { $0.sourceCorrupted }) {
             await finalizeManifestsAsPartial(sharedMHLsByDest, reason: "Source corruption detected")
+            applyRecordedFolderDates()
             throw Error.sourceCorruption(corrupt.sourcePath)
         }
 
@@ -1547,9 +1557,7 @@ actor FanOutCopier {
         persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
         // Last write into the copied folders (manifests, ledgers, roll.json are done):
         // date them now or a later write would bump them back to today.
-        for (_, sourceByDest) in folderDateSourcesByDest {
-            FileDates.applyFolderDates(sourceByDest, simulateFailure: simulateDateFailure)
-        }
+        applyRecordedFolderDates()
         let results = config.destinations.compactMap { builders[$0.destPath]?.build(skipped: skippedByDest[$0.destPath] ?? 0) }
         if !wasCancelled {
             emitFinalComplete(results: results, bytesTotalByDest: bytesTotalByDest,
