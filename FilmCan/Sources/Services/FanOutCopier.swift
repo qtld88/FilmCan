@@ -72,6 +72,10 @@ struct DestResultBuilder {
     /// A source root's own ASC MHL history that was not continued here, and why.
     var historyNotes: [String] = []
 
+    mutating func replaceManifestPath(_ old: String, with new: String) {
+        mhlPaths = mhlPaths.map { $0 == old ? new : $0 }
+    }
+
     mutating func addHistoryNote(_ note: String) {
         if !historyNotes.contains(note) { historyNotes.append(note) }
     }
@@ -747,13 +751,15 @@ actor FanOutCopier {
     /// skipped for the previous one rather than losing the whole resume state.
     /// `cardGenerations`: the names of the source root's own `ascmhl/` generations. A
     /// destination generation of that name is the card's history, continued: FilmCan
-    /// never compared those hashes, so it is never proof (nor carried).
+    /// never compared those hashes, so it is never proof (nor carried). Neither is a
+    /// generation another tool wrote, nor one numbered below it (`filmCanProofFilter`).
     nonisolated static func loadManifestEntries(
         destPath: String, rootName: String, rollFolder: String, ignoring cardGenerations: Set<String> = []
     ) -> [MHLEntry] {
         let ascDir = ascMHLDir(rollFolder: rollFolder)
+        let isProof = ASCMHLChain.filmCanProofFilter(ascmhlDir: ascDir)
         for url in ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: ascDir)
-        where !cardGenerations.contains(url.lastPathComponent) {
+        where !cardGenerations.contains(url.lastPathComponent) && isProof(url) {
             if let entries = try? ASCMHLReader.read(url: url) {
                 return entries.map(\.carried)
             }
@@ -1674,6 +1680,14 @@ actor FanOutCopier {
                     if wasCancelled {
                         try await writer.finalizeAsPartial(reason: "Run cancelled or failed before completion")
                     } else {
+                        let pathBeforeSeal = writer.manifestPath
+                        defer {
+                            // A refused card history moves the generation to its own
+                            // number: results recorded during the copy follow it.
+                            if writer.manifestPath != pathBeforeSeal {
+                                builders[destPath]?.replaceManifestPath(pathBeforeSeal, with: writer.manifestPath)
+                            }
+                        }
                         try await writer.seal()
                         if let asc = writer as? ASCMHLWriter, let problem = await asc.cardHistoryNote() {
                             let note = Self.cardHistoryNote(root: rootPathsByName[rootName] ?? rootName, reason: problem)

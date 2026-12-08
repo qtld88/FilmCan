@@ -123,6 +123,47 @@ enum ASCMHLChain {
         }.map { $0.url }
     }
 
+    /// The tool FilmCan writes in every generation's `<creatorinfo>`.
+    static let filmCanTool = "FilmCan"
+
+    /// The `<tool>` a generation names in its creator info (read from its head only),
+    /// nil when it names none or cannot be read.
+    static func creatorTool(url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 64 * 1024),
+              let text = String(data: head, encoding: .utf8) ?? String(data: head, encoding: .isoLatin1),
+              let match = text.range(of: #"<tool\b[^>]*>[^<]*</tool>"#, options: .regularExpression) else { return nil }
+        let element = text[match]
+        guard let open = element.firstIndex(of: ">"), let close = element.range(of: "</tool>") else { return nil }
+        return String(element[element.index(after: open)..<close.lowerBound])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Which generations of a roll can prove anything to FilmCan (resume, a report
+    /// made after the fact): written by FilmCan, and numbered above every chained
+    /// generation another tool wrote (a card's continued history), so a damaged own
+    /// generation never falls back to the card's hashes.
+    static func filmCanProofFilter(ascmhlDir: URL) -> (URL) -> Bool {
+        let floor = proofFloor(ascmhlDir: ascmhlDir)
+        return { url in
+            guard let seq = CardHistory.sequence(inName: url.lastPathComponent), seq > floor else { return false }
+            return creatorTool(url: url) == filmCanTool
+        }
+    }
+
+    /// The highest chained generation another tool wrote (0 when none): nothing at or
+    /// below it is FilmCan's proof.
+    static func proofFloor(ascmhlDir: URL) -> Int {
+        var floor = 0
+        for ref in read(ascmhlDir: ascmhlDir) {
+            if let tool = creatorTool(url: ascmhlDir.appendingPathComponent(ref.path)), tool != filmCanTool {
+                floor = max(floor, ref.seq)
+            }
+        }
+        return floor
+    }
+
     /// Append (or replace) the generation `sequence` with the C4 of `manifestData`,
     /// preserving all other generations, and rewrite the chain file. A chain that
     /// exists but cannot be read is never rewritten: it is renamed aside, untouched,

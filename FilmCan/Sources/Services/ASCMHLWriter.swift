@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Writes a spec-faithful ASC MHL v2.0 manifest as a new generation in a roll's
 /// `ascmhl/` folder, and records that generation (with its C4 hash) in the
@@ -8,12 +9,23 @@ import Foundation
 actor ASCMHLWriter: MHLWriting {
     private let ascmhlDir: URL
     private let rollName: String
+    private struct Location: Sendable {
+        var sequence: Int
+        var fileName: String
+        var url: URL
+    }
+    /// Where this generation is written. Fixed at init, except when a card's history
+    /// is refused at seal: the generation then moves back to its own number.
+    private nonisolated let location: OSAllocatedUnfairLock<Location>
     /// Generation number (1-based), determined from the existing chain at init.
-    nonisolated let sequence: Int
-    nonisolated let manifestFileName: String
+    nonisolated var sequence: Int { location.withLock { $0.sequence } }
+    nonisolated var manifestFileName: String { location.withLock { $0.fileName } }
     /// Absolute path of this generation's manifest (for DestResult.mhlPath).
-    nonisolated let manifestPath: String
-    private let manifestURL: URL
+    nonisolated var manifestPath: String { location.withLock { $0.url.path } }
+    private var manifestURL: URL { location.withLock { $0.url } }
+    /// The number this generation takes without the card's history.
+    private let ownSequence: Int
+    private let fileStampString: String
     private var entries: [MHLEntry] = []
     private var indexByRelPath: [String: Int] = [:]
     private var finalized = false
@@ -36,22 +48,40 @@ actor ASCMHLWriter: MHLWriting {
         // empty ascmhl/ folder behind.
         let plan = ASCMHLChain.planGeneration(ascmhlDir: ascmhlDir)
         let seq = max(plan.sequence, (cardHistory?.history.maxSequence ?? 0) + 1)
-        self.sequence = seq
+        self.ownSequence = plan.sequence
         self.supersededPartials = plan.superseded
         let now = Date()
         self.creationDate = Self.iso8601(now)
-        // A superseded partial written the same second would share the name: keep
-        // ours distinct so cancel() never deletes the partial it was meant to replace.
-        let stem = String(format: "%04d_%@_%@", seq, rollName, Self.fileStamp(now))
+        self.fileStampString = Self.fileStamp(now)
+        let name = Self.freeName(ascmhlDir: ascmhlDir, sequence: seq, rollName: rollName, stamp: fileStampString)
+        self.location = OSAllocatedUnfairLock(initialState: Location(
+            sequence: seq, fileName: name, url: ascmhlDir.appendingPathComponent(name)))
+    }
+
+    /// `NNNN_<roll>_<stamp>.mhl`, or `…-N.mhl` when taken: a superseded partial
+    /// written the same second would share the name, and cancel() must never delete
+    /// the partial it was meant to replace.
+    private static func freeName(ascmhlDir: URL, sequence: Int, rollName: String, stamp: String) -> String {
+        let stem = String(format: "%04d_%@_%@", sequence, rollName, stamp)
         var name = "\(stem).mhl"
         var n = 2
         while FileManager.default.fileExists(atPath: ascmhlDir.appendingPathComponent(name).path) {
             name = "\(stem)-\(n).mhl"; n += 1
         }
-        self.manifestFileName = name
-        let url = ascmhlDir.appendingPathComponent(name)
-        self.manifestURL = url
-        self.manifestPath = url.path
+        return name
+    }
+
+    /// The card's history is not continued: take back the generation's own number
+    /// (no hole before it) and drop the file earlier flushes wrote under N+1.
+    private func moveToOwnSequence() {
+        guard sequence != ownSequence else { return }
+        let old = manifestURL
+        try? FileManager.default.removeItem(at: old)
+        let name = Self.freeName(ascmhlDir: ascmhlDir, sequence: ownSequence, rollName: rollName,
+                                 stamp: fileStampString)
+        location.withLock {
+            $0 = Location(sequence: ownSequence, fileName: name, url: ascmhlDir.appendingPathComponent(name))
+        }
     }
 
     func seed(_ existing: [MHLEntry]) {
@@ -84,27 +114,38 @@ actor ASCMHLWriter: MHLWriting {
         guard !finalized else { return }
         // Nothing copied to this roll this run → no generation to write.
         guard !entries.isEmpty else { finalized = true; return }
-        try render()
-        let data = try Data(contentsOf: manifestURL)
+        // The card's history is checked before anything is rendered: refused, this
+        // generation goes back to its own number.
         var preceding: [ASCMHLChain.Ref] = []
+        var cardFilesWritten: [URL] = []
         if let cardImport {
             if let problem = checkAgainstCard(cardImport.history) {
                 cardHistoryProblem = problem
+                if !cardImport.alreadyImported { moveToOwnSequence() }
             } else if !cardImport.alreadyImported {
                 do {
-                    try writeCardGenerations(cardImport.history)
+                    cardFilesWritten = try writeCardGenerations(cardImport.history)
                     preceding = cardImport.history.refs
                 } catch {
                     cardHistoryProblem = "its hash lists could not be written (\(error.localizedDescription))"
+                    moveToOwnSequence()
                 }
             }
         }
         // Sealed or not, this manifest now holds everything the superseded partials
         // carried; the chain error (if any) is rethrown after.
-        finalized = true
-        try ASCMHLChain.append(ascmhlDir: ascmhlDir, sequence: sequence,
-                               manifestFileName: manifestFileName, manifestData: data,
-                               preceding: preceding)
+        do {
+            try render()
+            let data = try Data(contentsOf: manifestURL)
+            finalized = true
+            try ASCMHLChain.append(ascmhlDir: ascmhlDir, sequence: sequence,
+                                   manifestFileName: manifestFileName, manifestData: data,
+                                   preceding: preceding)
+        } catch {
+            // Never leave the card's generations outside any chain.
+            for url in cardFilesWritten { try? FileManager.default.removeItem(at: url) }
+            throw error
+        }
         for url in supersededPartials where url.lastPathComponent != manifestFileName {
             try? FileManager.default.removeItem(at: url)
         }
@@ -141,7 +182,8 @@ actor ASCMHLWriter: MHLWriting {
 
     /// Writes the card's generations, byte for byte as loaded and checked. A file of
     /// the same name already there must be the same generation.
-    private func writeCardGenerations(_ history: CardHistory) throws {
+    @discardableResult
+    private func writeCardGenerations(_ history: CardHistory) throws -> [URL] {
         let fm = FileManager.default
         try fm.createDirectory(at: ascmhlDir, withIntermediateDirectories: true)
         var written: [URL] = []
@@ -161,6 +203,7 @@ actor ASCMHLWriter: MHLWriting {
             for url in written { try? fm.removeItem(at: url) }
             throw error
         }
+        return written
     }
 
     /// A partial generation writes its manifest but is NOT added to the chain, so

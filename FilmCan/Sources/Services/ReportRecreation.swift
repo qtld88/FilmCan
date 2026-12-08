@@ -63,13 +63,18 @@ enum ReportRecreation {
         func mtime(_ url: URL) -> Date {
             (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
         }
+        // Only FilmCan's own generations above any other tool's: a card's continued
+        // history is not proof. An unreadable one is still counted.
+        let floor = ASCMHLChain.proofFloor(ascmhlDir: ascDir)
         let generations = ASCMHLChain.manifestFilesOnDisk(ascmhlDir: ascDir)
+            .filter { $0.seq > floor }
             .sorted { $0.seq != $1.seq ? $0.seq < $1.seq : mtime($0.url) < mtime($1.url) }
         for generation in generations {
             guard let entries = try? ASCMHLReader.read(url: generation.url) else {
                 out.unreadableLists += 1
                 continue
             }
+            guard ASCMHLChain.creatorTool(url: generation.url) == ASCMHLChain.filmCanTool else { continue }
             for entry in entries {
                 guard entry.algorithm == "xxh128", let size = entry.size else {
                     // A later entry we cannot use still replaces an earlier one for that file.

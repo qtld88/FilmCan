@@ -241,6 +241,7 @@ final class ReportRecreationTests: XCTestCase {
         Data("""
         <?xml version="1.0" encoding="UTF-8"?>
         <hashlist version="2.0" xmlns="urn:ASC:MHL:v2.0">
+          <creatorinfo><tool version="1.0">FilmCan</tool></creatorinfo>
           <hashes>
         \(body)
           </hashes>
@@ -248,7 +249,7 @@ final class ReportRecreationTests: XCTestCase {
         """.utf8)
     }
 
-    /// Only an xxh128 checksum with a recorded size is kept; a later generation wins,
+    /// Only an xxh128 checksum with a recorded size in a FilmCan generation is kept; a later generation wins,
     /// including when what it holds cannot be used; an unreadable list is counted.
     func test_checksums_keepOnlyWhatCanBeStoodBehind_laterGenerationWins() throws {
         let folder = tmp.appendingPathComponent("gen").appendingPathComponent("A001")

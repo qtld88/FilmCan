@@ -295,10 +295,15 @@ final class CardHistoryTests: XCTestCase {
         XCTAssertTrue(r.historyNotes.first?.contains("C002.MOV") == true)
         let asc = dest.appendingPathComponent("A001/ascmhl")
         let chain = try refs(asc)
-        XCTAssertEqual(chain.count, 1, "only our generation")
-        XCTAssertFalse(fm.fileExists(atPath: asc.appendingPathComponent(
-            try XCTUnwrap(ASCMHLChain.manifestFilesOnDisk(ascmhlDir: card.appendingPathComponent("ascmhl")).first)
-                .url.lastPathComponent).path))
+        XCTAssertEqual(chain.map(\.seq), [1], "our generation takes its own number, no hole")
+        XCTAssertEqual(r.mhlPath, asc.appendingPathComponent(chain[0].path).path, "the result points at the final file")
+        XCTAssertEqual(r.mhlPaths, [asc.appendingPathComponent(chain[0].path).path])
+        try assertChainConsistent(asc)
+        // Our generation may share the card generation's name (same roll, same second):
+        // what matters is that only ours is there, and it is FilmCan's own list.
+        XCTAssertEqual(ASCMHLChain.manifestFilesOnDisk(ascmhlDir: asc).map(\.url.lastPathComponent), [chain[0].path])
+        let cardGen = try XCTUnwrap(ASCMHLChain.manifestFilesOnDisk(ascmhlDir: card.appendingPathComponent("ascmhl")).first)
+        XCTAssertNotEqual(try Data(contentsOf: asc.appendingPathComponent(chain[0].path)), try Data(contentsOf: cardGen.url))
     }
 
     /// A history with only md5 for a clip cannot be checked (FilmCan hashes xxh128):
@@ -485,6 +490,99 @@ final class CardHistoryTests: XCTestCase {
         XCTAssertEqual(CardHistory.load(sourceRoot: card), .none)
     }
 }
+// MARK: - Review fixes: numbering at seal, cleanup, proof floor
+
+extension CardHistoryTests {
+
+    private func loadedHistory(_ card: URL) throws -> CardHistory {
+        guard case .loaded(let h) = CardHistory.load(sourceRoot: card) else {
+            throw XCTSkip("fixture history must load")
+        }
+        return h
+    }
+
+    /// A listed file missing from our generation (it failed at this destination) is
+    /// found at seal: the generation is renumbered to its own place (1, not N+1) and
+    /// the in-progress N+1 file written by earlier flushes is gone.
+    func test_refusedAtSeal_listedFileMissing_renumbers_noHole() async throws {
+        let card = try referenceCard()
+        let history = try loadedHistory(card)
+        let asc = try dir("dest/CARD").appendingPathComponent("ascmhl")
+        let w = try ASCMHLWriter(ascmhlDir: asc, rollName: "CARD",
+                                 cardHistory: CardHistoryImport(history: history, alreadyImported: false))
+        XCTAssertEqual(w.sequence, 2)
+        try await w.append(relPath: "Clips/A.mov", size: 5, hash: try xxh(card.appendingPathComponent("Clips/A.mov")), mtime: nil)
+        try await w.flush()
+        let inProgress = w.manifestPath
+        XCTAssertTrue(fm.fileExists(atPath: inProgress))
+        try await w.seal()
+        let note = await w.cardHistoryNote()
+        XCTAssertTrue(note?.contains("B.wav") == true)
+        XCTAssertEqual(w.sequence, 1)
+        XCTAssertFalse(fm.fileExists(atPath: inProgress), "no N+1 file left")
+        XCTAssertEqual(try refs(asc).map(\.seq), [1])
+        XCTAssertEqual(asc.appendingPathComponent(try refs(asc)[0].path).path, w.manifestPath)
+        XCTAssertFalse(fm.fileExists(atPath: asc.appendingPathComponent(ReferenceCardFixture.generationName).path))
+        try assertChainConsistent(asc)
+    }
+
+    /// The chain write fails after the card's generations were written: they are
+    /// removed again, never left unchained.
+    func test_chainWriteFails_removesCardGenerationsJustWritten() async throws {
+        let card = try referenceCard()
+        let history = try loadedHistory(card)
+        let asc = try dir("dest/CARD").appendingPathComponent("ascmhl")
+        let w = try ASCMHLWriter(ascmhlDir: asc, rollName: "CARD",
+                                 cardHistory: CardHistoryImport(history: history, alreadyImported: false))
+        try await w.append(relPath: "Clips/A.mov", size: 5, hash: try xxh(card.appendingPathComponent("Clips/A.mov")), mtime: nil)
+        try await w.append(relPath: "B.wav", size: 7, hash: try xxh(card.appendingPathComponent("B.wav")), mtime: nil)
+        try fm.createDirectory(at: asc, withIntermediateDirectories: true)
+        try Data("<ascmhldirectory><hashlist".utf8).write(to: ASCMHLChain.chainURL(ascmhlDir: asc))
+        do {
+            try await w.seal()
+            XCTFail("an unreadable chain fails the seal")
+        } catch {}
+        XCTAssertFalse(fm.fileExists(atPath: asc.appendingPathComponent(ReferenceCardFixture.generationName).path),
+                       "the card generation just written is removed")
+    }
+
+    /// Our generation damaged and the card's ascmhl/ erased since: resume must still
+    /// not fall back to the card generation (another tool, numbered below ours), and
+    /// a report made after the fact must not take its checksums either.
+    func test_proof_floor_cardGenerationNotProofEvenWithoutSourceHistory() async throws {
+        let card = try referenceCard()
+        let dest = try dir("dest")
+        let cfg = config(sources: [card], dests: [dest])
+        _ = try await FanOutCopier(config: cfg).run()
+        let asc = dest.appendingPathComponent("CARD/ascmhl")
+        let chain = try refs(asc)
+        XCTAssertEqual(chain.map(\.seq), [1, 2])
+        try Data("not xml".utf8).write(to: asc.appendingPathComponent(chain[1].path))
+        try fm.removeItem(at: card.appendingPathComponent("ascmhl"))
+
+        XCTAssertEqual(ReportRecreation.checksums(rollFolder: dest.appendingPathComponent("CARD").path).byRelPath.count, 0,
+                       "the card's checksums are not FilmCan's proof")
+        let rs = try await FanOutCopier(config: cfg).run()
+        let r = try XCTUnwrap(rs.first)
+        XCTAssertEqual(r.filesSkipped, 0, "a card generation is no proof")
+    }
+
+    /// A generation that does not say FilmCan wrote it is not proof either.
+    func test_proof_generationWithoutFilmCanTool_isNotProof() async throws {
+        let card = try dir("A001")
+        try write(randomData(2048), card.appendingPathComponent("C001.MOV"))
+        let dest = try dir("dest")
+        let cfg = config(sources: [card], dests: [dest])
+        _ = try await FanOutCopier(config: cfg).run()
+        let asc = dest.appendingPathComponent("A001/ascmhl")
+        let gen = asc.appendingPathComponent(try refs(asc)[0].path)
+        let xml = try String(contentsOf: gen, encoding: .utf8).replacingOccurrences(of: ">FilmCan</tool>", with: ">other</tool>")
+        try xml.write(to: gen, atomically: true, encoding: .utf8)
+        let rs = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(rs.first?.filesSkipped, 0)
+    }
+}
+
 /// AlphaReplica's `ascmhl-reference-card` fixture (written by the reference `ascmhl` 1.2 tool;
 /// GPL-3, like FilmCan). Bytes kept exact: the chain pins the generation by its C4.
 enum ReferenceCardFixture {
