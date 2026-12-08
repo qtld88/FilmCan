@@ -141,13 +141,14 @@ enum BackupReportWriter {
         @discardableResult
         func text(_ s: String, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat = 14,
                   size: CGFloat, bold: Bool = false, mono: Bool = false,
-                  color: NSColor = .black, align: NSTextAlignment = .left) -> CGFloat {
+                  color: NSColor = .black, align: NSTextAlignment = .left,
+                  lineBreak: NSLineBreakMode = .byTruncatingMiddle) -> CGFloat {
             let font: NSFont = mono
                 ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
                 : (bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size))
             let para = NSMutableParagraphStyle()
             para.alignment = align
-            para.lineBreakMode = .byTruncatingMiddle
+            para.lineBreakMode = lineBreak
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: font, .foregroundColor: color, .paragraphStyle: para]
             let prev = NSGraphicsContext.current
@@ -198,6 +199,34 @@ enum BackupReportWriter {
         }
     }
 
+    /// A tinted box: "Failing card" in red, "Worn card" / "Card disconnected" in amber,
+    /// one sentence with what happened, then the files concerned.
+    private static func healthBlock(_ notice: SourceHealthNotice, on page: Page, y top: CGFloat,
+                                    width: CGFloat, red: NSColor) -> CGFloat {
+        let amber = NSColor(calibratedRed: 0.75, green: 0.45, blue: 0.0, alpha: 1)
+        let color = notice.level == .failing ? red : amber
+        var filesLine: String?
+        if !notice.files.isEmpty {
+            filesLine = "Files: " + notice.files.joined(separator: ", ") + (notice.moreFiles ? ", and more" : "")
+        }
+        let height: CGFloat = 8 + 16 + 28 + (filesLine == nil ? 0 : 24) + 4
+        let box = CGRect(x: margin, y: top, width: width, height: height)
+        page.ctx.setFillColor(color.withAlphaComponent(0.08).cgColor)
+        page.ctx.fill(box)
+        page.ctx.setStrokeColor(color.cgColor)
+        page.ctx.setLineWidth(1)
+        page.ctx.stroke(box)
+        let inner = width - 16
+        var y = page.text("\(notice.title): \(notice.card)", x: margin + 8, y: top + 6, w: inner, h: 16,
+                          size: 11, bold: true, color: color)
+        y = page.text(notice.sentence, x: margin + 8, y: y, w: inner, h: 28, size: 9, lineBreak: .byWordWrapping)
+        if let filesLine {
+            y = page.text(filesLine, x: margin + 8, y: y, w: inner, h: 24, size: 8, color: .darkGray,
+                          lineBreak: .byWordWrapping)
+        }
+        return top + height + 4
+    }
+
     /// Safe off the main thread: draws only into its own PDF `CGContext`, through an
     /// `NSGraphicsContext` made for it and set as current on the calling thread only.
     static func render(_ report: BackupReport, thumbnails: [String: [NSImage]],
@@ -242,6 +271,9 @@ enum BackupReportWriter {
         y = page.text(status.0, x: margin, y: y + 2, w: contentW, h: 16, size: 12, bold: true, color: status.1)
         if let w = report.warning, !w.isEmpty {
             y = page.text(w, x: margin, y: y, w: contentW, h: 28, size: 9, color: .orange)
+        }
+        for notice in report.sourceHealthNotices {
+            y = healthBlock(notice, on: page, y: y + 4, width: contentW, red: red)
         }
         y = page.text("FilmCan \(report.appVersion)", x: margin, y: y, w: contentW, size: 8, color: .gray)
         y += 8

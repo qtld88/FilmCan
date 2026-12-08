@@ -2253,6 +2253,10 @@ actor FanOutCopier {
             sourceHash = sourceHasher.finalize().hexString
         } catch {
             sourceError = error
+            // A pulled card is never left looking good next to a failed file.
+            if sourceReads.isDisconnected(error, root: rootPath) {
+                sourceReads.record(root: rootPath) { $0.disconnected = true }
+            }
             // Before finishing the channels: writers check this once their
             // channel ends and then discard instead of finalizing.
             sourceFailure.set("Source read failed for \(sourceName): \(error.localizedDescription)")
@@ -2479,6 +2483,8 @@ actor FanOutCopier {
                 }
             } else if let diskHash = sourceHashFromDisk, diskHash != c.verifiedSourceHash {
                 corrupted = true
+                let file = SourceHealth.relative(c.sourcePath, root: c.rootPath)
+                self.sourceReads.record(root: c.rootPath) { $0.filesReadDifferently += 1; $0.note(file: file) }
                 for r in c.writerResults where r.success && r.filesTransferred > 0 {
                     if r.wroteFileThisRun { try? fm.removeItem(atPath: r.writtenFilePath) }
                     verifyFailed.insert(r.destPath)
@@ -2702,8 +2708,11 @@ actor FanOutCopier {
                 handle = try FileHandle(forReadingFrom: c.sourceURL)
             } catch {
                 if changedSinceOpen() { return .changedDuringCopy }
-                if !sourceReads.isDisconnected(error, root: c.rootPath) {
-                    sourceReads.record(root: c.rootPath) { $0.failedReads += 1 }
+                let file = SourceHealth.relative(c.sourcePath, root: c.rootPath)
+                if sourceReads.isDisconnected(error, root: c.rootPath) {
+                    sourceReads.record(root: c.rootPath) { $0.disconnected = true }
+                } else {
+                    sourceReads.record(root: c.rootPath) { $0.failedReads += 1; $0.note(file: file) }
                 }
                 return .unreadable
             }
@@ -2729,7 +2738,8 @@ actor FanOutCopier {
                 }
             }
             if mismatches > 0 {
-                sourceReads.record(root: c.rootPath) { $0.spotMismatches += mismatches }
+                let file = SourceHealth.relative(c.sourcePath, root: c.rootPath)
+                sourceReads.record(root: c.rootPath) { $0.spotMismatches += mismatches; $0.note(file: file) }
                 DebugLog.error("FanOutCopier: \(mismatches) of \(c.spotWindows.count) pieces of \(c.sourcePath) read differently the second time")
             }
         }
@@ -2752,7 +2762,8 @@ actor FanOutCopier {
         if again == c.verifiedSourceHash { return .ok }
         if changedSinceOpen() { return .changedDuringCopy }
         guard again != nil else { return .unreadable }
-        sourceReads.record(root: c.rootPath) { $0.filesReadDifferently += 1 }
+        let file = SourceHealth.relative(c.sourcePath, root: c.rootPath)
+        sourceReads.record(root: c.rootPath) { $0.filesReadDifferently += 1; $0.note(file: file) }
         DebugLog.error("FanOutCopier: \(c.sourcePath) read differently the second time: no copy of it can be trusted")
         return .readDifferently
     }

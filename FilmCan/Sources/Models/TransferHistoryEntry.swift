@@ -73,6 +73,9 @@ struct TransferResultRecord: Codable, Identifiable {
     var organizationPresetName: String?
     var duplicatePolicy: String?
     var duplicateHits: Int = 0
+    /// How each source card read during the run (keyed by source path). Empty for
+    /// entries recorded before it was kept.
+    var sourceHealth: [String: SourceHealth] = [:]
 }
 
 struct TransferOptionsSnapshot: Codable, Equatable {
@@ -160,7 +163,7 @@ extension TransferResultRecord {
         case id, destination, success, errorMessage, warningMessage, filesTransferred, filesSkipped, bytesTransferred
         case totalBytes, startTime, endTime, logFilePath, hashListPath, hashRoots
         case visibleFilesTransferred, visibleFilesSkipped, wasPaused, wasVerified
-        case organizationPresetName, duplicatePolicy, duplicateHits
+        case organizationPresetName, duplicatePolicy, duplicateHits, sourceHealth
     }
 
     init(from decoder: Decoder) throws {
@@ -186,6 +189,7 @@ extension TransferResultRecord {
         organizationPresetName = try c.decodeIfPresent(String.self, forKey: .organizationPresetName)
         duplicatePolicy = try c.decodeIfPresent(String.self, forKey: .duplicatePolicy)
         duplicateHits = try c.decodeIfPresent(Int.self, forKey: .duplicateHits) ?? 0
+        sourceHealth = try c.decodeIfPresent([String: SourceHealth].self, forKey: .sourceHealth) ?? [:]
     }
 
     func encode(to encoder: Encoder) throws {
@@ -211,6 +215,7 @@ extension TransferResultRecord {
         try c.encodeIfPresent(organizationPresetName, forKey: .organizationPresetName)
         try c.encodeIfPresent(duplicatePolicy, forKey: .duplicatePolicy)
         try c.encode(duplicateHits, forKey: .duplicateHits)
+        if !sourceHealth.isEmpty { try c.encode(sourceHealth, forKey: .sourceHealth) }
     }
 
     init(from result: TransferResult) {
@@ -234,6 +239,7 @@ extension TransferResultRecord {
         organizationPresetName = result.organizationPresetName
         duplicatePolicy = result.duplicatePolicy?.rawValue
         duplicateHits = result.duplicateHits
+        sourceHealth = result.sourceHealth
     }
 }
 

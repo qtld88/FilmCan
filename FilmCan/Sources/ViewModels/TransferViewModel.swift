@@ -998,6 +998,7 @@ class TransferViewModel: ObservableObject {
             // not the (cumulative) hash list which also carries forward prior entries.
             r.transferredPaths = dr.transferredFileNames
             r.destinationResults = [dr]
+            r.sourceHealth = fanOut.sourceHealth
             return r
         }
     }
@@ -1151,25 +1152,37 @@ class TransferViewModel: ObservableObject {
             results.append(result)
             return result
         } catch {
-            let failed = TransferResult(
-                configurationName: config.name,
-                destination: destinations.first ?? "",
-                startTime: transferStartTime ?? Date(),
-                endTime: Date(),
-                success: false,
-                errorMessage: error.localizedDescription,
-                warningMessage: nil,
-                filesTransferred: 0,
-                bytesTransferred: 0,
-                totalBytes: 0,
-                filesSkipped: 0,
-                errors: [error.localizedDescription],
-                hashListPath: nil,
-                wasVerified: false
-            )
+            // The engine stopped (e.g. the card read differently twice): what it saw
+            // of the card still reaches history and notifications.
+            let failed = Self.failedRunResult(
+                error: error, configName: config.name, destination: destinations.first ?? "",
+                startedAt: transferStartTime ?? Date(), sourceHealth: service.lastSourceHealth)
             results.append(failed)
             return failed
         }
+    }
+
+    nonisolated static func failedRunResult(error: Swift.Error, configName: String, destination: String,
+                                            startedAt: Date,
+                                            sourceHealth: [String: SourceHealth]) -> TransferResult {
+        var failed = TransferResult(
+            configurationName: configName,
+            destination: destination,
+            startTime: startedAt,
+            endTime: Date(),
+            success: false,
+            errorMessage: error.localizedDescription,
+            warningMessage: nil,
+            filesTransferred: 0,
+            bytesTransferred: 0,
+            totalBytes: 0,
+            filesSkipped: 0,
+            errors: [error.localizedDescription],
+            hashListPath: nil,
+            wasVerified: false
+        )
+        failed.sourceHealth = sourceHealth
+        return failed
     }
 
     /// `.complete` and `.failed` are sticky within a run: progress emits reach the

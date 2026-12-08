@@ -1,0 +1,279 @@
+import XCTest
+import PDFKit
+@testable import FilmCan
+
+/// The card's health verdict reaches history, the PDF report and notifications.
+@MainActor
+final class SourceHealthSurfaceTests: XCTestCase {
+
+    private let card = "/Volumes/A001"
+
+    private func health(_ body: (inout SourceHealth) -> Void) -> [String: SourceHealth] {
+        var h = SourceHealth()
+        body(&h)
+        return [card: h]
+    }
+
+    // MARK: - SourceHealth fields
+
+    func test_noteFile_cappedAndSorted_overflowFlagged() {
+        var h = SourceHealth()
+        for i in (0..<12).reversed() { h.note(file: "C\(String(format: "%02d", i)).MOV") }
+        h.note(file: "C00.MOV")
+        XCTAssertEqual(h.files.count, SourceHealth.maxListedFiles)
+        XCTAssertTrue(h.moreFiles)
+        XCTAssertEqual(h.files, h.files.sorted())
+    }
+
+    func test_disconnected_staysOutOfVerdict() {
+        var h = SourceHealth()
+        h.disconnected = true
+        XCTAssertEqual(h.verdict, .good, "a pulled card is reported apart, never as worn or failing")
+    }
+
+    func test_sourceHealth_codableRoundTrip_andLegacyDecode() throws {
+        var h = SourceHealth(retriedReads: 2, spotMismatches: 1)
+        h.disconnected = true
+        h.note(file: "CLIP/C001.MOV")
+        let back = try JSONDecoder().decode(SourceHealth.self, from: JSONEncoder().encode(h))
+        XCTAssertEqual(back, h)
+
+        let legacy = #"{"retriedReads":1,"slowReads":0,"failedReads":0,"spotMismatches":0,"filesReadDifferently":0}"#
+        let old = try JSONDecoder().decode(SourceHealth.self, from: Data(legacy.utf8))
+        XCTAssertEqual(old.retriedReads, 1)
+        XCTAssertFalse(old.disconnected)
+        XCTAssertEqual(old.files, [])
+    }
+
+    func test_sourceReads_disconnect_setsFlag_notCounted() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sh-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("C001.MOV")
+        try Data(repeating: 1, count: 4096).write(to: file)
+        let reads = SourceReads(policy: SourceReadPolicy(pauses: [0.01]), shouldCancel: nil,
+                                attemptHook: { _, _, _ in throw POSIXError(.ENXIO) })
+        reads.reset(roots: [dir.path])
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        do {
+            _ = try await reads.readChunk(fd: handle.fileDescriptor, path: file.path, root: dir.path,
+                                          offset: 0, count: 4096)
+            XCTFail("a disconnected card throws")
+        } catch {}
+        let h = try XCTUnwrap(reads.snapshot[dir.path])
+        XCTAssertTrue(h.disconnected)
+        XCTAssertEqual(h.failedReads, 0)
+        XCTAssertEqual(h.verdict, .good)
+    }
+
+    func test_sourceReads_retriedRead_listsTheFileRelativeToTheCard() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sh-\(UUID().uuidString)")
+        let sub = dir.appendingPathComponent("CLIP")
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = sub.appendingPathComponent("C001.MOV")
+        try Data(repeating: 1, count: 4096).write(to: file)
+        let reads = SourceReads(policy: SourceReadPolicy(pauses: [0.01]), shouldCancel: nil,
+                                attemptHook: { _, _, attempt in if attempt == 1 { throw POSIXError(.EIO) } })
+        reads.reset(roots: [dir.path])
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        _ = try await reads.readChunk(fd: handle.fileDescriptor, path: file.path, root: dir.path,
+                                      offset: 0, count: 4096)
+        XCTAssertEqual(reads.snapshot[dir.path]?.files, ["CLIP/C001.MOV"])
+    }
+
+    // MARK: - Wording
+
+    func test_notices_goodCard_none() {
+        XCTAssertEqual(SourceHealthNotice.notices(for: [card: SourceHealth()]), [])
+        XCTAssertNil(SourceHealthNotice.messageLine(for: [card: SourceHealth()]))
+    }
+
+    func test_notices_suspect_wornCard_withCounters() throws {
+        let n = try XCTUnwrap(SourceHealthNotice.notices(for: health {
+            $0.retriedReads = 3; $0.slowReads = 1; $0.note(file: "C001.MOV")
+        }).first)
+        XCTAssertEqual(n.level, .worn)
+        XCTAssertEqual(n.title, "Worn card")
+        XCTAssertEqual(n.card, "A001")
+        XCTAssertTrue(n.sentence.contains("3 reads worked only after a retry"), n.sentence)
+        XCTAssertTrue(n.sentence.contains("1 read took more than 5 seconds"), n.sentence)
+        XCTAssertEqual(n.files, ["C001.MOV"])
+    }
+
+    func test_notices_unreliable_failingCard() throws {
+        let n = try XCTUnwrap(SourceHealthNotice.notices(for: health {
+            $0.retriedReads = 1; $0.spotMismatches = 2; $0.filesReadDifferently = 1; $0.failedReads = 1
+        }).first)
+        XCTAssertEqual(n.level, .failing)
+        XCTAssertEqual(n.title, "Failing card")
+        XCTAssertTrue(n.sentence.contains("1 file gave different data when read twice"), n.sentence)
+        XCTAssertTrue(n.sentence.contains("2 pieces gave different data when read twice"), n.sentence)
+        XCTAssertTrue(n.sentence.contains("1 read failed every try"), n.sentence)
+        XCTAssertTrue(n.sentence.contains("Do not format this card"), n.sentence)
+    }
+
+    func test_notices_disconnectedOnly_saysDisconnected_neverGood() throws {
+        let n = try XCTUnwrap(SourceHealthNotice.notices(for: health { $0.disconnected = true }).first)
+        XCTAssertEqual(n.level, .disconnected)
+        XCTAssertEqual(n.title, "Card disconnected")
+    }
+
+    func test_messageLine_namesVerdictAndCard() throws {
+        let line = try XCTUnwrap(SourceHealthNotice.messageLine(for: health { $0.failedReads = 1 }))
+        XCTAssertTrue(line.hasPrefix("Failing card A001"), line)
+        XCTAssertEqual(SourceHealthNotice.worstVerdict(health { $0.slowReads = 1 }), .suspect)
+    }
+
+    // MARK: - History
+
+    func test_explode_carriesSourceHealthToEveryDestination() {
+        var fan = TransferResult(configurationName: "P", destination: "/d1", startTime: Date())
+        fan.sourceHealth = health { $0.retriedReads = 1 }
+        fan.destinationResults = [DestResult(destinationPath: "/d1", displayName: "d1"),
+                                  DestResult(destinationPath: "/d2", displayName: "d2")]
+        let exploded = TransferViewModel().explodeFanOutResult(fan, configName: "P")
+        XCTAssertEqual(exploded.count, 2)
+        XCTAssertTrue(exploded.allSatisfy { $0.sourceHealth[card]?.retriedReads == 1 })
+    }
+
+    func test_historyRecord_roundTrip_andLegacyEntryDecodes() throws {
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date())
+        r.sourceHealth = health { $0.spotMismatches = 1 }
+        let record = TransferResultRecord(from: r)
+        XCTAssertEqual(record.sourceHealth[card]?.verdict, .unreliable)
+        let back = try JSONDecoder().decode(TransferResultRecord.self, from: JSONEncoder().encode(record))
+        XCTAssertEqual(back.sourceHealth, record.sourceHealth)
+
+        let legacy = """
+        {"id":"\(UUID().uuidString)","configName":"P","startedAt":0,"endedAt":1,"success":true,
+         "sources":["/Volumes/A001"],"destinations":["/d1"],"hashRoots":[],
+         "results":[{"destination":"/d1","success":true,"filesTransferred":1,"filesSkipped":0,
+                     "bytesTransferred":10,"startTime":0}],
+         "options":{"copyFolderContents":false,"runInParallel":false,"logEnabled":true}}
+        """
+        let entry = try JSONDecoder().decode(TransferHistoryEntry.self, from: Data(legacy.utf8))
+        XCTAssertEqual(entry.results.first?.sourceHealth, [:])
+    }
+
+    // MARK: - Throw path
+
+    func test_failedRunResult_keepsSourceHealth_inTheHistoryRecord() {
+        let failed = TransferViewModel.failedRunResult(
+            error: FanOutCopier.Error.sourceCorruption("/Volumes/A001/C001.MOV"),
+            configName: "P", destination: "/d1", startedAt: Date(),
+            sourceHealth: health { $0.filesReadDifferently = 1 })
+        XCTAssertFalse(failed.success)
+        XCTAssertEqual(TransferResultRecord(from: failed).sourceHealth[card]?.verdict, .unreliable)
+    }
+
+    #if DEBUG
+    func test_engineThrows_serviceStillHasSourceHealth() async throws {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("sh-throw-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: tmp) }
+        let src = tmp.appendingPathComponent("A001"), dest = tmp.appendingPathComponent("d1")
+        try fm.createDirectory(at: src, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+        var bytes = [UInt8](repeating: 0, count: 4 * 1024 * 1024)
+        bytes.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, $0.count) }
+        try Data(bytes).write(to: src.appendingPathComponent("C001.MOV"))
+
+        let service = CustomCopierService()
+        let reads = ReadCounter()
+        service._testAdjustConfig = { cfg in
+            cfg.sourceReadPolicy = SourceReadPolicy(pauses: [0.01, 0.01, 0.01, 0.01])
+            // Every read after the copy's first returns other bytes: the card lies.
+            cfg._testSourceReadMutate = { _, offset, b in
+                if offset == 0, reads.bump() > 1 { b[0] ^= 0xFF }
+            }
+        }
+        do {
+            _ = try await service.runCopyFanOut(
+                sources: [src.path],
+                fanOutDestinations: [DestWriter.Config(destPath: dest.path, displayName: "d1", verifyMode: .fast,
+                                                       requiresFullFsync: false, chunkSize: nil)],
+                configName: "P", organizationPreset: nil, copyFolderContents: false,
+                duplicatePolicy: .skip, duplicateCounterTemplate: "_001", duplicateResolver: nil,
+                verifyMode: .fast, dryRun: false, progressHandler: nil)
+            XCTFail("a card that reads differently twice stops the run")
+        } catch FanOutCopier.Error.sourceCorruption {}
+        XCTAssertEqual(service.lastSourceHealth[src.path]?.verdict, .unreliable)
+    }
+    #endif
+
+    // MARK: - Report
+
+    func test_report_failingCardBlock_unreliable_noneWhenGood() throws {
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date())
+        var config = BackupConfiguration()
+        config.name = "P"
+        XCTAssertEqual(BackupReport.build(result: r, config: config, appVersion: "1").sourceHealthNotices, [])
+
+        r.sourceHealth = health { $0.spotMismatches = 1 }
+        let report = BackupReport.build(result: r, config: config, appVersion: "1")
+        XCTAssertEqual(report.sourceHealthNotices.map(\.title), ["Failing card"])
+
+        r.sourceHealth = health { $0.slowReads = 1 }
+        XCTAssertEqual(BackupReport.build(result: r, config: config, appVersion: "1")
+            .sourceHealthNotices.map(\.title), ["Worn card"])
+    }
+
+    func test_report_rendersTheBlock() throws {
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date())
+        r.sourceHealth = health { $0.filesReadDifferently = 1; $0.note(file: "C001.MOV") }
+        var config = BackupConfiguration()
+        config.name = "P"
+        let report = BackupReport.build(result: r, config: config, appVersion: "1")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sh-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try BackupReportWriter.render(report, thumbnails: [:], durations: [:], to: url)
+        let text = try XCTUnwrap(PDFDocument(url: url)?.string)
+        XCTAssertTrue(text.contains("Failing card"), text)
+        XCTAssertTrue(text.contains("C001.MOV"), text)
+    }
+
+    // MARK: - Notifications
+
+    private var settings: NotificationSettings {
+        NotificationSettings(notifyOnComplete: true, notifyOnError: true, ntfyEnabled: true, ntfyURL: "x",
+                             ntfyTitleTemplate: "", ntfyMessageTemplate: "{movie} done",
+                             webhookEnabled: false, webhookURL: "", webhookIncludeFullPaths: false)
+    }
+
+    func test_destinationSummary_mentionsVerdict_evenWithCustomTemplate() {
+        var config = BackupConfiguration()
+        config.name = "P"
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date(), endTime: Date())
+        r.sourceHealth = health { $0.retriedReads = 1 }
+        let s = NotificationSummaryBuilder.destinationSummary(
+            source: card, config: config, result: r, totalFiles: 1, totalBytes: 1, settings: settings)
+        XCTAssertTrue(s.body.contains("Worn card A001"), s.body)
+        XCTAssertTrue(s.messageBody.contains("Worn card A001"), s.messageBody)
+        XCTAssertTrue(s.fields["{cardHealth}"]?.contains("Worn card") == true)
+
+        r.sourceHealth = [card: SourceHealth()]
+        let clean = NotificationSummaryBuilder.destinationSummary(
+            source: card, config: config, result: r, totalFiles: 1, totalBytes: 1, settings: settings)
+        XCTAssertFalse(clean.body.contains("card A001"))
+        XCTAssertEqual(clean.messageBody, "P done")
+    }
+
+    func test_aggregatedMessage_mentionsVerdict() {
+        var config = BackupConfiguration()
+        config.name = "P"
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date(), success: false)
+        r.sourceHealth = health { $0.filesReadDifferently = 1 }
+        let msg = NotificationDispatcher.aggregatedMessage(source: card, config: config, results: [r])
+        XCTAssertTrue(msg.body.contains("Failing card A001"), msg.body)
+        XCTAssertEqual(msg.verdict, .unreliable)
+    }
+}
+
+private final class ReadCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    func bump() -> Int { lock.lock(); defer { lock.unlock() }; n += 1; return n }
+}

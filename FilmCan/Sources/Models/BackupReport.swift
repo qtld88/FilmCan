@@ -70,6 +70,8 @@ struct BackupReport: Equatable {
     var appVersion: String
     /// Set when the report was created after the backup, from what is on the drive.
     var recreated: Recreated? = nil
+    /// Cards that did not read cleanly during the run ("Failing card", "Worn card").
+    var sourceHealthNotices: [SourceHealthNotice] = []
 
     /// What a report created after the fact must say about itself.
     struct Recreated: Equatable {
@@ -164,7 +166,8 @@ struct BackupReport: Equatable {
             verified: result.success && everyFileProved,
             warning: result.warningMessage,
             rolls: rolls,
-            appVersion: appVersion)
+            appVersion: appVersion,
+            sourceHealthNotices: SourceHealthNotice.notices(for: result.sourceHealth))
     }
 
     /// What the report says about the files of this run, in one line.

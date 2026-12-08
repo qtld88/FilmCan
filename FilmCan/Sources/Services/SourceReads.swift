@@ -25,11 +25,53 @@ struct SourceHealth: Codable, Equatable, Sendable {
     var spotMismatches = 0
     /// Files whose second full read differed from the first (filled by escalation).
     var filesReadDifferently = 0
+    /// The card was pulled or the drive went away. Kept out of `verdict`: a pulled
+    /// card says nothing about its health, but must never be shown as good.
+    var disconnected = false
+    /// Files (relative to the source root) behind the counts above, sorted, at most
+    /// `maxListedFiles`.
+    var files: [String] = []
+    /// More files were concerned than `files` lists.
+    var moreFiles = false
+
+    static let maxListedFiles = 10
 
     var verdict: Verdict {
         if failedReads > 0 || spotMismatches > 0 || filesReadDifferently > 0 { return .unreliable }
         if retriedReads > 0 || slowReads > 0 { return .suspect }
         return .good
+    }
+
+    mutating func note(file: String) {
+        guard !files.contains(file) else { return }
+        guard files.count < Self.maxListedFiles else { moreFiles = true; return }
+        files.append(file)
+        files.sort()
+    }
+
+    /// `path` relative to `root`; the file name when it is not inside it.
+    static func relative(_ path: String, root: String) -> String {
+        let prefix = root.hasSuffix("/") ? root : root + "/"
+        return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : (path as NSString).lastPathComponent
+    }
+}
+
+extension SourceHealth {
+    private enum CodingKeys: String, CodingKey {
+        case retriedReads, slowReads, failedReads, spotMismatches, filesReadDifferently
+        case disconnected, files, moreFiles
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        retriedReads = try c.decodeIfPresent(Int.self, forKey: .retriedReads) ?? 0
+        slowReads = try c.decodeIfPresent(Int.self, forKey: .slowReads) ?? 0
+        failedReads = try c.decodeIfPresent(Int.self, forKey: .failedReads) ?? 0
+        spotMismatches = try c.decodeIfPresent(Int.self, forKey: .spotMismatches) ?? 0
+        filesReadDifferently = try c.decodeIfPresent(Int.self, forKey: .filesReadDifferently) ?? 0
+        disconnected = try c.decodeIfPresent(Bool.self, forKey: .disconnected) ?? false
+        files = try c.decodeIfPresent([String].self, forKey: .files) ?? []
+        moreFiles = try c.decodeIfPresent(Bool.self, forKey: .moreFiles) ?? false
     }
 }
 
@@ -152,6 +194,7 @@ final class SourceReads: @unchecked Sendable {
                     record(root: root) { h in
                         if seconds > policy.slowReadSeconds { h.slowReads += 1 }
                         if attempt > 1 { h.retriedReads += 1 }
+                        h.note(file: SourceHealth.relative(path, root: root))
                     }
                     lock.lock(); anomalousPaths.insert(path); lock.unlock()
                     if attempt > 1 {
@@ -162,11 +205,17 @@ final class SourceReads: @unchecked Sendable {
                 handedOff = true
                 return Data(bytesNoCopy: buffer, count: n, deallocator: .custom { p, _ in p.deallocate() })
             } catch {
-                if isDisconnected(error, root: root) { throw error }
+                if isDisconnected(error, root: root) {
+                    record(root: root) { $0.disconnected = true }
+                    throw error
+                }
                 lastError = error
             }
         }
-        record(root: root) { $0.failedReads += 1 }
+        record(root: root) { h in
+            h.failedReads += 1
+            h.note(file: SourceHealth.relative(path, root: root))
+        }
         lock.lock(); anomalousPaths.insert(path); lock.unlock()
         DebugLog.error("FanOutCopier: source read of \(path) at \(offset) failed \(attempts) attempts, last: \(lastError.localizedDescription)")
         throw lastError
