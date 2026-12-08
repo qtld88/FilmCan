@@ -201,6 +201,60 @@ final class SourceHealthSurfaceTests: XCTestCase {
             XCTFail("a card that reads differently twice stops the run")
         } catch FanOutCopier.Error.sourceCorruption {}
         XCTAssertEqual(service.lastSourceHealth[src.path]?.verdict, .unreliable)
+        XCTAssertEqual(service.lastSourceHealth[src.path]?.files, ["C001.MOV"])
+    }
+
+    private func engineConfig(source: URL, dest: URL, verify: VerifyMode) -> FanOutCopier.Configuration {
+        var cfg = FanOutCopier.Configuration(
+            sources: [source.path],
+            destinations: [DestWriter.Config(destPath: dest.path, displayName: "d1", verifyMode: verify,
+                                             requiresFullFsync: false, chunkSize: nil)],
+            verifyMode: verify, mhlBasePath: nil, dryRun: false, progressHandler: nil)
+        cfg.sourceReadPolicy = SourceReadPolicy(pauses: [0.01, 0.01, 0.01, 0.01])
+        return cfg
+    }
+
+    private func makeCard(_ size: Int) throws -> (URL, URL, URL) {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("sh-engine-\(UUID().uuidString)")
+        let src = tmp.appendingPathComponent("A001"), dest = tmp.appendingPathComponent("d1")
+        try fm.createDirectory(at: src, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+        var bytes = [UInt8](repeating: 0, count: size)
+        bytes.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, $0.count) }
+        try Data(bytes).write(to: src.appendingPathComponent("clip.mov"))
+        return (tmp, src, dest)
+    }
+
+    func test_engine_paranoidSourceMismatch_countsAsFileReadDifferently() async throws {
+        let (tmp, src, dest) = try makeCard(64 * 1024)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        var cfg = engineConfig(source: src, dest: dest, verify: .paranoid)
+        cfg._testCorruptSourceRereadFileNames = ["clip.mov"]
+        let copier = FanOutCopier(config: cfg)
+        do {
+            _ = try await copier.run()
+            XCTFail("source corruption aborts the run")
+        } catch FanOutCopier.Error.sourceCorruption {}
+        let h = try XCTUnwrap(copier.sourceHealth[src.path])
+        XCTAssertEqual(h.filesReadDifferently, 1)
+        XCTAssertEqual(h.files, ["clip.mov"])
+        XCTAssertEqual(h.verdict, .unreliable)
+    }
+
+    func test_engine_pulledCard_flaggedDisconnected_notGood() async throws {
+        let (tmp, src, dest) = try makeCard(40 * 1024 * 1024)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        var cfg = engineConfig(source: src, dest: dest, verify: .fast)
+        cfg._testSourceReadAttempt = { path, offset, _ in
+            if path.hasSuffix("clip.mov"), offset > 0 { throw POSIXError(.ENXIO) }
+        }
+        let copier = FanOutCopier(config: cfg)
+        let results = try await copier.run()
+        XCTAssertFalse(results.allSatisfy(\.success))
+        let h = try XCTUnwrap(copier.sourceHealth[src.path])
+        XCTAssertTrue(h.disconnected)
+        XCTAssertEqual(SourceHealthNotice.notices(for: copier.sourceHealth).map(\.title), ["Card disconnected"])
     }
     #endif
 
@@ -233,6 +287,29 @@ final class SourceHealthSurfaceTests: XCTestCase {
         let text = try XCTUnwrap(PDFDocument(url: url)?.string)
         XCTAssertTrue(text.contains("Failing card"), text)
         XCTAssertTrue(text.contains("C001.MOV"), text)
+    }
+
+    func test_report_longBlock_isNotClipped() throws {
+        // No underscores: PDF text extraction drops the glyph order around them.
+        let files = (0..<12).map { "PRIVATE/M4ROOT/CLIP/LONGFOLDERNAME\($0)/C00\($0)AVERYLONGCLIPNAMEFORTESTING.MXF" }
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date())
+        r.sourceHealth = health { h in
+            h.retriedReads = 12; h.slowReads = 3; h.failedReads = 2; h.spotMismatches = 5
+            h.filesReadDifferently = 4; h.disconnected = true
+            files.forEach { h.note(file: $0) }
+        }
+        var config = BackupConfiguration()
+        config.name = "P"
+        let report = BackupReport.build(result: r, config: config, appVersion: "1")
+        let last = try XCTUnwrap(report.sourceHealthNotices.first?.files.last)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sh-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try BackupReportWriter.render(report, thumbnails: [:], durations: [:], to: url)
+        let text = try XCTUnwrap(PDFDocument(url: url)?.string).replacingOccurrences(of: "\n", with: "")
+        XCTAssertTrue(text.contains("also disconnected"), text)
+        XCTAssertTrue(text.contains("Do not format"), text)
+        XCTAssertTrue(text.contains((last as NSString).lastPathComponent), text)
+        XCTAssertTrue(text.contains("and more"), text)
     }
 
     // MARK: - Notifications
@@ -268,7 +345,12 @@ final class SourceHealthSurfaceTests: XCTestCase {
         r.sourceHealth = health { $0.filesReadDifferently = 1 }
         let msg = NotificationDispatcher.aggregatedMessage(source: card, config: config, results: [r])
         XCTAssertTrue(msg.body.contains("Failing card A001"), msg.body)
-        XCTAssertEqual(msg.verdict, .unreliable)
+        XCTAssertEqual(msg.verdict, "unreliable")
+
+        r.sourceHealth = health { $0.disconnected = true }
+        let pulled = NotificationDispatcher.aggregatedMessage(source: card, config: config, results: [r])
+        XCTAssertEqual(pulled.verdict, "disconnected", "a pulled card is never sent as good")
+        XCTAssertEqual(SourceHealthNotice.label(for: [card: SourceHealth()]), "good")
     }
 }
 

@@ -78,8 +78,7 @@ enum NotificationDispatcher {
                     "AnyFailed": anyFailed ? "true" : "false",
                     "AllSucceeded": allSuccess ? "true" : "false",
                     "TotalBytes": bytesText,
-                    "DestinationCount": "\(results.count)",
-                    "CardHealth": message.cardHealth ?? ""
+                    "DestinationCount": "\(results.count)"
                 ]
             )
         }
@@ -98,7 +97,7 @@ enum NotificationDispatcher {
                     "anyFailed": anyFailed,
                     "allSucceeded": allSuccess,
                     "totalBytes": totalBytes,
-                    "sourceHealth": message.verdict.rawValue,
+                    "sourceHealth": message.verdict,
                     "cardHealth": message.cardHealth ?? "",
                     "destinations": results.map { r in
                         [
@@ -120,8 +119,9 @@ enum NotificationDispatcher {
         var title: String
         var body: String
         var destSummary: String
-        /// Worst card verdict of the run, and the sentence saying so (nil when good).
-        var verdict: SourceHealth.Verdict
+        /// Worst card state of the run (`SourceHealthNotice.label`), and the sentence
+        /// saying so (nil when good).
+        var verdict: String
         var cardHealth: String?
     }
 
@@ -150,7 +150,7 @@ enum NotificationDispatcher {
         if let cardHealth { body += "\n" + cardHealth }
         return AggregatedMessage(title: "\(sourceName) → \(config.name): \(status)", body: body,
                                  destSummary: destSummary,
-                                 verdict: SourceHealthNotice.worstVerdict(health), cardHealth: cardHealth)
+                                 verdict: SourceHealthNotice.label(for: health), cardHealth: cardHealth)
     }
 
     private static func weight(_ h: SourceHealth) -> Int {

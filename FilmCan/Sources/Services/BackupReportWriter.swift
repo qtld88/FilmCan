@@ -209,19 +209,30 @@ enum BackupReportWriter {
         if !notice.files.isEmpty {
             filesLine = "Files: " + notice.files.joined(separator: ", ") + (notice.moreFiles ? ", and more" : "")
         }
-        let height: CGFloat = 8 + 16 + 28 + (filesLine == nil ? 0 : 24) + 4
+        let inner = width - 16
+        // Sized from the wrapped text so the advice and the last file are never cut.
+        func wrappedHeight(_ text: String, size: CGFloat) -> CGFloat {
+            let rect = (text as NSString).boundingRect(
+                with: NSSize(width: inner, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin],
+                attributes: [.font: NSFont.systemFont(ofSize: size)])
+            return ceil(rect.height) + 2
+        }
+        let sentenceH = wrappedHeight(notice.sentence, size: 9)
+        let filesH = filesLine.map { wrappedHeight($0, size: 8) } ?? 0
+        let height = 6 + 16 + sentenceH + filesH + 6
         let box = CGRect(x: margin, y: top, width: width, height: height)
         page.ctx.setFillColor(color.withAlphaComponent(0.08).cgColor)
         page.ctx.fill(box)
         page.ctx.setStrokeColor(color.cgColor)
         page.ctx.setLineWidth(1)
         page.ctx.stroke(box)
-        let inner = width - 16
         var y = page.text("\(notice.title): \(notice.card)", x: margin + 8, y: top + 6, w: inner, h: 16,
                           size: 11, bold: true, color: color)
-        y = page.text(notice.sentence, x: margin + 8, y: y, w: inner, h: 28, size: 9, lineBreak: .byWordWrapping)
+        y = page.text(notice.sentence, x: margin + 8, y: y, w: inner, h: sentenceH, size: 9,
+                      lineBreak: .byWordWrapping)
         if let filesLine {
-            y = page.text(filesLine, x: margin + 8, y: y, w: inner, h: 24, size: 8, color: .darkGray,
+            page.text(filesLine, x: margin + 8, y: y, w: inner, h: filesH, size: 8, color: .darkGray,
                           lineBreak: .byWordWrapping)
         }
         return top + height + 4

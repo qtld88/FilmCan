@@ -41,6 +41,14 @@ struct SourceHealthNotice: Equatable {
         return .good
     }
 
+    /// Machine label for payloads: good, suspect, unreliable, or disconnected when the
+    /// only trouble was a pulled card (never "good" next to a disconnect).
+    static func label(for health: [String: SourceHealth]) -> String {
+        let worst = worstVerdict(health)
+        if worst == .good, health.values.contains(where: \.disconnected) { return "disconnected" }
+        return worst.rawValue
+    }
+
     private static func notice(card: String, _ h: SourceHealth) -> SourceHealthNotice? {
         let level: Level
         switch h.verdict {
