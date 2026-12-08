@@ -116,6 +116,7 @@ actor SiblingDestSource {
         // that does not read back identical is removed.
         try Self.checkOnDisk(path: destURL.path, fileName: fileName, expectedHash: expectedHash,
                              chunkSize: chunkSize)
+        FileDates.copy(from: sourcePath, to: destURL.path)
     }
 
     /// Re-reads `path` with caching off and throws unless its xxh128 is `expectedHash`.

@@ -121,6 +121,17 @@ enum RepairCoordinator {
                 try? await writer.seal()
             }
         }
+        // Folder dates follow the sibling's, set after the manifest so it does not
+        // bump them. The roll folder counts only when it is not the destination root.
+        var siblingFolderByFailed: [String: String] = [:]
+        for e in copied {
+            for pair in FileDates.folderPairs(
+                sourceTop: siblingRoll, destTop: failedRoll,
+                relDir: (e.relPath as NSString).deletingLastPathComponent, includeTop: !relRoll.isEmpty) {
+                siblingFolderByFailed[pair.dest] = pair.source
+            }
+        }
+        FileDates.applyFolderDates(siblingFolderByFailed)
         return perFile
     }
 
