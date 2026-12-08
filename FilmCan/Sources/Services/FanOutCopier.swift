@@ -246,10 +246,10 @@ actor FanOutCopier {
         var rollIdentityHandler: (@Sendable (RollIdentityQuery) async -> Bool)? = nil
         /// Retry pauses and slow-read limit for source reads (not a user setting).
         var sourceReadPolicy = SourceReadPolicy()
-        /// Fast mode re-reads a few pieces of each source file (`SpotCheck`). Not a
-        /// user setting: off only to time the engine without it.
-        var spotCheckSource = true
         #if DEBUG
+        /// Fast mode re-reads a few pieces of each source file (`SpotCheck`). Tests
+        /// only: off to time the engine without it. Always on in release builds.
+        var _testSpotCheckSource = true
         /// Called before every source read attempt; throwing fails that attempt.
         var _testSourceReadAttempt: SourceReads.AttemptHook? = nil
         /// Called after every successful source read; may change the bytes read.
@@ -2172,7 +2172,12 @@ actor FanOutCopier {
         // Fast only: Paranoid re-reads the whole source anyway, Off checks nothing.
         // The windows are hashed from the chunks read below, never read separately. A
         // file no bigger than one window is its own window: its copy-time hash is it.
-        let spotCheck = config.verifyMode == .fast && config.spotCheckSource && sourceLogicalSize > 0
+        #if DEBUG
+        let spotCheckEnabled = config._testSpotCheckSource
+        #else
+        let spotCheckEnabled = true
+        #endif
+        let spotCheck = config.verifyMode == .fast && spotCheckEnabled && sourceLogicalSize > 0
         let wholeFileWindow = spotCheck && sourceLogicalSize <= Int64(SpotCheck.window)
         let sampler: SpotSampler? = (spotCheck && !wholeFileWindow)
             ? SpotSampler(plan: SpotCheck.plan(size: sourceLogicalSize,
@@ -2683,9 +2688,11 @@ actor FanOutCopier {
     /// read differently twice is source corruption; one whose size or mtime moved
     /// since the copy opened it changed during the copy (not counted against the card).
     nonisolated func fastSourceCheck(_ c: CopyResult) async -> FastSourceCheck {
+        // A file that can no longer be stat'ed (dying card, vanished entry) is card
+        // trouble, not a change: only a stamp that moved counts as changed.
         func changedSinceOpen() -> Bool {
-            let now = SourceFileStamp.of(path: c.sourcePath)
-            guard let opened = c.stampAtOpen else { return now?.size != c.sourceLogicalSize }
+            guard let now = SourceFileStamp.of(path: c.sourcePath) else { return false }
+            guard let opened = c.stampAtOpen else { return now.size != c.sourceLogicalSize }
             return now != opened
         }
         var mismatches = 0
@@ -2735,7 +2742,7 @@ actor FanOutCopier {
         do {
             again = try await Self.rereadHashDetached(
                 url: c.sourceURL, chunkSz: c.chunkSz, perfKey: "source re-read",
-                sourceReads: sourceReads, sourceRoot: c.rootPath)
+                sourceReads: sourceReads, sourceRoot: c.rootPath, shouldCancel: config.shouldCancel)
         } catch is CancellationError where config.shouldCancel?() == true {
             return .cancelled
         } catch {
@@ -2936,6 +2943,7 @@ actor FanOutCopier {
         perfKey: String = "verify",
         sourceReads: SourceReads? = nil,
         sourceRoot: String = "",
+        shouldCancel: (@Sendable () -> Bool)? = nil,
         onProgress: (@Sendable (Int64) async -> Void)? = nil
     ) async throws -> String {
         try await Task.detached(priority: .utility) { () async throws -> String in
@@ -2949,6 +2957,8 @@ actor FanOutCopier {
             var lastReported: Int64 = 0
             if let sourceReads {
                 while true {
+                    // Stop ends the re-read at the next chunk, not at the end of the file.
+                    if shouldCancel?() == true { throw CancellationError() }
                     let readStart = DispatchTime.now()
                     guard let data = try await sourceReads.readChunk(
                         fd: handle.fileDescriptor, path: url.path, root: sourceRoot,

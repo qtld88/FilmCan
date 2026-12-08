@@ -143,6 +143,66 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
         }
     }
 
+    /// Offsets read per file name, in order (copy, then spot re-read).
+    private final class OffsetLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var byName: [String: [Int64]] = [:]
+        private var verified: Set<String> = []
+        func add(_ name: String, _ offset: Int64) { lock.lock(); byName[name, default: []].append(offset); lock.unlock() }
+        func of(_ name: String) -> [Int64] { lock.lock(); defer { lock.unlock() }; return byName[name] ?? [] }
+        var first: String? { lock.lock(); defer { lock.unlock() }; return byName.keys.first }
+        func markVerified(_ name: String) { lock.lock(); verified.insert(name); lock.unlock() }
+        var anyVerified: Bool { lock.lock(); defer { lock.unlock() }; return !verified.isEmpty }
+    }
+
+    /// A real run stopped after its first clip, then resumed with a second
+    /// destination: that clip is copied again (to the new drive only) and its spot
+    /// check reads exactly the same pieces as the first run did.
+    func test_stoppedThenResumed_sameClip_sameWindows() async throws {
+        let card = try makeDir("A001")
+        for n in ["a.mov", "b.mov", "c.mov"] {
+            try randomData(clipSize).write(to: card.appendingPathComponent(n))
+        }
+        let d1 = try makeDir("d1"), d2 = try makeDir("d2")
+
+        // Run 1: the first clip copies and verifies; the next clip's first read waits
+        // for that, then the user stops.
+        let run1 = OffsetLog()
+        let firstClip = Victim()
+        let stop = Counter()
+        var cfg1 = config(
+            sources: [card.path], dests: [d1],
+            attempt: { path, offset, attempt in
+                let name = (path as NSString).lastPathComponent
+                run1.add(name, offset)
+                guard attempt == 1, !firstClip.isVictim(name) else { return }
+                let deadline = Date().addingTimeInterval(10)
+                while !run1.anyVerified && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+                _ = stop.bump("stop")
+            })
+        cfg1.shouldCancel = { stop.value("stop") > 0 }
+        cfg1.progressHandler = { p in
+            if p.currentFile.hasPrefix("✓") { run1.markVerified(p.currentFile) }
+        }
+        let results1 = try await FanOutCopier(config: cfg1).run()
+        XCTAssertFalse(try XCTUnwrap(results1.first).success, "run 1 was stopped")
+        let clip = firstClip.name
+        XCTAssertTrue(fm.fileExists(atPath: d1.appendingPathComponent("A001/\(clip)").path))
+
+        // Run 2: resume, with a new destination that still needs every clip.
+        let run2 = OffsetLog()
+        let results2 = try await FanOutCopier(config: config(
+            sources: [card.path], dests: [d1, d2],
+            attempt: { path, offset, _ in run2.add((path as NSString).lastPathComponent, offset) })).run()
+        XCTAssertTrue(results2.allSatisfy(\.success))
+        let r1 = try XCTUnwrap(results2.first { $0.destinationPath == d1.path })
+        XCTAssertEqual(r1.filesTransferred, 2, "d1 resumes: \(clip) is not copied there again")
+
+        let reads1 = run1.of(clip), reads2 = run2.of(clip)
+        XCTAssertGreaterThan(reads1.count, Set(reads1).count, "run 1 re-read some pieces of \(clip)")
+        XCTAssertEqual(reads2, reads1, "same copy reads and the same spot windows in the resumed run")
+    }
+
     // MARK: - Clean run
 
     func test_cleanFastRun_good_extraReadsAreExactlyTheWindows() async throws {
@@ -253,6 +313,31 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
         XCTAssertEqual(h.verdict, .good)
     }
 
+    /// A source the card can no longer stat (dying card, vanished entry) is card
+    /// trouble, never "changed during copy".
+    func test_windowMismatch_sourceGone_isCardFailureNotChange() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let aPath = card.appendingPathComponent("a.mov").path
+        let reads = Counter()
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1],
+            mutate: { path, offset, bytes in
+                guard (path as NSString).lastPathComponent == "a.mov", offset == 0 else { return }
+                if reads.bump("a0") == 2 {
+                    bytes[0] ^= 0xFF
+                    try? FileManager.default.removeItem(atPath: aPath)
+                }
+            }))
+        let results = try await copier.run()
+
+        XCTAssertFalse(fm.fileExists(atPath: d1.appendingPathComponent("A001/a.mov").path))
+        XCTAssertFalse(try XCTUnwrap(results.first).success)
+        let h = try XCTUnwrap(copier.sourceHealth[card.path])
+        XCTAssertEqual(h.spotMismatches, 1, "the differing window counts against the card")
+        XCTAssertEqual(h.verdict, .unreliable)
+    }
+
     // MARK: - Retry anomaly
 
     func test_retriedRead_rehashesThatFileOnly() async throws {
@@ -307,6 +392,33 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
         let r = try XCTUnwrap(results.first)
         XCTAssertFalse(r.success)
         XCTAssertEqual(r.failureReason, .userCancel, "a stop during the spot check is not a verification failure")
+    }
+
+    func test_stopDuringEscalatedFullRehash_stopsWithinTheFile_userCancel() async throws {
+        let card = try makeDir("A001")
+        try randomData(clipSize).write(to: card.appendingPathComponent("a.mov"))
+        let d1 = try makeDir("d1")
+        let state = Counter()
+        var cfg = config(
+            sources: [card.path], dests: [d1],
+            attempt: { path, offset, attempt in
+                guard (path as NSString).lastPathComponent == "a.mov", attempt == 1 else { return }
+                // One retried copy read: the file is re-hashed in full after the copy.
+                if offset > 0, state.bump("fault") == 1 { throw POSIXError(.EIO) }
+                // Offset 0 is read by the copy, the spot check, then the full re-hash.
+                if offset == 0, state.bump("zero") == 3 { _ = state.bump("stop") }
+            })
+        cfg.shouldCancel = { state.value("stop") > 0 }
+        let copier = FanOutCopier(config: cfg)
+        let results = try await copier.run()
+
+        let r = try XCTUnwrap(results.first)
+        XCTAssertFalse(r.success)
+        XCTAssertEqual(r.failureReason, .userCancel)
+        XCTAssertFalse(r.verifiedSourcePaths.contains { $0.hasSuffix("a.mov") })
+        XCTAssertLessThan(bytesRead(copier, card, "a.mov"),
+                          2 * Int64(clipSize) + windowBytes(name: "a.mov", size: clipSize),
+                          "Stop ends the full re-hash at the next chunk, not at the end of the clip")
     }
 
     // MARK: - Paranoid and Off unchanged

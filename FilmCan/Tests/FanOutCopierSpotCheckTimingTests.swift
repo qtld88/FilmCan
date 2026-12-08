@@ -50,7 +50,7 @@ final class FanOutCopierSpotCheckTimingTests: XCTestCase {
             destinations: [DestWriter.Config(destPath: dest.path, displayName: "dest",
                                              verifyMode: .fast, requiresFullFsync: false, chunkSize: nil)],
             verifyMode: .fast, mhlBasePath: nil, dryRun: false, progressHandler: nil)
-        cfg.spotCheckSource = spot
+        cfg._testSpotCheckSource = spot
         let started = Date()
         let results = try await FanOutCopier(config: cfg).run()
         let elapsed = Date().timeIntervalSince(started)

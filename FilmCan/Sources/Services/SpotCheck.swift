@@ -28,6 +28,7 @@ enum SpotCheck {
         let want = min(count, min(64, 2 + UInt64(size) / (512 << 20)))
         var rng = UInt64(14_695_981_039_346_656_037)
         for b in seed.utf8 { rng = (rng ^ UInt64(b)) &* 1_099_511_628_211 }
+        if rng == 0 { rng = 1 }   // xorshift never leaves 0
         var picked: Set<UInt64> = [0]
         while UInt64(picked.count) < want {
             rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17
