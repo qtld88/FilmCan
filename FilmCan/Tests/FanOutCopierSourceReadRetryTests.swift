@@ -107,9 +107,11 @@ final class FanOutCopierSourceReadRetryTests: XCTestCase {
         let card = try makeCard()
         let d1 = try makeDir("d1")
         let log = ReadLog()
-        // Default policy here: the real 5 s slow-read limit.
-        let copier = FanOutCopier(config: config(
-            sources: [card.path], dests: [d1], verify: .fast, log: log, policy: SourceReadPolicy()))
+        // Default policy here: the real 5 s slow-read limit. Spot check off: this
+        // counts the copy pass only (FanOutCopierSpotCheckTests counts the windows).
+        var cfg = config(sources: [card.path], dests: [d1], verify: .fast, log: log, policy: SourceReadPolicy())
+        cfg.spotCheckSource = false
+        let copier = FanOutCopier(config: cfg)
         let results = try await copier.run()
 
         XCTAssertTrue(results.allSatisfy(\.success))

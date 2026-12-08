@@ -55,24 +55,54 @@ struct SourceReadPolicy: Sendable {
 final class SourceReads: @unchecked Sendable {
     /// Called before each attempt; throwing makes that attempt fail. Test seam.
     typealias AttemptHook = @Sendable (_ path: String, _ offset: Int64, _ attempt: Int) throws -> Void
+    /// Called after a successful read with the bytes read; may change them, as a
+    /// failing card returning wrong data would. Test seam.
+    typealias ReadMutator = @Sendable (_ path: String, _ offset: Int64, _ bytes: UnsafeMutableRawBufferPointer) -> Void
 
     let policy: SourceReadPolicy
     private let attemptHook: AttemptHook?
+    private let readMutator: ReadMutator?
     private let shouldCancel: (@Sendable () -> Bool)?
     private let lock = NSLock()
     private var health: [String: SourceHealth] = [:]
+    /// Files with a retried, slow or failed read this run: their whole source is
+    /// read again in Fast (a per-root count cannot say which file it was).
+    private var anomalousPaths: Set<String> = []
+    #if DEBUG
+    private var bytesByPath: [String: Int64] = [:]
+    #endif
 
-    init(policy: SourceReadPolicy, shouldCancel: (@Sendable () -> Bool)?, attemptHook: AttemptHook? = nil) {
+    init(policy: SourceReadPolicy, shouldCancel: (@Sendable () -> Bool)?,
+         attemptHook: AttemptHook? = nil, readMutator: ReadMutator? = nil) {
         self.policy = policy
         self.shouldCancel = shouldCancel
         self.attemptHook = attemptHook
+        self.readMutator = readMutator
     }
 
     /// Forgets every count; each root starts `good`.
     func reset(roots: [String]) {
         lock.lock(); defer { lock.unlock() }
         health = Dictionary(roots.map { ($0, SourceHealth()) }, uniquingKeysWith: { a, _ in a })
+        anomalousPaths.removeAll()
+        #if DEBUG
+        bytesByPath.removeAll()
+        #endif
     }
+
+    /// True once a read of `path` needed a retry, was slow, or failed every attempt.
+    func hadAnomaly(path: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return anomalousPaths.contains(path)
+    }
+
+    #if DEBUG
+    /// Bytes successfully read per file path this run (tests count extra reads).
+    var bytesReadByPath: [String: Int64] {
+        lock.lock(); defer { lock.unlock() }
+        return bytesByPath
+    }
+    #endif
 
     var snapshot: [String: SourceHealth] {
         lock.lock(); defer { lock.unlock() }
@@ -114,11 +144,16 @@ final class SourceReads: @unchecked Sendable {
                 try attemptHook?(path, offset, attempt)
                 let n = try Self.preadFully(fd, buffer, count, offset)
                 let seconds = Double(DispatchTime.now().uptimeNanoseconds &- started) / 1e9
+                if n > 0 { readMutator?(path, offset, UnsafeMutableRawBufferPointer(start: buffer, count: n)) }
+                #if DEBUG
+                lock.lock(); bytesByPath[path, default: 0] += Int64(n); lock.unlock()
+                #endif
                 if seconds > policy.slowReadSeconds || attempt > 1 {
                     record(root: root) { h in
                         if seconds > policy.slowReadSeconds { h.slowReads += 1 }
                         if attempt > 1 { h.retriedReads += 1 }
                     }
+                    lock.lock(); anomalousPaths.insert(path); lock.unlock()
                     if attempt > 1 {
                         DebugLog.warn("FanOutCopier: source read of \(path) at \(offset) worked at attempt \(attempt) after: \(lastError.localizedDescription)")
                     }
@@ -132,6 +167,7 @@ final class SourceReads: @unchecked Sendable {
             }
         }
         record(root: root) { $0.failedReads += 1 }
+        lock.lock(); anomalousPaths.insert(path); lock.unlock()
         DebugLog.error("FanOutCopier: source read of \(path) at \(offset) failed \(attempts) attempts, last: \(lastError.localizedDescription)")
         throw lastError
     }

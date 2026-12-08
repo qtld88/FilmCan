@@ -182,6 +182,10 @@ struct CopyResult: Sendable {
     /// file (each writer result is a failure); the verify lane skips it and the
     /// failure is per file, never a run-level throw.
     var sourceReadError: String? = nil
+    /// Fast mode: pieces hashed during the copy, read again by the verify lane.
+    var spotWindows: [SpotWindow] = []
+    /// Size and mtime when the copy opened the source (tells "changed during copy").
+    var stampAtOpen: SourceFileStamp? = nil
 }
 
 /// Set by the source reader BEFORE it finishes the writer channels, read by each
@@ -242,9 +246,14 @@ actor FanOutCopier {
         var rollIdentityHandler: (@Sendable (RollIdentityQuery) async -> Bool)? = nil
         /// Retry pauses and slow-read limit for source reads (not a user setting).
         var sourceReadPolicy = SourceReadPolicy()
+        /// Fast mode re-reads a few pieces of each source file (`SpotCheck`). Not a
+        /// user setting: off only to time the engine without it.
+        var spotCheckSource = true
         #if DEBUG
         /// Called before every source read attempt; throwing fails that attempt.
         var _testSourceReadAttempt: SourceReads.AttemptHook? = nil
+        /// Called after every successful source read; may change the bytes read.
+        var _testSourceReadMutate: SourceReads.ReadMutator? = nil
         var _testForceDestReadHashNil: Bool = false
         /// Called when a destination re-read starts (after any settle), with the time
         /// the file was written. Lets tests prove the settle guarantee.
@@ -862,11 +871,14 @@ actor FanOutCopier {
         self.config = config
         #if DEBUG
         let attemptHook = config._testSourceReadAttempt
+        let readMutator = config._testSourceReadMutate
         #else
         let attemptHook: SourceReads.AttemptHook? = nil
+        let readMutator: SourceReads.ReadMutator? = nil
         #endif
         self.sourceReads = SourceReads(
-            policy: config.sourceReadPolicy, shouldCancel: config.shouldCancel, attemptHook: attemptHook)
+            policy: config.sourceReadPolicy, shouldCancel: config.shouldCancel,
+            attemptHook: attemptHook, readMutator: readMutator)
     }
 
     /// Pure space check: sums each volume's demand across the destinations that
@@ -2156,6 +2168,17 @@ actor FanOutCopier {
         var sourceHash: String?
         var sourceError: (any Swift.Error)?
         var deadDests: Set<String> = []
+        var stampAtOpen: SourceFileStamp?
+        // Fast only: Paranoid re-reads the whole source anyway, Off checks nothing.
+        // The windows are hashed from the chunks read below, never read separately. A
+        // file no bigger than one window is its own window: its copy-time hash is it.
+        let spotCheck = config.verifyMode == .fast && config.spotCheckSource && sourceLogicalSize > 0
+        let wholeFileWindow = spotCheck && sourceLogicalSize <= Int64(SpotCheck.window)
+        let sampler: SpotSampler? = (spotCheck && !wholeFileWindow)
+            ? SpotSampler(plan: SpotCheck.plan(size: sourceLogicalSize,
+                                               seed: SpotCheck.seed(name: sourceName, size: sourceLogicalSize)),
+                          size: sourceLogicalSize)
+            : nil
         do {
             let sourceHandle = try FileHandle(forReadingFrom: sourceURL)
             // F_NOCACHE: the source is read once and never re-read on this path
@@ -2166,6 +2189,7 @@ actor FanOutCopier {
             // some prefetch on the descriptor; sequential throughput stays high.
             _ = fcntl(sourceHandle.fileDescriptor, F_NOCACHE, 1)
             defer { try? sourceHandle.close() }
+            stampAtOpen = SourceFileStamp.of(fd: sourceHandle.fileDescriptor)
 
             guard let sourceHasher = XXH128StreamingHasher() else {
                 throw Error.sourceReadFailed("xxhash unavailable for \(sourcePath)")
@@ -2209,6 +2233,7 @@ actor FanOutCopier {
                 ) {
                     sourceHasher.update(data: chunkData)
                 }
+                sampler?.feed(offset: readOffset - Int64(chunkData.count), chunk: chunkData)
 
                 let chunk = Chunk(data: chunkData)
                 for (destPath, channel) in channels where !deadDests.contains(destPath) {
@@ -2265,7 +2290,11 @@ actor FanOutCopier {
             rootName: rootName,
             rootPath: rootPath,
             srcMtime: srcMtime,
-            sourceReadError: readFailure
+            sourceReadError: readFailure,
+            spotWindows: wholeFileWindow
+                ? sourceHash.map { [SpotWindow(offset: 0, length: Int(sourceLogicalSize), hash: $0)] } ?? []
+                : sampler?.windows ?? [],
+            stampAtOpen: stampAtOpen
         )
     }
 
@@ -2461,6 +2490,16 @@ actor FanOutCopier {
             }
         }
 
+        // Fast only: read the spot windows again and, at the first doubt, the whole
+        // source file. Runs alongside the destination re-reads (other drives), so the
+        // verify lane takes the longer of the two, not their sum; its outcome is
+        // applied before any destination result is.
+        let spotCheck: Task<FastSourceCheck, Never>? =
+            (config.verifyMode == .fast
+             && c.writerResults.contains(where: { $0.success && $0.filesTransferred > 0 }))
+            ? Task { await self.fastSourceCheck(c) } : nil
+        var spotOutcome = FastSourceCheck.ok
+
         // Re-read every destination from disk (fast AND paranoid) and compare to
         // the copy-time source hash. Fast skips source re-read above but must still
         // verify the written bytes aren't corrupted on disk.
@@ -2547,6 +2586,14 @@ actor FanOutCopier {
                         return (destPath, hash)
                     }
                 }
+                if let spotCheck {
+                    spotOutcome = await spotCheck.value
+                    if spotOutcome != .ok {
+                        // The file fails as a whole below: drop the destination hashes.
+                        for await _ in group {}
+                        return
+                    }
+                }
                 for await (destPath, hash) in group {
                     let hashMatchesExpected = hash == c.verifiedSourceHash
                     if let h = hash, h != c.verifiedSourceHash {
@@ -2597,12 +2644,134 @@ actor FanOutCopier {
             }
         }
 
+        switch spotOutcome {
+        case .ok:
+            break
+        case .cancelled:
+            let cancelled = await emitCancelled()
+            return PerSourceOutcome(
+                sourcePath: c.sourcePath, writerResults: c.writerResults,
+                verifyFailedDestPaths: verifyFailed, sourceCorrupted: false,
+                cancelledDestPaths: cancelled.subtracting(verifyFailed)
+            )
+        case .changedDuringCopy:
+            // Not the card's fault: the file fails and the next run copies it again.
+            DebugLog.warn("FanOutCopier: \(c.sourcePath) changed on the source while it was copied")
+            verifyFailed.formUnion(await failSourceFile(c, message: "Source changed during copy — retry"))
+        case .unreadable:
+            verifyFailed.formUnion(await failSourceFile(c, message: "Source re-read failed — retry"))
+        case .readDifferently:
+            corrupted = true
+            verifyFailed.formUnion(await failSourceFile(c, message: "Source read error — retry"))
+        }
+
         return PerSourceOutcome(
             sourcePath: c.sourcePath,
             writerResults: c.writerResults,
             verifyFailedDestPaths: verifyFailed,
             sourceCorrupted: corrupted
         )
+    }
+
+    enum FastSourceCheck: Equatable {
+        case ok, cancelled, changedDuringCopy, unreadable, readDifferently
+    }
+
+    /// Fast mode's source check for one copied file. Re-reads the spot windows; then
+    /// re-hashes the whole file when a window differed, when a read of this file was
+    /// retried, slow or failed, or when the card is already `unreliable`. A file that
+    /// read differently twice is source corruption; one whose size or mtime moved
+    /// since the copy opened it changed during the copy (not counted against the card).
+    nonisolated func fastSourceCheck(_ c: CopyResult) async -> FastSourceCheck {
+        func changedSinceOpen() -> Bool {
+            let now = SourceFileStamp.of(path: c.sourcePath)
+            guard let opened = c.stampAtOpen else { return now?.size != c.sourceLogicalSize }
+            return now != opened
+        }
+        var mismatches = 0
+        if !c.spotWindows.isEmpty {
+            let handle: FileHandle
+            do {
+                handle = try FileHandle(forReadingFrom: c.sourceURL)
+            } catch {
+                if changedSinceOpen() { return .changedDuringCopy }
+                if !sourceReads.isDisconnected(error, root: c.rootPath) {
+                    sourceReads.record(root: c.rootPath) { $0.failedReads += 1 }
+                }
+                return .unreadable
+            }
+            defer { try? handle.close() }
+            _ = fcntl(handle.fileDescriptor, F_NOCACHE, 1)
+            for w in c.spotWindows {
+                let again: Data?
+                do {
+                    again = try await sourceReads.readChunk(
+                        fd: handle.fileDescriptor, path: c.sourcePath, root: c.rootPath,
+                        offset: w.offset, count: w.length)
+                } catch is CancellationError where config.shouldCancel?() == true {
+                    return .cancelled
+                } catch {
+                    if changedSinceOpen() { return .changedDuringCopy }
+                    if sourceReads.isDisconnected(error, root: c.rootPath) { return .unreadable }
+                    break   // Counted as a failed read: the whole file is read again below.
+                }
+                guard let again, again.count == w.length, SpotCheck.hash(again)?.hexString == w.hash else {
+                    if changedSinceOpen() { return .changedDuringCopy }
+                    mismatches += 1
+                    continue
+                }
+            }
+            if mismatches > 0 {
+                sourceReads.record(root: c.rootPath) { $0.spotMismatches += mismatches }
+                DebugLog.error("FanOutCopier: \(mismatches) of \(c.spotWindows.count) pieces of \(c.sourcePath) read differently the second time")
+            }
+        }
+        let escalate = mismatches > 0
+            || sourceReads.hadAnomaly(path: c.sourcePath)
+            || sourceReads.snapshot[c.rootPath]?.verdict == .unreliable
+        guard escalate else { return .ok }
+
+        let again: String?
+        do {
+            again = try await Self.rereadHashDetached(
+                url: c.sourceURL, chunkSz: c.chunkSz, perfKey: "source re-read",
+                sourceReads: sourceReads, sourceRoot: c.rootPath)
+        } catch is CancellationError where config.shouldCancel?() == true {
+            return .cancelled
+        } catch {
+            DebugLog.error("FanOutCopier: source re-read failed for \(c.sourcePath): \(error.localizedDescription)")
+            again = nil
+        }
+        if again == c.verifiedSourceHash { return .ok }
+        if changedSinceOpen() { return .changedDuringCopy }
+        guard again != nil else { return .unreadable }
+        sourceReads.record(root: c.rootPath) { $0.filesReadDifferently += 1 }
+        DebugLog.error("FanOutCopier: \(c.sourcePath) read differently the second time: no copy of it can be trusted")
+        return .readDifferently
+    }
+
+    /// Fails one source file on every destination that has it: deletes only the
+    /// copies this run wrote and flips each card red. Returns those destinations.
+    nonisolated private func failSourceFile(_ c: CopyResult, message: String) async -> Set<String> {
+        var failed: Set<String> = []
+        for r in c.writerResults where r.success && r.filesTransferred > 0 {
+            if r.wroteFileThisRun { try? FileManager.default.removeItem(atPath: r.writtenFilePath) }
+            failed.insert(r.destPath)
+            await clearVerifyInFlight(destPath: r.destPath)
+            let dTotal = c.bytesTotalByDest[r.destPath] ?? c.totalBytesAllSources
+            var prog = DestProgress(
+                id: r.destPath, displayName: (r.destPath as NSString).lastPathComponent,
+                status: .failed(.verify), bytesTotal: dTotal,
+                filesTotal: c.filesTotalByDest[r.destPath] ?? c.totalSources, verifyMode: r.verifyMode)
+            prog.bytesCompleted = await finalizedBytesForDest(r.destPath)
+            prog.filesCompleted = await completedFilesForDest(r.destPath)
+            prog.verifyBytesTotal = r.verifyMode == .off ? 0 : dTotal
+            prog.verifyBytesCompleted = await verifiedBytesForDest(r.destPath)
+            prog.currentFile = message
+            prog.filesSkipped = c.skippedByDest[r.destPath] ?? 0
+            config.progressHandler?(prog)
+        }
+        return failed
     }
 
     // Combined-throughput speed/ETA per destination.

@@ -1,0 +1,332 @@
+import XCTest
+@testable import FilmCan
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts: [String: Int] = [:]
+    func bump(_ key: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        counts[key, default: 0] += 1
+        return counts[key]!
+    }
+    func value(_ key: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return counts[key, default: 0]
+    }
+}
+
+/// The first file name offered becomes the victim; counts its reads.
+private final class Victim: @unchecked Sendable {
+    private let lock = NSLock()
+    private var chosen: String?
+    private var reads = 0
+    func isVictim(_ name: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if chosen == nil { chosen = name }
+        return chosen == name
+    }
+    func bump() -> Int { lock.lock(); defer { lock.unlock() }; reads += 1; return reads }
+    var name: String { lock.lock(); defer { lock.unlock() }; return chosen ?? "" }
+}
+
+/// Fast mode re-reads a few pieces of each source file and, at the first doubt, the
+/// whole file. Real temp dirs; faults go through the engine's source read seams.
+final class FanOutCopierSpotCheckTests: XCTestCase {
+
+    var tmpDir: URL!
+    private let fm = FileManager.default
+    private let fastPolicy = SourceReadPolicy(pauses: [0.01, 0.01, 0.01, 0.01])
+    private let clipSize = 40 * 1024 * 1024
+
+    override func setUp() async throws {
+        tmpDir = fm.temporaryDirectory.appendingPathComponent("fanout-spot-\(UUID().uuidString)")
+        try fm.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        if let tmpDir { try? fm.removeItem(at: tmpDir) }
+    }
+
+    // MARK: - Helpers
+
+    private func randomData(_ count: Int) -> Data {
+        var bytes = [UInt8](repeating: 0, count: count)
+        bytes.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, $0.count) }
+        return Data(bytes)
+    }
+
+    private func makeDir(_ name: String) throws -> URL {
+        let u = tmpDir.appendingPathComponent(name)
+        try fm.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+
+    /// A card with two multi-chunk clips and one small file.
+    private func makeCard() throws -> URL {
+        let card = try makeDir("A001")
+        try randomData(clipSize).write(to: card.appendingPathComponent("a.mov"))
+        try randomData(clipSize).write(to: card.appendingPathComponent("b.mov"))
+        try randomData(256 * 1024).write(to: card.appendingPathComponent("small.mov"))
+        return card
+    }
+
+    private func config(sources: [String], dests: [URL], verify: VerifyMode = .fast,
+                        attempt: SourceReads.AttemptHook? = nil,
+                        mutate: SourceReads.ReadMutator? = nil) -> FanOutCopier.Configuration {
+        var cfg = FanOutCopier.Configuration(
+            sources: sources,
+            destinations: dests.map {
+                DestWriter.Config(destPath: $0.path, displayName: $0.lastPathComponent,
+                                  verifyMode: verify, requiresFullFsync: false, chunkSize: nil)
+            },
+            verifyMode: verify,
+            mhlBasePath: nil,
+            dryRun: false,
+            progressHandler: nil
+        )
+        cfg.sourceReadPolicy = fastPolicy
+        cfg._testSourceReadAttempt = attempt
+        cfg._testSourceReadMutate = mutate
+        return cfg
+    }
+
+    private func windowBytes(name: String, size: Int) -> Int64 {
+        let s = Int64(size)
+        return SpotCheck.plan(size: s, seed: SpotCheck.seed(name: name, size: s))
+            .reduce(0) { $0 + Int64(SpotCheck.length(of: $1, size: s)) }
+    }
+
+    private func bytesRead(_ copier: FanOutCopier, _ card: URL, _ name: String) -> Int64 {
+        // The engine reads sources by their resolved path (/private/var/...).
+        let wanted = card.appendingPathComponent(name).resolvingSymlinksInPath().path
+        return copier.sourceReads.bytesReadByPath.first {
+            URL(fileURLWithPath: $0.key).resolvingSymlinksInPath().path == wanted
+        }?.value ?? 0
+    }
+
+    // MARK: - Plan
+
+    func test_plan_deterministic_firstWindowAlways_capped() {
+        let gib: Int64 = 1 << 30
+        let a = SpotCheck.plan(size: gib, seed: SpotCheck.seed(name: "A001/C0001.MXF", size: gib))
+        let b = SpotCheck.plan(size: gib, seed: SpotCheck.seed(name: "A001/C0001.MXF", size: gib))
+        XCTAssertEqual(a, b, "same path and size pick the same windows (resume)")
+        XCTAssertEqual(a.first, 0, "the first window is always checked")
+        XCTAssertEqual(a.count, 4, "1 GiB: 2 + 1 GiB / 512 MiB windows")
+        XCTAssertEqual(a, Array(Set(a)).sorted())
+        XCTAssertTrue(a.allSatisfy { $0 % Int64(SpotCheck.window) == 0 && $0 < gib })
+        let other = SpotCheck.plan(size: gib, seed: SpotCheck.seed(name: "A001/C0002.MXF", size: gib))
+        XCTAssertNotEqual(a, other, "another file gets other windows")
+
+        let huge: Int64 = 200 << 30
+        XCTAssertEqual(SpotCheck.plan(size: huge, seed: "x").count, 64, "at most 64 windows")
+        XCTAssertEqual(SpotCheck.plan(size: 300 * 1024, seed: "x"), [0], "a small file is one window")
+        XCTAssertEqual(SpotCheck.plan(size: 0, seed: "x"), [])
+    }
+
+    func test_sampler_windowSpanningTwoChunks_matchesDirectHash() throws {
+        let size = 5 * 1024 * 1024 + 123
+        let bytes = randomData(size)
+        let plan = SpotCheck.plan(size: Int64(size), seed: "s")
+        let sampler = SpotSampler(plan: plan, size: Int64(size))
+        let chunk = 1_500_000   // not a multiple of the window
+        var off = 0
+        while off < size {
+            let n = min(chunk, size - off)
+            sampler.feed(offset: Int64(off), chunk: bytes.subdata(in: off..<(off + n)))
+            off += n
+        }
+        XCTAssertEqual(sampler.windows.map(\.offset), plan)
+        for w in sampler.windows {
+            let direct = SpotCheck.hash(bytes.subdata(in: Int(w.offset)..<(Int(w.offset) + w.length)))
+            XCTAssertEqual(w.hash, direct?.hexString)
+        }
+    }
+
+    // MARK: - Clean run
+
+    func test_cleanFastRun_good_extraReadsAreExactlyTheWindows() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1"), d2 = try makeDir("d2")
+        let copier = FanOutCopier(config: config(sources: [card.path], dests: [d1, d2]))
+        let results = try await copier.run()
+
+        XCTAssertTrue(results.allSatisfy(\.success))
+        XCTAssertEqual(copier.sourceHealth[card.path], SourceHealth())
+        XCTAssertEqual(copier.sourceHealth[card.path]?.verdict, .good)
+        for (name, size) in [("a.mov", clipSize), ("b.mov", clipSize), ("small.mov", 256 * 1024)] {
+            XCTAssertEqual(bytesRead(copier, card, name), Int64(size) + windowBytes(name: name, size: size),
+                           "\(name): one copy read plus the spot windows, nothing more")
+        }
+    }
+
+    // MARK: - Window mismatch
+
+    func test_windowMismatch_escalates_fileFailsOnAllDests_unreliable() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1"), d2 = try makeDir("d2")
+        // A file the run did not write: must survive the corruption clean-up.
+        try Data("keep".utf8).write(to: d1.appendingPathComponent("keep.txt"))
+        // The first clip copied is the bad one, so the other is checked after it.
+        let victim = Victim()
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1, d2],
+            mutate: { path, offset, bytes in
+                let name = (path as NSString).lastPathComponent
+                guard ["a.mov", "b.mov"].contains(name), offset == 0 else { return }
+                // Every read of its first window after the copy's returns other bytes.
+                if victim.isVictim(name), victim.bump() > 1 { bytes[0] ^= 0xFF }
+            }))
+        do {
+            _ = try await copier.run()
+            XCTFail("a file that reads differently twice is source corruption")
+        } catch FanOutCopier.Error.sourceCorruption(let path) {
+            XCTAssertTrue(path.hasSuffix(victim.name))
+        }
+        let bad = victim.name, good = bad == "a.mov" ? "b.mov" : "a.mov"
+        for d in [d1, d2] {
+            XCTAssertFalse(fm.fileExists(atPath: d.appendingPathComponent("A001/\(bad)").path),
+                           "no copy of \(bad) is trusted at \(d.lastPathComponent)")
+            XCTAssertTrue(fm.fileExists(atPath: d.appendingPathComponent("A001/\(good)").path))
+        }
+        XCTAssertTrue(fm.fileExists(atPath: d1.appendingPathComponent("keep.txt").path))
+        XCTAssertEqual(bytesRead(copier, card, good),
+                       2 * Int64(clipSize) + windowBytes(name: good, size: clipSize),
+                       "once the card is unreliable, every remaining file is read again in full")
+        let h = try XCTUnwrap(copier.sourceHealth[card.path])
+        XCTAssertEqual(h.spotMismatches, 1)
+        XCTAssertEqual(h.filesReadDifferently, 1)
+        XCTAssertEqual(h.verdict, .unreliable)
+    }
+
+    /// One window read wrong once, but the full second read matches the copy: the copy
+    /// stands, the card is still reported unreliable.
+    func test_windowMismatchOnce_fullRereadMatches_fileKept_unreliable() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let reads = Counter()
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1],
+            mutate: { path, offset, bytes in
+                guard (path as NSString).lastPathComponent == "a.mov", offset == 0 else { return }
+                if reads.bump("a0") == 2 { bytes[0] ^= 0xFF }
+            }))
+        let results = try await copier.run()
+        XCTAssertTrue(results.allSatisfy(\.success))
+        XCTAssertTrue(fm.fileExists(atPath: d1.appendingPathComponent("A001/a.mov").path))
+        let h = try XCTUnwrap(copier.sourceHealth[card.path])
+        XCTAssertEqual(h.spotMismatches, 1)
+        XCTAssertEqual(h.filesReadDifferently, 0)
+        XCTAssertEqual(h.verdict, .unreliable)
+    }
+
+    // MARK: - Changed during copy
+
+    func test_changedDuringCopy_classifiedApart_fileFails_noRunAbort() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1"), d2 = try makeDir("d2")
+        let aPath = card.appendingPathComponent("a.mov").path
+        let reads = Counter()
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1, d2],
+            mutate: { path, offset, bytes in
+                guard (path as NSString).lastPathComponent == "a.mov", offset == 0 else { return }
+                if reads.bump("a0") == 2 {
+                    // Someone rewrote the file while it was copied.
+                    bytes[0] ^= 0xFF
+                    try? FileManager.default.setAttributes(
+                        [.modificationDate: Date().addingTimeInterval(3600)], ofItemAtPath: aPath)
+                }
+            }))
+        let results = try await copier.run()
+
+        for d in [d1, d2] {
+            XCTAssertFalse(fm.fileExists(atPath: d.appendingPathComponent("A001/a.mov").path))
+            XCTAssertTrue(fm.fileExists(atPath: d.appendingPathComponent("A001/b.mov").path))
+            let r = try XCTUnwrap(results.first { $0.destinationPath == d.path })
+            XCTAssertFalse(r.success)
+            XCTAssertFalse(r.verifiedSourcePaths.contains { $0.hasSuffix("a.mov") })
+        }
+        let h = try XCTUnwrap(copier.sourceHealth[card.path])
+        XCTAssertEqual(h.spotMismatches, 0, "a file that changed is not the card's fault")
+        XCTAssertEqual(h.filesReadDifferently, 0)
+        XCTAssertEqual(h.verdict, .good)
+    }
+
+    // MARK: - Retry anomaly
+
+    func test_retriedRead_rehashesThatFileOnly() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let faults = Counter()
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1],
+            attempt: { path, offset, attempt in
+                if (path as NSString).lastPathComponent == "a.mov", offset > 0, attempt == 1,
+                   faults.bump("a") == 1 {
+                    throw POSIXError(.EIO)
+                }
+            }))
+        let results = try await copier.run()
+
+        XCTAssertTrue(results.allSatisfy(\.success))
+        let h = try XCTUnwrap(copier.sourceHealth[card.path])
+        XCTAssertEqual(h.retriedReads, 1)
+        XCTAssertEqual(h.verdict, .suspect)
+        XCTAssertEqual(bytesRead(copier, card, "a.mov"),
+                       2 * Int64(clipSize) + windowBytes(name: "a.mov", size: clipSize),
+                       "the file with the retried read is read again in full")
+        XCTAssertEqual(bytesRead(copier, card, "b.mov"),
+                       Int64(clipSize) + windowBytes(name: "b.mov", size: clipSize),
+                       "a suspect card does not re-read the other files")
+    }
+
+    // MARK: - Stop
+
+    func test_stopDuringSpotReread_isCancelledNotVerifyFailure() async throws {
+        let card = try makeDir("A001")
+        try randomData(256 * 1024).write(to: card.appendingPathComponent("only.mov"))
+        let d1 = try makeDir("d1")
+        let stopped = Counter()
+        var cfg = config(
+            sources: [card.path], dests: [d1],
+            attempt: { path, offset, attempt in
+                // First read of offset 0 is the copy; the second is the spot re-read.
+                if (path as NSString).lastPathComponent == "only.mov", offset == 0, attempt == 1,
+                   stopped.bump("reads") == 2 {
+                    _ = stopped.bump("stop")
+                    throw POSIXError(.EIO)
+                }
+            })
+        cfg.sourceReadPolicy = SourceReadPolicy(pauses: [5, 5, 5, 5])
+        cfg.shouldCancel = { stopped.value("stop") > 0 }
+        let started = Date()
+        let results = try await FanOutCopier(config: cfg).run()
+
+        XCTAssertLessThan(Date().timeIntervalSince(started), 4, "Stop cuts the pause short")
+        let r = try XCTUnwrap(results.first)
+        XCTAssertFalse(r.success)
+        XCTAssertEqual(r.failureReason, .userCancel, "a stop during the spot check is not a verification failure")
+    }
+
+    // MARK: - Paranoid and Off unchanged
+
+    func test_paranoid_noSpotWindows_wholeSourceReadTwice() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let copier = FanOutCopier(config: config(sources: [card.path], dests: [d1], verify: .paranoid))
+        let results = try await copier.run()
+        XCTAssertTrue(results.allSatisfy(\.success))
+        XCTAssertEqual(bytesRead(copier, card, "a.mov"), 2 * Int64(clipSize))
+        XCTAssertEqual(copier.sourceHealth[card.path]?.verdict, .good)
+    }
+
+    func test_off_noSpotCheck_sourceReadOnce() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let copier = FanOutCopier(config: config(sources: [card.path], dests: [d1], verify: .off))
+        let results = try await copier.run()
+        XCTAssertTrue(results.allSatisfy(\.success))
+        XCTAssertEqual(bytesRead(copier, card, "a.mov"), Int64(clipSize))
+    }
+}
