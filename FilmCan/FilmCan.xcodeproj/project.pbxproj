@@ -260,11 +260,13 @@
 		CF26D25B0D58A7227FCA5275 /* HashListWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 493E9CCA8A02D3E16ADEB97C /* HashListWriter.swift */; };
 		CF270F3E16F920DF0AB03F0D /* RollNumbererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CB2FEED3ADED863693BF380 /* RollNumbererTests.swift */; };
 		CFC88464B146F97B0339EB3A /* OptionsShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = E92942B1079C0E1E3FE6545A /* OptionsShared.swift */; };
+		D0047B62FF2F8930991B5061 /* ReportExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA7294BEDCB4B669373D00B /* ReportExportTests.swift */; };
 		D069F149207D3A7743780846 /* RollFolderField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F89693E77483EB4B517F982 /* RollFolderField.swift */; };
 		D3EA072D2E95C262F7C2657C /* TransferService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA563679AEE01B0FF5D12CB7 /* TransferService.swift */; };
 		D47E728059ADB04425CEED13 /* GenericRollNamingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35AF87D9E18429C2AF51291C /* GenericRollNamingTests.swift */; };
 		D4A34195B903A7F572296066 /* RepairCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3508A68EC6274A181D2B6E /* RepairCoordinator.swift */; };
 		D4D1CA5AB6031337836735E1 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75DFBCD664B68D864309A2C9 /* KeychainStore.swift */; };
+		D58BD5FB0C56E5B0B42490DF /* BackupReportExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC8F5C1419B963750681477E /* BackupReportExport.swift */; };
 		D7A83C90CEDD75D5EA772503 /* FailedDestRetryPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CB447055BB58FF19A4C7992 /* FailedDestRetryPanel.swift */; };
 		D7A83CF121B3D61390AF5391 /* DestResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7BCF3596001402A6F510FC /* DestResult.swift */; };
 		D8F87EE9078D7D13575CD694 /* RollIdentityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A85B74290F6644A739120F6 /* RollIdentityTests.swift */; };
@@ -450,6 +452,7 @@
 		69275D7B8B574E36B94814D5 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		69F0BE9B53DE291CB6F404FE /* EjectButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EjectButton.swift; sourceTree = "<group>"; };
 		6A9D8D70328C2CB09CE64786 /* QuickCopyViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCopyViews.swift; sourceTree = "<group>"; };
+		6BA7294BEDCB4B669373D00B /* ReportExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportExportTests.swift; sourceTree = "<group>"; };
 		6BC949E75917E6C3C40A2B73 /* QuickCopyFormModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCopyFormModelTests.swift; sourceTree = "<group>"; };
 		6C58BD6BBAE45AB2BED7FDAA /* DestStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DestStatus.swift; sourceTree = "<group>"; };
 		6D1A5B5BDD573D20E4EF6A03 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
@@ -619,6 +622,7 @@
 		EB457DCE07BC5C884750E430 /* UIStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIStrings.swift; sourceTree = "<group>"; };
 		EBB6359ACF7DA049CFE7822F /* CatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogView.swift; sourceTree = "<group>"; };
 		EC812F2EC72F2A09FD510F13 /* SpotlightIndexingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightIndexingTests.swift; sourceTree = "<group>"; };
+		EC8F5C1419B963750681477E /* BackupReportExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupReportExport.swift; sourceTree = "<group>"; };
 		ECEF0E2F5A845FC69378A2AA /* DemoSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoSessionTests.swift; sourceTree = "<group>"; };
 		EE1226492995F5E55F0C261F /* LogItemizeParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogItemizeParser.swift; sourceTree = "<group>"; };
 		EE85CF10556574825D5BBA50 /* LegacyCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyCleanupTests.swift; sourceTree = "<group>"; };
@@ -724,6 +728,7 @@
 				5F952967FCBF46F1C2D84927 /* ASCMHLChain.swift */,
 				9516D730EDD86DA944200527 /* ASCMHLReader.swift */,
 				DA0B02778A43B11B543CE41B /* ASCMHLWriter.swift */,
+				EC8F5C1419B963750681477E /* BackupReportExport.swift */,
 				3FADA94D25E831A4B9D64AA9 /* BackupReportWriter.swift */,
 				13273CE3DB6E17D073212DFE /* BoundedChannel.swift */,
 				A6245C9170960E6550C56889 /* CameraCardDetector.swift */,
@@ -902,6 +907,7 @@
 				9DE863A538198FD3BD6AD287 /* RecognitionPageTests.swift */,
 				F772B2D53DF92EE1BA0929C9 /* RepairFailedDestTests.swift */,
 				7C5E408E6B51F9517561705A /* ReportArchiveTests.swift */,
+				6BA7294BEDCB4B669373D00B /* ReportExportTests.swift */,
 				96A1A95A4D81695B10EB331F /* ReportRecreationTests.swift */,
 				80DD344286EE0B943C0F5733 /* RereadProgressTests.swift */,
 				7DC61B02A850124F701EBC8C /* RobustnessTests.swift */,
@@ -1318,6 +1324,7 @@
 				653423D7F91DC7F921B8713F /* RecognitionPageTests.swift in Sources */,
 				ADD84C805512EEC84CD93FFA /* RepairFailedDestTests.swift in Sources */,
 				A87D0F0FAAEA0980F36349FF /* ReportArchiveTests.swift in Sources */,
+				D0047B62FF2F8930991B5061 /* ReportExportTests.swift in Sources */,
 				BD51A1A6694A45BBF1262FB2 /* ReportRecreationTests.swift in Sources */,
 				631FB4F10F8D72E1F5C5DA4A /* RereadProgressTests.swift in Sources */,
 				B87287240EDD773DD9A52D7A /* RobustnessTests.swift in Sources */,
@@ -1363,6 +1370,7 @@
 				939C56061F3AFD0E2CA6561A /* BackupListViewModel.swift in Sources */,
 				7E135086E0399B9B614CF679 /* BackupLogWriter.swift in Sources */,
 				DA45FF55210F8AB5FBBA3967 /* BackupReport.swift in Sources */,
+				D58BD5FB0C56E5B0B42490DF /* BackupReportExport.swift in Sources */,
 				EDF978CFE653628EAD27F3CE /* BackupReportWriter.swift in Sources */,
 				81EE59B6D31B1EBE7E309659 /* BasicOptionsView.swift in Sources */,
 				F052C07DA6736F7CB6B81987 /* BoundedChannel.swift in Sources */,

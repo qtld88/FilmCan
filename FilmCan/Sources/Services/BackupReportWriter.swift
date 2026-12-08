@@ -299,8 +299,20 @@ enum BackupReportWriter {
         // Summary
         y = page.text("Summary", x: margin, y: y, w: contentW, h: 16, size: 12, bold: true)
         for roll in report.rolls {
+            let lines: CGFloat = roll.checksumList == nil ? 14 : 14 + 12 + 12
+            if y + lines > maxY {
+                page.end(); page.begin()
+                y = page.y
+            }
             y = page.text("\(roll.name)  ·  \(roll.mediaKind.displayName)  ·  \(roll.clips.count) files  ·  \(formatBytes(roll.totalBytes))",
                           x: margin, y: y, w: contentW, size: 10)
+            if let list = roll.checksumList {
+                // The full hash on its own line: a truncated one proves nothing.
+                y = page.text("Checksum list \(list.fileName), SHA-256:", x: margin + 12, y: y,
+                              w: contentW - 12, h: 12, size: 8, color: .darkGray)
+                y = page.text(list.sha256, x: margin + 12, y: y, w: contentW - 12, h: 12,
+                              size: 7, mono: true, color: .darkGray, lineBreak: .byClipping)
+            }
         }
         if let missing = report.recreated?.missingFiles, !missing.isEmpty {
             y += 6
@@ -420,11 +432,14 @@ enum BackupReportWriter {
             ? ReportRecreation.recheck(rollFolder: rollFolder, filesOnDisk: files, checksums: checksums)
             : nil
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-        let report = ReportRecreation.build(
+        var report = ReportRecreation.build(
             roll: roll, copy: copy, rollFolder: rollFolder, filesOnDisk: files,
             checksums: checksums, rechecked: rechecked,
             existsOnDrive: { FileManager.default.fileExists(atPath: (rollFolder as NSString).appendingPathComponent($0)) },
             now: now, appVersion: version)
+        if !report.rolls.isEmpty {
+            report.rolls[0].checksumList = .latestASCMHL(rollFolder: rollFolder)
+        }
         let target = ReportRecreation.outputURL(roll: roll, copy: copy, base: base)
         do {
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
@@ -436,7 +451,8 @@ enum BackupReportWriter {
         return await write(report, toPath: target.path)
     }
 
-    /// Thumbnails, durations, then the PDF at `finalPath` (replaced if present).
+    /// Thumbnails, durations, then the PDF at `finalPath` (replaced if present), then
+    /// its CSV and JSON next to it.
     private static func write(_ report: BackupReport, toPath finalPath: String) async -> String? {
         let targets = report.rolls.flatMap { $0.clips }.filter(\.isMedia)
 
@@ -472,6 +488,7 @@ enum BackupReportWriter {
             } else {
                 try FileManager.default.moveItem(at: tmpURL, to: finalURL)
             }
+            writeCompanions(report, pdfPath: finalPath)
             return finalPath
         } catch {
             try? FileManager.default.removeItem(at: tmpURL)

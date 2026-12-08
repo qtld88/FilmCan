@@ -1,5 +1,6 @@
 import XCTest
 import PDFKit
+import CryptoKit
 @testable import FilmCan
 
 final class ReportRecreationTests: XCTestCase {
@@ -303,6 +304,30 @@ final class ReportRecreationTests: XCTestCase {
         // The drive is only read: nothing new next to the roll.
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
         XCTAssertEqual(names, ["ascmhl", "notes.txt", "sub"])
+    }
+
+    func test_recreate_writesCSVAndJSONNextToThePDF_withTheListSHA256() async throws {
+        let folder = try await makeRoll()
+        let base = tmp.appendingPathComponent("reports")
+        let written = await BackupReportWriter.recreate(roll: roll(), copy: copy(path: folder.path),
+                                                        recheck: false, base: base)
+        let pdf = try XCTUnwrap(written)
+        let stem = (pdf as NSString).deletingPathExtension
+        let csv = try String(contentsOfFile: stem + ".csv", encoding: .utf8)
+        XCTAssertTrue(csv.contains("A001,a.bin,4096,,"), csv)
+        let data = try Data(contentsOf: URL(fileURLWithPath: stem + ".json"))
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertNotNil(obj["recreated"])
+        XCTAssertNil(obj["sourceHealth"], "a report made after the fact knows nothing of the card's health")
+        let ascDir = folder.appendingPathComponent("ascmhl")
+        let latest = try XCTUnwrap(ASCMHLChain.latestManifestFileName(ascmhlDir: ascDir))
+        let list = try XCTUnwrap(((obj["rolls"] as? [[String: Any]])?.first?["checksumList"]) as? [String: Any])
+        XCTAssertEqual(list["file"] as? String, latest)
+        let bytes = try Data(contentsOf: ascDir.appendingPathComponent(latest))
+        XCTAssertEqual(list["sha256"] as? String,
+                       SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined())
+        // Still nothing new on the drive.
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["ascmhl", "sub", "a.bin"].sorted())
     }
 
     func test_recreate_rollNotReachable_returnsNil_andWritesNothing() async {

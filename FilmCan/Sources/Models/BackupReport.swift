@@ -1,3 +1,4 @@
+import CryptoKit
 import UniformTypeIdentifiers
 import Foundation
 
@@ -50,7 +51,30 @@ struct BackupReport: Equatable {
         var folderPath: String
         var mediaKind: SourceMediaKind
         var clips: [Clip]
+        /// The roll's checksum list on the drive, with its SHA-256. Nil when there is none.
+        var checksumList: ChecksumList? = nil
         var totalBytes: Int64 { clips.reduce(0) { $0 + $1.size } }
+    }
+
+    /// A checksum list file and the SHA-256 of its bytes, so the list printed in the
+    /// report can be told apart from a later edited one (AlphaReplica, GPL-3:
+    /// `ReplicaReports/Certificate.swift`).
+    struct ChecksumList: Equatable {
+        var fileName: String
+        var sha256: String
+
+        /// Nil when the file cannot be read.
+        static func at(_ url: URL) -> ChecksumList? {
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            let hex = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            return ChecksumList(fileName: url.lastPathComponent, sha256: hex)
+        }
+
+        /// The latest ASC MHL generation of a roll folder.
+        static func latestASCMHL(rollFolder: String) -> ChecksumList? {
+            let dir = FanOutCopier.ascMHLDir(rollFolder: rollFolder)
+            return ASCMHLChain.latestManifestFileName(ascmhlDir: dir).flatMap { at(dir.appendingPathComponent($0)) }
+        }
     }
 
     var projectName: String
@@ -72,6 +96,12 @@ struct BackupReport: Equatable {
     var recreated: Recreated? = nil
     /// Cards that did not read cleanly during the run ("Failing card", "Worn card").
     var sourceHealthNotices: [SourceHealthNotice] = []
+    /// The run's verification mode. Nil for a report made after the fact.
+    var verifyMode: VerifyMode? = nil
+    /// Source roots of the rolls in this report.
+    var sources: [String] = []
+    /// Per source root, as the engine measured it. Empty when unknown.
+    var sourceHealth: [String: SourceHealth] = [:]
 
     /// What a report created after the fact must say about itself.
     struct Recreated: Equatable {
@@ -144,7 +174,10 @@ struct BackupReport: Equatable {
                 Roll(name: (rootPath as NSString).lastPathComponent,
                      folderPath: folder,
                      mediaKind: config.sourceMediaKinds[rootPath] ?? .camera,
-                     clips: clips(inRollFolder: folder, copiedThisRun: copiedThisRun, checked: checked))
+                     clips: clips(inRollFolder: folder, copiedThisRun: copiedThisRun, checked: checked),
+                     checksumList: ReportArchive.hashList(
+                        rootPath: rootPath, rollFolder: folder, destinationPath: destPath,
+                        style: config.hashListStyle).flatMap(ChecksumList.at))
             }
         let allClips = rolls.flatMap(\.clips)
         let everyFileProved = !allClips.isEmpty && allClips.allSatisfy {
@@ -167,7 +200,10 @@ struct BackupReport: Equatable {
             warning: result.warningMessage,
             rolls: rolls,
             appVersion: appVersion,
-            sourceHealthNotices: SourceHealthNotice.notices(for: result.sourceHealth))
+            sourceHealthNotices: SourceHealthNotice.notices(for: result.sourceHealth),
+            verifyMode: dest?.verifyMode,
+            sources: rollFolders.keys.sorted(),
+            sourceHealth: result.sourceHealth)
     }
 
     /// What the report says about the files of this run, in one line.
