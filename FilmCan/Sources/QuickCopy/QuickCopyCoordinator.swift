@@ -35,6 +35,9 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
 
     /// True when FilmCan was started for a quick copy → auto-quit at the end.
     private(set) var launchedForQuickCopy = false
+    /// The user took the real app over (New Window, a movie file, Dock reopen):
+    /// a later request is never a launch-for-quick-copy.
+    private var userClaimedApp = false
 
     var hasRunningQuickCopy: Bool { sessions.values.contains { $0.isRunning } }
 
@@ -51,6 +54,7 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
 
         if OpenRequestRouting.countsAsQuickCopyLaunch(
             hasSessions: !sessions.isEmpty, alreadyFlagged: launchedForQuickCopy,
+            userClaimedApp: userClaimedApp,
             launchDate: NSRunningApplication.current.launchDate, now: Date(),
             window: Self.launchWindow) {
             launchedForQuickCopy = true
@@ -65,6 +69,7 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
 
     /// File › New Window: the user wants the real app, so never auto-quit under it.
     func userOpenedMainWindow() {
+        userClaimedApp = true
         launchedForQuickCopy = false
     }
 
@@ -203,6 +208,7 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
     /// The user wants the real app (Dock click with no window, "Edit in FilmCan…"):
     /// stop auto-quitting and bring the main window back.
     func showMainWindow() {
+        userClaimedApp = true
         launchedForQuickCopy = false
         NSApp.activate(ignoringOtherApps: true)
         if let hidden = NSApp.windows.first(where: isMainAppWindow) {

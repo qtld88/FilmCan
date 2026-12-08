@@ -47,28 +47,34 @@ final class OpenRequestRoutingTests: XCTestCase {
 
     func test_launchRule_requestSoonAfterLaunch_counts() {
         XCTAssertTrue(OpenRequestRouting.countsAsQuickCopyLaunch(
-            hasSessions: false, alreadyFlagged: false,
+            hasSessions: false, alreadyFlagged: false, userClaimedApp: false,
             launchDate: launch, now: launch.addingTimeInterval(3), window: 10))
     }
 
     func test_launchRule_lateRequest_doesNotCount() {
         XCTAssertFalse(OpenRequestRouting.countsAsQuickCopyLaunch(
-            hasSessions: false, alreadyFlagged: false,
+            hasSessions: false, alreadyFlagged: false, userClaimedApp: false,
             launchDate: launch, now: launch.addingTimeInterval(11), window: 10))
     }
 
     func test_launchRule_noLaunchDate_neverCounts() {
         XCTAssertFalse(OpenRequestRouting.countsAsQuickCopyLaunch(
-            hasSessions: false, alreadyFlagged: false,
+            hasSessions: false, alreadyFlagged: false, userClaimedApp: false,
             launchDate: nil, now: launch, window: 10))
     }
 
     func test_launchRule_existingSessionOrFlag_doesNotSetAgain() {
         XCTAssertFalse(OpenRequestRouting.countsAsQuickCopyLaunch(
-            hasSessions: true, alreadyFlagged: false,
+            hasSessions: true, alreadyFlagged: false, userClaimedApp: false,
             launchDate: launch, now: launch.addingTimeInterval(1), window: 10))
         XCTAssertFalse(OpenRequestRouting.countsAsQuickCopyLaunch(
-            hasSessions: false, alreadyFlagged: true,
+            hasSessions: false, alreadyFlagged: true, userClaimedApp: false,
+            launchDate: launch, now: launch.addingTimeInterval(1), window: 10))
+    }
+
+    func test_launchRule_userAlreadyClaimedApp_doesNotCount() {
+        XCTAssertFalse(OpenRequestRouting.countsAsQuickCopyLaunch(
+            hasSessions: false, alreadyFlagged: false, userClaimedApp: true,
             launchDate: launch, now: launch.addingTimeInterval(1), window: 10))
     }
 }

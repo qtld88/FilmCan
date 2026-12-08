@@ -23,10 +23,10 @@ enum OpenRequestRouting {
     /// A Quick Copy request this soon after process start means FilmCan was
     /// launched BY it: hide the main window and auto-quit at the end.
     /// No launch date → never launch-triggered.
-    static func countsAsQuickCopyLaunch(hasSessions: Bool, alreadyFlagged: Bool,
+    static func countsAsQuickCopyLaunch(hasSessions: Bool, alreadyFlagged: Bool, userClaimedApp: Bool,
                                         launchDate: Date?, now: Date,
                                         window: TimeInterval) -> Bool {
-        guard !hasSessions, !alreadyFlagged, let launchDate else { return false }
+        guard !hasSessions, !alreadyFlagged, !userClaimedApp, let launchDate else { return false }
         return now.timeIntervalSince(launchDate) < window
     }
 }
