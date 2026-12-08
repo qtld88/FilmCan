@@ -4,7 +4,7 @@ import Foundation
 /// records each manifest generation and the C4 hash of that manifest, forming the
 /// chain of custody the ASC MHL tooling requires.
 enum ASCMHLChain {
-    struct Ref: Equatable { let seq: Int; let path: String; let c4: String }
+    struct Ref: Hashable, Sendable { let seq: Int; let path: String; let c4: String }
 
     static func chainURL(ascmhlDir: URL) -> URL {
         ascmhlDir.appendingPathComponent("ascmhl_chain.xml")
@@ -38,9 +38,17 @@ enum ASCMHLChain {
     static func readStrict(ascmhlDir: URL) throws -> [Ref] {
         let url = chainURL(ascmhlDir: ascmhlDir)
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        guard let data = try? Data(contentsOf: url) else { throw ChainError.unreadable(url) }
+        guard let data = try? Data(contentsOf: url),
+              let refs = parse(data: data) else { throw ChainError.unreadable(url) }
+        return refs
+    }
+
+    /// The refs of chain bytes, sorted by sequence; nil when they do not parse. `strict`
+    /// (a chain FilmCan did not write): also nil when a `<hashlist>` lacks its number,
+    /// path or C4, instead of skipping it.
+    static func parse(data: Data, strict: Bool = false) -> [Ref]? {
         let parser = ChainParser()
-        guard parser.parse(data: data) else { throw ChainError.unreadable(url) }
+        guard parser.parse(data: data), !(strict && parser.incomplete) else { return nil }
         return parser.refs.sorted { $0.seq < $1.seq }
     }
 
@@ -119,8 +127,11 @@ enum ASCMHLChain {
     /// preserving all other generations, and rewrite the chain file. A chain that
     /// exists but cannot be read is never rewritten: it is renamed aside, untouched,
     /// and `ChainError.unreadableSetAside` is thrown so the run reports it.
+    /// `preceding`: generations recorded in the same write, before this one (a card's
+    /// history continued at the destination). Their numbers must be free or already
+    /// hold the same ref.
     static func append(ascmhlDir: URL, sequence: Int, manifestFileName: String,
-                       manifestData: Data) throws {
+                       manifestData: Data, preceding: [Ref] = []) throws {
         try FileManager.default.createDirectory(at: ascmhlDir, withIntermediateDirectories: true)
         let c4 = C4Hash.id(of: manifestData)
         let existing: [Ref]
@@ -130,8 +141,9 @@ enum ASCMHLChain {
             let keptAs = try setAside(url)
             throw ChainError.unreadableSetAside(original: url, keptAs: keptAs)
         }
-        var refs = existing.filter { $0.seq != sequence }
-        refs.append(Ref(seq: sequence, path: manifestFileName, c4: c4))
+        let added = preceding + [Ref(seq: sequence, path: manifestFileName, c4: c4)]
+        var refs = existing.filter { old in !added.contains { $0.seq == old.seq } }
+        refs.append(contentsOf: added)
         refs.sort { $0.seq < $1.seq }
 
         var xml = #"<?xml version="1.0" encoding="UTF-8"?>"# + "\n"
@@ -173,6 +185,8 @@ enum ASCMHLChain {
 
 private final class ChainParser: NSObject, XMLParserDelegate {
     var refs: [ASCMHLChain.Ref] = []
+    /// A `<hashlist>` without a valid number, path or C4.
+    var incomplete = false
     private var curSeq: Int?
     private var curPath: String?
     private var curC4: String?
@@ -194,6 +208,8 @@ private final class ChainParser: NSObject, XMLParserDelegate {
         case "hashlist":
             if let s = curSeq, let pth = curPath, let c = curC4 {
                 refs.append(.init(seq: s, path: pth, c4: c))
+            } else {
+                incomplete = true
             }
         default: break
         }

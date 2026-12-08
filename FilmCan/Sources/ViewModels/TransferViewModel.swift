@@ -969,6 +969,13 @@ class TransferViewModel: ObservableObject {
         HistoryRecorder.manifestUnsealedWarning(reason)
     }
 
+    /// Every warning of a destination that succeeded or not: an unsealed manifest, and
+    /// a card history that was not continued.
+    static func destinationWarning(_ dr: DestResult) -> String? {
+        let parts = [manifestUnsealedWarning(dr.manifestUnsealedReason)].compactMap { $0 } + dr.historyNotes
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
     func explodeFanOutResult(_ fanOut: TransferResult, configName: String) -> [TransferResult] {
         fanOut.destinationResults.map { dr in
             var r = TransferResult(
@@ -978,7 +985,7 @@ class TransferViewModel: ObservableObject {
                 endTime: fanOut.endTime,
                 success: dr.success,
                 errorMessage: dr.success ? nil : dr.failureReason?.displayMessage,
-                warningMessage: Self.manifestUnsealedWarning(dr.manifestUnsealedReason),
+                warningMessage: Self.destinationWarning(dr),
                 filesTransferred: dr.filesTransferred,
                 bytesTransferred: dr.bytesTransferred,
                 totalBytes: dr.bytesTransferred,

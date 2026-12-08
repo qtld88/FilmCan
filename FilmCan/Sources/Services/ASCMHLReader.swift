@@ -45,7 +45,11 @@ enum ASCMHLReader {
     }
 
     static func read(url: URL) throws -> [Entry] {
-        let data = try Data(contentsOf: url)
+        try read(data: Data(contentsOf: url))
+    }
+
+    /// Parse bytes already read (a card's history is read once, checked, then parsed).
+    static func read(data: Data) throws -> [Entry] {
         let parser = ASCMHLParser()
         try parser.parse(data: data)
         return parser.entries

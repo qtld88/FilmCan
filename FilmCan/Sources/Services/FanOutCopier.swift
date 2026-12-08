@@ -42,6 +42,9 @@ struct DestWriterResult: Sendable {
     var wroteFileThisRun: Bool { success && filesTransferred > 0 && !adoptedExisting }
 }
 
+/// Why a card's history is not continued at one destination roll.
+struct CardHistoryRefusal: Error, Equatable { let reason: String }
+
 // MARK: - Accumulator across sources for one destination
 
 struct DestResultBuilder {
@@ -66,6 +69,12 @@ struct DestResultBuilder {
     var rollFolders: [String: String] = [:]
     /// Source files whose bytes at this destination were compared by hash this run.
     var verifiedSourcePaths: Set<String> = []
+    /// A source root's own ASC MHL history that was not continued here, and why.
+    var historyNotes: [String] = []
+
+    mutating func addHistoryNote(_ note: String) {
+        if !historyNotes.contains(note) { historyNotes.append(note) }
+    }
 
     mutating func incorporate(_ result: DestWriterResult) {
         if result.success, let root = result.rootPath, let folder = result.rollFolder {
@@ -121,7 +130,8 @@ struct DestResultBuilder {
             verifyMode: verifyMode,
             transferredFileNames: transferredNames,
             rollFolders: rollFolders,
-            verifiedSourcePaths: verifiedSourcePaths
+            verifiedSourcePaths: verifiedSourcePaths,
+            historyNotes: historyNotes
         )
     }
 }
@@ -717,9 +727,10 @@ actor FanOutCopier {
     /// Only xxh128 entries count: FilmCan compares xxh128, so an md5/xxh64 entry from
     /// another tool proves nothing and the file is handled as unmanifested.
     nonisolated static func loadExistingMHLEntries(
-        destPath: String, rootName: String, rollFolder: String
+        destPath: String, rootName: String, rollFolder: String, ignoring cardGenerations: Set<String> = []
     ) -> [(fileName: String, hash: String, size: Int64, mtime: Int64?)] {
-        resumeEntries(loadManifestEntries(destPath: destPath, rootName: rootName, rollFolder: rollFolder))
+        resumeEntries(loadManifestEntries(destPath: destPath, rootName: rootName, rollFolder: rollFolder,
+                                          ignoring: cardGenerations))
     }
 
     /// The resume view of a manifest: xxh128 entries only.
@@ -734,11 +745,15 @@ actor FanOutCopier {
     /// its algorithm, as carried writer seeds. Generations are tried newest first (sealed
     /// or partial, so a run resumes after a cancelled one); a damaged generation is
     /// skipped for the previous one rather than losing the whole resume state.
+    /// `cardGenerations`: the names of the source root's own `ascmhl/` generations. A
+    /// destination generation of that name is the card's history, continued: FilmCan
+    /// never compared those hashes, so it is never proof (nor carried).
     nonisolated static func loadManifestEntries(
-        destPath: String, rootName: String, rollFolder: String
+        destPath: String, rootName: String, rollFolder: String, ignoring cardGenerations: Set<String> = []
     ) -> [MHLEntry] {
         let ascDir = ascMHLDir(rollFolder: rollFolder)
-        for url in ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: ascDir) {
+        for url in ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: ascDir)
+        where !cardGenerations.contains(url.lastPathComponent) {
             if let entries = try? ASCMHLReader.read(url: url) {
                 return entries.map(\.carried)
             }
@@ -754,12 +769,71 @@ actor FanOutCopier {
         return []
     }
 
+    /// What the operator reads when a root's own history is not continued.
+    nonisolated static func cardHistoryNote(root: String, reason: String) -> String {
+        "\((root as NSString).lastPathComponent): the card's own ASC MHL history (its ascmhl folder) "
+            + "was not continued: \(reason). Its media was backed up and verified as usual; "
+            + "the destination's history starts with FilmCan's own hash list."
+    }
+
+    /// Whether one destination roll can continue a card's history, checked before any
+    /// writer exists (so its generation number follows the card's): ASC MHL output, a
+    /// roll folder that mirrors the card 1:1, every listed file planned and checkable,
+    /// and a destination history that is empty or already continues this one.
+    nonisolated static func cardHistoryImport(
+        history: CardHistory, ascmhlDir: URL, style: HashListStyle,
+        isOneToOne: Bool, plannedRelPaths: Set<String>
+    ) -> Result<CardHistoryImport, CardHistoryRefusal> {
+        func refuse(_ s: String) -> Result<CardHistoryImport, CardHistoryRefusal> { .failure(.init(reason: s)) }
+        func list(_ paths: [String]) -> String {
+            paths.prefix(5).joined(separator: ", ") + (paths.count > 5 ? ", …" : "")
+        }
+        guard style == .ascMHL else { return refuse("this backup writes the simple hidden hash list, not ASC MHL") }
+        guard isOneToOne else {
+            return refuse("the folder layout does not keep the card's folders as they are under the roll folder "
+                          + "(\"Copy folder contents\")")
+        }
+        guard history.uncheckablePaths.isEmpty else {
+            return refuse("it records no xxh128 checksum, only another type FilmCan does not compute, for "
+                          + "\(history.uncheckablePaths.count) file(s): \(list(history.uncheckablePaths))")
+        }
+        let absent = history.listedPaths.subtracting(plannedRelPaths).sorted()
+        guard absent.isEmpty else {
+            return refuse("\(absent.count) file(s) it lists are not part of this backup (left out or no longer "
+                          + "on the card): \(list(absent))")
+        }
+        let existing: [ASCMHLChain.Ref]
+        do { existing = try ASCMHLChain.readStrict(ascmhlDir: ascmhlDir) } catch {
+            return refuse("the destination's own hash list chain cannot be read")
+        }
+        if !existing.isEmpty {
+            guard Set(history.refs).isSubset(of: Set(existing)) else {
+                return refuse("the destination roll already has its own ASC MHL history")
+            }
+            return .success(CardHistoryImport(history: history, alreadyImported: true))
+        }
+        // No chain yet: only FilmCan partials the next generation supersedes, or the
+        // card's own generations (same name, same bytes), may already be there.
+        let superseded = Set(ASCMHLChain.planGeneration(ascmhlDir: ascmhlDir).superseded.map(\.lastPathComponent))
+        let cardC4 = Dictionary(history.generations.map { ($0.fileName, $0.c4) }, uniquingKeysWith: { a, _ in a })
+        for file in ASCMHLChain.manifestFilesOnDisk(ascmhlDir: ascmhlDir) {
+            let name = file.url.lastPathComponent
+            if superseded.contains(name) { continue }
+            if let c4 = cardC4[name], let data = try? Data(contentsOf: file.url), C4Hash.id(of: data) == c4 { continue }
+            return refuse("the destination's ascmhl folder already holds other hash lists")
+        }
+        return .success(CardHistoryImport(history: history, alreadyImported: false))
+    }
+
     private func buildSharedMHLs(
         forRootNames rootNames: Set<String>,
         directoryRoots: Set<String>,
         rootPaths: [String: String],
-        jobStartTime: Date
-    ) throws -> [String: [String: any MHLWriting]] {
+        jobStartTime: Date,
+        cardHistoryByRoot: [String: CardHistory] = [:],
+        plannedRelPathsByRoot: [String: Set<String>] = [:]
+    ) throws -> (writers: [String: [String: any MHLWriting]], notes: [String: [String]]) {
+        var notes: [String: [String]] = [:]
         // Netflix delivery always needs ASC MHL; otherwise honor the config style.
         let isNetflix = config.organizationPreset?.name == OrganizationPreset.netflixIngestName
         let style: HashListStyle = isNetflix ? .ascMHL : config.hashListStyle
@@ -793,15 +867,50 @@ actor FanOutCopier {
                         Self.scaffoldNetflixSiblings(destRoot: destCfg.destPath, rollFolder: rollFolder)
                     }
                     let ascDir = Self.ascMHLDir(rollFolder: rollFolder)
-                    writer = try ASCMHLWriter(ascmhlDir: ascDir, rollName: rootName)
+                    var cardImport: CardHistoryImport?
+                    if directoryRoots.contains(rootName), let history = cardHistoryByRoot[src] {
+                        switch cardHistoryPlan(history: history, rootName: rootName, rootPath: src,
+                                               destRoot: destCfg.destPath, rollFolder: rollFolder,
+                                               style: style, jobStartTime: jobStartTime,
+                                               plannedRelPaths: plannedRelPathsByRoot[rootName] ?? []) {
+                        case .success(let plan): cardImport = plan
+                        case .failure(let refusal):
+                            notes[destCfg.destPath, default: []].append(Self.cardHistoryNote(root: src, reason: refusal.reason))
+                        }
+                    }
+                    writer = try ASCMHLWriter(ascmhlDir: ascDir, rollName: rootName, cardHistory: cardImport)
                 case .simpleHidden:
+                    if directoryRoots.contains(rootName), cardHistoryByRoot[src] != nil {
+                        notes[destCfg.destPath, default: []].append(Self.cardHistoryNote(
+                            root: src, reason: "this backup writes the simple hidden hash list, not ASC MHL"))
+                    }
                     writer = try SimpleMHLWriter(destRoot: destCfg.destPath, rollName: rootName)
                 }
                 byRoot[rootName] = writer
             }
             result[destCfg.destPath] = byRoot
         }
-        return result
+        return (result, notes)
+    }
+
+    /// `cardHistoryImport` for one destination roll, with the layout computed: every
+    /// planned file of the root must land at `rollFolder/relPath`.
+    private func cardHistoryPlan(
+        history: CardHistory, rootName: String, rootPath: String, destRoot: String,
+        rollFolder: String, style: HashListStyle, jobStartTime: Date, plannedRelPaths: Set<String>
+    ) -> Result<CardHistoryImport, CardHistoryRefusal> {
+        let probes = plannedRelPaths.isEmpty ? ["probe"] : Array(plannedRelPaths)
+        let isOneToOne = probes.allSatisfy { rel in
+            Self.resolveDestFilePath(
+                destRoot: destRoot, rootName: rootName, rootPath: rootPath, relPath: rel,
+                preset: config.organizationPreset, copyFolderContents: config.copyFolderContents,
+                date: jobStartTime, metadata: config.shootMetadata,
+                mediaKind: mediaKind(forRoot: rootPath), rollNameIsAssigned: isAssignedRoll(rootPath))
+                == (rollFolder as NSString).appendingPathComponent(rel)
+        }
+        return Self.cardHistoryImport(
+            history: history, ascmhlDir: Self.ascMHLDir(rollFolder: rollFolder), style: style,
+            isOneToOne: isOneToOne, plannedRelPaths: plannedRelPaths)
     }
 
     nonisolated let config: Configuration
@@ -957,6 +1066,23 @@ actor FanOutCopier {
             )
         }
 
+        // A directory root's own ASC MHL history (never planned as media, see
+        // FileEnumerator): loaded once, continued at seal where it can be trusted.
+        var cardHistoryByRoot: [String: CardHistory] = [:]
+        var cardGenerationNamesByRoot: [String: Set<String>] = [:]
+        for root in dirSourceRoots {
+            let url = URL(fileURLWithPath: root)
+            cardGenerationNamesByRoot[root] = CardHistory.generationNames(sourceRoot: url)
+            switch CardHistory.load(sourceRoot: url) {
+            case .none: break
+            case .loaded(let history): cardHistoryByRoot[root] = history
+            case .refused(let reason):
+                let note = Self.cardHistoryNote(root: root, reason: reason)
+                DebugLog.warn(note)
+                for dest in config.destinations { builders[dest.destPath]?.addHistoryNote(note) }
+            }
+        }
+
         // Resume skip: a file already recorded in EVERY destination's hash list
         // AND still present on disk there is not recopied. The MHL lives at
         // <dest>/.filmcan/hashlists/<rootName>.mhl — a stable, date-independent
@@ -990,7 +1116,9 @@ actor FanOutCopier {
                 } else {
                     shallowFolders.insert(rf)
                 }
-                let manifest = Self.loadManifestEntries(destPath: dest.destPath, rootName: root, rollFolder: rf)
+                let manifest = Self.loadManifestEntries(
+                    destPath: dest.destPath, rootName: root, rollFolder: rf,
+                    ignoring: directoryRoots.contains(root) ? (cardGenerationNamesByRoot[rootPath(for: root)] ?? []) : [])
                 carriedMHLByDest[dest.destPath, default: [:]][root] = manifest
                 byRoot[root] = Self.resumeEntries(manifest)
                 rollFolderByDestRoot[dest.destPath, default: [:]][root] = rf
@@ -1283,11 +1411,20 @@ actor FanOutCopier {
         let uniqueRootNames = Set(plannedFiles.map { $0.rootName })
         var rootPathsByName: [String: String] = [:]
         for f in allPlannedFiles where rootPathsByName[f.rootName] == nil { rootPathsByName[f.rootName] = f.rootPath }
-        let sharedMHLsByDest = try buildSharedMHLs(
+        var plannedRelPathsByRoot: [String: Set<String>] = [:]
+        for f in allPlannedFiles where !f.relPath.isEmpty {
+            plannedRelPathsByRoot[f.rootName, default: []].insert(f.relPath)
+        }
+        let (sharedMHLsByDest, planNotes) = try buildSharedMHLs(
             forRootNames: uniqueRootNames,
             directoryRoots: directoryRoots,
             rootPaths: rootPathsByName,
-            jobStartTime: jobStartTime)
+            jobStartTime: jobStartTime,
+            cardHistoryByRoot: cardHistoryByRoot,
+            plannedRelPathsByRoot: plannedRelPathsByRoot)
+        for (destPath, notes) in planNotes {
+            for note in notes { DebugLog.warn(note); builders[destPath]?.addHistoryNote(note) }
+        }
         // Seed each writer with the destination's prior entries so a resumed run
         // appends rather than truncating. Carry the real file size (not 0), and
         // only carry forward an entry whose file STILL EXISTS at the destination —
@@ -1298,6 +1435,10 @@ actor FanOutCopier {
                 let isDir = directoryRoots.contains(rootName)
                 let rp = rootPathsByName[rootName] ?? rootName
                 let present = existing.filter { entry in
+                    // A legacy run copied the card's ascmhl/ as media: never carry it.
+                    if isDir, entry.relPath.split(separator: "/").first?.lowercased() == CardHistory.folderName {
+                        return false
+                    }
                     let destFile = Self.resolveDestFilePath(
                         destRoot: destPath, rootName: rootName, rootPath: rp,
                         relPath: isDir ? entry.relPath : "",
@@ -1534,6 +1675,11 @@ actor FanOutCopier {
                         try await writer.finalizeAsPartial(reason: "Run cancelled or failed before completion")
                     } else {
                         try await writer.seal()
+                        if let asc = writer as? ASCMHLWriter, let problem = await asc.cardHistoryNote() {
+                            let note = Self.cardHistoryNote(root: rootPathsByName[rootName] ?? rootName, reason: problem)
+                            DebugLog.warn(note)
+                            builders[destPath]?.addHistoryNote(note)
+                        }
                     }
                 } catch {
                     // Don't fail the whole run on a manifest-finalize error, but never

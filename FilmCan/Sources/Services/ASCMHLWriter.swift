@@ -20,15 +20,22 @@ actor ASCMHLWriter: MHLWriting {
     private let creationDate: String
     /// Unchained FilmCan partial generations this one replaces (same number).
     private let supersededPartials: [URL]
+    /// The card's own history, continued at seal (never at a partial finalize).
+    private let cardImport: CardHistoryImport?
+    /// Why the card's history was not continued after all (found at seal).
+    private var cardHistoryProblem: String?
 
-    init(ascmhlDir: URL, rollName: String) throws {
+    /// `cardHistory`: this generation follows the card's highest number, so neither a
+    /// partial nor the sealed generation ever takes a number the card's history uses.
+    init(ascmhlDir: URL, rollName: String, cardHistory: CardHistoryImport? = nil) throws {
         self.ascmhlDir = ascmhlDir
         self.rollName = rollName
+        self.cardImport = cardHistory
         // Do NOT create the ascmhl/ directory here — only when something is actually
         // written (render). A roll whose files aren't copied this run leaves no
         // empty ascmhl/ folder behind.
         let plan = ASCMHLChain.planGeneration(ascmhlDir: ascmhlDir)
-        let seq = plan.sequence
+        let seq = max(plan.sequence, (cardHistory?.history.maxSequence ?? 0) + 1)
         self.sequence = seq
         self.supersededPartials = plan.superseded
         let now = Date()
@@ -79,13 +86,80 @@ actor ASCMHLWriter: MHLWriting {
         guard !entries.isEmpty else { finalized = true; return }
         try render()
         let data = try Data(contentsOf: manifestURL)
+        var preceding: [ASCMHLChain.Ref] = []
+        if let cardImport {
+            if let problem = checkAgainstCard(cardImport.history) {
+                cardHistoryProblem = problem
+            } else if !cardImport.alreadyImported {
+                do {
+                    try writeCardGenerations(cardImport.history)
+                    preceding = cardImport.history.refs
+                } catch {
+                    cardHistoryProblem = "its hash lists could not be written (\(error.localizedDescription))"
+                }
+            }
+        }
         // Sealed or not, this manifest now holds everything the superseded partials
         // carried; the chain error (if any) is rethrown after.
         finalized = true
         try ASCMHLChain.append(ascmhlDir: ascmhlDir, sequence: sequence,
-                               manifestFileName: manifestFileName, manifestData: data)
+                               manifestFileName: manifestFileName, manifestData: data,
+                               preceding: preceding)
         for url in supersededPartials where url.lastPathComponent != manifestFileName {
             try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// Why the card's history was not continued (nil: continued, or there was none).
+    func cardHistoryNote() -> String? { cardHistoryProblem }
+
+    /// Every file the card's history lists must be in this generation, hashed xxh128
+    /// by FilmCan, with the same value the card recorded.
+    private func checkAgainstCard(_ history: CardHistory) -> String? {
+        var missing: [String] = [], disagree: [String] = []
+        for path in history.listedPaths.sorted() {
+            guard let i = indexByRelPath[path], entries[i].algorithm == MHLEntry.xxh128 else {
+                missing.append(path); continue
+            }
+            if let card = history.xxh128ByPath[path], card.lowercased() != entries[i].hash.lowercased() {
+                disagree.append(path)
+            }
+        }
+        func list(_ paths: [String]) -> String {
+            paths.prefix(5).joined(separator: ", ") + (paths.count > 5 ? ", …" : "")
+        }
+        if !disagree.isEmpty {
+            return "it records another checksum than FilmCan read from the card for "
+                + "\(disagree.count) file(s): \(list(disagree)). The card's files changed "
+                + "since that history was written; FilmCan's copy matches the card as it is now"
+        }
+        if !missing.isEmpty {
+            return "\(missing.count) file(s) it lists were not backed up with a checksum here: \(list(missing))"
+        }
+        return nil
+    }
+
+    /// Writes the card's generations, byte for byte as loaded and checked. A file of
+    /// the same name already there must be the same generation.
+    private func writeCardGenerations(_ history: CardHistory) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: ascmhlDir, withIntermediateDirectories: true)
+        var written: [URL] = []
+        do {
+            for g in history.generations {
+                let url = ascmhlDir.appendingPathComponent(g.fileName)
+                if fm.fileExists(atPath: url.path) {
+                    guard let existing = try? Data(contentsOf: url), C4Hash.id(of: existing) == g.c4 else {
+                        throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path])
+                    }
+                    continue
+                }
+                try g.data.write(to: url, options: .atomic)
+                written.append(url)
+            }
+        } catch {
+            for url in written { try? fm.removeItem(at: url) }
+            throw error
         }
     }
 
