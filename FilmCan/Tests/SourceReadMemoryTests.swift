@@ -3,10 +3,9 @@ import Darwin
 @testable import FilmCan
 
 /// Field report: FilmCan passed 40 GB of memory a few minutes into a card copy to one
-/// fast SSD. `FileHandle.read` returns autoreleased Data, and the async source loop
-/// never drains its pool while the destination keeps up. `FanOutCopier.readChunk`
-/// drains per chunk; this reads the same 32 MB file 40 times (1.28 GB) in one
-/// synchronous stretch with no pool of its own, so a leak would show in full.
+/// fast SSD (autoreleased chunks kept alive by the async source loop). The engine now
+/// reads through `SourceReads.readChunk` (pread into its own buffer); this reads the
+/// same 32 MB file 40 times (1.28 GB) so a leak would show in full.
 final class SourceReadMemoryTests: XCTestCase {
 
     private func footprintBytes() -> Int64 {
@@ -30,32 +29,6 @@ final class SourceReadMemoryTests: XCTestCase {
         for _ in 0..<megabytes { try h.write(contentsOf: mb) }
         try h.close()
         return url
-    }
-
-    /// Reads the file `passes` times with `read`, keeping nothing; returns growth.
-    private func growth(url: URL, passes: Int, read: (FileHandle) throws -> Data?) throws -> Int64 {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        let before = footprintBytes()
-        var total = 0
-        for _ in 0..<passes {
-            try handle.seek(toOffset: 0)
-            while let chunk = try read(handle) { total += chunk.count }
-        }
-        let after = footprintBytes()
-        XCTAssertEqual(total, passes * 32 * 1024 * 1024)
-        return after - before
-    }
-
-    func test_readChunk_doesNotKeepChunksAlive() throws {
-        let url = try makeFile(megabytes: 32)
-        defer { try? FileManager.default.removeItem(at: url) }
-        let grown = try growth(url: url, passes: 40) {
-            try FanOutCopier.readChunk($0, upTo: 4 * 1024 * 1024)
-        }
-        print("SourceReadMemoryTests readChunk growth MB:", grown / 1_000_000)
-        XCTAssertLessThan(grown, 256 * 1_000_000,
-                          "reading 1.28 GB in chunks must not keep the chunks in memory")
     }
 
     /// The engine's retrying source read (pread into its own buffer) frees each chunk
@@ -82,19 +55,5 @@ final class SourceReadMemoryTests: XCTestCase {
         XCTAssertLessThan(grown, 256 * 1_000_000,
                           "reading 1.28 GB in chunks must not keep the chunks in memory")
         XCTAssertEqual(reads.snapshot[url.path] ?? SourceHealth(), SourceHealth())
-    }
-
-    /// Control, reported only: the same reads without a pool, to show in the log
-    /// whether this macOS still autoreleases the Data that `read(upToCount:)` returns.
-    func test_control_plainRead_growthIsLogged() throws {
-        let url = try makeFile(megabytes: 32)
-        defer { try? FileManager.default.removeItem(at: url) }
-        try autoreleasepool {
-            let grown = try growth(url: url, passes: 40) {
-                guard let d = try $0.read(upToCount: 4 * 1024 * 1024), !d.isEmpty else { return nil }
-                return d
-            }
-            print("SourceReadMemoryTests control plain read growth MB:", grown / 1_000_000)
-        }
     }
 }

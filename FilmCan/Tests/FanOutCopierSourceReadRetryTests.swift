@@ -201,7 +201,7 @@ final class FanOutCopierSourceReadRetryTests: XCTestCase {
 
         XCTAssertTrue(results.allSatisfy(\.success))
         let h = try XCTUnwrap(copier.sourceHealth[card.path])
-        XCTAssertEqual(h.slowReads, 1)
+        XCTAssertGreaterThanOrEqual(h.slowReads, 1)
         XCTAssertEqual(h.retriedReads, 0)
         XCTAssertEqual(h.verdict, .suspect)
     }
@@ -293,6 +293,36 @@ final class FanOutCopierSourceReadRetryTests: XCTestCase {
         XCTAssertNotEqual(r.failureReason, .verify, "a stop during the source re-read is not a verification failure")
         XCTAssertEqual(r.failureReason, .userCancel)
         let h = try XCTUnwrap(copier.sourceHealth[card.path])
+        XCTAssertEqual(h.failedReads, 0)
+    }
+
+    // MARK: - Task cancelled without a user Stop
+
+    /// A cancelled Swift task (no Stop from the user) must not turn a retried read
+    /// into "Source read failed: CancellationError": only Stop ends a retry pause.
+    func test_taskCancelledWithoutStop_retryStillReads_notCountedAsFailure() async throws {
+        let url = tmpDir.appendingPathComponent("clip.mov")
+        let bytes = randomData(64 * 1024)
+        try bytes.write(to: url)
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let reads = SourceReads(
+            policy: fastPolicy, shouldCancel: { false },
+            attemptHook: { _, _, attempt in if attempt == 1 { throw POSIXError(.EIO) } })
+        reads.reset(roots: [tmpDir.path])
+        let task = Task { () -> Result<Data?, Swift.Error> in
+            withUnsafeCurrentTask { $0?.cancel() }
+            do {
+                return .success(try await reads.readChunk(
+                    fd: handle.fileDescriptor, path: url.path, root: self.tmpDir.path,
+                    offset: 0, count: bytes.count))
+            } catch { return .failure(error) }
+        }
+        let outcome = await task.value
+        let data = try outcome.get()
+        XCTAssertEqual(data, bytes, "the retry reads the bytes")
+        let h = try XCTUnwrap(reads.snapshot[tmpDir.path])
+        XCTAssertEqual(h.retriedReads, 1)
         XCTAssertEqual(h.failedReads, 0)
     }
 

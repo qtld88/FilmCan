@@ -97,6 +97,7 @@ final class SourceReads: @unchecked Sendable {
     /// Throws the last read error once every attempt failed (counted as a failed
     /// read), the read error at once when the source is disconnected (not counted),
     /// or `CancellationError` when the user stops during a pause (not counted).
+    /// Only the user's Stop (`shouldCancel`) cancels; a cancelled task does not.
     func readChunk(fd: Int32, path: String, root: String, offset: Int64, count: Int) async throws -> Data? {
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: count, alignment: 16)
         var handedOff = false
@@ -136,15 +137,18 @@ final class SourceReads: @unchecked Sendable {
     }
 
     /// Sleeps in short slices so Stop is honoured within ~50 ms. Throws
-    /// `CancellationError` when the user stopped (checked before and after).
+    /// `CancellationError` only when the user stopped (checked before and after).
+    /// A cancelled Swift task without a Stop is not a reason to give up on a read:
+    /// its sleeps return at once, so the attempts still run, just without pauses,
+    /// and the outcome is a real read result, never a failed read or a mismatch.
     private func pause(_ seconds: TimeInterval) async throws {
-        if shouldCancel?() == true || Task.isCancelled { throw CancellationError() }
+        if shouldCancel?() == true { throw CancellationError() }
         var remaining = seconds
         while remaining > 0 {
             let slice = min(remaining, 0.05)
             try? await Task.sleep(nanoseconds: UInt64(slice * 1e9))
             remaining -= slice
-            if shouldCancel?() == true || Task.isCancelled { throw CancellationError() }
+            if shouldCancel?() == true { throw CancellationError() }
         }
     }
 

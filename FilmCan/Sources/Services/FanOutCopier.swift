@@ -198,26 +198,6 @@ final class SourceReadFailure: @unchecked Sendable {
 
 actor FanOutCopier {
 
-    /// One chunk of a source file, read inside its own autorelease pool.
-    ///
-    /// `FileHandle.read` returns autoreleased Data. The source read loop is async,
-    /// and its pool only drains when `channel.send` actually suspends — which never
-    /// happens while every destination is faster than the card. Without this pool,
-    /// every chunk read during the run stayed in memory (observed: >40 GB a few
-    /// minutes into a card copy to one fast SSD). The returned Data keeps its own
-    /// reference, so the chunk is freed as soon as the writers drop it.
-    static func readChunk(_ handle: FileHandle, upTo count: Int) throws -> Data? {
-        try autoreleasepool { () throws -> Data? in
-            if #available(macOS 10.15.4, *) {
-                guard let data = try handle.read(upToCount: count), !data.isEmpty else { return nil }
-                return data
-            } else {
-                let data = handle.readData(ofLength: count)
-                return data.isEmpty ? nil : data
-            }
-        }
-    }
-
     struct Configuration: Sendable {
         var sources: [String]
         var destinations: [DestWriter.Config]
@@ -1850,8 +1830,9 @@ actor FanOutCopier {
         return max(1, seen.count)
     }
 
-    /// Copy phase for one source file: read sequentially (cached, with readahead),
-    /// spawn per-dest writer tasks, broadcast chunks through bounded channels.
+    /// Copy phase for one source file: read sequentially (F_NOCACHE, through the
+    /// retrying `SourceReads`), spawn per-dest writer tasks, broadcast chunks
+    /// through bounded channels.
     /// Verification is performed separately in `verifySource` so it can overlap
     /// the next file's copy.
     /// cumulativeBytesBeforeSource is the sum of all earlier source sizes for correct progress tracking.
