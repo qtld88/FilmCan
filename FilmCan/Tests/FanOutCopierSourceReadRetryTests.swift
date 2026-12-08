@@ -191,11 +191,11 @@ final class FanOutCopierSourceReadRetryTests: XCTestCase {
         let d1 = try makeDir("d1")
         let log = ReadLog()
         var policy = fastPolicy
-        policy.slowReadSeconds = 0.05
+        policy.slowReadSeconds = 0.5
         let copier = FanOutCopier(config: config(
             sources: [card.path], dests: [d1], verify: .fast, log: log, policy: policy,
             fault: { name, offset, _ in
-                if name == "clip.mov", offset == 0 { Thread.sleep(forTimeInterval: 0.15) }
+                if name == "clip.mov", offset == 0 { Thread.sleep(forTimeInterval: 0.8) }
             }))
         let results = try await copier.run()
 
@@ -250,7 +250,11 @@ final class FanOutCopierSourceReadRetryTests: XCTestCase {
         let copier = FanOutCopier(config: config(
             sources: [card.path], dests: [d1], log: log, policy: slowPauses,
             fault: { name, offset, _ in
-                if name == "clip.mov", offset > 0 { log.cancel(); throw POSIXError(.EIO) }
+                if name == "clip.mov", offset > 0 {
+                    // Stop arrives in the middle of the 5 s pause.
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { log.cancel() }
+                    throw POSIXError(.EIO)
+                }
             }))
         let results = try await copier.run()
 
@@ -260,7 +264,7 @@ final class FanOutCopierSourceReadRetryTests: XCTestCase {
         XCTAssertEqual(tempFiles(under: d1), [])
         let r = try XCTUnwrap(results.first)
         XCTAssertFalse(r.success)
-        if case .ioError = r.failureReason { XCTFail("a stop is not a read error") }
+        XCTAssertEqual(r.failureReason, .userCancel, "a stop is not a read error")
         let h = try XCTUnwrap(copier.sourceHealth[card.path])
         XCTAssertEqual(h.failedReads, 0)
         XCTAssertEqual(h.retriedReads, 0)
