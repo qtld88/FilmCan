@@ -953,6 +953,7 @@ actor FanOutCopier {
         let fmPre = FileManager.default
         for path in config.sources {
             guard fmPre.fileExists(atPath: path) else {
+                sourceReads.record(root: path) { $0.disconnected = true }
                 throw Error.sourceNotFound(path)
             }
         }
@@ -968,6 +969,9 @@ actor FanOutCopier {
                 guard await handler(enumResult.unreadable) else { throw CancellationError() }
             } else {
                 let listed = enumResult.unreadable.prefix(5).joined(separator: ", ")
+                for path in config.sources where !fmPre.fileExists(atPath: path) {
+                    sourceReads.record(root: path) { $0.disconnected = true }
+                }
                 throw Error.sourceReadFailed(
                     "Cannot read \(enumResult.unreadable.count) item(s): \(listed)")
             }
@@ -2483,8 +2487,17 @@ actor FanOutCopier {
                 }
             } else if let diskHash = sourceHashFromDisk, diskHash != c.verifiedSourceHash {
                 corrupted = true
-                let file = SourceHealth.relative(c.sourcePath, root: c.rootPath)
-                self.sourceReads.record(root: c.rootPath) { $0.filesReadDifferently += 1; $0.note(file: file) }
+                // Counted against the card only when the file did not move since the
+                // copy opened it (a stamp that cannot be read is not a move).
+                let changed: Bool = {
+                    guard let now = SourceFileStamp.of(path: c.sourcePath) else { return false }
+                    guard let opened = c.stampAtOpen else { return now.size != c.sourceLogicalSize }
+                    return now != opened
+                }()
+                if !changed {
+                    let file = SourceHealth.relative(c.sourcePath, root: c.rootPath)
+                    self.sourceReads.record(root: c.rootPath) { $0.filesReadDifferently += 1; $0.note(file: file) }
+                }
                 for r in c.writerResults where r.success && r.filesTransferred > 0 {
                     if r.wroteFileThisRun { try? fm.removeItem(atPath: r.writtenFilePath) }
                     verifyFailed.insert(r.destPath)
@@ -2958,7 +2971,22 @@ actor FanOutCopier {
         onProgress: (@Sendable (Int64) async -> Void)? = nil
     ) async throws -> String {
         try await Task.detached(priority: .utility) { () async throws -> String in
-            let handle = try FileHandle(forReadingFrom: url)
+            let handle: FileHandle
+            do {
+                handle = try FileHandle(forReadingFrom: url)
+            } catch {
+                // A source that cannot even be opened again is a pulled card or a
+                // failed read, never a silent "good".
+                if let sourceReads {
+                    if sourceReads.isDisconnected(error, root: sourceRoot) {
+                        sourceReads.record(root: sourceRoot) { $0.disconnected = true }
+                    } else {
+                        let file = SourceHealth.relative(url.path, root: sourceRoot)
+                        sourceReads.record(root: sourceRoot) { $0.failedReads += 1; $0.note(file: file) }
+                    }
+                }
+                throw error
+            }
             defer { try? handle.close() }
             _ = fcntl(handle.fileDescriptor, F_NOCACHE, 1)
             guard let hasher = XXH128StreamingHasher() else {

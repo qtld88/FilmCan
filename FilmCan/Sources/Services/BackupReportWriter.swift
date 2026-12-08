@@ -201,8 +201,8 @@ enum BackupReportWriter {
 
     /// A tinted box: "Failing card" in red, "Worn card" / "Card disconnected" in amber,
     /// one sentence with what happened, then the files concerned.
-    private static func healthBlock(_ notice: SourceHealthNotice, on page: Page, y top: CGFloat,
-                                    width: CGFloat, red: NSColor) -> CGFloat {
+    private static func healthBlock(_ notice: SourceHealthNotice, on page: Page, y start: CGFloat,
+                                    width: CGFloat, maxY: CGFloat, red: NSColor) -> CGFloat {
         let amber = NSColor(calibratedRed: 0.75, green: 0.45, blue: 0.0, alpha: 1)
         let color = notice.level == .failing ? red : amber
         var filesLine: String?
@@ -221,6 +221,11 @@ enum BackupReportWriter {
         let sentenceH = wrappedHeight(notice.sentence, size: 9)
         let filesH = filesLine.map { wrappedHeight($0, size: 8) } ?? 0
         let height = 6 + 16 + sentenceH + filesH + 6
+        var top = start
+        if top + height > maxY {
+            page.end(); page.begin()
+            top = page.y
+        }
         let box = CGRect(x: margin, y: top, width: width, height: height)
         page.ctx.setFillColor(color.withAlphaComponent(0.08).cgColor)
         page.ctx.fill(box)
@@ -284,7 +289,7 @@ enum BackupReportWriter {
             y = page.text(w, x: margin, y: y, w: contentW, h: 28, size: 9, color: .orange)
         }
         for notice in report.sourceHealthNotices {
-            y = healthBlock(notice, on: page, y: y + 4, width: contentW, red: red)
+            y = healthBlock(notice, on: page, y: y + 4, width: contentW, maxY: maxY, red: red)
         }
         y = page.text("FilmCan \(report.appVersion)", x: margin, y: y, w: contentW, size: 8, color: .gray)
         y += 8

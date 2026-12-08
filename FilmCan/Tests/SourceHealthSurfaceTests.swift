@@ -258,6 +258,92 @@ final class SourceHealthSurfaceTests: XCTestCase {
     }
     #endif
 
+    // MARK: - Re-read open failure
+
+    func test_rereadOpenFails_cardGone_flaggedDisconnected() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("sh-gone-\(UUID().uuidString)")
+        let reads = SourceReads(policy: SourceReadPolicy(pauses: [0.01]), shouldCancel: nil)
+        reads.reset(roots: [root.path])
+        do {
+            _ = try await FanOutCopier.rereadHashDetached(
+                url: root.appendingPathComponent("C001.MOV"), chunkSz: 4096,
+                sourceReads: reads, sourceRoot: root.path)
+            XCTFail("a missing file cannot be re-read")
+        } catch {}
+        let h = try XCTUnwrap(reads.snapshot[root.path])
+        XCTAssertTrue(h.disconnected)
+        XCTAssertEqual(h.failedReads, 0)
+    }
+
+    func test_rereadOpenFails_cardStillThere_countsFailedRead() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("sh-open-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let reads = SourceReads(policy: SourceReadPolicy(pauses: [0.01]), shouldCancel: nil)
+        reads.reset(roots: [root.path])
+        do {
+            _ = try await FanOutCopier.rereadHashDetached(
+                url: root.appendingPathComponent("C001.MOV"), chunkSz: 4096,
+                sourceReads: reads, sourceRoot: root.path)
+            XCTFail("a missing file cannot be re-read")
+        } catch {}
+        let h = try XCTUnwrap(reads.snapshot[root.path])
+        XCTAssertFalse(h.disconnected)
+        XCTAssertEqual(h.failedReads, 1)
+        XCTAssertEqual(h.files, ["C001.MOV"])
+    }
+
+    func test_engine_sourceMissingAtStart_flaggedDisconnected() async throws {
+        let (tmp, src, dest) = try makeCard(1024)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        try FileManager.default.removeItem(at: src)
+        let copier = FanOutCopier(config: engineConfig(source: src, dest: dest, verify: .fast))
+        do {
+            _ = try await copier.run()
+            XCTFail("a missing source stops the run")
+        } catch FanOutCopier.Error.sourceNotFound {}
+        XCTAssertEqual(copier.sourceHealth[src.path]?.disconnected, true)
+    }
+
+    #if DEBUG
+    /// The source moved between the copy and the Paranoid re-read: a change during
+    /// the copy, not the card reading differently.
+    func test_engine_paranoidMismatch_sourceChanged_notCountedAgainstCard() async throws {
+        let (tmp, src, dest) = try makeCard(64 * 1024)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let clip = src.appendingPathComponent("clip.mov").path
+        var cfg = engineConfig(source: src, dest: dest, verify: .paranoid)
+        cfg._testCorruptSourceRereadFileNames = ["clip.mov"]
+        let reads = ReadCounter()
+        cfg._testSourceReadAttempt = { path, offset, _ in
+            guard path.hasSuffix("clip.mov"), offset == 0, reads.bump() == 2 else { return }
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)],
+                                                  ofItemAtPath: clip)
+        }
+        let copier = FanOutCopier(config: cfg)
+        do { _ = try await copier.run() } catch {}
+        XCTAssertEqual(copier.sourceHealth[src.path]?.filesReadDifferently, 0)
+        XCTAssertEqual(copier.sourceHealth[src.path]?.verdict, .good)
+    }
+    #endif
+
+    // MARK: - Destination card in the app
+
+    func test_destinationWarning_addsCardHealth_once() {
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date())
+        XCTAssertNil(TransferViewModel.DestinationPresentation.warningText(for: r))
+        r.warningMessage = "Manifest not sealed."
+        XCTAssertEqual(TransferViewModel.DestinationPresentation.warningText(for: r), "Manifest not sealed.")
+        r.sourceHealth = health { $0.filesReadDifferently = 1 }
+        let text = TransferViewModel.DestinationPresentation.warningText(for: r) ?? ""
+        XCTAssertTrue(text.hasPrefix("Manifest not sealed."), text)
+        XCTAssertTrue(text.contains("Failing card A001"), text)
+        r.warningMessage = nil
+        XCTAssertEqual(TransferViewModel.DestinationPresentation.warningText(for: r),
+                       SourceHealthNotice.messageLine(for: r.sourceHealth))
+        XCTAssertNil(r.warningMessage, "never written into the result: the PDF would print it twice")
+    }
+
     // MARK: - Report
 
     func test_report_failingCardBlock_unreliable_noneWhenGood() throws {
@@ -310,6 +396,24 @@ final class SourceHealthSurfaceTests: XCTestCase {
         XCTAssertTrue(text.contains("Do not format"), text)
         XCTAssertTrue(text.contains((last as NSString).lastPathComponent), text)
         XCTAssertTrue(text.contains("and more"), text)
+    }
+
+    func test_report_manyCardBlocks_breakOntoNextPage() throws {
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date())
+        for i in 0..<20 {
+            var h = SourceHealth(filesReadDifferently: 1)
+            (0..<10).forEach { h.note(file: "CLIP/C\(i)X\($0)LONGCLIPNAME.MXF") }
+            r.sourceHealth["/Volumes/CARD\(String(format: "%02d", i))"] = h
+        }
+        var config = BackupConfiguration()
+        config.name = "P"
+        let report = BackupReport.build(result: r, config: config, appVersion: "1")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sh-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try BackupReportWriter.render(report, thumbnails: [:], durations: [:], to: url)
+        let doc = try XCTUnwrap(PDFDocument(url: url))
+        XCTAssertGreaterThan(doc.pageCount, 1)
+        XCTAssertTrue((doc.string ?? "").contains("CARD19"))
     }
 
     // MARK: - Notifications
