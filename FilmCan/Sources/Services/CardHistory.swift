@@ -28,9 +28,14 @@ struct CardHistory: Equatable, Sendable {
     static let chainFileName = "ascmhl_chain.xml"
     /// Generation numbers ascmhl writes on four digits; anything outside is not a real history.
     static let sequenceRange = 1..<100_000
-    nonisolated(unsafe) static var maxGenerationBytes: Int = 128 << 20
-    static let maxChainBytes = 4 << 20
-    static let maxTotalBytes = 512 << 20
+
+    /// Size caps on what is read from the card.
+    struct Limits: Sendable {
+        var generationBytes = 128 << 20
+        var chainBytes = 4 << 20
+        var totalBytes = 512 << 20
+        static let standard = Limits()
+    }
 
     /// Oldest first, numbered 1…N.
     let generations: [Generation]
@@ -57,19 +62,26 @@ struct CardHistory: Equatable, Sendable {
         return Set(names.filter { $0.lowercased().hasSuffix(".mhl") })
     }
 
-    static func load(sourceRoot: URL) -> Load {
+    static func load(sourceRoot: URL, limits: Limits = .standard) -> Load {
         let dir = folder(sourceRoot: sourceRoot)
         guard let dirKind = kind(dir) else { return .none }
         if dirKind == S_IFLNK { return .refused("its ascmhl folder is a link") }
         guard dirKind == S_IFDIR else { return .none }
-        let chainURL = dir.appendingPathComponent(chainFileName)
-        guard let chainKind = kind(chainURL) else {
+        // Every read goes through this descriptor: a file swapped for a link after
+        // the checks is never followed.
+        let dirFD = open(dir.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard dirFD >= 0 else { return .refused("its ascmhl folder cannot be opened") }
+        defer { close(dirFD) }
+        let chainData: Data
+        switch readPlain(chainFileName, in: dirFD, max: limits.chainBytes) {
+        case .missing:
             return generationNames(sourceRoot: sourceRoot).isEmpty
                 ? .none : .refused("it has hash lists but no \(chainFileName)")
+        case .notPlain: return .refused("its \(chainFileName) is not a plain file")
+        case .unreadable: return .refused("its \(chainFileName) cannot be read")
+        case .data(let data): chainData = data
         }
-        guard chainKind == S_IFREG else { return .refused("its \(chainFileName) is not a plain file") }
-        guard let chainData = readCapped(chainURL, max: maxChainBytes),
-              let refs = ASCMHLChain.parse(data: chainData, strict: true) else {
+        guard let refs = ASCMHLChain.parse(data: chainData, strict: true) else {
             return .refused("its \(chainFileName) cannot be read")
         }
         guard !refs.isEmpty else { return .none }
@@ -88,15 +100,14 @@ struct CardHistory: Equatable, Sendable {
             guard isPlainGenerationName(ref.path), sequence(inName: ref.path) == ref.seq else {
                 return .refused("generation \(ref.seq) is not a hash list file inside ascmhl")
             }
-            let url = dir.appendingPathComponent(ref.path)
-            guard kind(url) == S_IFREG else {
-                return .refused("generation \(ref.seq) is missing or is not a plain file")
-            }
-            guard let data = readCapped(url, max: maxGenerationBytes) else {
-                return .refused("generation \(ref.seq) cannot be read or is too large")
+            let data: Data
+            switch readPlain(ref.path, in: dirFD, max: limits.generationBytes) {
+            case .missing, .notPlain: return .refused("generation \(ref.seq) is missing or is not a plain file")
+            case .unreadable: return .refused("generation \(ref.seq) cannot be read or is too large")
+            case .data(let d): data = d
             }
             total += data.count
-            guard total <= maxTotalBytes else { return .refused("the history is too large") }
+            guard total <= limits.totalBytes else { return .refused("the history is too large") }
             guard C4Hash.id(of: data) == ref.c4 else {
                 return .refused("generation \(ref.seq) does not match the C4 its chain records")
             }
@@ -149,16 +160,33 @@ struct CardHistory: Equatable, Sendable {
         return parts.first?.lowercased() != folderName
     }
 
-    /// The file's bytes, or nil when it is larger than `max` or cannot be read.
-    private static func readCapped(_ url: URL, max: Int) -> Data? {
-        var st = stat()
-        guard lstat(url.path, &st) == 0, st.st_size <= off_t(max) else { return nil }
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: max + 1), data.count <= max else {
-            return (st.st_size == 0) ? Data() : nil
+    private enum Read { case data(Data), missing, notPlain, unreadable }
+
+    /// `name` inside the open folder `dirFD`, never through a link, checked on the
+    /// descriptor itself (a plain file of at most `max` bytes). Non-blocking open:
+    /// a FIFO is refused, not waited on.
+    private static func readPlain(_ name: String, in dirFD: Int32, max: Int) -> Read {
+        let fd = openat(dirFD, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else {
+            switch errno {
+            case ENOENT: return .missing
+            case ELOOP: return .notPlain
+            default: return .unreadable
+            }
         }
-        return data
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var st = stat()
+        guard fstat(fd, &st) == 0 else { return .unreadable }
+        guard st.st_mode & S_IFMT == S_IFREG else { return .notPlain }
+        guard st.st_size <= off_t(max) else { return .unreadable }
+        guard st.st_size > 0 else { return .data(Data()) }
+        guard let data = try? handle.read(upToCount: max + 1), data.count <= max else { return .unreadable }
+        return .data(data)
+    }
+
+    /// Up to five paths, for a message.
+    static func shortList(_ paths: [String]) -> String {
+        paths.prefix(5).joined(separator: ", ") + (paths.count > 5 ? ", …" : "")
     }
 }
 
@@ -170,4 +198,129 @@ struct CardHistoryImport: Sendable {
     /// The destination chain already holds every card generation (an earlier run
     /// continued it): nothing to write, only the checks.
     let alreadyImported: Bool
+}
+
+/// Why a card's history was not continued at one destination, found at seal.
+struct CardHistoryProblem: Equatable, Sendable {
+    let reason: String
+    /// An earlier run already continued it there (its generations stay in the chain).
+    let alreadyContinued: Bool
+}
+
+/// `<roll>/.filmcan/card-history.json`: how far the card history a destination roll
+/// continued goes. The generations it brought in are no proof for FilmCan (it never
+/// compared those hashes), whatever tool wrote them; this keeps knowing it after the
+/// card's own ascmhl/ is gone and when FilmCan's own newest generation is damaged.
+enum CardHistoryMarker {
+    struct Body: Codable, Equatable {
+        var importedThrough: Int
+        var generations: [String]
+    }
+
+    static func url(ascmhlDir: URL) -> URL {
+        ascmhlDir.deletingLastPathComponent()
+            .appendingPathComponent(FilmCanPaths.hidden, isDirectory: true)
+            .appendingPathComponent("card-history.json")
+    }
+
+    /// The highest imported generation number; 0 without a marker. A marker that
+    /// cannot be read proves nothing either way, so nothing is proof (Int.max).
+    static func importedThrough(ascmhlDir: URL) -> Int {
+        let file = url(ascmhlDir: ascmhlDir)
+        guard FileManager.default.fileExists(atPath: file.path) else { return 0 }
+        guard let data = try? Data(contentsOf: file),
+              let body = try? JSONDecoder().decode(Body.self, from: data) else { return Int.max }
+        return body.importedThrough
+    }
+
+    /// Records `history` as continued (keeping any higher number already recorded).
+    /// Returns whether the marker was created by this call.
+    @discardableResult
+    static func record(_ history: CardHistory, ascmhlDir: URL) throws -> Bool {
+        let file = url(ascmhlDir: ascmhlDir)
+        let existed = FileManager.default.fileExists(atPath: file.path)
+        var body = Body(importedThrough: history.maxSequence, generations: history.generations.map(\.fileName))
+        if existed {
+            let old = try JSONDecoder().decode(Body.self, from: Data(contentsOf: file))
+            guard old.importedThrough < history.maxSequence else { return false }
+            body.generations = Array(Set(old.generations).union(body.generations)).sorted()
+        }
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(body).write(to: file, options: .atomic)
+        return !existed
+    }
+
+    static func remove(ascmhlDir: URL) {
+        try? FileManager.default.removeItem(at: url(ascmhlDir: ascmhlDir))
+    }
+}
+
+/// Why a card's history is not continued at one destination roll.
+struct CardHistoryRefusal: Error, Equatable { let reason: String }
+
+/// Whether a destination roll continues a card's history, and what the operator reads
+/// when it does not.
+enum CardHistoryPlanner {
+    /// What the operator reads when a root's own history is not continued.
+    static func note(root: String, reason: String) -> String {
+        "\((root as NSString).lastPathComponent): the card's own ASC MHL history (its ascmhl folder) "
+            + "was not continued: \(reason). Its media was backed up and verified as usual; "
+            + "the destination's history starts with FilmCan's own hash list."
+    }
+
+    /// Whether one destination roll can continue a card's history, checked before any
+    /// writer exists (so its generation number follows the card's): ASC MHL output, a
+    /// roll folder that mirrors the card 1:1, every listed file planned and checkable,
+    /// and a destination history that is empty or already continues this one.
+    static func importPlan(
+        history: CardHistory, ascmhlDir: URL, style: HashListStyle,
+        isOneToOne: Bool, plannedRelPaths: Set<String>
+    ) -> Result<CardHistoryImport, CardHistoryRefusal> {
+        func refuse(_ s: String) -> Result<CardHistoryImport, CardHistoryRefusal> { .failure(.init(reason: s)) }
+        let list = CardHistory.shortList
+        guard style == .ascMHL else { return refuse("this backup writes the simple hidden hash list, not ASC MHL") }
+        guard isOneToOne else {
+            return refuse("the folder layout does not keep the card's folders as they are under the roll folder "
+                          + "(\"Copy folder contents\")")
+        }
+        guard history.uncheckablePaths.isEmpty else {
+            return refuse("it records no xxh128 checksum, only another type FilmCan does not compute, for "
+                          + "\(history.uncheckablePaths.count) file(s): \(list(history.uncheckablePaths))")
+        }
+        let absent = history.listedPaths.subtracting(plannedRelPaths).sorted()
+        guard absent.isEmpty else {
+            return refuse("\(absent.count) file(s) it lists are not part of this backup (left out or no longer "
+                          + "on the card): \(list(absent))")
+        }
+        let existing: [ASCMHLChain.Ref]
+        do { existing = try ASCMHLChain.readStrict(ascmhlDir: ascmhlDir) } catch {
+            return refuse("the destination's own hash list chain cannot be read")
+        }
+        if !existing.isEmpty {
+            guard Set(history.refs).isSubset(of: Set(existing)) else {
+                return refuse("the destination roll already has its own ASC MHL history")
+            }
+            return .success(CardHistoryImport(history: history, alreadyImported: true))
+        }
+        // No chain yet: only FilmCan partials the next generation supersedes, or the
+        // card's own generations (same name, same bytes), may already be there.
+        let superseded = Set(ASCMHLChain.planGeneration(ascmhlDir: ascmhlDir).superseded.map(\.lastPathComponent))
+        let cardC4 = Dictionary(history.generations.map { ($0.fileName, $0.c4) }, uniquingKeysWith: { a, _ in a })
+        for file in ASCMHLChain.manifestFilesOnDisk(ascmhlDir: ascmhlDir) {
+            let name = file.url.lastPathComponent
+            if superseded.contains(name) { continue }
+            if let c4 = cardC4[name], let data = try? Data(contentsOf: file.url), C4Hash.id(of: data) == c4 { continue }
+            return refuse("the destination's ascmhl folder already holds other hash lists")
+        }
+        return .success(CardHistoryImport(history: history, alreadyImported: false))
+    }
+
+    /// A disagreement found at seal. Already continued here by an earlier backup, the
+    /// card's generations stay in the destination's chain: say so.
+    static func note(root: String, problem: CardHistoryProblem) -> String {
+        guard problem.alreadyContinued else { return note(root: root, reason: problem.reason) }
+        return "\((root as NSString).lastPathComponent): the card's own ASC MHL history was already continued "
+            + "at this destination by an earlier backup, but this backup does not agree with it: \(problem.reason). "
+            + "Its media was backed up and verified as usual; this backup's hash list follows the earlier ones."
+    }
 }

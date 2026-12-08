@@ -70,11 +70,15 @@ enum ReportRecreation {
             .filter { $0.seq > floor }
             .sorted { $0.seq != $1.seq ? $0.seq < $1.seq : mtime($0.url) < mtime($1.url) }
         for generation in generations {
+            // Another tool's list is not read at all; one naming no tool is read only
+            // to count it when it is damaged.
+            let tool = ASCMHLChain.creatorTool(url: generation.url)
+            if let tool, tool != ASCMHLChain.filmCanTool { continue }
             guard let entries = try? ASCMHLReader.read(url: generation.url) else {
                 out.unreadableLists += 1
                 continue
             }
-            guard ASCMHLChain.creatorTool(url: generation.url) == ASCMHLChain.filmCanTool else { continue }
+            guard tool == ASCMHLChain.filmCanTool else { continue }
             for entry in entries {
                 guard entry.algorithm == "xxh128", let size = entry.size else {
                     // A later entry we cannot use still replaces an earlier one for that file.

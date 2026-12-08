@@ -87,8 +87,10 @@ final class CardHistoryTests: XCTestCase {
             let w = try ASCMHLWriter(ascmhlDir: asc, rollName: name)
             for rel in files.keys.sorted() {
                 let url = card.appendingPathComponent(rel)
+                let modified = try fm.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
                 try await w.append(relPath: rel, size: Int64(files[rel]!.count),
-                                   hash: override[rel] ?? xxh(url), mtime: nil)
+                                   hash: override[rel] ?? xxh(url),
+                                   mtime: modified.map { Int64($0.timeIntervalSince1970) })
             }
             try await w.seal()
         }
@@ -351,8 +353,9 @@ final class CardHistoryTests: XCTestCase {
             """.utf8)
     }
 
-    private func assertRefused(_ card: URL, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-        guard case .refused = CardHistory.load(sourceRoot: card) else {
+    private func assertRefused(_ card: URL, _ what: String, limits: CardHistory.Limits = .standard,
+                               file: StaticString = #filePath, line: UInt = #line) {
+        guard case .refused = CardHistory.load(sourceRoot: card, limits: limits) else {
             return XCTFail("\(what) must be refused", file: file, line: line)
         }
     }
@@ -393,10 +396,10 @@ final class CardHistoryTests: XCTestCase {
         // Oversized.
         let big = try dir("BIG")
         try writeHistory(big, generations: [("0001_x.mhl", oneGeneration)])
-        let saved = CardHistory.maxGenerationBytes
-        CardHistory.maxGenerationBytes = 16
-        defer { CardHistory.maxGenerationBytes = saved }
-        assertRefused(big, "an oversized generation")
+        var small = CardHistory.Limits.standard
+        small.generationBytes = 16
+        assertRefused(big, "an oversized generation", limits: small)
+        XCTAssertNotEqual(CardHistory.load(sourceRoot: big), .none, "the standard limits read it")
     }
 
     func test_linkedHistory_isRefused() throws {
@@ -517,13 +520,51 @@ extension CardHistoryTests {
         XCTAssertTrue(fm.fileExists(atPath: inProgress))
         try await w.seal()
         let note = await w.cardHistoryNote()
-        XCTAssertTrue(note?.contains("B.wav") == true)
+        XCTAssertTrue(note?.reason.contains("B.wav") == true)
+        XCTAssertEqual(note?.alreadyContinued, false)
         XCTAssertEqual(w.sequence, 1)
         XCTAssertFalse(fm.fileExists(atPath: inProgress), "no N+1 file left")
         XCTAssertEqual(try refs(asc).map(\.seq), [1])
         XCTAssertEqual(asc.appendingPathComponent(try refs(asc)[0].path).path, w.manifestPath)
         XCTAssertFalse(fm.fileExists(atPath: asc.appendingPathComponent(ReferenceCardFixture.generationName).path))
         try assertChainConsistent(asc)
+    }
+
+    /// Already continued here by an earlier run, then the card disagrees: the note says
+    /// the history was continued before, not that the destination starts afresh.
+    func test_alreadyContinued_disagreement_noteSaysSo() async throws {
+        let card = try referenceCard()
+        let history = try loadedHistory(card)
+        let asc = try dir("dest/CARD").appendingPathComponent("ascmhl")
+        let w = try ASCMHLWriter(ascmhlDir: asc, rollName: "CARD",
+                                 cardHistory: CardHistoryImport(history: history, alreadyImported: true))
+        try await w.append(relPath: "Clips/A.mov", size: 5, hash: String(repeating: "0", count: 32), mtime: nil)
+        try await w.append(relPath: "B.wav", size: 7, hash: try xxh(card.appendingPathComponent("B.wav")), mtime: nil)
+        try await w.seal()
+        let found = await w.cardHistoryNote()
+        let problem = try XCTUnwrap(found)
+        XCTAssertTrue(problem.alreadyContinued)
+        let note = CardHistoryPlanner.note(root: card.path, problem: problem)
+        XCTAssertTrue(note.contains("already continued"), note)
+        XCTAssertFalse(note.contains("starts with FilmCan's own"), note)
+        XCTAssertTrue(note.contains("Clips/A.mov"), note)
+    }
+
+    /// The seal fails after the card was found to disagree: the reason is still there
+    /// for the engine to report.
+    func test_sealFails_cardProblemStillReported() async throws {
+        let card = try referenceCard()
+        let history = try loadedHistory(card)
+        let asc = try dir("dest/CARD").appendingPathComponent("ascmhl")
+        let w = try ASCMHLWriter(ascmhlDir: asc, rollName: "CARD",
+                                 cardHistory: CardHistoryImport(history: history, alreadyImported: false))
+        try await w.append(relPath: "Clips/A.mov", size: 5, hash: try xxh(card.appendingPathComponent("Clips/A.mov")), mtime: nil)
+        try fm.createDirectory(at: asc, withIntermediateDirectories: true)
+        try Data("<ascmhldirectory><hashlist".utf8).write(to: ASCMHLChain.chainURL(ascmhlDir: asc))
+        do { try await w.seal(); XCTFail("an unreadable chain fails the seal") } catch {}
+        let problem = await w.cardHistoryNote()
+        XCTAssertTrue(problem?.reason.contains("B.wav") == true)
+        XCTAssertFalse(fm.fileExists(atPath: CardHistoryMarker.url(ascmhlDir: asc).path), "nothing imported, no marker")
     }
 
     /// The chain write fails after the card's generations were written: they are
@@ -544,6 +585,7 @@ extension CardHistoryTests {
         } catch {}
         XCTAssertFalse(fm.fileExists(atPath: asc.appendingPathComponent(ReferenceCardFixture.generationName).path),
                        "the card generation just written is removed")
+        XCTAssertFalse(fm.fileExists(atPath: CardHistoryMarker.url(ascmhlDir: asc).path), "and so is the marker")
     }
 
     /// Our generation damaged and the card's ascmhl/ erased since: resume must still
@@ -565,6 +607,33 @@ extension CardHistoryTests {
         let rs = try await FanOutCopier(config: cfg).run()
         let r = try XCTUnwrap(rs.first)
         XCTAssertEqual(r.filesSkipped, 0, "a card generation is no proof")
+    }
+
+    /// A shuttle drive that is an earlier FilmCan backup: its history says FilmCan too.
+    /// Once continued, our newest generation damaged and the card's ascmhl/ gone from
+    /// the source, neither resume nor a report made after the fact takes the card's
+    /// hashes: the destination remembers how far the imported history goes.
+    func test_proof_floor_filmCanAuthoredCardHistory_isNotProof() async throws {
+        let card = try await filmCanCard("A001", files: ["C001.MOV": randomData(4096)], generations: 2)
+        let dest = try dir("dest")
+        let cfg = config(sources: [card], dests: [dest])
+        let first = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(first.first?.historyNotes, [])
+        let roll = dest.appendingPathComponent("A001")
+        let asc = roll.appendingPathComponent("ascmhl")
+        let chain = try refs(asc)
+        XCTAssertEqual(chain.map(\.seq), [1, 2, 3])
+        XCTAssertEqual(ASCMHLChain.proofFloor(ascmhlDir: asc), 2)
+        try Data("not xml".utf8).write(to: asc.appendingPathComponent(chain[2].path))
+        try fm.removeItem(at: card.appendingPathComponent("ascmhl"))
+
+        XCTAssertEqual(ReportRecreation.checksums(rollFolder: roll.path).byRelPath.count, 0,
+                       "the card's checksums are not FilmCan's proof")
+        XCTAssertEqual(FanOutCopier.loadManifestEntries(destPath: dest.path, rootName: "A001", rollFolder: roll.path)
+            .count, 0, "resume does not fall back to the card's generations")
+        let rs = try await FanOutCopier(config: cfg).run()
+        let r = try XCTUnwrap(rs.first)
+        XCTAssertEqual(r.filesSkipped, 0, "a card generation is no proof, whoever wrote it")
     }
 
     /// A generation that does not say FilmCan wrote it is not proof either.

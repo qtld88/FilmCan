@@ -152,10 +152,11 @@ enum ASCMHLChain {
         }
     }
 
-    /// The highest chained generation another tool wrote (0 when none): nothing at or
-    /// below it is FilmCan's proof.
+    /// The highest generation a continued card history brought in (whoever wrote it,
+    /// as `CardHistoryMarker` records) or another tool wrote into the chain (0 when
+    /// none): nothing at or below it is FilmCan's proof.
     static func proofFloor(ascmhlDir: URL) -> Int {
-        var floor = 0
+        var floor = CardHistoryMarker.importedThrough(ascmhlDir: ascmhlDir)
         for ref in read(ascmhlDir: ascmhlDir) {
             if let tool = creatorTool(url: ascmhlDir.appendingPathComponent(ref.path)), tool != filmCanTool {
                 floor = max(floor, ref.seq)

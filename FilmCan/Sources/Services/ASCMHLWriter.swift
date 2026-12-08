@@ -35,7 +35,7 @@ actor ASCMHLWriter: MHLWriting {
     /// The card's own history, continued at seal (never at a partial finalize).
     private let cardImport: CardHistoryImport?
     /// Why the card's history was not continued after all (found at seal).
-    private var cardHistoryProblem: String?
+    private var cardHistoryProblem: CardHistoryProblem?
 
     /// `cardHistory`: this generation follows the card's highest number, so neither a
     /// partial nor the sealed generation ever takes a number the card's history uses.
@@ -72,16 +72,17 @@ actor ASCMHLWriter: MHLWriting {
     }
 
     /// The card's history is not continued: take back the generation's own number
-    /// (no hole before it) and drop the file earlier flushes wrote under N+1.
+    /// (no hole before it). The file earlier flushes wrote under N+1 goes only once the
+    /// generation is written under its own name.
     private func moveToOwnSequence() {
         guard sequence != ownSequence else { return }
         let old = manifestURL
-        try? FileManager.default.removeItem(at: old)
         let name = Self.freeName(ascmhlDir: ascmhlDir, sequence: ownSequence, rollName: rollName,
                                  stamp: fileStampString)
         location.withLock {
             $0 = Location(sequence: ownSequence, fileName: name, url: ascmhlDir.appendingPathComponent(name))
         }
+        if (try? render()) != nil { try? FileManager.default.removeItem(at: old) }
     }
 
     func seed(_ existing: [MHLEntry]) {
@@ -118,18 +119,27 @@ actor ASCMHLWriter: MHLWriting {
         // generation goes back to its own number.
         var preceding: [ASCMHLChain.Ref] = []
         var cardFilesWritten: [URL] = []
+        var markerCreated = false
         if let cardImport {
             if let problem = checkAgainstCard(cardImport.history) {
-                cardHistoryProblem = problem
+                cardHistoryProblem = CardHistoryProblem(reason: problem, alreadyContinued: cardImport.alreadyImported)
                 if !cardImport.alreadyImported { moveToOwnSequence() }
             } else if !cardImport.alreadyImported {
                 do {
+                    markerCreated = try CardHistoryMarker.record(cardImport.history, ascmhlDir: ascmhlDir)
                     cardFilesWritten = try writeCardGenerations(cardImport.history)
                     preceding = cardImport.history.refs
                 } catch {
-                    cardHistoryProblem = "its hash lists could not be written (\(error.localizedDescription))"
+                    if markerCreated { CardHistoryMarker.remove(ascmhlDir: ascmhlDir) }
+                    markerCreated = false
+                    cardHistoryProblem = CardHistoryProblem(
+                        reason: "its hash lists could not be written (\(error.localizedDescription))",
+                        alreadyContinued: false)
                     moveToOwnSequence()
                 }
+            } else {
+                // Continued by an earlier run: the destination keeps knowing how far.
+                _ = try? CardHistoryMarker.record(cardImport.history, ascmhlDir: ascmhlDir)
             }
         }
         // Sealed or not, this manifest now holds everything the superseded partials
@@ -144,6 +154,7 @@ actor ASCMHLWriter: MHLWriting {
         } catch {
             // Never leave the card's generations outside any chain.
             for url in cardFilesWritten { try? FileManager.default.removeItem(at: url) }
+            if markerCreated { CardHistoryMarker.remove(ascmhlDir: ascmhlDir) }
             throw error
         }
         for url in supersededPartials where url.lastPathComponent != manifestFileName {
@@ -152,7 +163,7 @@ actor ASCMHLWriter: MHLWriting {
     }
 
     /// Why the card's history was not continued (nil: continued, or there was none).
-    func cardHistoryNote() -> String? { cardHistoryProblem }
+    func cardHistoryNote() -> CardHistoryProblem? { cardHistoryProblem }
 
     /// Every file the card's history lists must be in this generation, hashed xxh128
     /// by FilmCan, with the same value the card recorded.
@@ -166,9 +177,7 @@ actor ASCMHLWriter: MHLWriting {
                 disagree.append(path)
             }
         }
-        func list(_ paths: [String]) -> String {
-            paths.prefix(5).joined(separator: ", ") + (paths.count > 5 ? ", …" : "")
-        }
+        let list = CardHistory.shortList
         if !disagree.isEmpty {
             return "it records another checksum than FilmCan read from the card for "
                 + "\(disagree.count) file(s): \(list(disagree)). The card's files changed "
@@ -182,7 +191,6 @@ actor ASCMHLWriter: MHLWriting {
 
     /// Writes the card's generations, byte for byte as loaded and checked. A file of
     /// the same name already there must be the same generation.
-    @discardableResult
     private func writeCardGenerations(_ history: CardHistory) throws -> [URL] {
         let fm = FileManager.default
         try fm.createDirectory(at: ascmhlDir, withIntermediateDirectories: true)
