@@ -13,7 +13,7 @@ extension BackupReportWriter {
 
     // MARK: - CSV
 
-    /// Also the keys of each JSON `files` entry.
+    /// Also the keys of each JSON `files` entry, which adds `camera`.
     static let csvHeader = ["roll", "path", "size", "status", "xxh128", "destination", "note"]
 
     /// RFC 4180: a cell holding a comma, a quote, CR or LF is quoted, quotes doubled.
@@ -50,8 +50,9 @@ extension BackupReportWriter {
         var xxh128: String?
         var destination: String
         var note: String?
+        var camera: Camera?
 
-        private enum CodingKeys: String, CodingKey { case roll, path, size, status, xxh128, destination, note }
+        private enum CodingKeys: String, CodingKey { case roll, path, size, status, xxh128, destination, note, camera }
 
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
@@ -62,6 +63,33 @@ extension BackupReportWriter {
             try c.encode(xxh128, forKey: .xxh128)
             try c.encode(destination, forKey: .destination)
             try c.encode(note, forKey: .note)
+            try c.encode(camera, forKey: .camera)
+        }
+    }
+
+    /// Sony clip XML values; every key written, null when the XML does not give it.
+    struct Camera: Encodable {
+        var metadata: SonyClipXML.Metadata
+
+        private struct Key: CodingKey {
+            var stringValue: String
+            var intValue: Int? { nil }
+            init(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { nil }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            let m = metadata
+            let values: [String: String?] = [
+                "timecode": m.timecode, "codec": m.codec, "resolution": m.resolution, "fps": m.fps,
+                "camera": m.camera, "serial": m.serial, "iso": m.iso, "whiteBalance": m.whiteBalance,
+                "tint": m.tint, "lens": m.lens, "focalLength": m.focalLength, "shutter": m.shutter,
+                "iris": m.iris, "nd": m.nd, "sensorFps": m.sensorFps, "gamma": m.gamma,
+            ]
+            var c = encoder.container(keyedBy: Key.self)
+            for key in SonyClipXML.Metadata.jsonKeys {
+                try c.encode(values[key] ?? nil, forKey: Key(stringValue: key))
+            }
         }
     }
 
@@ -70,7 +98,8 @@ extension BackupReportWriter {
             roll.clips.map { clip in
                 ExportFile(roll: roll.name, path: clip.relPath, size: clip.size, status: clip.status?.text,
                            xxh128: clip.checksumAlgorithm == "xxh128" ? clip.checksum : nil,
-                           destination: report.destinationPath, note: clip.note)
+                           destination: report.destinationPath, note: clip.note,
+                           camera: clip.camera.map(Camera.init))
             }
         }
     }

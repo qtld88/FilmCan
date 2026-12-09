@@ -97,6 +97,7 @@ enum BackupReportWriter {
     private static let stillH: CGFloat = 54
     private static let stillGap: CGFloat = 4
     private static let footerHeight: CGFloat = 24
+    private static let cameraLineHeight: CGFloat = 11
 
     private static func formatBytes(_ b: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
@@ -188,6 +189,12 @@ enum BackupReportWriter {
         let line = "\(clip.checksumAlgorithm ?? "hash"): \(sum)"
         guard let status = clip.status else { return line }
         return "\(line)  ·  \(status.text)"
+    }
+
+    /// The clip's camera values (Sony clip XML), at most two lines; none without values.
+    private static func cameraLines(_ clip: BackupReport.Clip) -> [String] {
+        guard let cam = clip.camera else { return [] }
+        return [cam.exposureLine, cam.imageLine].compactMap { $0 }
     }
 
     private static func noteLine(_ clip: BackupReport.Clip) -> String? {
@@ -342,7 +349,8 @@ enum BackupReportWriter {
             rollTitle(cont: false)
 
             for clip in roll.clips {
-                let height = clip.isMedia ? rowHeight : compactRowHeight
+                let cameraLines = cameraLines(clip)
+                let height = clip.isMedia ? rowHeight + CGFloat(cameraLines.count) * cameraLineHeight : compactRowHeight
                 if page.y + height > maxY {
                     page.end(); page.begin()
                     rollTitle(cont: true)
@@ -381,7 +389,11 @@ enum BackupReportWriter {
                 } else if let note = noteLine(clip) {
                     page.text(note, x: margin, y: top + stillH + 8, w: contentW, size: 8, color: .orange)
                 }
-                page.y = top + rowHeight
+                for (i, line) in cameraLines.enumerated() {
+                    page.text(line, x: margin, y: top + rowHeight - 4 + CGFloat(i) * cameraLineHeight,
+                              w: contentW, size: 7, color: .darkGray)
+                }
+                page.y = top + height
             }
             page.y += 10
         }
@@ -439,6 +451,9 @@ enum BackupReportWriter {
             now: now, appVersion: version)
         if !report.rolls.isEmpty {
             report.rolls[0].checksumList = .latestASCMHL(rollFolder: rollFolder)
+            for i in report.rolls[0].clips.indices {
+                report.rolls[0].clips[i].camera = BackupReport.cameraMetadata(for: report.rolls[0].clips[i])
+            }
         }
         let target = ReportRecreation.outputURL(roll: roll, copy: copy, base: base)
         do {

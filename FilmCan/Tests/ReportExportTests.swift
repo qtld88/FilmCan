@@ -271,13 +271,13 @@ final class ReportExportTests: XCTestCase {
         XCTAssertTrue(obj["sourceHealth"] is NSNull)
     }
 
-    /// CSV columns and JSON file keys are the same names.
+    /// CSV columns and JSON file keys are the same names; the JSON adds `camera`.
     func test_csvColumnsAndJSONFileKeys_match() async throws {
         let (result, config, _) = try await runBackup()
         let report = BackupReport.build(result: result, config: config, appVersion: "1")
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: BackupReportWriter.jsonData(report)) as? [String: Any])
         let file = try XCTUnwrap((obj["files"] as? [[String: Any]])?.first)
-        XCTAssertEqual(Set(file.keys), Set(BackupReportWriter.csvHeader))
+        XCTAssertEqual(Set(file.keys), Set(BackupReportWriter.csvHeader + ["camera"]))
     }
 
     /// Absent values are written as null: keys never disappear.
@@ -289,7 +289,7 @@ final class ReportExportTests: XCTestCase {
         }
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
         let file = try XCTUnwrap((obj["files"] as? [[String: Any]])?.first)
-        for key in ["status", "xxh128", "note"] { XCTAssertTrue(file[key] is NSNull, key) }
+        for key in ["status", "xxh128", "note", "camera"] { XCTAssertTrue(file[key] is NSNull, key) }
         let roll = try XCTUnwrap((obj["rolls"] as? [[String: Any]])?.first)
         XCTAssertTrue(roll["checksumList"] is NSNull)
     }

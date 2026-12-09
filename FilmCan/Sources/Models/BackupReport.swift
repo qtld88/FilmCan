@@ -15,6 +15,8 @@ struct BackupReport: Equatable {
         var note: String? = nil
         /// What this backup can say about the file (report written by the backup itself).
         var status: Status? = nil
+        /// Camera values from the Sony clip XML beside the clip on the drive. Nil without one.
+        var camera: SonyClipXML.Metadata? = nil
 
         enum Status: Equatable {
             /// Copied by this run, checked against the source, in the checksum list.
@@ -215,6 +217,11 @@ struct BackupReport: Equatable {
             sourceHealth: result.sourceHealth)
     }
 
+    /// The Sony clip XML beside a video clip, read from the drive (never the card).
+    static func cameraMetadata(for clip: Clip) -> SonyClipXML.Metadata? {
+        clip.isVideo ? SonyClipXML.info(for: URL(fileURLWithPath: clip.absolutePath)) : nil
+    }
+
     /// What the report says about the files of this run, in one line.
     var statusLine: String {
         let clips = rolls.flatMap(\.clips)
@@ -263,6 +270,7 @@ struct BackupReport: Equatable {
                             checksum: nil, checksumAlgorithm: nil,
                             isVideo: videoExtensions.contains(ext),
                             isAudio: audioExtensions.contains(ext))
+            clip.camera = cameraMetadata(for: clip)
             if unverified.contains(rel) {
                 clip.note = noteWrittenUnchecked
             } else if let entry = listed[rel] {

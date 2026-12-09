@@ -13,6 +13,8 @@ FilmCan can write a readable PDF for each destination after a backup, next to th
 
 The report lists everything in the roll folder on the drive, including files skipped on a resumed run. Hidden files and the `ascmhl/` folder are left out. XML sidecars and other non-media files are listed with their file icon.
 
+**Sony camera values.** For a video clip `X.MP4` / `X.MXF` with Sony's `XM01.XML` (or `XM01.xml`) beside it in the roll folder on the drive, up to two lines under the stills give what the XML says: start timecode, camera and serial, ISO/EI, white balance, shutter, ND; then codec, resolution and frame rate (sensor rate when different), lens, focal length, iris, colour space / gamma. Read from the destination copy only (never the card), never written; an XML of 1 MiB or more, a link, or a file that is not Sony's NonRealTimeMeta gives no line. A report created later reads them the same way. Parser ported from AlphaReplica (GPL-3.0).
+
 ---
 
 ## Enable it
@@ -75,7 +77,7 @@ File names come from cards: a CSV cell that a spreadsheet would run as a formula
 | `sourceHealth` | `null` when unknown (report created later, older run). Else `verdict` for the whole run (`good`, `suspect`, `unreliable`, or `disconnected` when a card was pulled and nothing else went wrong) and `cards`: one entry per source with `source`, `verdict` (`good`/`suspect`/`unreliable`), `retriedReads`, `slowReads`, `failedReads`, `spotMismatches`, `filesReadDifferently`, `disconnected`, `files` (at most 10) and `moreFiles`. |
 | `notices` | The card blocks printed in the PDF (`title`, `card`, `sentence`, `files`); empty when every card read cleanly. |
 | `rolls` | Per roll: `name`, `mediaKind` (`camera`/`sound`), `folder`, `files` (count), `bytes`, `checksumList` (`{ "file", "sha256" }` as printed in the PDF, or `null`). |
-| `files` | One object per file, with the CSV's column names as keys (`roll`, `path`, `size`, `status`, `xxh128`, `destination`, `note`); `null` where the CSV cell is empty. Raw values, no formula guard. |
+| `files` | One object per file, with the CSV's column names as keys (`roll`, `path`, `size`, `status`, `xxh128`, `destination`, `note`); `null` where the CSV cell is empty. Raw values, no formula guard. Plus `camera` (JSON only, not in the CSV): `null` without a Sony clip XML, else an object whose keys are always all present (`null` when the XML does not give it): `timecode`, `codec`, `resolution`, `fps`, `camera`, `serial`, `iso`, `whiteBalance`, `tint`, `lens`, `focalLength`, `shutter`, `iris`, `nd`, `sensorFps`, `gamma`. Strings as printed in the PDF (e.g. `"10:42:30:15"`, `"180°"`, `"T2.8"`, `"1/4"`). |
 
 ---
 
