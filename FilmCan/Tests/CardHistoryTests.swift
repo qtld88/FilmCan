@@ -534,6 +534,54 @@ final class CardHistoryTests: XCTestCase {
         XCTAssertTrue(r.historyNotes.contains { $0.contains(name) }, "\(r.historyNotes)")
     }
 
+    /// An oversized history is refused on its listing, before a byte is read: an
+    /// unreadable oversized file fails as too large, not as unreadable.
+    func test_refusedCopy_oversized_refusedBeforeReading() throws {
+        let card = try dir("CARD")
+        let big = card.appendingPathComponent("ascmhl/0001_x.mhl")
+        try write(randomData(200), big)
+        try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: big.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: big.path) }
+        let roll = try dir("dest/CARD")
+        XCTAssertThrowsError(try RefusedCardHistory.keep(sourceRoot: card, rollFolder: roll, maxBytes: 100)) {
+            XCTAssertEqual(($0 as? CocoaError)?.code, .fileReadTooLarge, "\($0)")
+        }
+        XCTAssertFalse(fm.fileExists(atPath: refusedCopy(roll).path))
+    }
+
+    /// An earlier copy with another listing is not read: an unreadable file in it is
+    /// never opened, and the new copy is written beside it.
+    func test_refusedCopy_existingCopyWithOtherListing_notReadStampedBeside() throws {
+        let card = try dir("CARD")
+        try write(Data("history".utf8), card.appendingPathComponent("ascmhl/0001_x.mhl"))
+        let roll = try dir("dest/CARD")
+        let old = refusedCopy(roll).appendingPathComponent("0001_x.mhl")
+        try write(Data("a longer, other history".utf8), old)
+        try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: old.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: old.path) }
+        let snap = try XCTUnwrap(try RefusedCardHistory.snapshot(sourceRoot: card))
+        XCTAssertEqual(snap.sizes, ["0001_x.mhl": 7])
+        let kept = try RefusedCardHistory.keep(snap, rollFolder: roll)
+        XCTAssertNotEqual(kept.lastPathComponent, CardHistory.refusedCopyFolderName)
+        XCTAssertEqual(try Data(contentsOf: kept.appendingPathComponent("0001_x.mhl")), Data("history".utf8))
+        // The same snapshot again reuses that copy.
+        XCTAssertEqual(try RefusedCardHistory.keep(snap, rollFolder: roll).standardizedFileURL.path, kept.standardizedFileURL.path)
+    }
+
+    /// Two destinations refuse the same card history: both keep it.
+    func test_refusedAtLoad_twoDestinations_bothKeepTheHistory() async throws {
+        let card = try dir("CARD")
+        try write(Data("hello".utf8), card.appendingPathComponent("A.mov"))
+        try writeHistory(card, generations: [("0001_x.mhl", oneGeneration)], chainPaths: ["../../x.mhl"])
+        let d1 = try dir("d1"), d2 = try dir("d2")
+        let rs = try await FanOutCopier(config: config(sources: [card], dests: [d1, d2])).run()
+        for d in [d1, d2] {
+            let r = try XCTUnwrap(rs.first { $0.destinationPath == d.path })
+            XCTAssertTrue(r.success)
+            try assertSameFiles(card.appendingPathComponent("ascmhl"), refusedCopy(d.appendingPathComponent("CARD")))
+        }
+    }
+
     /// The destination roll already holds another FilmCan history (no card refs):
     /// mixing would need renumbering. No import, a warning.
     func test_destinationWithOtherHistory_doesNotImport() async throws {

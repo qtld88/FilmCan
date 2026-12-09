@@ -262,17 +262,40 @@ enum CardHistoryMarker {
 /// roll's `.filmcan/` (out of the roll's hash list, never loaded as its history,
 /// skipped by the report and by a later backup of this drive).
 enum RefusedCardHistory {
+    /// The card's `ascmhl/` as read once: kept at every destination that refused it.
+    struct Snapshot: Equatable, Sendable {
+        /// Relative path → byte count, as listed before reading.
+        let sizes: [String: Int]
+        /// Relative path → bytes.
+        let files: [String: Data]
+    }
+
+    /// Reads `<sourceRoot>/ascmhl` once. Folders and plain files only: links are left
+    /// out. Nil when the root has no real `ascmhl/` folder. The total size is checked
+    /// on the listing, before any file is read.
+    static func snapshot(sourceRoot: URL,
+                         maxBytes: Int = CardHistory.Limits.standard.totalBytes) throws -> Snapshot? {
+        let src = CardHistory.folder(sourceRoot: sourceRoot)
+        guard let type = try? FileManager.default.attributesOfItem(atPath: src.path)[.type] as? FileAttributeType,
+              type == .typeDirectory else { return nil }
+        let sizes = try listing(src, maxBytes: maxBytes)
+        return Snapshot(sizes: sizes, files: try read(src, sizes: sizes))
+    }
+
     /// Copies `<sourceRoot>/ascmhl` into `<rollFolder>/.filmcan/card-ascmhl-refused`.
-    /// An identical earlier copy is reused; another folder of that name is never
-    /// overwritten (the copy gets `-<UTC stamp>`). Folders and plain files only: links
-    /// are left out. Nil when the root has no real `ascmhl/` folder.
+    /// Nil when the root has no real `ascmhl/` folder. See `keep(_:rollFolder:now:)`.
     static func keep(sourceRoot: URL, rollFolder: URL, now: Date = Date(),
                      maxBytes: Int = CardHistory.Limits.standard.totalBytes) throws -> URL? {
+        guard let snap = try snapshot(sourceRoot: sourceRoot, maxBytes: maxBytes) else { return nil }
+        return try keep(snap, rollFolder: rollFolder, now: now)
+    }
+
+    /// Writes a snapshot into `<rollFolder>/.filmcan/card-ascmhl-refused`. An identical
+    /// earlier copy is reused (listing compared first, bytes only when it matches);
+    /// another folder of that name is never overwritten (the copy gets `-<UTC stamp>`).
+    static func keep(_ snap: Snapshot, rollFolder: URL, now: Date = Date()) throws -> URL {
         let fm = FileManager.default
-        let src = CardHistory.folder(sourceRoot: sourceRoot)
-        guard let type = try? fm.attributesOfItem(atPath: src.path)[.type] as? FileAttributeType,
-              type == .typeDirectory else { return nil }
-        let files = try tree(src, maxBytes: maxBytes)
+        let total = snap.sizes.values.reduce(0, +)
         let parent = rollFolder.appendingPathComponent(FilmCanPaths.hidden, isDirectory: true)
         try fm.createDirectory(at: parent, withIntermediateDirectories: true)
         let base = CardHistory.refusedCopyFolderName
@@ -280,7 +303,8 @@ enum RefusedCardHistory {
             .filter { $0 == base || $0.hasPrefix(base + "-") }.sorted()
         for name in existing {
             let dir = parent.appendingPathComponent(name)
-            if (try? tree(dir, maxBytes: maxBytes)) == files { return dir }
+            guard let sizes = try? listing(dir, maxBytes: total), sizes == snap.sizes else { continue }
+            if (try? read(dir, sizes: sizes)) == snap.files { return dir }
         }
         let df = DateFormatter()
         df.locale = Locale(identifier: "en_US_POSIX")
@@ -294,7 +318,7 @@ enum RefusedCardHistory {
         }
         let temp = parent.appendingPathComponent(".\(base).partial-\(UUID().uuidString)")
         do {
-            for (rel, data) in files {
+            for (rel, data) in snap.files {
                 let url = temp.appendingPathComponent(rel)
                 try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: url)
@@ -309,22 +333,34 @@ enum RefusedCardHistory {
         }
     }
 
-    /// Relative path → bytes of every plain file under `dir` (links never followed).
-    private static func tree(_ dir: URL, maxBytes: Int) throws -> [String: Data] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
+    /// Relative path → byte count of every plain file under `dir` (links never
+    /// followed), without reading any. Throws `fileReadTooLarge` past `maxBytes`.
+    private static func listing(_ dir: URL, maxBytes: Int) throws -> [String: Int] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
         guard let en = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: keys,
                                                       options: []) else { return [:] }
         let depth = dir.standardizedFileURL.pathComponents.count
-        var out: [String: Data] = [:]
+        var out: [String: Int] = [:]
         var total = 0
         for case let url as URL in en {
             let v = try url.resourceValues(forKeys: Set(keys))
             if v.isSymbolicLink == true { continue }
             guard v.isRegularFile == true else { continue }
-            let rel = url.standardizedFileURL.pathComponents.dropFirst(depth).joined(separator: "/")
-            let data = try Data(contentsOf: url)
-            total += data.count
+            let size = v.fileSize ?? 0
+            total += size
             guard total <= maxBytes else { throw CocoaError(.fileReadTooLarge) }
+            out[url.standardizedFileURL.pathComponents.dropFirst(depth).joined(separator: "/")] = size
+        }
+        return out
+    }
+
+    /// The bytes of a listing. A file whose size moved since it was listed fails the
+    /// read, so the size check stays true.
+    private static func read(_ dir: URL, sizes: [String: Int]) throws -> [String: Data] {
+        var out: [String: Data] = [:]
+        for (rel, size) in sizes {
+            let data = try Data(contentsOf: dir.appendingPathComponent(rel))
+            guard data.count == size else { throw CocoaError(.fileReadCorruptFile) }
             out[rel] = data
         }
         return out

@@ -1698,6 +1698,17 @@ actor FanOutCopier {
                 }
             }
         }
+        // A refused card history is read from the card once, then kept at each
+        // destination that refused it.
+        var refusedSnapshots: [String: Result<RefusedCardHistory.Snapshot?, Swift.Error>] = [:]
+        func refusedSnapshot(_ rootPath: String) throws -> RefusedCardHistory.Snapshot? {
+            if refusedSnapshots[rootPath] == nil {
+                refusedSnapshots[rootPath] = Result {
+                    try RefusedCardHistory.snapshot(sourceRoot: URL(fileURLWithPath: rootPath))
+                }
+            }
+            return try refusedSnapshots[rootPath]!.get()
+        }
         for (destPath, destMHLs) in sharedMHLsByDest {
             for (rootName, writer) in destMHLs {
                 var sealed = false
@@ -1746,8 +1757,8 @@ actor FanOutCopier {
                     if refused, let roll = asc?.rollFolder
                         ?? builders[destPath]?.rollFolders[rootPath].map({ URL(fileURLWithPath: $0) }) {
                         do {
-                            if let kept = try RefusedCardHistory.keep(
-                                sourceRoot: URL(fileURLWithPath: rootPath), rollFolder: roll) {
+                            if let snap = try refusedSnapshot(rootPath) {
+                                let kept = try RefusedCardHistory.keep(snap, rollFolder: roll)
                                 builders[destPath]?.addHistoryNote(
                                     RefusedCardHistory.note(root: rootPath, kept: kept, rollFolder: roll))
                             }
