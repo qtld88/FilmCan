@@ -255,6 +255,16 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | G8 | Look at the roll folder on the drive after G2–G5. | Nothing added on the drive. | ☐ |
 | G9 | A movie set to the simple hidden checksum list: back up, then create the report. | Report without checksums; status says there is no ASC MHL checksum list. | ☐ |
 
+### RAW stills gate (run when `RawStills` or the report stills changed; needs real cards and the vendors' tools)
+
+| # | Check (real .app) | Expected | Pass? |
+|---|-------------------|----------|-------|
+| W1 | Without REDCINE-X PRO, art-cmd or the braw-still helper, back up an R3D, an ARRIRAW and a BRAW card with the PDF report on. | Report written; file icons for those clips; the Summary ends with one install line per format. | ☐ |
+| W2 | Install REDCINE-X PRO; back up a real R3D card (a clip spanning several `_00N.R3D` segments if you have one). | Three stills per clip, on the `_001.R3D` row only; no install line for R3D. | ☐ |
+| W3 | Install ARRI Reference Tool CMD (`/Applications/art-cmd…/bin/art-cmd`); back up a real ARRIRAW `.mxf` card (and `.ari` frames if you have them). | One still (first frame) per clip; one per `.ari` folder. | ☐ |
+| W4 | Build the helper (`FilmCan/Tools/braw-still/build.sh` with the Blackmagic RAW SDK installed); back up a real BRAW card. | Three stills per clip. | ☐ |
+| W5 | After W2–W4, compare the card and the roll folder on the drive with before. | Nothing added on the card or the drive (no `art.log`, no images). | ☐ |
+
 ## Post-run sanity checks
 
 - `find /Volumes/<dest> -name ".filmcan-*"` returns nothing after a clean job.

@@ -164,7 +164,7 @@ struct BackupReport: Equatable {
 
     static let noteWrittenUnchecked = "Written with Verification Off: never checked"
 
-    static let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "mxf", "avi", "mts", "m2ts", "braw", "r3d", "crm", "ari", "insv", "lrv"]
+    static let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "mxf", "avi", "mts", "m2ts", "braw", "r3d", "crm", "ari", "arx", "insv", "lrv"]
     static let audioExtensions: Set<String> = ["wav", "bwf", "aif", "aiff", "mp3", "m4a"]
 
     /// Builds the report for ONE destination result. Lists every file in each roll folder

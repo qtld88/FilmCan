@@ -34,7 +34,7 @@ enum BackupReportWriter {
     }
 
     /// Stills at 1 s, the middle and the end of the clip; nil when AVFoundation can't
-    /// decode it (BRAW, R3D, ARRIRAW, or MXF without Pro Video Formats).
+    /// decode it (BRAW, R3D, ARRIRAW, or MXF without Pro Video Formats: see `RawStills`).
     private static func frameStrip(_ url: URL) async -> [NSImage]? {
         _ = proVideoFormatsRegistered
         let asset = AVURLAsset(url: url)
@@ -55,25 +55,40 @@ enum BackupReportWriter {
 
     /// Up to three stills for a video (start, middle, end); one image otherwise.
     static func stills(for path: String, isVideo: Bool, isAudio: Bool) async -> [NSImage] {
+        await stills(for: path, isVideo: isVideo, isAudio: isAudio, raw: nil).images
+    }
+
+    /// The same; when AVFoundation cannot decode the video, `raw` (a RAW tool) is asked next.
+    /// `missing` names a RAW format left without stills because its tool is not installed.
+    private static func stills(for path: String, isVideo: Bool, isAudio: Bool,
+                               raw: (() async -> RawStills.Outcome)?) async -> (images: [NSImage], missing: RawStillFormat?) {
         let fallback = { [NSWorkspace.shared.icon(forFile: path)] }
         if isAudio {
             let cfg = NSImage.SymbolConfiguration(pointSize: 40, weight: .regular)
             guard let wave = NSImage(systemSymbolName: "waveform", accessibilityDescription: nil)?
-                .withSymbolConfiguration(cfg) else { return fallback() }
-            return [wave]
+                .withSymbolConfiguration(cfg) else { return (fallback(), nil) }
+            return ([wave], nil)
         }
         let url = URL(fileURLWithPath: path)
         if isVideo, let strip = await withTimeout({ () async -> [NSImage]? in await frameStrip(url) }) {
-            return strip
+            return (strip, nil)
+        }
+        var missing: RawStillFormat?
+        if isVideo, let raw {
+            let outcome = await raw()
+            if !outcome.images.isEmpty {
+                return (outcome.images.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }, nil)
+            }
+            missing = outcome.missing
         }
         let request = QLThumbnailGenerator.Request(
             fileAt: url, size: thumbnailSize, scale: 2, representationTypes: .thumbnail)
         if let image = await withTimeout({ () async -> NSImage? in
             try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage
         }) {
-            return [image]
+            return ([image], missing)
         }
-        return fallback()
+        return (fallback(), missing)
     }
 
     static func duration(for path: String) async -> TimeInterval? {
@@ -253,7 +268,7 @@ enum BackupReportWriter {
     /// Safe off the main thread: draws only into its own PDF `CGContext`, through an
     /// `NSGraphicsContext` made for it and set as current on the calling thread only.
     static func render(_ report: BackupReport, thumbnails: [String: [NSImage]],
-                       durations: [String: TimeInterval], to url: URL) throws {
+                       durations: [String: TimeInterval], notes: [String] = [], to url: URL) throws {
         var box = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
         guard let ctx = CGContext(url as CFURL, mediaBox: &box, nil) else {
             throw CocoaError(.fileWriteUnknown)
@@ -331,6 +346,15 @@ enum BackupReportWriter {
             if missing.count > 12 {
                 y = page.text("and \(missing.count - 12) more", x: margin, y: y, w: contentW, size: 8, color: .darkGray)
             }
+        }
+        // Which free tool would give stills of the RAW clips left without one.
+        if !notes.isEmpty { y += 4 }
+        for note in notes {
+            if y + 12 > maxY {
+                page.end(); page.begin()
+                y = page.y
+            }
+            y = page.text(note, x: margin, y: y, w: contentW, h: 12, size: 8, color: .darkGray)
         }
         y += 10
         page.y = y
@@ -466,38 +490,62 @@ enum BackupReportWriter {
         return await write(report, toPath: target.path)
     }
 
-    /// Thumbnails, durations, then the PDF at `finalPath` (replaced if present), then
-    /// its CSV and JSON next to it.
-    private static func write(_ report: BackupReport, toPath finalPath: String) async -> String? {
-        let targets = report.rolls.flatMap { $0.clips }.filter(\.isMedia)
+    /// What the PDF draws beside the report: stills, durations, and one line per RAW format
+    /// whose tool is not installed.
+    struct Media {
+        var thumbnails: [String: [NSImage]] = [:]
+        var durations: [String: TimeInterval] = [:]
+        var rawHints: [String] = []
+    }
 
-        var thumbs: [String: [NSImage]] = [:]
-        var durs: [String: TimeInterval] = [:]
+    static func collectMedia(_ report: BackupReport, tools: RawStillTools,
+                             rawTimeout: TimeInterval = RawStills.defaultTimeout) async -> Media {
+        let targets = report.rolls.flatMap { roll in
+            roll.clips.filter(\.isMedia).map { (clip: $0, rollFolder: URL(fileURLWithPath: roll.folderPath)) }
+        }
+        var media = Media()
+        var missing = Set<RawStillFormat>()
         var index = 0
-        await withTaskGroup(of: (String, [NSImage], TimeInterval?).self) { group in
+        await withTaskGroup(of: (String, [NSImage], TimeInterval?, RawStillFormat?).self) { group in
             func addNext() {
                 guard index < targets.count else { return }
-                let c = targets[index]; index += 1
+                let (c, rollFolder) = targets[index]; index += 1
                 group.addTask {
-                    async let img = stills(for: c.absolutePath, isVideo: c.isVideo, isAudio: c.isAudio)
+                    let clipURL = URL(fileURLWithPath: c.absolutePath)
+                    async let img = stills(for: c.absolutePath, isVideo: c.isVideo, isAudio: c.isAudio, raw: {
+                        await RawStills.stillsInBackground(clip: clipURL, rollFolder: rollFolder,
+                                                           tools: tools, timeout: rawTimeout)
+                    })
                     async let dur = duration(for: c.absolutePath)
-                    return (c.absolutePath, await img, await dur)
+                    let (images, miss) = await img
+                    return (c.absolutePath, images, await dur, miss)
                 }
             }
             for _ in 0..<4 { addNext() }
-            while let (path, img, dur) = await group.next() {
-                if !img.isEmpty { thumbs[path] = img }
-                if let dur { durs[path] = dur }
+            while let (path, img, dur, miss) = await group.next() {
+                if !img.isEmpty { media.thumbnails[path] = img }
+                if let dur { media.durations[path] = dur }
+                if let miss { missing.insert(miss) }
                 addNext()
             }
         }
+        media.rawHints = RawStillFormat.allCases.filter(missing.contains).map(\.installHint)
+        return media
+    }
+
+    /// Thumbnails, durations, then the PDF at `finalPath` (replaced if present), then
+    /// its CSV and JSON next to it.
+    static func write(_ report: BackupReport, toPath finalPath: String,
+                      tools: RawStillTools = RawStillTools.discover(),
+                      rawTimeout: TimeInterval = RawStills.defaultTimeout) async -> String? {
+        let media = await collectMedia(report, tools: tools, rawTimeout: rawTimeout)
         let tmpURL = URL(fileURLWithPath: finalPath + ".tmp")
         let finalURL = URL(fileURLWithPath: finalPath)
-        let renderedThumbs = thumbs, renderedDurs = durs
         do {
             // Rendered on this (background) task, never on the main thread: a report
             // of hundreds of clips would otherwise freeze the window.
-            try render(report, thumbnails: renderedThumbs, durations: renderedDurs, to: tmpURL)
+            try render(report, thumbnails: media.thumbnails, durations: media.durations,
+                       notes: media.rawHints, to: tmpURL)
             if FileManager.default.fileExists(atPath: finalPath) {
                 _ = try FileManager.default.replaceItemAt(finalURL, withItemAt: tmpURL)
             } else {

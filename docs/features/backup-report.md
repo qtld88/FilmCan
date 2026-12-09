@@ -15,6 +15,18 @@ The report lists everything in the roll folder on the drive, including files ski
 
 **Sony camera values.** For a video clip `X.MP4` / `X.MXF` with Sony's `XM01.XML` (or `XM01.xml`) beside it in the roll folder on the drive, up to two lines under the stills give what the XML says: start timecode, camera and serial, ISO/EI, white balance, shutter, ND; then codec, resolution and frame rate (sensor rate when different), lens, focal length, iris, colour space / gamma. Read from the destination copy only (never the card), never written; an XML of 1 MiB or more, a link, or a file that is not Sony's NonRealTimeMeta gives no line. A report created later reads them the same way. Parser ported from AlphaReplica (GPL-3.0).
 
+**RAW stills.** AVFoundation cannot decode R3D, ARRIRAW or Blackmagic RAW, so for those FilmCan runs the camera maker's free tool on the destination copy, when it is installed:
+
+| Format | Tool | Where FilmCan looks |
+|--------|------|---------------------|
+| R3D (`.R3D`, one clip = the segments of its `.RDC` folder, asked once from `_001.R3D`) | REDline, installed with REDCINE-X PRO (free from RED) | `/Applications/REDCINE-X Professional/REDCINE-X PRO.app/Contents/MacOS/REDline` |
+| ARRIRAW (`.ari`/`.arx`, and `.mxf` named like an ARRI clip) | ARRI Reference Tool CMD, `art-cmd` (free from ARRI; the ARRI Reference Tool app alone does not include it) | `/Applications/art-cmd/bin`, `/Applications/ARRI Reference Tool CMD/bin`, or the shallowest `art-cmd` in a `/Applications/art-cmd…` folder |
+| Blackmagic RAW (`.braw`) | FilmCan's `braw-still` helper, built by you against the free Blackmagic RAW SDK | `~/Library/Application Support/FilmCan/Tools/braw-still/braw-still` |
+
+All three are also looked for in `/usr/local/bin`, `/opt/homebrew/bin` and `/opt/local/bin` (fixed folders, never `$PATH`). R3D and BRAW get three stills (first frame, middle, last frame); ARRIRAW gets the first frame only (FilmCan cannot read an ARRI clip's length), and a folder of `.ari` frames gets one still, from its first file. The tools run one at a time, from a temporary folder, writing into a temporary folder; nothing is written on the card or the drive. Each clip has 90 seconds for all its stills; a tool still running then is stopped. A tool that fails or is stopped gives no still (the file icon) and a line in FilmCan's log; the report is always written. A clip that is a link, or reached through a link out of its roll folder, is not handed to a tool. When a format's tool is missing, the Summary ends with one line saying which free tool to install.
+
+**Building the BRAW helper.** FilmCan does not ship Blackmagic's SDK. Install the free Blackmagic RAW SDK from Blackmagic Design and Apple's command line tools, then run `FilmCan/Tools/braw-still/build.sh` from FilmCan's source (set `BRAW_SDK` if the SDK is not in `/Applications/Blackmagic RAW/Blackmagic RAW SDK/Mac`). It installs the helper and the SDK's libraries in `~/Library/Application Support/FilmCan/Tools/braw-still/`. The helper's source comes from AlphaReplica (MIT).
+
 ---
 
 ## Enable it
@@ -106,7 +118,7 @@ A roll backed up without a report (or whose report was lost) can get one afterwa
 - Generated in the background after history and notifications; it never delays or fails the backup.
 - Only runs that copied something produce a report.
 - Checksums (xxh128) come from the roll's latest ASC MHL manifest. With the simple hidden hash list style, checksums are left blank.
-- Video thumbnails come from macOS QuickLook. ARRI, RED and BRAW clips show a file icon unless a QuickLook plugin is installed. Audio files show a waveform icon.
+- Video stills come from AVFoundation, then macOS QuickLook. R3D, ARRIRAW and BRAW clips get stills only through the RAW tools above; without them they show a file icon. Audio files show a waveform icon.
 - Large cards (hundreds of clips) can take a few minutes.
 
 <!-- lang:fr -->
@@ -153,7 +165,7 @@ Settings › History › **Reports** permet de désactiver cette copie ou de cho
 - Généré en arrière-plan après l'historique et les notifications ; il ne retarde jamais la sauvegarde et ne la fait jamais échouer.
 - Seules les exécutions qui ont copié quelque chose produisent un rapport.
 - Les sommes de contrôle (xxh128) viennent du dernier manifeste ASC MHL du roll. Avec le style de liste de hachage simple cachée, les sommes de contrôle restent vides.
-- Les vignettes vidéo viennent de QuickLook de macOS. Les clips ARRI, RED et BRAW affichent une icône de fichier, sauf si un plug-in QuickLook est installé. Les fichiers audio affichent une icône de forme d'onde.
+- Les vignettes vidéo viennent d'AVFoundation, puis de QuickLook de macOS. Les clips R3D, ARRIRAW et BRAW n'ont d'images qu'avec l'outil gratuit du fabricant (REDline, art-cmd, l'outil braw-still de FilmCan : voir la section anglaise « RAW stills ») ; sans lui, ils affichent une icône de fichier. Les fichiers audio affichent une icône de forme d'onde.
 - Les grosses cartes (des centaines de clips) peuvent prendre quelques minutes.
 
 <!-- lang:de -->
@@ -200,7 +212,7 @@ Unter Settings › History › **Reports** schalten Sie das aus oder wählen ein
 - Wird nach Verlauf und Benachrichtigungen im Hintergrund erzeugt; es verzögert die Sicherung nie und lässt sie nie fehlschlagen.
 - Nur Durchläufe, die etwas kopiert haben, erzeugen einen Bericht.
 - Die Prüfsummen (xxh128) stammen aus dem neuesten ASC-MHL-Manifest des Rolls. Beim einfachen versteckten Hash-Listen-Stil bleiben die Prüfsummen leer.
-- Videovorschauen stammen von macOS QuickLook. ARRI-, RED- und BRAW-Clips zeigen ein Dateisymbol, sofern kein QuickLook-Plug-in installiert ist. Audiodateien zeigen ein Wellenform-Symbol.
+- Videovorschauen stammen von AVFoundation, dann von macOS QuickLook. R3D-, ARRIRAW- und BRAW-Clips bekommen Bilder nur mit dem kostenlosen Werkzeug des Herstellers (REDline, art-cmd, FilmCans braw-still: siehe den englischen Abschnitt „RAW stills“); ohne es zeigen sie ein Dateisymbol. Audiodateien zeigen ein Wellenform-Symbol.
 - Große Karten (Hunderte Clips) können einige Minuten dauern.
 
 <!-- lang:es -->
@@ -247,5 +259,5 @@ En Settings › History › **Reports** puede desactivarlo o elegir otra carpeta
 - Se genera en segundo plano después del historial y las notificaciones; nunca retrasa ni hace fallar el respaldo.
 - Solo las ejecuciones que copiaron algo generan un informe.
 - Las sumas de comprobación (xxh128) proceden del último manifiesto ASC MHL del roll. Con el estilo de lista de hash simple oculta, las sumas de comprobación quedan en blanco.
-- Las miniaturas de vídeo vienen de QuickLook de macOS. Los clips ARRI, RED y BRAW muestran un icono de archivo salvo que haya un plug-in de QuickLook instalado. Los archivos de audio muestran un icono de forma de onda.
+- Las miniaturas de vídeo vienen de AVFoundation y luego de QuickLook de macOS. Los clips R3D, ARRIRAW y BRAW solo tienen imágenes con la herramienta gratuita del fabricante (REDline, art-cmd, el braw-still de FilmCan: vea la sección inglesa «RAW stills»); sin ella muestran un icono de archivo. Los archivos de audio muestran un icono de forma de onda.
 - Las tarjetas grandes (cientos de clips) pueden tardar unos minutos.
