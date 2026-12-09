@@ -122,6 +122,19 @@ final class RawStillTests: XCTestCase {
         (media.thumbnails[roll.appendingPathComponent(rel).path] ?? []).filter { Int($0.size.width) == 64 }.count
     }
 
+    /// The centre pixel of a still, as drawn: the fake frame is (0.2, 0.6, 0.9).
+    private func isFakeFrame(_ image: NSImage) -> Bool {
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 36, bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return false }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: NSRect(x: 0, y: 0, width: 64, height: 36))
+        NSGraphicsContext.restoreGraphicsState()
+        guard let c = rep.colorAt(x: 32, y: 18)?.usingColorSpace(.deviceRGB) else { return false }
+        return abs(c.redComponent - 0.2) < 0.08 && abs(c.greenComponent - 0.6) < 0.08 && abs(c.blueComponent - 0.9) < 0.08
+    }
+
     // MARK: - Stills per format
 
     func test_r3d_threeStillsFromREDline() async throws {
@@ -129,6 +142,8 @@ final class RawStillTests: XCTestCase {
         let tools = RawStillTools(redline: try fakeREDline())
         let media = await BackupReportWriter.collectMedia(report(["A001_C002.RDC/A001_C002_001.R3D"]), tools: tools)
         XCTAssertEqual(frames(media, "A001_C002.RDC/A001_C002_001.R3D"), 3)
+        let stills = media.thumbnails[roll.appendingPathComponent("A001_C002.RDC/A001_C002_001.R3D").path] ?? []
+        XCTAssertTrue(stills.allSatisfy(isFakeFrame), "the stills are the tool's frame")
         XCTAssertTrue(media.rawHints.isEmpty)
         let renders = calls().filter { $0.contains("--outDir") }
         XCTAssertEqual(renders.count, 3)
@@ -275,6 +290,11 @@ final class RawStillTests: XCTestCase {
         XCTAssertEqual(found.redline?.path, red.resolvingSymlinksInPath().path)
         XCTAssertEqual(found.artCmd?.path, art.resolvingSymlinksInPath().path)
         XCTAssertEqual(found.brawHelper?.path, braw.resolvingSymlinksInPath().path)
+
+        // A vendor tool that is group-writable is still found (only the helper is held to that rule).
+        try FileManager.default.setAttributes([.posixPermissions: 0o775], ofItemAtPath: red.path)
+        XCTAssertEqual(RawStillTools.discover(applications: apps, searchDirs: [], toolsFolder: toolsFolder).redline?.path,
+                       red.resolvingSymlinksInPath().path)
 
         // A helper other users can change is not used.
         try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: braw.path)

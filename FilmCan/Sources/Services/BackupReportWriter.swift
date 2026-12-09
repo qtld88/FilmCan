@@ -503,6 +503,17 @@ enum BackupReportWriter {
         let targets = report.rolls.flatMap { roll in
             roll.clips.filter(\.isMedia).map { (clip: $0, rollFolder: URL(fileURLWithPath: roll.folderPath)) }
         }
+        // An .ari/.arx file is one frame: only the first of its folder is handed to art-cmd,
+        // picked here once rather than by listing a folder of thousands for every frame.
+        var firstFrame: [String: String] = [:]
+        for (c, _) in targets where ["ari", "arx"].contains((c.absolutePath as NSString).pathExtension.lowercased()) {
+            let dir = (c.absolutePath as NSString).deletingLastPathComponent
+            if firstFrame[dir].map({ c.absolutePath < $0 }) ?? true { firstFrame[dir] = c.absolutePath }
+        }
+        func asksRawTool(_ path: String) -> Bool {
+            guard ["ari", "arx"].contains((path as NSString).pathExtension.lowercased()) else { return true }
+            return firstFrame[(path as NSString).deletingLastPathComponent] == path
+        }
         var media = Media()
         var missing = Set<RawStillFormat>()
         var index = 0
@@ -510,12 +521,13 @@ enum BackupReportWriter {
             func addNext() {
                 guard index < targets.count else { return }
                 let (c, rollFolder) = targets[index]; index += 1
+                let clipURL = URL(fileURLWithPath: c.absolutePath)
+                let raw: (() async -> RawStills.Outcome)? = asksRawTool(c.absolutePath) ? {
+                    await RawStills.stillsInBackground(clip: clipURL, rollFolder: rollFolder,
+                                                       tools: tools, timeout: rawTimeout)
+                } : nil
                 group.addTask {
-                    let clipURL = URL(fileURLWithPath: c.absolutePath)
-                    async let img = stills(for: c.absolutePath, isVideo: c.isVideo, isAudio: c.isAudio, raw: {
-                        await RawStills.stillsInBackground(clip: clipURL, rollFolder: rollFolder,
-                                                           tools: tools, timeout: rawTimeout)
-                    })
+                    async let img = stills(for: c.absolutePath, isVideo: c.isVideo, isAudio: c.isAudio, raw: raw)
                     async let dur = duration(for: c.absolutePath)
                     let (images, miss) = await img
                     return (c.absolutePath, images, await dur, miss)

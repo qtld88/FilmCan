@@ -66,12 +66,12 @@ struct RawStillTools: Equatable {
         return RawStillTools(
             redline: locate("REDline", in: redDirs + searchDirs),
             artCmd: locate("art-cmd", in: artDirs + searchDirs) ?? findArtCmd(inApplications: applications),
-            brawHelper: plainExecutable(toolsFolder.appendingPathComponent("braw-still/braw-still")))
+            brawHelper: helper(toolsFolder.appendingPathComponent("braw-still/braw-still")))
     }
 
     private static func locate(_ name: String, in dirs: [String]) -> URL? {
         for d in dirs {
-            if let u = plainExecutable(URL(fileURLWithPath: d).appendingPathComponent(name)) { return u }
+            if let u = executable(URL(fileURLWithPath: d).appendingPathComponent(name)) { return u }
         }
         return nil
     }
@@ -94,21 +94,29 @@ struct RawStillTools: Equatable {
             var found: [URL] = []
             while let u = e.nextObject() as? URL {
                 if e.level > 3 { e.skipDescendants(); continue }
-                if u.lastPathComponent == "art-cmd", let exe = plainExecutable(u) { found.append(exe) }
+                if u.lastPathComponent == "art-cmd", let exe = executable(u) { found.append(exe) }
             }
             if let best = found.min(by: { $0.pathComponents.count < $1.pathComponents.count }) { return best }
         }
         return nil
     }
 
-    /// The file's real absolute path when it is a regular executable file that other users
-    /// cannot change; a link is followed to its target, which must pass the same checks.
-    static func plainExecutable(_ u: URL) -> URL? {
+    /// A vendor tool: the file's real absolute path (a link is followed) when it is a
+    /// regular executable file.
+    static func executable(_ u: URL) -> URL? {
         let real = u.resolvingSymlinksInPath()
         var st = stat()
         guard lstat(real.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG,
-              st.st_mode & (S_IWGRP | S_IWOTH) == 0,
               FileManager.default.isExecutableFile(atPath: real.path) else { return nil }
+        return real
+    }
+
+    /// The braw-still helper the user built: also refused when other users can change it
+    /// (AlphaReplica's rule for plugins).
+    static func helper(_ u: URL) -> URL? {
+        guard let real = executable(u) else { return nil }
+        var st = stat()
+        guard lstat(real.path, &st) == 0, st.st_mode & (S_IWGRP | S_IWOTH) == 0 else { return nil }
         return real
     }
 
@@ -222,7 +230,9 @@ final class RawToolSession {
             var st = stat()
             guard lstat(u.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG,
                   st.st_size > 0, st.st_size <= Self.maxImageBytes,
-                  let src = CGImageSourceCreateWithURL(u as CFURL, nil) else { continue }
+                  // Read into memory: the folder is deleted once the clip is done.
+                  let data = try? Data(contentsOf: u),
+                  let src = CGImageSourceCreateWithData(data as CFData, nil) else { continue }
             let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                          kCGImageSourceThumbnailMaxPixelSize: Self.maxEdge,
                                          kCGImageSourceCreateThumbnailWithTransform: true]
