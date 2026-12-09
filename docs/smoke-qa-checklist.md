@@ -49,6 +49,7 @@ If any Gate row fails, the release is blocked — fix and re-run, do not ship.
 | Q17 | Eject icon next to a source/destination (main window card and Quick Copy row), no copy running. | Drive ejects; unsealed card asks first; Quick Copy drops every row on that drive. | ☐ |
 | Q18 | During a copy: eject icon, context-menu Eject, and Finder's eject button on the card and on the backup drive. | App icons greyed (tooltip says why); Finder refuses ("in use"). After the run ends, Finder ejects normally. | ☐ |
 | Q19 | Quick Copy settings card. | No Preset row and no "Save as preset" panel. The Movie picker lists "No movie" first. | ☐ |
+| Q20 | Quit FilmCan. Drop a folder and a `.filmcan-movie` file together on the Dock icon. | A Quick Copy window opens for the folder; the main window is visible with the new movie. Closing the Quick Copy window does NOT quit FilmCan. | ☐ |
 
 ### First-launch defaults gate (run when new-film defaults or Info.plist usage texts changed)
 
@@ -98,7 +99,7 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 | # | Check (real .app) | Expected | Pass? |
 |---|-------------------|----------|-------|
 | R1 | Settings › History. | A "Reports" section: switch on, path `~/Documents/FilmCan Reports`. | ☐ |
-| R2 | A movie with "PDF report with thumbnails" on, shoot day set (e.g. Day02), two drives. Run a backup. Wait for the report (a few seconds after the end). | `~/Documents/FilmCan Reports/<movie>/Day02/<drive A>/` and `/<drive B>/` each hold the PDF and one `.mhl` per roll. macOS may ask once for access to Documents. | ☐ |
+| R2 | A movie with "PDF report with thumbnails" on, shoot day set (e.g. Day02), two drives. Run a backup. Wait for the report (a few seconds after the end). | `~/Documents/FilmCan Reports/<movie>/Day02/<drive A>/` and `/<drive B>/` each hold the PDF, its `.csv` and `.json`, and one `.mhl` per roll. macOS may ask once for access to Documents. | ☐ |
 | R3 | Eject both drives. Open the PDF from that folder. | It opens, with thumbnails. | ☐ |
 | R4 | A movie with no shoot day. Run a backup. | The day folder is today's date (`2026-11-11`). | ☐ |
 | R5 | A movie with the PDF report off. Run a backup. | Nothing new in `FilmCan Reports`. | ☐ |
@@ -192,6 +193,10 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | S12 | Delete a movie, quit, open `presets.json`. | No record with that movie's `ownerFilmId` remains. | ☐ |
 | S13 | Quick Copy: pick a movie, then another, then No movie. | There is no Preset row and no Save as preset panel. The movie's folder settings, project and day load; No movie goes back to the basic options. Nothing is written to the movie. | ☐ |
 | S15 | Export a movie, delete it, import it back. | Same preset name, same folder preview as before the export. | ☐ |
+| S16 | Finder: select an exported `.filmcan-movie` file, File › Get Info › "Open with". | FilmCan is the default app; the kind reads "FilmCan Movie Settings". | ☐ |
+| S17 | Quit FilmCan. Double-click a `.filmcan-movie` file. | FilmCan launches with its main window visible and the new movie selected. Wait 30 s and close every Quick Copy window if any: FilmCan does NOT quit. | ☐ |
+| S18 | FilmCan running (main window hidden or closed). Double-click a `.filmcan-movie` file. | The main window comes forward with the new movie; no Quick Copy window. | ☐ |
+| S19 | Double-click a malformed file renamed `broken.filmcan-movie`. | An alert "Couldn't create the movie"; no movie created, no Quick Copy window. | ☐ |
 
 ### Settings layout gate (run when the settings panel or the Settings window changed)
 
@@ -265,6 +270,42 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | W4 | Build the helper (`FilmCan/Tools/braw-still/build.sh` with the Blackmagic RAW SDK installed); back up a real BRAW card. | Three stills per clip. | ☐ |
 | W5 | After W2–W4, compare the card and the roll folder on the drive with before. | Nothing added on the card or the drive (no `art.log`, no images). | ☐ |
 | W6 | During a report on a RAW card (stills still coming), try to eject the destination, then quit FilmCan. | Eject refused while the report runs; the quit prompt says a report is still being written. | ☐ |
+| W7 | Put a fake `REDline` that never exits (`#!/bin/sh` then `sleep 9999`, made executable) in `/usr/local/bin`, with no REDCINE-X PRO installed. Back up a card with at least 3 R3D clips. | The report is done in about 3 minutes (2 clips × 90 s, then the rest skipped); the Summary says REDline did not answer. No `REDline` process left (`pgrep REDline`). Remove the fake tool afterwards. | ☐ |
+| W8 | With REDCINE-X PRO installed, start a backup while the report of a previous R3D backup is still making stills. Compare its speed with the same backup when no report runs. | No visible slowdown of the copy. | ☐ |
+
+### Card history gate (run when `CardHistory`, the MHL writer or resume changed)
+
+| # | Check (real .app) | Expected | Pass? |
+|---|-------------------|----------|-------|
+| H1 | A card that another tool already offloaded (its root holds `ascmhl/` with generations 0001…000N). Back up with ASC MHL on, folder layout that keeps the card's folders. | The roll's `ascmhl/` holds the card's generations unchanged plus FilmCan's as N+1; `ascmhl_chain.xml` lists all of them. If `ascmhl` is installed, `ascmhl verify <roll>` passes. No `ascmhl/` copied as media inside the roll's media folders. | ☐ |
+| H2 | Same card, but edit one listed clip on a copy of the card first (or use "Copy folder contents" so the roll does not mirror the card). | The backup completes and the card is sealed; the destination card shows a warning that the card's history was not continued; FilmCan's generation is numbered from its own history. | ☐ |
+| H3 | Card with `ascmhl/`: start a backup, Stop it early, run it again. | The second run resumes (copies only what is missing) and ends with the card's generations plus one FilmCan generation; no gap or duplicate number in the chain. | ☐ |
+| H4 | After H1, look at the source card. | Nothing added or changed in its `ascmhl/`. | ☐ |
+
+### Dates gate (run when `FileDates` or the folder dating changed)
+
+| # | Check (real .app) | Expected | Pass? |
+|---|-------------------|----------|-------|
+| DT1 | Back up a real card to an APFS drive and to an exFAT drive. Finder › Get Info on a clip and on a clip folder, at the source and at each destination. | Created and Modified match the source on both drives (exFAT may round to 2 s). | ☐ |
+| DT2 | Same backup with Netflix Ingest folders (or any template). | The template folders (day folder, `Camera_Media`, `Sound_Media`, `Reports`) carry today's date; the roll's own folders carry the card's dates. | ☐ |
+| DT3 | Run the same backup a second time. | Everything is skipped as already backed up; nothing is copied again. | ☐ |
+
+### Source health gate (run when `SourceReads`, `SpotCheck` or the card health surfaces changed)
+
+| # | Check (real .app, phone notifications on) | Expected | Pass? |
+|---|-------------------|----------|-------|
+| SH1 | Start a Fast backup of a card, pull the card (or its reader) in the middle of the copy. | "Card disconnected" in the destination card, in the history record, in the PDF (when the run ends; a run that stops with an error writes no PDF), in the Mac notification and in the ntfy message. Never "good". | ☐ |
+| SH2 | A known-bad card or reader, if one is available. Back up in Fast. | "Worn card" or "Failing card" with the file names, in the same places as SH1. | ☐ |
+| SH3 | A card with many small files (hundreds of files under 1 MiB). Time a Fast backup with this build and with the previous build, same drives. | This build is at most about 3.5 % slower (option A accepted by the owner). Report the two times. | ☐ |
+
+### Report exports gate (run when the report CSV/JSON, the checksum list hash or Sony lines changed)
+
+| # | Check (real .app, PDF report on) | Expected | Pass? |
+|---|-------------------|----------|-------|
+| E1 | Run a backup. Look next to the PDF on the drive and in `~/Documents/FilmCan Reports/…`. | A `.csv` and a `.json` with the PDF's name, in both places. Both open in Numbers (JSON: any text editor). | ☐ |
+| E2 | In Terminal: `shasum -a 256 "<roll>/ascmhl/<latest>.mhl"`. | The hash equals the one printed for that roll in the PDF and in the JSON. | ☐ |
+| E3 | Back up a real Sony FX card and a real VENICE card. | Each clip row has its camera lines (timecode, camera, EI, white balance, shutter, ND, lens…) under the stills; the same values are in the JSON. | ☐ |
+| E4 | Open the PDFs of E1–E3 and of a card with a health block. | Nothing overlaps or is cut; the card health block fits or moves to the next page. | ☐ |
 
 ## Post-run sanity checks
 
