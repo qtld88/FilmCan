@@ -206,6 +206,8 @@ struct CardHistoryProblem: Equatable, Sendable {
     let reason: String
     /// An earlier run already continued it there (its generations stay in the chain).
     let alreadyContinued: Bool
+    /// The card records another checksum than FilmCan read for a file it lists.
+    var disagrees = false
 }
 
 /// `<roll>/.filmcan/card-history.json`: how far the card history a destination roll

@@ -57,6 +57,7 @@ struct TransferResultRecord: Codable, Identifiable {
     var success: Bool
     var errorMessage: String?
     var warningMessage: String?
+    var alertMessage: String?
     var filesTransferred: Int
     var filesSkipped: Int
     var bytesTransferred: Int64
@@ -160,7 +161,7 @@ extension TransferOptionsSnapshot {
 
 extension TransferResultRecord {
     private enum CodingKeys: String, CodingKey {
-        case id, destination, success, errorMessage, warningMessage, filesTransferred, filesSkipped, bytesTransferred
+        case id, destination, success, errorMessage, warningMessage, alertMessage, filesTransferred, filesSkipped, bytesTransferred
         case totalBytes, startTime, endTime, logFilePath, hashListPath, hashRoots
         case visibleFilesTransferred, visibleFilesSkipped, wasPaused, wasVerified
         case organizationPresetName, duplicatePolicy, duplicateHits, sourceHealth
@@ -173,6 +174,7 @@ extension TransferResultRecord {
         success = try c.decodeIfPresent(Bool.self, forKey: .success) ?? false
         errorMessage = try c.decodeIfPresent(String.self, forKey: .errorMessage)
         warningMessage = try c.decodeIfPresent(String.self, forKey: .warningMessage)
+        alertMessage = try c.decodeIfPresent(String.self, forKey: .alertMessage)
         filesTransferred = try c.decodeIfPresent(Int.self, forKey: .filesTransferred) ?? 0
         filesSkipped = try c.decodeIfPresent(Int.self, forKey: .filesSkipped) ?? 0
         bytesTransferred = try c.decodeIfPresent(Int64.self, forKey: .bytesTransferred) ?? 0
@@ -199,6 +201,7 @@ extension TransferResultRecord {
         try c.encode(success, forKey: .success)
         try c.encodeIfPresent(errorMessage, forKey: .errorMessage)
         try c.encodeIfPresent(warningMessage, forKey: .warningMessage)
+        try c.encodeIfPresent(alertMessage, forKey: .alertMessage)
         try c.encode(filesTransferred, forKey: .filesTransferred)
         try c.encode(filesSkipped, forKey: .filesSkipped)
         try c.encode(bytesTransferred, forKey: .bytesTransferred)
@@ -223,6 +226,7 @@ extension TransferResultRecord {
         success = result.success
         errorMessage = result.errorMessage
         warningMessage = result.warningMessage
+        alertMessage = result.alertMessage
         filesTransferred = result.filesTransferred
         filesSkipped = result.filesSkipped
         bytesTransferred = result.bytesTransferred

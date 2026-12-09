@@ -284,7 +284,7 @@ final class ReportExportTests: XCTestCase {
     func test_json_absentValues_areExplicitNull() throws {
         let report = manualReport([clip("x.mov", status: nil, note: nil)])
         let text = String(decoding: try BackupReportWriter.jsonData(report), as: UTF8.self)
-        for key in ["verifyMode", "sourceHealth", "warning", "recreated"] {
+        for key in ["verifyMode", "sourceHealth", "warning", "alert", "recreated"] {
             XCTAssertTrue(text.contains("\"\(key)\" : null"), "\(key) missing: \(text)")
         }
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
@@ -292,6 +292,15 @@ final class ReportExportTests: XCTestCase {
         for key in ["status", "xxh128", "note", "camera"] { XCTAssertTrue(file[key] is NSNull, key) }
         let roll = try XCTUnwrap((obj["rolls"] as? [[String: Any]])?.first)
         XCTAssertTrue(roll["checksumList"] is NSNull)
+    }
+
+    /// A card history that disagrees is in the JSON apart from the warning.
+    func test_json_alert_apartFromWarning() throws {
+        var report = manualReport([clip("x.mov", status: nil, note: nil)])
+        report.alert = "A001: disagrees for C002.MOV"
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: BackupReportWriter.jsonData(report)) as? [String: Any])
+        XCTAssertEqual(obj["alert"] as? String, "A001: disagrees for C002.MOV")
+        XCTAssertTrue(obj["warning"] is NSNull)
     }
 
     /// A damaged newest generation: the checksums come from an earlier one, so the

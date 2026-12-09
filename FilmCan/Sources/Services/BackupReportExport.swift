@@ -161,6 +161,7 @@ extension BackupReportWriter {
         var verified: Bool
         var status: String
         var warning: String?
+        var alert: String?
         var recreated: Recreated?
         var sources: [String]
         var destinations: [Destination]
@@ -171,7 +172,7 @@ extension BackupReportWriter {
 
         private enum CodingKeys: String, CodingKey {
             case schemaVersion, generator, film, episode, day, unit, startedAt, endedAt, verifyMode
-            case success, verified, status, warning, recreated, sources, destinations, sourceHealth
+            case success, verified, status, warning, alert, recreated, sources, destinations, sourceHealth
             case notices, rolls, files
         }
 
@@ -190,6 +191,7 @@ extension BackupReportWriter {
             try c.encode(verified, forKey: .verified)
             try c.encode(status, forKey: .status)
             try c.encode(warning, forKey: .warning)
+            try c.encode(alert, forKey: .alert)
             try c.encode(recreated, forKey: .recreated)
             try c.encode(sources, forKey: .sources)
             try c.encode(destinations, forKey: .destinations)
@@ -217,6 +219,7 @@ extension BackupReportWriter {
             success: report.success, verified: report.verified,
             status: report.recreated?.statusText ?? report.statusLine,
             warning: report.warning,
+            alert: report.alert,
             recreated: report.recreated.map {
                 ExportReport.Recreated(createdAt: $0.createdAt, hasChecksumList: $0.hasChecksumList,
                                        missingFiles: $0.missingFiles, rechecked: $0.recheck != nil)

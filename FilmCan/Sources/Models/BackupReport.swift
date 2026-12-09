@@ -103,6 +103,8 @@ struct BackupReport: Equatable {
     /// already on the drive with a matching checksum-list entry. Never a blanket flag.
     var verified: Bool
     var warning: String?
+    /// Drawn in red: a card history that disagrees with what FilmCan read.
+    var alert: String? = nil
     var rolls: [Roll]
     var appVersion: String
     /// Set when the report was created after the backup, from what is on the drive.
@@ -215,6 +217,7 @@ struct BackupReport: Equatable {
             success: result.success,
             verified: result.success && everyFileProved,
             warning: result.warningMessage,
+            alert: result.alertMessage,
             rolls: rolls,
             appVersion: appVersion,
             sourceHealthNotices: SourceHealthNotice.notices(for: result.sourceHealth),

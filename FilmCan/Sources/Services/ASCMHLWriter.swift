@@ -122,7 +122,8 @@ actor ASCMHLWriter: MHLWriting {
         var markerCreated = false
         if let cardImport {
             if let problem = checkAgainstCard(cardImport.history) {
-                cardHistoryProblem = CardHistoryProblem(reason: problem, alreadyContinued: cardImport.alreadyImported)
+                cardHistoryProblem = CardHistoryProblem(reason: problem.reason, alreadyContinued: cardImport.alreadyImported,
+                                                        disagrees: problem.disagrees)
                 if !cardImport.alreadyImported { moveToOwnSequence() }
             } else if !cardImport.alreadyImported {
                 do {
@@ -176,7 +177,7 @@ actor ASCMHLWriter: MHLWriting {
 
     /// Every file the card's history lists must be in this generation, hashed xxh128
     /// by FilmCan, with the same value the card recorded.
-    private func checkAgainstCard(_ history: CardHistory) -> String? {
+    private func checkAgainstCard(_ history: CardHistory) -> (reason: String, disagrees: Bool)? {
         var missing: [String] = [], disagree: [String] = []
         for path in history.listedPaths.sorted() {
             guard let i = indexByRelPath[path], entries[i].algorithm == MHLEntry.xxh128 else {
@@ -188,12 +189,12 @@ actor ASCMHLWriter: MHLWriting {
         }
         let list = CardHistory.shortList
         if !disagree.isEmpty {
-            return "it records another checksum than FilmCan read from the card for "
+            return ("it records another checksum than FilmCan read from the card for "
                 + "\(disagree.count) file(s): \(list(disagree)). The card's files changed "
-                + "since that history was written; FilmCan's copy matches the card as it is now"
+                + "since that history was written; FilmCan's copy matches the card as it is now", true)
         }
         if !missing.isEmpty {
-            return "\(missing.count) file(s) it lists were not backed up with a checksum here: \(list(missing))"
+            return ("\(missing.count) file(s) it lists were not backed up with a checksum here: \(list(missing))", false)
         }
         return nil
     }

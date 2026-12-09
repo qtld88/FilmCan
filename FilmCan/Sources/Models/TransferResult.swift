@@ -9,6 +9,9 @@ struct TransferResult: Identifiable {
     var success: Bool = true
     var errorMessage: String?
     var warningMessage: String?
+    /// Shown in red, apart from the warning: a card history that disagrees with what
+    /// FilmCan read. Never changes `success`.
+    var alertMessage: String?
     var filesTransferred: Int = 0
     var bytesTransferred: Int64 = 0
     var totalBytes: Int64 = 0

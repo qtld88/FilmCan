@@ -148,6 +148,10 @@ enum NotificationDispatcher {
         let cardHealth = SourceHealthNotice.messageLine(for: health)
         var body = "\(destSummary) — \(bytesText)"
         if let cardHealth { body += "\n" + cardHealth }
+        // A card history that disagrees, once per distinct sentence.
+        var alerts: [String] = []
+        for a in results.compactMap(\.alertMessage) where !a.isEmpty && !alerts.contains(a) { alerts.append(a) }
+        if !alerts.isEmpty { body += "\n" + alerts.joined(separator: " ") }
         return AggregatedMessage(title: "\(sourceName) → \(config.name): \(status)", body: body,
                                  destSummary: destSummary,
                                  verdict: SourceHealthNotice.label(for: health), cardHealth: cardHealth)

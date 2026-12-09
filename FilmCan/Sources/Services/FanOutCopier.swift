@@ -68,6 +68,8 @@ struct DestResultBuilder {
     var verifiedSourcePaths: Set<String> = []
     /// A source root's own ASC MHL history that was not continued here, and why.
     var historyNotes: [String] = []
+    /// See `DestResult.historyErrors`.
+    var historyErrors: [String] = []
     /// See `DestResult.sourceNotRereadFiles`.
     var sourceNotRereadFiles: [String] = []
 
@@ -77,6 +79,10 @@ struct DestResultBuilder {
 
     mutating func addHistoryNote(_ note: String) {
         if !historyNotes.contains(note) { historyNotes.append(note) }
+    }
+
+    mutating func addHistoryError(_ note: String) {
+        if !historyErrors.contains(note) { historyErrors.append(note) }
     }
 
     mutating func incorporate(_ result: DestWriterResult) {
@@ -135,6 +141,7 @@ struct DestResultBuilder {
             rollFolders: rollFolders,
             verifiedSourcePaths: verifiedSourcePaths,
             historyNotes: historyNotes,
+            historyErrors: historyErrors,
             sourceNotRereadFiles: sourceNotRereadFiles.sorted()
         )
     }
@@ -1675,8 +1682,13 @@ actor FanOutCopier {
                 // Found at seal, whether the seal then succeeded or not.
                 if !wasCancelled, let asc = writer as? ASCMHLWriter, let problem = await asc.cardHistoryNote() {
                     let note = CardHistoryPlanner.note(root: rootPathsByName[rootName] ?? rootName, problem: problem)
-                    DebugLog.warn(note)
-                    builders[destPath]?.addHistoryNote(note)
+                    if problem.disagrees {
+                        DebugLog.error(note)
+                        builders[destPath]?.addHistoryError(note)
+                    } else {
+                        DebugLog.warn(note)
+                        builders[destPath]?.addHistoryNote(note)
+                    }
                 }
                 // A card history refused here is kept as it is, never lost.
                 if !wasCancelled, let rootPath = rootPathsByName[rootName], directoryRoots.contains(rootName) {

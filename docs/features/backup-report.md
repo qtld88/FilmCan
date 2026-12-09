@@ -7,7 +7,7 @@ FilmCan can write a readable PDF for each destination after a backup, next to th
 
 ## What is in it
 
-- Header: project, episode/day/unit (when set), destination volume and path, start/end time and duration, status counted per file ("Verified ✓" only when every file is proved, else "Not everything is verified" or "Failed", followed by how many files were verified this run, come from an earlier backup, were copied without a check, or have no checksum), warning (if any), FilmCan version.
+- Header: project, episode/day/unit (when set), destination volume and path, start/end time and duration, status counted per file ("Verified ✓" only when every file is proved, else "Not everything is verified" or "Failed", followed by how many files were verified this run, come from an earlier backup, were copied without a check, or have no checksum), an error in red when the card's own checksum history disagrees with what FilmCan read (if any), warning (if any, wrapped over as many lines as needed), FilmCan version.
 - Summary: one line per roll with kind (Camera/Sound), file count and total size.
 - One section per roll: a row per file with a thumbnail, name, relative path, size, duration (video/audio), checksum and status. A checksum is shown only when the drive's ASC MHL list proves it (xxh128 entry of the same size; a damaged newest list falls back to the previous one). A file copied with Verification Off, missing from the list, or whose size changed shows no checksum and says why.
 
@@ -83,6 +83,7 @@ File names come from cards: a CSV cell that a spreadsheet would run as a formula
 | `success`, `verified` | The run succeeded; every file listed is proved (never true for a report created later). |
 | `status` | The PDF's status line. |
 | `warning` | The run's warning, or `null`. |
+| `alert` | The card's own checksum history disagrees with what FilmCan read (shown in red), or `null`. |
 | `recreated` | `null` for a backup's own report; else `createdAt`, `hasChecksumList`, `missingFiles` (in the list, not on the drive), `rechecked` (files were re-read). |
 | `sources` | Source folders of the rolls (empty for a report created later). |
 | `destinations` | `[{ "path", "volumeName" }]`: this report's destination. |

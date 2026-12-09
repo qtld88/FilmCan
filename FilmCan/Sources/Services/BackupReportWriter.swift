@@ -326,6 +326,9 @@ enum BackupReportWriter {
             status = (report.statusLine, !report.success ? red : report.verified ? green : .darkGray)
         }
         y = page.text(status.0, x: margin, y: y + 2, w: contentW, h: 16, size: 12, bold: true, color: status.1)
+        if let a = report.alert, !a.isEmpty {
+            y = wrappedNote(a, on: page, y: y, width: contentW, maxY: maxY, size: 9, color: red, bold: true)
+        }
         if let w = report.warning, !w.isEmpty {
             y = wrappedNote(w, on: page, y: y, width: contentW, maxY: maxY, size: 9, color: .orange)
         }

@@ -797,6 +797,16 @@ struct DestinationListView: View {
                         .controlSize(.small)
                 }
             }
+            if let alert = presentation.alertMessage {
+                HStack {
+                    Spacer(minLength: 0)
+                    Label(alert, systemImage: "exclamationmark.octagon.fill")
+                        .font(FCType.body)
+                        .foregroundColor(FilmCanTheme.dangerText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+            }
             if let warning, !warning.isEmpty {
                 HStack {
                     Spacer(minLength: 0)

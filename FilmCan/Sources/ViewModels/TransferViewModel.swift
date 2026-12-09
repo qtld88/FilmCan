@@ -1003,6 +1003,7 @@ class TransferViewModel: ObservableObject {
                 success: dr.success,
                 errorMessage: dr.success ? nil : dr.failureReason?.displayMessage,
                 warningMessage: Self.destinationWarning(dr),
+                alertMessage: dr.historyErrors.isEmpty ? nil : dr.historyErrors.joined(separator: " "),
                 filesTransferred: dr.filesTransferred,
                 bytesTransferred: dr.bytesTransferred,
                 totalBytes: dr.bytesTransferred,

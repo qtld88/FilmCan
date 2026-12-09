@@ -613,6 +613,10 @@ struct QuickCopyProgressView: View {
                 Text("\(result.filesTransferred) file\(result.filesTransferred == 1 ? "" : "s") copied"
                      + (result.filesSkipped > 0 ? ", \(result.filesSkipped) already present" : ""))
                     .font(FCType.meta).foregroundColor(FilmCanTheme.textSecondary)
+                if let alert = result.alertMessage, !alert.isEmpty {
+                    Label(alert, systemImage: "exclamationmark.octagon.fill")
+                        .font(FCType.meta).foregroundColor(FilmCanTheme.dangerText)
+                }
                 if let warning = result.warningMessage {
                     Text(warning).font(FCType.meta).foregroundColor(FilmCanTheme.brandOrange)
                 }

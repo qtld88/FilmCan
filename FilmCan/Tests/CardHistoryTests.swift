@@ -293,8 +293,10 @@ final class CardHistoryTests: XCTestCase {
         let rs = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
         let r = try XCTUnwrap(rs.first)
         XCTAssertTrue(r.success, "the copy itself is verified by FilmCan")
-        XCTAssertEqual(r.historyNotes.count, 2, "why it was refused, then where it was kept")
-        XCTAssertTrue(r.historyNotes.first?.contains("C002.MOV") == true)
+        XCTAssertEqual(r.historyErrors.count, 1, "a disagreement is an error, not a harmless note")
+        XCTAssertTrue(r.historyErrors.first?.contains("C002.MOV") == true)
+        XCTAssertEqual(r.historyNotes.count, 1, "only where the refused history was kept")
+        XCTAssertFalse(r.historyNotes.contains { $0.contains("C002.MOV") })
         let asc = dest.appendingPathComponent("A001/ascmhl")
         let chain = try refs(asc)
         XCTAssertEqual(chain.map(\.seq), [1], "our generation takes its own number, no hole")
@@ -306,6 +308,20 @@ final class CardHistoryTests: XCTestCase {
         XCTAssertEqual(ASCMHLChain.manifestFilesOnDisk(ascmhlDir: asc).map(\.url.lastPathComponent), [chain[0].path])
         let cardGen = try XCTUnwrap(ASCMHLChain.manifestFilesOnDisk(ascmhlDir: card.appendingPathComponent("ascmhl")).first)
         XCTAssertNotEqual(try Data(contentsOf: asc.appendingPathComponent(chain[0].path)), try Data(contentsOf: cardGen.url))
+    }
+
+    /// A refusal that is not a disagreement (a listed file not in the hash list) stays
+    /// a warning.
+    func test_listedFileMissing_isWarningNotError() async throws {
+        let card = try referenceCard()
+        let history = try loadedHistory(card)
+        let asc = try dir("dest/CARD").appendingPathComponent("ascmhl")
+        let w = try ASCMHLWriter(ascmhlDir: asc, rollName: "CARD",
+                                 cardHistory: CardHistoryImport(history: history, alreadyImported: false))
+        try await w.append(relPath: "B.wav", size: 7, hash: try xxh(card.appendingPathComponent("B.wav")), mtime: nil)
+        try await w.seal()
+        let found = await w.cardHistoryNote()
+        XCTAssertEqual(found?.disagrees, false)
     }
 
     /// A history with only md5 for a clip cannot be checked (FilmCan hashes xxh128):
@@ -624,6 +640,7 @@ extension CardHistoryTests {
         let found = await w.cardHistoryNote()
         let problem = try XCTUnwrap(found)
         XCTAssertTrue(problem.alreadyContinued)
+        XCTAssertTrue(problem.disagrees)
         let note = CardHistoryPlanner.note(root: card.path, problem: problem)
         XCTAssertTrue(note.contains("already continued"), note)
         XCTAssertFalse(note.contains("starts with FilmCan's own"), note)

@@ -456,6 +456,60 @@ final class SourceHealthSurfaceTests: XCTestCase {
         XCTAssertEqual(pulled.verdict, "disconnected", "a pulled card is never sent as good")
         XCTAssertEqual(SourceHealthNotice.label(for: [card: SourceHealth()]), "good")
     }
+
+    // MARK: - Card history disagreement is an error
+
+    private let disagreement = "A001: the card's own ASC MHL history (its ascmhl folder) was not continued: it records another checksum than FilmCan read from the card for 1 file(s): C002.MOV."
+
+    func test_explode_historyError_isAlert_notWarning() {
+        var dr = DestResult(destinationPath: "/d1", displayName: "d1", success: true)
+        dr.historyErrors = [disagreement]
+        dr.historyNotes = ["harmless"]
+        var fan = TransferResult(configurationName: "P", destination: "/d1", startTime: Date())
+        fan.destinationResults = [dr]
+        let r = TransferViewModel().explodeFanOutResult(fan, configName: "P")[0]
+        XCTAssertEqual(r.alertMessage, disagreement)
+        XCTAssertEqual(r.warningMessage, "harmless")
+        XCTAssertTrue(r.success, "display severity only")
+        let rec = TransferResultRecord(from: r)
+        let back = try? JSONDecoder().decode(TransferResultRecord.self, from: JSONEncoder().encode(rec))
+        XCTAssertEqual(back?.alertMessage, disagreement)
+    }
+
+    func test_destinationPresentation_alertSeparateFromWarning() {
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date())
+        r.alertMessage = disagreement
+        r.warningMessage = "harmless"
+        XCTAssertEqual(TransferViewModel.DestinationPresentation.alertText(for: r), disagreement)
+        XCTAssertFalse(TransferViewModel.DestinationPresentation.warningText(for: r)?.contains("C002") ?? false)
+    }
+
+    func test_report_alert_isDrawn() throws {
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date())
+        r.alertMessage = disagreement
+        var config = BackupConfiguration()
+        config.name = "P"
+        let report = BackupReport.build(result: r, config: config, appVersion: "1")
+        XCTAssertEqual(report.alert, disagreement)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("al-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try BackupReportWriter.render(report, thumbnails: [:], durations: [:], to: url)
+        let text = try XCTUnwrap(PDFDocument(url: url)?.string).replacingOccurrences(of: "\n", with: " ")
+        XCTAssertTrue(text.contains("C002.MOV"), text)
+    }
+
+    func test_notifications_alwaysSayTheDisagreement() {
+        var config = BackupConfiguration()
+        config.name = "P"
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date(), endTime: Date())
+        r.alertMessage = disagreement
+        let s = NotificationSummaryBuilder.destinationSummary(
+            source: card, config: config, result: r, totalFiles: 1, totalBytes: 1, settings: settings)
+        XCTAssertTrue(s.body.contains("C002.MOV"), s.body)
+        XCTAssertTrue(s.messageBody.contains("C002.MOV"), s.messageBody)
+        let msg = NotificationDispatcher.aggregatedMessage(source: card, config: config, results: [r])
+        XCTAssertTrue(msg.body.contains("C002.MOV"), msg.body)
+    }
 }
 
 private final class ReadCounter: @unchecked Sendable {
