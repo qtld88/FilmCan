@@ -115,6 +115,22 @@ final class BackupReportTests: XCTestCase {
         }
     }
 
+    /// A long card-history note is wrapped over several lines, never cut.
+    func test_render_longWarning_wrapsWhole() throws {
+        let words = (0..<60).map { "NOTEWORD\($0)" }
+        var report = sampleReport(clipCount: 1)
+        report.warning = words.joined(separator: " ")
+        XCTAssertGreaterThan(BackupReportWriter.wrappedHeight(report.warning!, width: 500, size: 9),
+                             3 * BackupReportWriter.wrappedHeight("x", width: 500, size: 9),
+                             "measured over several lines")
+        let url = tmpDir.appendingPathComponent("w.pdf")
+        try BackupReportWriter.render(report, thumbnails: [:], durations: [:], to: url)
+        let text = (try XCTUnwrap(PDFDocument(url: url)).string ?? "")
+            .replacingOccurrences(of: "\n", with: " ")
+        for w in words { XCTAssertTrue(text.contains(w + " ") || text.hasSuffix(w) || text.contains(w + "\r"), "\(w) cut") }
+        XCTAssertTrue(text.contains("clip-001.mov"), "the rest of the report follows")
+    }
+
     func test_render_paginates() throws {
         let url = tmpDir.appendingPathComponent("r.pdf")
         try BackupReportWriter.render(sampleReport(clipCount: 40), thumbnails: [:], durations: [:], to: url)

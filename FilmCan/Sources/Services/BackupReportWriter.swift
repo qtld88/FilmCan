@@ -201,6 +201,30 @@ enum BackupReportWriter {
         }
     }
 
+    /// Height of `text` wrapped to `width` in the system font of `size`, so a block is
+    /// sized to hold all of it, never cut.
+    static func wrappedHeight(_ text: String, width: CGFloat, size: CGFloat, bold: Bool = false) -> CGFloat {
+        let font = bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size)
+        let rect = (text as NSString).boundingRect(
+            with: NSSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin], attributes: [.font: font])
+        return ceil(rect.height) + 2
+    }
+
+    /// A note drawn whole, wrapped over as many lines as it needs (next page if it
+    /// does not fit). Returns the y below it.
+    private static func wrappedNote(_ text: String, on page: Page, y start: CGFloat, width: CGFloat,
+                                    maxY: CGFloat, size: CGFloat, color: NSColor, bold: Bool = false) -> CGFloat {
+        let h = wrappedHeight(text, width: width, size: size, bold: bold)
+        var y = start
+        if y + h > maxY, y > BackupReportWriter.margin {
+            page.end(); page.begin()
+            y = page.y
+        }
+        return page.text(text, x: margin, y: y, w: width, h: min(h, maxY - y), size: size, bold: bold,
+                         color: color, lineBreak: .byWordWrapping)
+    }
+
     /// "xxh128: <hash>", followed by what this backup says about the file.
     private static func checksumLine(_ clip: BackupReport.Clip, _ sum: String) -> String {
         let line = "\(clip.checksumAlgorithm ?? "hash"): \(sum)"
@@ -235,15 +259,8 @@ enum BackupReportWriter {
         }
         let inner = width - 16
         // Sized from the wrapped text so the advice and the last file are never cut.
-        func wrappedHeight(_ text: String, size: CGFloat) -> CGFloat {
-            let rect = (text as NSString).boundingRect(
-                with: NSSize(width: inner, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin],
-                attributes: [.font: NSFont.systemFont(ofSize: size)])
-            return ceil(rect.height) + 2
-        }
-        let sentenceH = wrappedHeight(notice.sentence, size: 9)
-        let filesH = filesLine.map { wrappedHeight($0, size: 8) } ?? 0
+        let sentenceH = wrappedHeight(notice.sentence, width: inner, size: 9)
+        let filesH = filesLine.map { wrappedHeight($0, width: inner, size: 8) } ?? 0
         let height = 6 + 16 + sentenceH + filesH + 6
         var top = start
         if top + height > maxY {
@@ -310,7 +327,7 @@ enum BackupReportWriter {
         }
         y = page.text(status.0, x: margin, y: y + 2, w: contentW, h: 16, size: 12, bold: true, color: status.1)
         if let w = report.warning, !w.isEmpty {
-            y = page.text(w, x: margin, y: y, w: contentW, h: 28, size: 9, color: .orange)
+            y = wrappedNote(w, on: page, y: y, width: contentW, maxY: maxY, size: 9, color: .orange)
         }
         for notice in report.sourceHealthNotices {
             y = healthBlock(notice, on: page, y: y + 4, width: contentW, maxY: maxY, red: red)
