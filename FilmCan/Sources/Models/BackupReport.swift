@@ -165,6 +165,8 @@ struct BackupReport: Equatable {
     }
 
     static let noteWrittenUnchecked = "Written with Verification Off: never checked"
+    /// Fast: the card failed its second read; the destination re-read matched.
+    static let noteCardNotReread = "The card could not be read a second time; the copy matches the checksum read during the copy"
 
     static let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "mxf", "avi", "mts", "m2ts", "braw", "r3d", "crm", "ari", "arx", "insv", "lrv"]
     static let audioExtensions: Set<String> = ["wav", "bwf", "aif", "aiff", "mp3", "m4a"]
@@ -180,6 +182,7 @@ struct BackupReport: Equatable {
         let destPath = dest?.destinationPath ?? result.destination
         let checked = (dest?.verifyMode ?? .off) != .off
         let copiedThisRun = Set(dest?.transferredFileNames ?? [])
+        let notReread = Set(dest?.sourceNotRereadFiles ?? [])
 
         let rolls: [Roll] = rollFolders
             .sorted { $0.value < $1.value }
@@ -187,7 +190,8 @@ struct BackupReport: Equatable {
                 Roll(name: (rootPath as NSString).lastPathComponent,
                      folderPath: folder,
                      mediaKind: config.sourceMediaKinds[rootPath] ?? .camera,
-                     clips: clips(inRollFolder: folder, copiedThisRun: copiedThisRun, checked: checked),
+                     clips: clips(inRollFolder: folder, copiedThisRun: copiedThisRun, checked: checked,
+                                  notReread: notReread),
                      checksumList: ReportArchive.hashList(
                         rootPath: rootPath, rollFolder: folder, destinationPath: destPath,
                         style: config.hashListStyle).flatMap(ChecksumList.forReport))
@@ -241,7 +245,7 @@ struct BackupReport: Equatable {
     }
 
     private static func clips(inRollFolder folder: String, copiedThisRun: Set<String>,
-                              checked: Bool) -> [Clip] {
+                              checked: Bool, notReread: Set<String> = []) -> [Clip] {
         let root = URL(fileURLWithPath: folder)
         let fm = FileManager.default
         let rootPrefix = root.standardizedFileURL.path + "/"
@@ -288,6 +292,7 @@ struct BackupReport: Equatable {
             let proved = clip.checksum != nil
             if copiedThisRun.contains(rel) {
                 clip.status = proved && checked ? .verifiedThisRun : .copiedNotVerified
+                if clip.status == .verifiedThisRun, notReread.contains(rel) { clip.note = noteCardNotReread }
             } else {
                 clip.status = proved ? .fromEarlierBackup : .noProof
             }

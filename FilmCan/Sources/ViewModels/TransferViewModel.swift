@@ -976,8 +976,17 @@ class TransferViewModel: ObservableObject {
     /// Every warning of a destination that succeeded or not: an unsealed manifest, and
     /// a card history that was not continued.
     static func destinationWarning(_ dr: DestResult) -> String? {
-        let parts = [manifestUnsealedWarning(dr.manifestUnsealedReason)].compactMap { $0 } + dr.historyNotes
+        let parts = [manifestUnsealedWarning(dr.manifestUnsealedReason), notRereadWarning(dr.sourceNotRereadFiles)]
+            .compactMap { $0 } + dr.historyNotes
         return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
+    /// Fast kept these files: the card failed its second read, the destination matched.
+    static func notRereadWarning(_ files: [String]) -> String? {
+        guard !files.isEmpty else { return nil }
+        let shown = files.prefix(5).joined(separator: ", ") + (files.count > 5 ? ", and \(files.count - 5) more" : "")
+        return "The card could not be read a second time for \(files.count) file(s): \(shown). "
+            + "Each copy matches the checksum read during the copy."
     }
 
     func explodeFanOutResult(_ fanOut: TransferResult, configName: String) -> [TransferResult] {

@@ -68,6 +68,8 @@ struct DestResultBuilder {
     var verifiedSourcePaths: Set<String> = []
     /// A source root's own ASC MHL history that was not continued here, and why.
     var historyNotes: [String] = []
+    /// See `DestResult.sourceNotRereadFiles`.
+    var sourceNotRereadFiles: [String] = []
 
     mutating func replaceManifestPath(_ old: String, with new: String) {
         mhlPaths = mhlPaths.map { $0 == old ? new : $0 }
@@ -132,7 +134,8 @@ struct DestResultBuilder {
             transferredFileNames: transferredNames,
             rollFolders: rollFolders,
             verifiedSourcePaths: verifiedSourcePaths,
-            historyNotes: historyNotes
+            historyNotes: historyNotes,
+            sourceNotRereadFiles: sourceNotRereadFiles.sorted()
         )
     }
 }
@@ -147,6 +150,9 @@ struct PerSourceOutcome: Sendable {
     /// Destinations whose verification never happened because the user stopped the
     /// run. A cancellation, never a verification failure.
     var cancelledDestPaths: Set<String> = []
+    /// Fast: the card failed the second read (read error or gone) with no sign of
+    /// different data; the destinations whose re-read matched keep the file, with a note.
+    var sourceNotReread = false
 }
 
 /// Result of the copy phase for one source file, handed to the verify lane so
@@ -1606,6 +1612,10 @@ actor FanOutCopier {
                    w.verifyMode != .off, config.verifyMode != .off {
                     builders[w.destPath]?.verifiedSourcePaths.insert(
                         PlannedSourceFile.proofKey(outcome.sourcePath))
+                    if outcome.sourceNotReread {
+                        builders[w.destPath]?.sourceNotRereadFiles.append(
+                            w.transferredRelPath ?? (outcome.sourcePath as NSString).lastPathComponent)
+                    }
                 }
             }
             for dp in outcome.verifyFailedDestPaths {
@@ -1773,7 +1783,8 @@ actor FanOutCopier {
                         writerResults: outcome.writerResults,
                         verifyFailedDestPaths: appendFailed,
                         sourceCorrupted: outcome.sourceCorrupted,
-                        cancelledDestPaths: outcome.cancelledDestPaths))
+                        cancelledDestPaths: outcome.cancelledDestPaths,
+                        sourceNotReread: outcome.sourceNotReread))
                     continue
                 }
             }
@@ -2612,7 +2623,10 @@ actor FanOutCopier {
                 }
                 if let spotCheck {
                     spotOutcome = await spotCheck.value
-                    if spotOutcome != .ok {
+                    // A card that only failed to answer the second read says nothing
+                    // against the copy: the destination re-reads decide, as before
+                    // the spot check existed.
+                    if spotOutcome != .ok && spotOutcome != .couldNotReread {
                         // The file fails as a whole below: drop the destination hashes.
                         for await _ in group {}
                         return
@@ -2668,9 +2682,13 @@ actor FanOutCopier {
             }
         }
 
+        var sourceNotReread = false
         switch spotOutcome {
         case .ok:
             break
+        case .couldNotReread:
+            sourceNotReread = true
+            DebugLog.warn("FanOutCopier: \(c.sourcePath): card could not be re-read; copy matches the hash read during the copy")
         case .cancelled:
             let cancelled = await emitCancelled()
             return PerSourceOutcome(
@@ -2693,12 +2711,18 @@ actor FanOutCopier {
             sourcePath: c.sourcePath,
             writerResults: c.writerResults,
             verifyFailedDestPaths: verifyFailed,
-            sourceCorrupted: corrupted
+            sourceCorrupted: corrupted,
+            sourceNotReread: sourceNotReread
         )
     }
 
     enum FastSourceCheck: Equatable {
-        case ok, cancelled, changedDuringCopy, unreadable, readDifferently
+        case ok, cancelled, changedDuringCopy, readDifferently
+        /// The second read failed after a piece had already read differently.
+        case unreadable
+        /// The second read failed (read error, card gone) with no sign of different
+        /// data. Health is already recorded; the copy stands on its destination re-read.
+        case couldNotReread
     }
 
     /// Fast mode's source check for one copied file. Re-reads the spot windows; then
@@ -2727,7 +2751,7 @@ actor FanOutCopier {
                 } else {
                     sourceReads.record(root: c.rootPath) { $0.failedReads += 1; $0.note(file: file) }
                 }
-                return .unreadable
+                return .couldNotReread
             }
             defer { try? handle.close() }
             _ = fcntl(handle.fileDescriptor, F_NOCACHE, 1)
@@ -2741,7 +2765,9 @@ actor FanOutCopier {
                     return .cancelled
                 } catch {
                     if changedSinceOpen() { return .changedDuringCopy }
-                    if sourceReads.isDisconnected(error, root: c.rootPath) { return .unreadable }
+                    if sourceReads.isDisconnected(error, root: c.rootPath) {
+                        return mismatches > 0 ? .unreadable : .couldNotReread
+                    }
                     break   // Counted as a failed read: the whole file is read again below.
                 }
                 guard let again, again.count == w.length, SpotCheck.hash(again)?.hexString == w.hash else {
@@ -2774,7 +2800,7 @@ actor FanOutCopier {
         }
         if again == c.verifiedSourceHash { return .ok }
         if changedSinceOpen() { return .changedDuringCopy }
-        guard again != nil else { return .unreadable }
+        guard again != nil else { return mismatches > 0 ? .unreadable : .couldNotReread }
         let file = SourceHealth.relative(c.sourcePath, root: c.rootPath)
         sourceReads.record(root: c.rootPath) { $0.filesReadDifferently += 1; $0.note(file: file) }
         DebugLog.error("FanOutCopier: \(c.sourcePath) read differently the second time: no copy of it can be trusted")

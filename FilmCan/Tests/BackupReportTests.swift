@@ -56,6 +56,27 @@ final class BackupReportTests: XCTestCase {
         XCTAssertEqual(report.rolls[0].name, "CARD")
     }
 
+    /// Fast kept a file the card could not read a second time: still verified at the
+    /// destination, with the reason on its row.
+    func test_build_cardNotReread_fileVerified_withNote() async throws {
+        var (result, config, _) = try await runBackup()
+        result.destinationResults[0].sourceNotRereadFiles = ["A.mov"]
+        let report = BackupReport.build(result: result, config: config, appVersion: "1.0")
+        let a = try XCTUnwrap(report.rolls[0].clips.first { $0.relPath == "A.mov" })
+        XCTAssertEqual(a.status, .verifiedThisRun)
+        XCTAssertEqual(a.note, BackupReport.noteCardNotReread)
+        XCTAssertNil(report.rolls[0].clips.first { $0.relPath == "B.wav" }?.note)
+    }
+
+    func test_destinationWarning_namesFilesTheCardCouldNotReread() {
+        var dr = DestResult(destinationPath: "/d1", displayName: "d1")
+        XCTAssertNil(TransferViewModel.destinationWarning(dr))
+        dr.sourceNotRereadFiles = ["A001/a.mov"]
+        let w = TransferViewModel.destinationWarning(dr) ?? ""
+        XCTAssertTrue(w.contains("A001/a.mov"), w)
+        XCTAssertTrue(w.contains("could not be read a second time"), w)
+    }
+
     func test_build_fillsChecksumsFromLatestManifest() async throws {
         let (result, config, _) = try await runBackup()
         let report = BackupReport.build(result: result, config: config, appVersion: "1.0")

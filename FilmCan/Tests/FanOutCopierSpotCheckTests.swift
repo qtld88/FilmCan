@@ -421,6 +421,79 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
                           "Stop ends the full re-hash at the next chunk, not at the end of the clip")
     }
 
+    // MARK: - Card that cannot be read a second time
+
+    /// Every read of `name` at offset 0 after the copy's own fails with `error`.
+    private func failSecondRead(_ name: String, _ error: POSIXError) -> SourceReads.AttemptHook {
+        let reads = Counter()
+        return { path, offset, _ in
+            guard (path as NSString).lastPathComponent == name, offset == 0 else { return }
+            if reads.bump("zero") > 1 { throw error }
+        }
+    }
+
+    private func assertKeptWithNote(_ results: [DestResult], _ dests: [URL], file: String,
+                                    line: UInt = #line) throws {
+        for d in dests {
+            XCTAssertTrue(fm.fileExists(atPath: d.appendingPathComponent("A001/\(file)").path),
+                          "the destination copy of \(file) matches the copy-time hash: kept", line: line)
+            let r = try XCTUnwrap(results.first { $0.destinationPath == d.path }, line: line)
+            XCTAssertTrue(r.success, line: line)
+            XCTAssertTrue(r.verifiedSourcePaths.contains { $0.hasSuffix(file) }, line: line)
+            XCTAssertEqual(r.sourceNotRereadFiles, [file], line: line)
+        }
+    }
+
+    /// Fast: the destination re-read matches, the card fails the second read with an
+    /// I/O error. Before the spot check Fast never re-read the card: the copy is kept,
+    /// with a note, and the card is failing.
+    func test_fast_cardReadErrorOnSecondRead_destinationMatches_copyKept_cardFailing() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1"), d2 = try makeDir("d2")
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1, d2], attempt: failSecondRead("a.mov", POSIXError(.EIO))))
+        let results = try await copier.run()
+        try assertKeptWithNote(results, [d1, d2], file: "a.mov")
+        let h = try XCTUnwrap(copier.sourceHealth[card.path])
+        XCTAssertGreaterThan(h.failedReads, 0)
+        XCTAssertEqual(h.verdict, .unreliable)
+    }
+
+    /// Choice A: a small file's second read is the whole file; same rule.
+    func test_fast_smallFileSecondReadFails_copyKept() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1], attempt: failSecondRead("small.mov", POSIXError(.EIO))))
+        let results = try await copier.run()
+        try assertKeptWithNote(results, [d1], file: "small.mov")
+        XCTAssertEqual(copier.sourceHealth[card.path]?.verdict, .unreliable)
+    }
+
+    func test_fast_cardDisconnectedOnSecondRead_copyKept_disconnected() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1], attempt: failSecondRead("a.mov", POSIXError(.ENXIO))))
+        let results = try await copier.run()
+        try assertKeptWithNote(results, [d1], file: "a.mov")
+        XCTAssertEqual(copier.sourceHealth[card.path]?.disconnected, true)
+    }
+
+    /// Paranoid unchanged: a source re-read that yields nothing is a verification failure.
+    func test_paranoid_cardReadErrorOnSecondRead_stillFails() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1], verify: .paranoid,
+            attempt: failSecondRead("a.mov", POSIXError(.EIO))))
+        let results = try await copier.run()
+        XCTAssertFalse(fm.fileExists(atPath: d1.appendingPathComponent("A001/a.mov").path))
+        let r = try XCTUnwrap(results.first)
+        XCTAssertFalse(r.success)
+        XCTAssertTrue(r.sourceNotRereadFiles.isEmpty)
+    }
+
     // MARK: - Paranoid and Off unchanged
 
     func test_paranoid_noSpotWindows_wholeSourceReadTwice() async throws {

@@ -33,4 +33,7 @@ struct DestResult: Equatable {
     /// leaves it empty.
     var verifiedSourcePaths: Set<String> = []
     var historyNotes: [String] = []
+    /// Fast: roll-relative names of files whose second card read failed (read error or
+    /// card gone) while the destination re-read matched the copy-time hash. Kept, with a note.
+    var sourceNotRereadFiles: [String] = []
 }
