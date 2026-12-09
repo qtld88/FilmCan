@@ -164,7 +164,8 @@ enum ReportRecreation {
             verified: false,
             warning: nil,
             rolls: [BackupReport.Roll(name: roll.rollName, folderPath: rollFolder,
-                                      mediaKind: roll.mediaKind, clips: clips)],
+                                      mediaKind: roll.mediaKind,
+                                      clips: BackupReport.oneVideoRowPerFrameFolder(clips))],
             appVersion: appVersion,
             recreated: recreated)
     }

@@ -29,7 +29,7 @@ enum SonyClipXML {
         var sensorFps: String?
         var gamma: String?
 
-        static let jsonKeys = ["timecode", "codec", "resolution", "fps", "camera", "serial", "iso",
+        static let jsonKeys = ["timecode", "codec", "resolution", "fps", "model", "serial", "iso",
                                "whiteBalance", "tint", "lens", "focalLength", "shutter", "iris", "nd",
                                "sensorFps", "gamma"]
 

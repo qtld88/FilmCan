@@ -59,9 +59,9 @@ enum BackupReportWriter {
     }
 
     /// The same; when AVFoundation cannot decode the video, `raw` (a RAW tool) is asked next.
-    /// `missing` names a RAW format left without stills because its tool is not installed.
+    /// `hint` says why a RAW clip has no still: its tool is not installed, or stopped answering.
     private static func stills(for path: String, isVideo: Bool, isAudio: Bool,
-                               raw: (() async -> RawStills.Outcome)?) async -> (images: [NSImage], missing: RawStillFormat?) {
+                               raw: (() async -> RawStills.Outcome)?) async -> (images: [NSImage], hint: String?) {
         let fallback = { [NSWorkspace.shared.icon(forFile: path)] }
         if isAudio {
             let cfg = NSImage.SymbolConfiguration(pointSize: 40, weight: .regular)
@@ -73,22 +73,22 @@ enum BackupReportWriter {
         if isVideo, let strip = await withTimeout({ () async -> [NSImage]? in await frameStrip(url) }) {
             return (strip, nil)
         }
-        var missing: RawStillFormat?
+        var hint: String?
         if isVideo, let raw {
             let outcome = await raw()
             if !outcome.images.isEmpty {
                 return (outcome.images.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }, nil)
             }
-            missing = outcome.missing
+            hint = outcome.missing?.installHint ?? outcome.tripped?.notAnsweringHint
         }
         let request = QLThumbnailGenerator.Request(
             fileAt: url, size: thumbnailSize, scale: 2, representationTypes: .thumbnail)
         if let image = await withTimeout({ () async -> NSImage? in
             try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage
         }) {
-            return ([image], missing)
+            return ([image], hint)
         }
-        return (fallback(), missing)
+        return (fallback(), hint)
     }
 
     static func duration(for path: String) async -> TimeInterval? {
@@ -113,6 +113,8 @@ enum BackupReportWriter {
     private static let stillGap: CGFloat = 4
     private static let footerHeight: CGFloat = 24
     private static let cameraLineHeight: CGFloat = 11
+    /// Clearance between the checksum line and the first camera line.
+    private static let cameraLineGap: CGFloat = 2
 
     private static func formatBytes(_ b: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
@@ -374,7 +376,8 @@ enum BackupReportWriter {
 
             for clip in roll.clips {
                 let cameraLines = cameraLines(clip)
-                let height = clip.isMedia ? rowHeight + CGFloat(cameraLines.count) * cameraLineHeight : compactRowHeight
+                let cameraBlock = cameraLines.isEmpty ? 0 : cameraLineGap + CGFloat(cameraLines.count) * cameraLineHeight
+                let height = clip.isMedia ? rowHeight + cameraBlock : compactRowHeight
                 if page.y + height > maxY {
                     page.end(); page.begin()
                     rollTitle(cont: true)
@@ -414,7 +417,7 @@ enum BackupReportWriter {
                     page.text(note, x: margin, y: top + stillH + 8, w: contentW, size: 8, color: .orange)
                 }
                 for (i, line) in cameraLines.enumerated() {
-                    page.text(line, x: margin, y: top + rowHeight - 4 + CGFloat(i) * cameraLineHeight,
+                    page.text(line, x: margin, y: top + rowHeight - 4 + cameraLineGap + CGFloat(i) * cameraLineHeight,
                               w: contentW, size: 7, color: .darkGray)
                 }
                 page.y = top + height
@@ -514,17 +517,19 @@ enum BackupReportWriter {
             guard ["ari", "arx"].contains((path as NSString).pathExtension.lowercased()) else { return true }
             return firstFrame[(path as NSString).deletingLastPathComponent] == path
         }
+        RawStills.removeStaleWorkFolders()
+        let breaker = RawToolBreaker()
         var media = Media()
-        var missing = Set<RawStillFormat>()
+        var hints = Set<String>()
         var index = 0
-        await withTaskGroup(of: (String, [NSImage], TimeInterval?, RawStillFormat?).self) { group in
+        await withTaskGroup(of: (String, [NSImage], TimeInterval?, String?).self) { group in
             func addNext() {
                 guard index < targets.count else { return }
                 let (c, rollFolder) = targets[index]; index += 1
                 let clipURL = URL(fileURLWithPath: c.absolutePath)
                 let raw: (() async -> RawStills.Outcome)? = asksRawTool(c.absolutePath) ? {
                     await RawStills.stillsInBackground(clip: clipURL, rollFolder: rollFolder,
-                                                       tools: tools, timeout: rawTimeout)
+                                                       tools: tools, timeout: rawTimeout, breaker: breaker)
                 } : nil
                 group.addTask {
                     async let img = stills(for: c.absolutePath, isVideo: c.isVideo, isAudio: c.isAudio, raw: raw)
@@ -537,11 +542,11 @@ enum BackupReportWriter {
             while let (path, img, dur, miss) = await group.next() {
                 if !img.isEmpty { media.thumbnails[path] = img }
                 if let dur { media.durations[path] = dur }
-                if let miss { missing.insert(miss) }
+                if let miss { hints.insert(miss) }
                 addNext()
             }
         }
-        media.rawHints = RawStillFormat.allCases.filter(missing.contains).map(\.installHint)
+        media.rawHints = RawStillFormat.allCases.flatMap { [$0.installHint, $0.notAnsweringHint] }.filter(hints.contains)
         return media
     }
 

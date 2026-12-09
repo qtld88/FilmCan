@@ -82,7 +82,7 @@ extension BackupReportWriter {
             let m = metadata
             let values: [String: String?] = [
                 "timecode": m.timecode, "codec": m.codec, "resolution": m.resolution, "fps": m.fps,
-                "camera": m.camera, "serial": m.serial, "iso": m.iso, "whiteBalance": m.whiteBalance,
+                "model": m.camera, "serial": m.serial, "iso": m.iso, "whiteBalance": m.whiteBalance,
                 "tint": m.tint, "lens": m.lens, "focalLength": m.focalLength, "shutter": m.shutter,
                 "iris": m.iris, "nd": m.nd, "sensorFps": m.sensorFps, "gamma": m.gamma,
             ]

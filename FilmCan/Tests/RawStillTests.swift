@@ -272,6 +272,106 @@ final class RawStillTests: XCTestCase {
         XCTAssertEqual(calls().filter { $0.contains("--outDir") }.count, 3, "same as a one-segment clip")
     }
 
+    // MARK: - Hanging tools, grandchildren, output, leftovers
+
+    func test_breaker_stopsAskingAfterTwoTimeoutsInARow() async throws {
+        let hang = try script("braw-still", """
+        echo "$*" >> "\(callLog.path)"
+        exec sleep 60
+        """)
+        let rels = (1...5).map { "C00\($0).braw" }
+        for r in rels { _ = try clip(r) }
+        let start = Date()
+        let media = await BackupReportWriter.collectMedia(report(rels), tools: RawStillTools(brawHelper: hang), rawTimeout: 1)
+        XCTAssertEqual(calls().count, 2)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 15)
+        XCTAssertEqual(media.rawHints, [RawStillFormat.braw.notAnsweringHint])
+        XCTAssertEqual(RawStillFormat.braw.notAnsweringHint,
+                       "BRAW stills: braw-still did not answer for 2 clips in a row; the other BRAW clips have no still.")
+    }
+
+    func test_breaker_resetsWhenAToolGivesAnImage() throws {
+        let breaker = RawToolBreaker()
+        breaker.record(.r3d, timedOut: true)
+        breaker.record(.r3d, timedOut: false)
+        breaker.record(.r3d, timedOut: true)
+        XCTAssertFalse(breaker.isTripped(.r3d))
+        breaker.record(.r3d, timedOut: true)
+        XCTAssertTrue(breaker.isTripped(.r3d))
+        XCTAssertFalse(breaker.isTripped(.braw))
+    }
+
+    func test_timeout_killsTheToolsChildrenToo() throws {
+        let pidFile = root.appendingPathComponent("child")
+        let tool = try script("braw-still", """
+        sleep 60 &
+        echo $! > "\(pidFile.path)"
+        wait
+        """)
+        let session = RawToolSession(timeout: 1)
+        XCTAssertNil(session.run(tool, []))
+        XCTAssertTrue(session.timedOut)
+        let pid = try XCTUnwrap(Int32(String(contentsOf: pidFile, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)))
+        var alive = true
+        for _ in 0..<30 where alive {
+            alive = kill(pid, 0) == 0
+            if alive { Thread.sleep(forTimeInterval: 0.1) }
+        }
+        XCTAssertFalse(alive, "the tool's child survived the timeout")
+    }
+
+    func test_toolOutput_isCapped() throws {
+        let tool = try script("REDline", """
+        head -c 5000000 /dev/zero | tr '\\0' 'x'
+        echo
+        echo "Total Frames: 10"
+        """)
+        let session = RawToolSession(timeout: 20)
+        XCTAssertEqual(session.run(tool, []), 0)
+        XCTAssertLessThanOrEqual(session.lastOutput.utf8.count, RawToolSession.maxOutputBytes)
+        XCTAssertGreaterThan(session.lastOutput.utf8.count, 0)
+    }
+
+    func test_staleWorkFolders_areRemoved() throws {
+        let base = root.appendingPathComponent("FilmCan-raw-stills")
+        let old = base.appendingPathComponent("old"), fresh = base.appendingPathComponent("fresh")
+        for u in [old, fresh] { try FileManager.default.createDirectory(at: u, withIntermediateDirectories: true) }
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-2 * 86_400)],
+                                              ofItemAtPath: old.path)
+        RawStills.removeStaleWorkFolders(in: base)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fresh.path))
+    }
+
+    // MARK: - .ari frames in the report
+
+    func test_ariFrames_onlyFirstOfFolderIsAVideoRow() {
+        var clips = (1...50).map { i in
+            BackupReport.Clip(relPath: String(format: "A001C001/A001C001.%07d.ari", i), absolutePath: "/x/\(i)",
+                              size: 1, checksum: nil, checksumAlgorithm: nil, isVideo: true, isAudio: false)
+        }
+        clips.append(BackupReport.Clip(relPath: "B/B.0000001.arx", absolutePath: "/x/b", size: 1, checksum: nil,
+                                       checksumAlgorithm: nil, isVideo: true, isAudio: false))
+        clips.append(BackupReport.Clip(relPath: "C.mov", absolutePath: "/x/c", size: 1, checksum: nil,
+                                       checksumAlgorithm: nil, isVideo: true, isAudio: false))
+        let out = BackupReport.oneVideoRowPerFrameFolder(clips)
+        XCTAssertEqual(out.filter(\.isVideo).map(\.relPath),
+                       ["A001C001/A001C001.0000001.ari", "B/B.0000001.arx", "C.mov"])
+        XCTAssertEqual(out.filter(\.isMedia).count, 3, "later frames are compact rows")
+    }
+
+    func test_recreatedReport_listsOneVideoRowPerAriFolder() {
+        let files = (1...50).map { CatalogFile(relPath: String(format: "F/F.%07d.ari", $0), size: 1) }
+        let report = ReportRecreation.build(
+            roll: CatalogRoll(configId: nil, projectName: "P", shootDay: "Day01", rollName: "A001", mediaKind: .camera,
+                              sourceVolumeUUID: nil, sourcePath: "/Volumes/CARD", firstBackedUp: Date(), files: [], copies: []),
+            copy: CatalogCopy(destVolumeUUID: nil, destVolumeName: "D", rollFolderPath: roll.path, verified: true, date: Date()),
+            rollFolder: roll.path, filesOnDisk: files,
+            checksums: ReportRecreation.Checksums(), now: Date(), appVersion: "t")
+        XCTAssertEqual(report.rolls.first?.clips.filter(\.isVideo).count, 1)
+    }
+
     // MARK: - Lookup
 
     func test_discover_findsToolsInFixedPlaces() throws {

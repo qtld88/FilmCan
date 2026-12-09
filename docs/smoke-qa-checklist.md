@@ -264,6 +264,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | W3 | Install ARRI Reference Tool CMD (`/Applications/art-cmd…/bin/art-cmd`); back up a real ARRIRAW `.mxf` card (and `.ari` frames if you have them). | One still (first frame) per clip; one per `.ari` folder. | ☐ |
 | W4 | Build the helper (`FilmCan/Tools/braw-still/build.sh` with the Blackmagic RAW SDK installed); back up a real BRAW card. | Three stills per clip. | ☐ |
 | W5 | After W2–W4, compare the card and the roll folder on the drive with before. | Nothing added on the card or the drive (no `art.log`, no images). | ☐ |
+| W6 | During a report on a RAW card (stills still coming), try to eject the destination, then quit FilmCan. | Eject refused while the report runs; the quit prompt says a report is still being written. | ☐ |
 
 ## Post-run sanity checks
 

@@ -229,6 +229,7 @@
 		B6CAC1814763C6C420BA5980 /* CancellationState.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFAD6C66A15CFFEE76EF71F /* CancellationState.swift */; };
 		B78B3C4D3E7FDF4D5F69F570 /* NetflixNameValidatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5DEA0246D51FEB546D543EE /* NetflixNameValidatorTests.swift */; };
 		B8153C2B42E65FE1F04E86D9 /* HashListVerifierTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0475343A79E1885E65D2710F /* HashListVerifierTests.swift */; };
+		B817CDB89034ACED34176FBC /* ReportJobsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F411E94D64B28DA278714E8D /* ReportJobsTests.swift */; };
 		B87287240EDD773DD9A52D7A /* RobustnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC61B02A850124F701EBC8C /* RobustnessTests.swift */; };
 		B8C69766D2D7F808CF388D4D /* FileDates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E4ACB157FD99F71CCF68C14 /* FileDates.swift */; };
 		BAD763273BBBFBFAB837771A /* SharedJobTimingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E23110362CF6475AD750D6E /* SharedJobTimingTests.swift */; };
@@ -251,6 +252,7 @@
 		C8875012D6788AFF721233E8 /* BackupEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7D8F9C9A90E797C0E56D797 /* BackupEditorView.swift */; };
 		C9B6517A45A66E6D9CC179FF /* OrganizationEditorModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F8187C7774E66ED0782A908 /* OrganizationEditorModel.swift */; };
 		C9BB15A21E833EA6850E5D34 /* BackupEditorView+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFFB79AB2FFE42115A5A8329 /* BackupEditorView+Actions.swift */; };
+		C9CEAD37A5D892D6D53CE158 /* ReportJobs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F94E55BB51944C7CE1B03F1 /* ReportJobs.swift */; };
 		CA4825B83DBA48B44DE72C58 /* UnreadableFilesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4F1A00062B058D89BA1ED02 /* UnreadableFilesSheet.swift */; };
 		CB10BBAE07DBB48A5E304FA0 /* AlreadyBackedUpSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00BE60DE15265BA3F27886D /* AlreadyBackedUpSheet.swift */; };
 		CBCCDFAEC8E315B3158B8ED8 /* HashListBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D2147830DD49FC39B828D61 /* HashListBuilder.swift */; };
@@ -393,6 +395,7 @@
 		2D21908EF19755E8DBB9B0C6 /* HistoryRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryRecorder.swift; sourceTree = "<group>"; };
 		2ECD3AC73587B66B00B0CE81 /* ConfigurationStorageRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigurationStorageRecoveryTests.swift; sourceTree = "<group>"; };
 		2F67DC91E4B3EC90EB8F6AFF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		2F94E55BB51944C7CE1B03F1 /* ReportJobs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportJobs.swift; sourceTree = "<group>"; };
 		3066C90EFA131CD742855EB5 /* FanOutCopierTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanOutCopierTests.swift; sourceTree = "<group>"; };
 		306E45648061C026B8F28A6A /* RollNumberingEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollNumberingEngineTests.swift; sourceTree = "<group>"; };
 		312EFE8F6ADBEC0FC91E0A38 /* FCCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FCCard.swift; sourceTree = "<group>"; };
@@ -637,6 +640,7 @@
 		EF371D249BB433DDD658E2F5 /* OrganizationEditorModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrganizationEditorModelTests.swift; sourceTree = "<group>"; };
 		EF842D326F7D722735E2C588 /* SpeedAdviceProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedAdviceProbe.swift; sourceTree = "<group>"; };
 		F40F951445F8238F0B740353 /* PreviewCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewCalculator.swift; sourceTree = "<group>"; };
+		F411E94D64B28DA278714E8D /* ReportJobsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportJobsTests.swift; sourceTree = "<group>"; };
 		F570E4E93F3AA7F0C77ECF02 /* ASCMHLChainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ASCMHLChainTests.swift; sourceTree = "<group>"; };
 		F5DFBDD35613BFE6D05623D8 /* QuickCopyFormModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCopyFormModel.swift; sourceTree = "<group>"; };
 		F6CD71A5985344FCD93ADA1A /* SpeedAdvice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedAdvice.swift; sourceTree = "<group>"; };
@@ -767,6 +771,7 @@
 				3478FDC9D29AD88D147F7FC0 /* RawStills.swift */,
 				7C3508A68EC6274A181D2B6E /* RepairCoordinator.swift */,
 				CE789DBFBCCC89E8F4705009 /* ReportArchive.swift */,
+				2F94E55BB51944C7CE1B03F1 /* ReportJobs.swift */,
 				6E8A3C6FB74EC378DA1663BF /* ReportRecreation.swift */,
 				E05E5FD114BB68B69929612A /* RollNumberer.swift */,
 				FCFC863B70589C3A7F58ED95 /* SecretsMigration.swift */,
@@ -919,6 +924,7 @@
 				F772B2D53DF92EE1BA0929C9 /* RepairFailedDestTests.swift */,
 				7C5E408E6B51F9517561705A /* ReportArchiveTests.swift */,
 				6BA7294BEDCB4B669373D00B /* ReportExportTests.swift */,
+				F411E94D64B28DA278714E8D /* ReportJobsTests.swift */,
 				96A1A95A4D81695B10EB331F /* ReportRecreationTests.swift */,
 				80DD344286EE0B943C0F5733 /* RereadProgressTests.swift */,
 				7DC61B02A850124F701EBC8C /* RobustnessTests.swift */,
@@ -1338,6 +1344,7 @@
 				ADD84C805512EEC84CD93FFA /* RepairFailedDestTests.swift in Sources */,
 				A87D0F0FAAEA0980F36349FF /* ReportArchiveTests.swift in Sources */,
 				D0047B62FF2F8930991B5061 /* ReportExportTests.swift in Sources */,
+				B817CDB89034ACED34176FBC /* ReportJobsTests.swift in Sources */,
 				BD51A1A6694A45BBF1262FB2 /* ReportRecreationTests.swift in Sources */,
 				631FB4F10F8D72E1F5C5DA4A /* RereadProgressTests.swift in Sources */,
 				B87287240EDD773DD9A52D7A /* RobustnessTests.swift in Sources */,
@@ -1520,6 +1527,7 @@
 				D4A34195B903A7F572296066 /* RepairCoordinator.swift in Sources */,
 				8F61245D84E246B01D743954 /* ReportArchive.swift in Sources */,
 				129F81F3DD51E396D6C80227 /* ReportArchiveSettingsSection.swift in Sources */,
+				C9CEAD37A5D892D6D53CE158 /* ReportJobs.swift in Sources */,
 				735A31124821EEE873F9988F /* ReportRecreation.swift in Sources */,
 				C82897983E4544827E6DC81A /* RetryRepairSheet.swift in Sources */,
 				D069F149207D3A7743780846 /* RollFolderField.swift in Sources */,

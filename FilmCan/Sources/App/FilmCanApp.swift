@@ -202,6 +202,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         let progress = transferViewModel.progress
         let isBusy = transferViewModel.hasActiveTransfers()
             || quickCopy.hasRunningQuickCopy
+            || ReportJobs.shared.running > 0
             || progress.isRunning
             || progress.verificationPhase == .verifying
             || progress.verificationPhase == .generatingHashList
@@ -211,7 +212,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let alert = NSAlert()
         alert.messageText = "Quit FilmCan?"
-        alert.informativeText = "A transfer or verification is in progress. Quitting now will cancel it."
+        let onlyReports = isBusy && ReportJobs.shared.running > 0 && !transferViewModel.hasActiveTransfers()
+            && !quickCopy.hasRunningQuickCopy && !progress.isRunning && progress.verificationPhase != .verifying
+            && progress.verificationPhase != .generatingHashList && !progress.sourceHashingActive
+        alert.informativeText = onlyReports
+            ? "A backup report is still being written. Quitting now stops it; the backup itself is complete."
+            : "A transfer or verification is in progress. Quitting now will cancel it."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Quit and Cancel")

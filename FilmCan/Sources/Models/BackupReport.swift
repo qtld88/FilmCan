@@ -42,6 +42,8 @@ struct BackupReport: Equatable {
         var name: String { (relPath as NSString).lastPathComponent }
         var isImage: Bool {
             let ext = (relPath as NSString).pathExtension
+            // ARRIRAW frames are video: see `oneVideoRowPerFrameFolder`.
+            guard !["ari", "arx"].contains(ext.lowercased()) else { return false }
             return !ext.isEmpty && (UTType(filenameExtension: ext)?.conforms(to: .image) ?? false)
         }
         /// Video, audio or still image: gets a picture row in the PDF; anything else a compact line.
@@ -291,6 +293,23 @@ struct BackupReport: Equatable {
             }
             out.append(clip)
         }
-        return out.sorted { $0.relPath < $1.relPath }
+        return oneVideoRowPerFrameFolder(out.sorted { $0.relPath < $1.relPath })
+    }
+
+    /// An `.ari`/`.arx` file is one frame and a take is a folder of thousands: only the
+    /// first frame of each folder gets a picture row, the others a compact line.
+    static func oneVideoRowPerFrameFolder(_ clips: [Clip]) -> [Clip] {
+        let isFrame = { (c: Clip) in ["ari", "arx"].contains((c.relPath as NSString).pathExtension.lowercased()) }
+        var first: [String: String] = [:]
+        for c in clips where isFrame(c) {
+            let dir = (c.relPath as NSString).deletingLastPathComponent
+            if first[dir].map({ c.relPath < $0 }) ?? true { first[dir] = c.relPath }
+        }
+        return clips.map { c in
+            guard isFrame(c), first[(c.relPath as NSString).deletingLastPathComponent] != c.relPath else { return c }
+            var later = c
+            later.isVideo = false
+            return later
+        }
     }
 }

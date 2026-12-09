@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import Darwin
 
 // Stills of RAW clips for the PDF report, through the camera makers' own free tools.
 // Ported from AlphaReplica (GPL-3.0, like FilmCan): ReplicaMedia/MediaProviders.swift
@@ -20,6 +21,18 @@ enum RawStillFormat: String, CaseIterable {
         case .arriraw: return "ARRIRAW stills: install ARRI Reference Tool CMD (art-cmd, free from ARRI)"
         case .braw: return "BRAW stills: build FilmCan's braw-still helper with the free Blackmagic RAW SDK"
         }
+    }
+
+    /// The line when the tool stopped answering (`RawToolBreaker`).
+    var notAnsweringHint: String {
+        let (label, tool) = { () -> (String, String) in
+            switch self {
+            case .r3d: return ("R3D", "REDline")
+            case .arriraw: return ("ARRIRAW", "art-cmd")
+            case .braw: return ("BRAW", "braw-still")
+            }
+        }()
+        return "\(label) stills: \(tool) did not answer for \(RawToolBreaker.limit) clips in a row; the other \(label) clips have no still."
     }
 
     /// The RAW format of a file by its name; nil for anything else (an MXF only when it is
@@ -144,7 +157,8 @@ final class RawToolSession {
     let deadline: Date
     let workFolder: URL
     private var outputCount = 0
-    private var runCount = 0
+    /// A run of this clip went past the deadline and was killed.
+    private(set) var timedOut = false
     /// What the last run printed (stdout and stderr).
     private(set) var lastOutput = ""
     /// REDline's frame count for this clip, once asked: nil not asked, .some(nil) unknown.
@@ -152,8 +166,7 @@ final class RawToolSession {
 
     init(timeout: TimeInterval) {
         deadline = Date().addingTimeInterval(timeout)
-        workFolder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("FilmCan-raw-stills/\(UUID().uuidString)", isDirectory: true)
+        workFolder = RawStills.workFolderBase.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
     }
 
@@ -173,48 +186,111 @@ final class RawToolSession {
         return u
     }
 
-    /// Runs `tool` with `args` (no shell), output to a log file. Returns the exit status, nil
-    /// when it could not start or ran past the clip's deadline (then it is killed).
+    /// At most this much of what a tool prints is kept; the rest is read and dropped.
+    static let maxOutputBytes = 1 << 20
+
+    /// Runs `tool` with `args` (no shell) in its own process group, at background priority.
+    /// Returns the exit status, nil when it could not start or ran past the clip's deadline:
+    /// then the whole group (the tool and anything it started) is killed.
     func run(_ tool: URL, _ args: [String]) -> Int32? {
         guard !expired else { return nil }
-        runCount += 1
         lastOutput = ""
-        let log = workFolder.appendingPathComponent("tool-\(runCount).log")
-        FileManager.default.createFile(atPath: log.path, contents: nil)
-        let out = try? FileHandle(forWritingTo: log)
-        defer { try? out?.close() }
-        let p = Process()
-        p.executableURL = tool
-        p.arguments = args
-        p.currentDirectoryURL = cwd
-        p.standardInput = FileHandle.nullDevice
-        p.standardOutput = out ?? FileHandle.nullDevice
-        p.standardError = out ?? FileHandle.nullDevice
-        let done = DispatchSemaphore(value: 0)
-        p.terminationHandler = { _ in done.signal() }
-        do { try p.run() } catch {
-            DebugLog.warn("Report stills: \(tool.lastPathComponent) did not start: \(error.localizedDescription)")
+        var fds: [Int32] = [0, 0]
+        guard pipe(&fds) == 0 else { return nil }
+        let readEnd = fds[0], writeEnd = fds[1]
+
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+        posix_spawn_file_actions_adddup2(&actions, writeEnd, 1)
+        posix_spawn_file_actions_adddup2(&actions, writeEnd, 2)
+        posix_spawn_file_actions_addchdir_np(&actions, cwd.path)
+        var attr: posix_spawnattr_t?
+        posix_spawnattr_init(&attr)
+        defer { posix_spawnattr_destroy(&attr) }
+        // Its own group, so a timeout kills what it started too; no other descriptor leaks in.
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT))
+        posix_spawnattr_setpgroup(&attr, 0)
+        posix_spawnattr_set_qos_class_np(&attr, QOS_CLASS_BACKGROUND)
+
+        let argv: [UnsafeMutablePointer<CChar>?] = ([tool.path] + args).map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        var pid: pid_t = 0
+        let rc = posix_spawn(&pid, tool.path, &actions, &attr, argv, environ)
+        close(writeEnd)
+        guard rc == 0 else {
+            close(readEnd)
+            DebugLog.warn("Report stills: \(tool.lastPathComponent) did not start: \(String(cString: strerror(rc)))")
             return nil
         }
-        if done.wait(timeout: .now() + max(0, deadline.timeIntervalSinceNow)) == .timedOut {
-            p.terminate()
-            if done.wait(timeout: .now() + 2) == .timedOut {
-                kill(p.processIdentifier, SIGKILL)
-                _ = done.wait(timeout: .now() + 2)
+
+        let captured = OutputBuffer()
+        let readerDone = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .utility).async {
+            var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+            while true {
+                let n = read(readEnd, &buffer, buffer.count)
+                if n < 0 && errno == EINTR { continue }
+                if n <= 0 { break }
+                captured.append(buffer, count: n, cap: Self.maxOutputBytes)
             }
+            close(readEnd)
+            readerDone.signal()
+        }
+        let exited = DispatchSemaphore(value: 0)
+        let status = OutputBuffer()
+        DispatchQueue.global(qos: .utility).async {
+            var s: Int32 = 0
+            while waitpid(pid, &s, 0) == -1 && errno == EINTR {}
+            status.status = s
+            exited.signal()
+        }
+
+        if exited.wait(timeout: .now() + max(0, deadline.timeIntervalSinceNow)) == .timedOut {
+            timedOut = true
+            kill(-pid, SIGTERM)
+            if exited.wait(timeout: .now() + 2) == .timedOut {
+                kill(-pid, SIGKILL)
+                _ = exited.wait(timeout: .now() + 2)
+            }
+            kill(-pid, SIGKILL)
+            _ = readerDone.wait(timeout: .now() + 2)
             DebugLog.warn("Report stills: \(tool.lastPathComponent) timed out and was stopped")
             return nil
         }
-        // Read back at most 1 MiB of what the tool printed.
-        if let h = try? FileHandle(forReadingFrom: log) {
-            lastOutput = String(decoding: (try? h.read(upToCount: 1 << 20)) ?? Data(), as: UTF8.self)
-            try? h.close()
+        // Whatever the tool left running in its group.
+        kill(-pid, SIGKILL)
+        if readerDone.wait(timeout: .now() + 2) == .success {
+            lastOutput = captured.text
         }
-        if p.terminationStatus != 0 {
+        let s = status.status
+        let code: Int32 = (s & 0x7f) == 0 ? (s >> 8) & 0xff : 128 + (s & 0x7f)
+        if code != 0 {
             let last = lastOutput.split(whereSeparator: \.isNewline).last.map(String.init) ?? "no message"
-            DebugLog.warn("Report stills: \(tool.lastPathComponent) failed (\(p.terminationStatus)): \(last.prefix(300))")
+            DebugLog.warn("Report stills: \(tool.lastPathComponent) failed (\(code)): \(last.prefix(300))")
         }
-        return p.terminationStatus
+        return code
+    }
+
+    /// Shared between the reader thread and the caller, behind a lock.
+    private final class OutputBuffer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var data = Data()
+        private var _status: Int32 = 0
+        var status: Int32 {
+            get { lock.lock(); defer { lock.unlock() }; return _status }
+            set { lock.lock(); _status = newValue; lock.unlock() }
+        }
+        func append(_ bytes: [UInt8], count: Int, cap: Int) {
+            lock.lock(); defer { lock.unlock() }
+            let room = cap - data.count
+            if room > 0 { data.append(contentsOf: bytes.prefix(min(count, room))) }
+        }
+        var text: String {
+            lock.lock(); defer { lock.unlock() }
+            return String(decoding: data, as: UTF8.self)
+        }
     }
 
     /// Images larger than this are not read back.
@@ -360,6 +436,21 @@ struct BRAWStillProvider: RawStillProvider {
 
 // MARK: - Entry point
 
+/// Stops asking a tool that keeps hanging: after `limit` clips in a row whose tool timed out,
+/// the other clips of that format in this report get no still. Any image resets the count.
+/// Used only on `RawStills`' serial queue.
+final class RawToolBreaker: @unchecked Sendable {
+    static let limit = 2
+    private var consecutive: [RawStillFormat: Int] = [:]
+
+    /// `timedOut: true` for a clip whose tool was killed; `false` for a clip that got an image.
+    func record(_ format: RawStillFormat, timedOut: Bool) {
+        consecutive[format] = timedOut ? (consecutive[format] ?? 0) + 1 : 0
+    }
+
+    func isTripped(_ format: RawStillFormat) -> Bool { (consecutive[format] ?? 0) >= Self.limit }
+}
+
 enum RawStills {
     /// First frame, middle, last frame.
     static let fractions: [Double] = [0, 0.5, 1]
@@ -370,6 +461,25 @@ enum RawStills {
         var images: [CGImage] = []
         /// The clip is RAW and the tool for its format is not installed.
         var missing: RawStillFormat?
+        /// A tool run for this clip was killed at the deadline.
+        var timedOut = false
+        /// The tool for this format stopped answering in this report (`RawToolBreaker`).
+        var tripped: RawStillFormat?
+    }
+
+    /// The folder every clip's temporary work folder goes in.
+    static var workFolderBase: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("FilmCan-raw-stills", isDirectory: true)
+    }
+
+    /// Work folders left by an earlier FilmCan that quit or crashed mid-report.
+    static func removeStaleWorkFolders(in base: URL = workFolderBase, olderThan age: TimeInterval = 86_400) {
+        let fm = FileManager.default
+        let entries = (try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for u in entries {
+            let date = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            if Date().timeIntervalSince(date) > age { try? fm.removeItem(at: u) }
+        }
     }
 
     /// A regular file, not a link, under the roll folder through real folders only, whose
@@ -392,10 +502,11 @@ enum RawStills {
     /// Blocking: runs the tools one after the other. Not RAW, not the clip a tool is asked
     /// about (a later R3D segment, a later .ari frame) or refused: no images, no hint.
     static func stills(clip: URL, rollFolder: URL, tools: RawStillTools,
-                       timeout: TimeInterval = defaultTimeout) -> Outcome {
+                       timeout: TimeInterval = defaultTimeout, breaker: RawToolBreaker? = nil) -> Outcome {
         guard let format = RawStillFormat.of(clip) else { return Outcome() }
         guard let provider = tools.provider(for: format) else { return Outcome(missing: format) }
         guard provider.canHandle(clip) else { return Outcome() }
+        if let breaker, breaker.isTripped(format) { return Outcome(tripped: format) }
         guard isSafeClip(clip, rollFolder: rollFolder) else {
             DebugLog.warn("Report stills: \(clip.lastPathComponent) refused (a link, or outside its roll folder)")
             return Outcome()
@@ -406,17 +517,24 @@ enum RawStills {
             if let img = provider.still(clip, at: f, session: session) { images.append(img) }
         }
         if images.isEmpty { DebugLog.warn("Report stills: no still for \(clip.lastPathComponent)") }
-        return Outcome(images: images)
+        if session.timedOut || !images.isEmpty { breaker?.record(format, timedOut: session.timedOut && images.isEmpty) }
+        return Outcome(images: images, timedOut: session.timedOut,
+                       tripped: breaker?.isTripped(format) == true ? format : nil)
     }
 
     /// One RAW tool at a time across the whole app: a REDline render takes the whole machine.
     private static let queue = DispatchQueue(label: "com.filmcan.report.raw-stills")
 
     /// `stills` off the Swift concurrency pool, one clip at a time.
+    /// The breaker is checked inside the queue's closure: clips queued before it tripped are
+    /// skipped too.
     static func stillsInBackground(clip: URL, rollFolder: URL, tools: RawStillTools,
-                                   timeout: TimeInterval) async -> Outcome {
+                                   timeout: TimeInterval, breaker: RawToolBreaker) async -> Outcome {
         await withCheckedContinuation { cont in
-            queue.async { cont.resume(returning: stills(clip: clip, rollFolder: rollFolder, tools: tools, timeout: timeout)) }
+            queue.async {
+                cont.resume(returning: stills(clip: clip, rollFolder: rollFolder, tools: tools,
+                                              timeout: timeout, breaker: breaker))
+            }
         }
     }
 }

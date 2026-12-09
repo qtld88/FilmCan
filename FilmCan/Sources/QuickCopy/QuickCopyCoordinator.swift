@@ -19,6 +19,8 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
 
     private override init() {
         super.init()
+        // The quit check that a still-running report deferred runs when the last one ends.
+        ReportJobs.shared.onIdle = { [weak self] in self?.quitIfIdle() }
         NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -156,9 +158,17 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func quitIfIdle() {
-        guard launchedForQuickCopy, sessions.isEmpty else { return }
-        guard !TransferViewModel.shared.hasActiveTransfers() else { return }
+        guard Self.shouldQuit(launchedForQuickCopy: launchedForQuickCopy, hasSessions: !sessions.isEmpty,
+                              transfersActive: TransferViewModel.shared.hasActiveTransfers(),
+                              reportsRunning: ReportJobs.shared.running) else { return }
         NSApp.terminate(nil)
+    }
+
+    /// A quick-copy launch quits once its windows are gone, nothing copies and no report is
+    /// still being written (the last report's end asks again).
+    nonisolated static func shouldQuit(launchedForQuickCopy: Bool, hasSessions: Bool,
+                                       transfersActive: Bool, reportsRunning: Int) -> Bool {
+        launchedForQuickCopy && !hasSessions && !transfersActive && reportsRunning == 0
     }
 
     // MARK: Main window

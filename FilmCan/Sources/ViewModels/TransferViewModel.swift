@@ -382,6 +382,9 @@ class TransferViewModel: ObservableObject {
                     let reportPreset = organizationPreset
                     let reportSources = sources
                     // One PDF per destination that holds a roll of this run, log on or off.
+                    let reportJob = ReportJobs.shared.begin(destinations: reportResults.map {
+                        $0.destinationResults.first?.destinationPath ?? $0.destination
+                    })
                     Task.detached(priority: .utility) {
                         for result in reportResults where result.destinationResults.first?.rollFolders.isEmpty == false {
                             if let pdf = await BackupReportWriter.generate(
@@ -390,6 +393,7 @@ class TransferViewModel: ObservableObject {
                                 ReportArchive.archive(pdfPath: pdf, result: result, config: reportConfig)
                             }
                         }
+                        await ReportJobs.shared.end(reportJob)
                     }
                 }
             }
