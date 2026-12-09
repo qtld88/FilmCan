@@ -1748,8 +1748,11 @@ actor FanOutCopier {
                         builders[destPath]?.addHistoryNote(note)
                     }
                 }
-                // A card history refused here is kept as it is, never lost.
-                if !wasCancelled, let rootPath = rootPathsByName[rootName], directoryRoots.contains(rootName) {
+                // A card history refused here is kept as it is, never lost (only where
+                // the backup itself did not fail).
+                let destFailed = builders[destPath].map { !$0.success || $0.verificationFailed } ?? true
+                if !wasCancelled, !destFailed,
+                   let rootPath = rootPathsByName[rootName], directoryRoots.contains(rootName) {
                     let asc = writer as? ASCMHLWriter
                     let continued = sealed ? (await asc?.cardHistoryContinued() ?? false) : false
                     let refused = cardHistoryRefusedRoots.contains(rootPath)
@@ -1764,6 +1767,8 @@ actor FanOutCopier {
                             }
                         } catch {
                             DebugLog.warn("Card history of \(rootName) not kept at \(destPath): \(error.localizedDescription)")
+                            builders[destPath]?.addHistoryNote(
+                                RefusedCardHistory.notKeptNote(root: rootPath, error: error))
                         }
                     }
                 }

@@ -582,6 +582,44 @@ final class CardHistoryTests: XCTestCase {
         }
     }
 
+    /// A destination that failed keeps no copy of the refused history; the others do.
+    func test_refusedHistory_failedDestination_keepsNoCopy() async throws {
+        let card = try dir("CARD")
+        try write(Data("hello".utf8), card.appendingPathComponent("A.mov"))
+        try writeHistory(card, generations: [("0001_x.mhl", oneGeneration)], chainPaths: ["../../x.mhl"])
+        let d1 = try dir("d1"), d2 = try dir("d2")
+        var cfg = config(sources: [card], dests: [d1, d2])
+        let victim = d2.path
+        cfg._testOnDestReread = { destPath, _, _ in
+            // d2's copy is gone before its re-read: d2 fails verification.
+            guard destPath == victim else { return }
+            try? FileManager.default.removeItem(atPath: destPath + "/CARD/A.mov")
+        }
+        let rs = try await FanOutCopier(config: cfg).run()
+        let r1 = try XCTUnwrap(rs.first { $0.destinationPath == d1.path })
+        let r2 = try XCTUnwrap(rs.first { $0.destinationPath == d2.path })
+        XCTAssertTrue(r1.success)
+        XCTAssertFalse(r2.success)
+        try assertSameFiles(card.appendingPathComponent("ascmhl"), refusedCopy(d1.appendingPathComponent("CARD")))
+        XCTAssertFalse(fm.fileExists(atPath: refusedCopy(d2.appendingPathComponent("CARD")).path))
+    }
+
+    /// A refused history that cannot be kept is said in the result, not only in the log.
+    func test_refusedHistory_keepFails_noteInTheResult() async throws {
+        let card = try dir("CARD")
+        try write(Data("hello".utf8), card.appendingPathComponent("A.mov"))
+        try writeHistory(card, generations: [("0001_x.mhl", oneGeneration)], chainPaths: ["../../x.mhl"])
+        let dest = try dir("dest")
+        // The roll's .filmcan folder cannot be written into.
+        let filmcan = try dir("dest/CARD/.filmcan")
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: filmcan.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: filmcan.path) }
+        let rs = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
+        let r = try XCTUnwrap(rs.first)
+        XCTAssertTrue(r.historyNotes.contains { $0.contains("could not be kept") }, "\(r.historyNotes)")
+        XCTAssertFalse(fm.fileExists(atPath: refusedCopy(dest.appendingPathComponent("CARD")).path))
+    }
+
     /// The destination roll already holds another FilmCan history (no card refs):
     /// mixing would need renumbering. No import, a warning.
     func test_destinationWithOtherHistory_doesNotImport() async throws {

@@ -366,6 +366,11 @@ enum RefusedCardHistory {
         return out
     }
 
+    static func notKeptNote(root: String, error: Swift.Error) -> String {
+        "\((root as NSString).lastPathComponent): the card's ascmhl folder could not be kept at this "
+            + "destination (\(error.localizedDescription)). It is still on the card."
+    }
+
     static func note(root: String, kept: URL, rollFolder: URL) -> String {
         let rel = kept.path.hasPrefix(rollFolder.path + "/")
             ? String(kept.path.dropFirst(rollFolder.path.count + 1)) : kept.path
