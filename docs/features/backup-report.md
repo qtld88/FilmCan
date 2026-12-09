@@ -29,9 +29,59 @@ From History, right-click a card and choose **Open report** when the PDF exists.
 
 ---
 
+## Checksum list fingerprint (SHA-256)
+
+Under each roll in the Summary, the PDF prints the name of the roll's checksum list and the SHA-256 of that file, in full. Anyone can check that the list on the drive is the one the report was made from: `shasum -a 256 <file>` must print the same value.
+
+- The file hashed is the roll's latest ASC MHL generation (`<roll>/ascmhl/NNNN_….mhl`). With the simple hidden list style it is `<destination>/.filmcan/hashlists/<roll>.mhl`; when the movie's style has no list, the other style's list is used.
+- No line when the roll has no list, or when the latest ASC MHL generation does not parse (the checksums then came from an earlier generation, so that file's hash would prove nothing).
+- A report created later hashes the latest ASC MHL generation only.
+
+---
+
+## CSV and JSON
+
+Next to every PDF, with the same name: `<name>_report.csv` and `<name>_report.json` (a report created later: `<roll>_report_recreated.csv` / `.json`). They are copied with the PDF to the reports folder on your Mac. Writing them is best effort: a failure is logged and never fails the report or the backup; an older CSV/JSON of the same name is deleted first, so a stale one never sits next to a new PDF.
+
+**CSV**: UTF-8, CRLF line ends, a header row, one row per file listed in the PDF, RFC 4180 quoting (a cell holding a comma, a quote or a line break is quoted, quotes doubled). Columns:
+
+| Column | Meaning |
+|--------|---------|
+| `roll` | Roll name (the source folder's name). |
+| `path` | Path relative to the roll folder. |
+| `size` | Size in bytes, as on the drive. |
+| `status` | What this backup says about the file: `Verified this run`, `Copied, not verified`, `From an earlier backup, checksum list`, `No checksum`. Empty in a report created later (that report never vouches for a file). |
+| `xxh128` | The checksum, only when the PDF shows one: an xxh128 entry in the drive's ASC MHL list, same size as the file, not written with Verification Off (and, after a re-read, matching). Empty otherwise. |
+| `destination` | The destination of this report (one report per destination). |
+| `note` | Why a file has no checksum: `Not in the checksum list`, `Size changed since the backup`, `Does not match the checksum list`, `Written with Verification Off: never checked`. Empty otherwise. |
+
+File names come from cards: a CSV cell that a spreadsheet would run as a formula (starts with `=`, `+`, `-`, `@`, tab or CR) gets a leading `'`. The JSON always keeps the raw value.
+
+**JSON**: UTF-8, keys sorted, dates in ISO 8601 (UTC). Every key is always present; a value that does not apply is `null`.
+
+| Key | Meaning |
+|-----|---------|
+| `schemaVersion` | `1`. Raised when a key changes meaning or disappears. |
+| `generator` | `FilmCan <version>`. |
+| `film`, `episode`, `day`, `unit` | The movie and its shoot fields (empty strings when not set). |
+| `startedAt`, `endedAt` | The run's start and end (a report created later: the backup's date, twice). |
+| `verifyMode` | `paranoid`, `fast`, `off`; `null` for a report created later. |
+| `success`, `verified` | The run succeeded; every file listed is proved (never true for a report created later). |
+| `status` | The PDF's status line. |
+| `warning` | The run's warning, or `null`. |
+| `recreated` | `null` for a backup's own report; else `createdAt`, `hasChecksumList`, `missingFiles` (in the list, not on the drive), `rechecked` (files were re-read). |
+| `sources` | Source folders of the rolls (empty for a report created later). |
+| `destinations` | `[{ "path", "volumeName" }]`: this report's destination. |
+| `sourceHealth` | `null` when unknown (report created later, older run). Else `verdict` for the whole run (`good`, `suspect`, `unreliable`, or `disconnected` when a card was pulled and nothing else went wrong) and `cards`: one entry per source with `source`, `verdict` (`good`/`suspect`/`unreliable`), `retriedReads`, `slowReads`, `failedReads`, `spotMismatches`, `filesReadDifferently`, `disconnected`, `files` (at most 10) and `moreFiles`. |
+| `notices` | The card blocks printed in the PDF (`title`, `card`, `sentence`, `files`); empty when every card read cleanly. |
+| `rolls` | Per roll: `name`, `mediaKind` (`camera`/`sound`), `folder`, `files` (count), `bytes`, `checksumList` (`{ "file", "sha256" }` as printed in the PDF, or `null`). |
+| `files` | One object per file, with the CSV's column names as keys (`roll`, `path`, `size`, `status`, `xxh128`, `destination`, `note`); `null` where the CSV cell is empty. Raw values, no formula guard. |
+
+---
+
 ## A copy on your Mac
 
-FilmCan also keeps a copy of every report on your Mac, in `Documents/FilmCan Reports`, sorted by movie, then day, then drive. Each folder holds the PDF and the checksum list of every roll, so you can read them with the drives unplugged.
+FilmCan also keeps a copy of every report on your Mac, in `Documents/FilmCan Reports`, sorted by movie, then day, then drive. Each folder holds the PDF (with its CSV and JSON) and the checksum list of every roll, so you can read them with the drives unplugged.
 
 Settings › History › **Reports** switches this off or picks another folder. If you pick a folder synced by iCloud or Dropbox, that tool does the syncing; FilmCan itself sends nothing anywhere. The copy is made only for backups that write a PDF report.
 
@@ -41,9 +91,9 @@ Settings › History › **Reports** switches this off or picks another folder. 
 
 A roll backed up without a report (or whose report was lost) can get one afterwards. Open the **Catalog**, right-click the roll and choose **Create report from <drive>**; the drive that holds the roll must be connected (it is found even if it is now mounted under another name). With the roll on several connected drives, there is one entry per drive.
 
-- The PDF goes to the reports folder on your Mac (`Documents/FilmCan Reports/<movie>/<day>/<drive>/<roll>_report_recreated.pdf`) and is shown in Finder. Nothing is written on the drive.
+- The PDF (with its CSV and JSON) goes to the reports folder on your Mac (`Documents/FilmCan Reports/<movie>/<day>/<drive>/<roll>_report_recreated.pdf`) and is shown in Finder. Nothing is written on the drive.
 - The report says it was created after the backup, and when.
-- Checksums are taken from the ASC MHL checksum list already on the drive; they are **not** recomputed. A file that is not in the list, or whose size no longer matches it, shows no checksum and says why. Files in the list that are no longer on the drive are listed as missing. Such a report never says "Verified".
+- Checksums are taken from the ASC MHL checksum list already on the drive; they are **not** recomputed. A file that is not in the list, whose size no longer matches it, or that was written with Verification Off, shows no checksum and says why. Files in the list that are no longer on the drive are listed as missing. Such a report never says "Verified".
 - **Create report from <drive>, re-reading every file (slow)** reads every file again and compares it to the list. A file that does not match shows no checksum.
 - A roll without an ASC MHL checksum list (another tool, the list was deleted, or the movie uses the simple hidden list) gets a report without checksums, and says so.
 

@@ -117,7 +117,7 @@ final class ReportExportTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: jsonPath))
 
         let rows = csvRows(try String(contentsOfFile: csv, encoding: .utf8))
-        XCTAssertEqual(rows.first, "roll,relative_path,size_bytes,status,xxh128,destination,note")
+        XCTAssertEqual(rows.first, "roll,path,size,status,xxh128,destination,note")
         XCTAssertEqual(rows.count, 4)
         XCTAssertTrue(rows[1].hasPrefix("CARD,A.mov,16384,Verified this run,"), rows[1])
 
@@ -128,7 +128,7 @@ final class ReportExportTests: XCTestCase {
         XCTAssertEqual((obj["files"] as? [[String: Any]])?.count, 3)
         XCTAssertNotNil(obj["startedAt"] as? String)
         XCTAssertEqual((obj["sources"] as? [String])?.map { ($0 as NSString).lastPathComponent }, ["CARD"])
-        XCTAssertNil(obj["sourceHealth"], "no health data: no verdict, never 'good' by default")
+        XCTAssertTrue(obj["sourceHealth"] is NSNull, "no health data: no verdict, never 'good' by default")
         // No temp file left behind.
         let names = try fm.contentsOfDirectory(atPath: tmp.appendingPathComponent("logs").path)
         XCTAssertEqual(Set(names), ["transfer_1_report.pdf", "transfer_1_report.csv", "transfer_1_report.json"])
@@ -162,7 +162,7 @@ final class ReportExportTests: XCTestCase {
 
     func test_csv_emptyReport_hasOnlyTheHeader() {
         let rows = csvRows(BackupReportWriter.csvText(manualReport([])))
-        XCTAssertEqual(rows, ["roll,relative_path,size_bytes,status,xxh128,destination,note"])
+        XCTAssertEqual(rows, ["roll,path,size,status,xxh128,destination,note"])
     }
 
     /// Same proof rule as the PDF: a file whose size no longer matches the list shows no checksum.
@@ -267,8 +267,61 @@ final class ReportExportTests: XCTestCase {
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: BackupReportWriter.jsonData(report)) as? [String: Any])
         XCTAssertEqual((obj["files"] as? [Any])?.count, 0)
         XCTAssertEqual((obj["rolls"] as? [Any])?.count, 0)
-        XCTAssertNil(obj["verifyMode"])
-        XCTAssertNil(obj["sourceHealth"])
+        XCTAssertTrue(obj["verifyMode"] is NSNull)
+        XCTAssertTrue(obj["sourceHealth"] is NSNull)
+    }
+
+    /// CSV columns and JSON file keys are the same names.
+    func test_csvColumnsAndJSONFileKeys_match() async throws {
+        let (result, config, _) = try await runBackup()
+        let report = BackupReport.build(result: result, config: config, appVersion: "1")
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: BackupReportWriter.jsonData(report)) as? [String: Any])
+        let file = try XCTUnwrap((obj["files"] as? [[String: Any]])?.first)
+        XCTAssertEqual(Set(file.keys), Set(BackupReportWriter.csvHeader))
+    }
+
+    /// Absent values are written as null: keys never disappear.
+    func test_json_absentValues_areExplicitNull() throws {
+        let report = manualReport([clip("x.mov", status: nil, note: nil)])
+        let text = String(decoding: try BackupReportWriter.jsonData(report), as: UTF8.self)
+        for key in ["verifyMode", "sourceHealth", "warning", "recreated"] {
+            XCTAssertTrue(text.contains("\"\(key)\" : null"), "\(key) missing: \(text)")
+        }
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        let file = try XCTUnwrap((obj["files"] as? [[String: Any]])?.first)
+        for key in ["status", "xxh128", "note"] { XCTAssertTrue(file[key] is NSNull, key) }
+        let roll = try XCTUnwrap((obj["rolls"] as? [[String: Any]])?.first)
+        XCTAssertTrue(roll["checksumList"] is NSNull)
+    }
+
+    /// A damaged newest generation: the checksums come from an earlier one, so the
+    /// damaged file's SHA-256 is not printed as if it were the list behind them.
+    func test_checksumList_damagedLatestGeneration_noSHA256() async throws {
+        let (result, config, dest) = try await runBackup()
+        let ascDir = dest.appendingPathComponent("CARD/ascmhl")
+        let latest = try XCTUnwrap(ASCMHLChain.latestManifestFileName(ascmhlDir: ascDir))
+        let damaged = latest.replacingOccurrences(of: "0001_", with: "0002_")
+        XCTAssertNotEqual(damaged, latest)
+        try Data("<not xml".utf8).write(to: ascDir.appendingPathComponent(damaged))
+        XCTAssertEqual(ASCMHLChain.latestManifestFileName(ascmhlDir: ascDir), damaged)
+        let report = BackupReport.build(result: result, config: config, appVersion: "1")
+        XCTAssertNotNil(report.rolls[0].clips.first?.checksum, "checksums still come from generation 1")
+        XCTAssertNil(report.rolls[0].checksumList)
+    }
+
+    /// A companion that cannot be written never leaves the previous one next to the new PDF.
+    func test_companions_staleFileRemovedWhenTheNewWriteFails() throws {
+        let pdf = tmp.appendingPathComponent("r_report.pdf")
+        let csv = tmp.appendingPathComponent("r_report.csv")
+        let json = tmp.appendingPathComponent("r_report.json")
+        try Data("old".utf8).write(to: csv)
+        try Data("old".utf8).write(to: json)
+        BackupReportWriter.writeCompanions(manualReport([]), pdfPath: pdf.path) { data, url in
+            if url.pathExtension == "csv" { throw CocoaError(.fileWriteUnknown) }
+            try data.write(to: url, options: .atomic)
+        }
+        XCTAssertFalse(fm.fileExists(atPath: csv.path))
+        XCTAssertNotEqual(try String(contentsOf: json), "old")
     }
 
     // MARK: - Local copy

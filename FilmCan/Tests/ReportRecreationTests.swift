@@ -318,7 +318,7 @@ final class ReportRecreationTests: XCTestCase {
         let data = try Data(contentsOf: URL(fileURLWithPath: stem + ".json"))
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertNotNil(obj["recreated"])
-        XCTAssertNil(obj["sourceHealth"], "a report made after the fact knows nothing of the card's health")
+        XCTAssertTrue(obj["sourceHealth"] is NSNull, "a report made after the fact knows nothing of the card's health")
         let ascDir = folder.appendingPathComponent("ascmhl")
         let latest = try XCTUnwrap(ASCMHLChain.latestManifestFileName(ascmhlDir: ascDir))
         let list = try XCTUnwrap(((obj["rolls"] as? [[String: Any]])?.first?["checksumList"]) as? [String: Any])
@@ -328,6 +328,21 @@ final class ReportRecreationTests: XCTestCase {
                        SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined())
         // Still nothing new on the drive.
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["ascmhl", "sub", "a.bin"].sorted())
+    }
+
+    /// A file written with Verification Off was never checked: no checksum, even from the list.
+    func test_build_verificationOffWrite_showsNoChecksum() async throws {
+        let folder = try await makeRoll()
+        try UnverifiedLedger.save(UnverifiedLedger(allUnverified: false, names: ["a.bin"]), rollFolder: folder.path)
+        let report = ReportRecreation.build(
+            roll: roll(), copy: copy(path: folder.path), rollFolder: folder.path,
+            filesOnDisk: MediaCatalogStore.listFiles(inRollFolder: folder.path),
+            checksums: ReportRecreation.checksums(rollFolder: folder.path),
+            now: Date(), appVersion: "1")
+        let clips = Dictionary(uniqueKeysWithValues: report.rolls[0].clips.map { ($0.relPath, $0) })
+        XCTAssertNil(clips["a.bin"]?.checksum)
+        XCTAssertEqual(clips["a.bin"]?.note, BackupReport.noteWrittenUnchecked)
+        XCTAssertNotNil(clips["sub/b.bin"]?.checksum)
     }
 
     func test_recreate_rollNotReachable_returnsNil_andWritesNothing() async {

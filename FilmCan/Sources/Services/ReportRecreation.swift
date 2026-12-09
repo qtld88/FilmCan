@@ -101,14 +101,18 @@ enum ReportRecreation {
     /// path → checksum, nil when the file could not be read). Nil: no re-check.
     /// `existsOnDrive`: for a listed path that is not in `filesOnDisk` (which leaves
     /// hidden files out), whether it is on the drive after all.
+    /// `unverified`: files a Verification-Off run wrote; read from the roll when nil.
     static func build(roll: CatalogRoll, copy: CatalogCopy, rollFolder: String,
                       filesOnDisk: [CatalogFile], checksums: Checksums,
                       rechecked: [String: String?]? = nil,
                       existsOnDrive: (String) -> Bool = { _ in false },
+                      unverified: UnverifiedLedger? = nil,
                       now: Date, appVersion: String) -> BackupReport {
         var clips: [BackupReport.Clip] = []
         var sizeChanged = 0, notListed = 0, checked = 0, mismatched = 0
         let onDisk = Set(filesOnDisk.map(\.relPath))
+        // A Verification-Off write was never checked: its list entry proves nothing.
+        let unverified = unverified ?? UnverifiedLedger.load(rollFolder: rollFolder)
 
         for file in filesOnDisk.sorted(by: { $0.relPath < $1.relPath }) {
             let ext = (file.relPath as NSString).pathExtension.lowercased()
@@ -118,7 +122,9 @@ enum ReportRecreation {
                 size: file.size, checksum: nil, checksumAlgorithm: nil,
                 isVideo: BackupReport.videoExtensions.contains(ext),
                 isAudio: BackupReport.audioExtensions.contains(ext))
-            if let listed = checksums.byRelPath[file.relPath] {
+            if unverified.contains(file.relPath) {
+                clip.note = BackupReport.noteWrittenUnchecked
+            } else if let listed = checksums.byRelPath[file.relPath] {
                 if listed.size != file.size {
                     sizeChanged += 1
                     clip.note = noteSizeChanged

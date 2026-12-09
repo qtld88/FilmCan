@@ -13,7 +13,8 @@ extension BackupReportWriter {
 
     // MARK: - CSV
 
-    static let csvHeader = ["roll", "relative_path", "size_bytes", "status", "xxh128", "destination", "note"]
+    /// Also the keys of each JSON `files` entry.
+    static let csvHeader = ["roll", "path", "size", "status", "xxh128", "destination", "note"]
 
     /// RFC 4180: a cell holding a comma, a quote, CR or LF is quoted, quotes doubled.
     /// File names come from cards: a cell a spreadsheet would run as a formula
@@ -39,6 +40,8 @@ extension BackupReportWriter {
 
     // MARK: - JSON
 
+    // Every optional is written as an explicit null: keys never disappear.
+
     struct ExportFile: Encodable {
         var roll: String
         var path: String
@@ -47,6 +50,19 @@ extension BackupReportWriter {
         var xxh128: String?
         var destination: String
         var note: String?
+
+        private enum CodingKeys: String, CodingKey { case roll, path, size, status, xxh128, destination, note }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(roll, forKey: .roll)
+            try c.encode(path, forKey: .path)
+            try c.encode(size, forKey: .size)
+            try c.encode(status, forKey: .status)
+            try c.encode(xxh128, forKey: .xxh128)
+            try c.encode(destination, forKey: .destination)
+            try c.encode(note, forKey: .note)
+        }
     }
 
     private static func rows(_ report: BackupReport) -> [ExportFile] {
@@ -69,6 +85,18 @@ extension BackupReportWriter {
             var files: Int
             var bytes: Int64
             var checksumList: ChecksumList?
+
+            private enum CodingKeys: String, CodingKey { case name, mediaKind, folder, files, bytes, checksumList }
+
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(name, forKey: .name)
+                try c.encode(mediaKind, forKey: .mediaKind)
+                try c.encode(folder, forKey: .folder)
+                try c.encode(files, forKey: .files)
+                try c.encode(bytes, forKey: .bytes)
+                try c.encode(checksumList, forKey: .checksumList)
+            }
         }
         struct Card: Encodable {
             var source: String
@@ -111,6 +139,36 @@ extension BackupReportWriter {
         var notices: [Notice]
         var rolls: [Roll]
         var files: [ExportFile]
+
+        private enum CodingKeys: String, CodingKey {
+            case schemaVersion, generator, film, episode, day, unit, startedAt, endedAt, verifyMode
+            case success, verified, status, warning, recreated, sources, destinations, sourceHealth
+            case notices, rolls, files
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(schemaVersion, forKey: .schemaVersion)
+            try c.encode(generator, forKey: .generator)
+            try c.encode(film, forKey: .film)
+            try c.encode(episode, forKey: .episode)
+            try c.encode(day, forKey: .day)
+            try c.encode(unit, forKey: .unit)
+            try c.encode(startedAt, forKey: .startedAt)
+            try c.encode(endedAt, forKey: .endedAt)
+            try c.encode(verifyMode, forKey: .verifyMode)
+            try c.encode(success, forKey: .success)
+            try c.encode(verified, forKey: .verified)
+            try c.encode(status, forKey: .status)
+            try c.encode(warning, forKey: .warning)
+            try c.encode(recreated, forKey: .recreated)
+            try c.encode(sources, forKey: .sources)
+            try c.encode(destinations, forKey: .destinations)
+            try c.encode(sourceHealth, forKey: .sourceHealth)
+            try c.encode(notices, forKey: .notices)
+            try c.encode(rolls, forKey: .rolls)
+            try c.encode(files, forKey: .files)
+        }
     }
 
     static func jsonData(_ report: BackupReport) throws -> Data {
@@ -155,15 +213,19 @@ extension BackupReportWriter {
     // MARK: - Writing
 
     /// Best effort, like the PDF: a file that cannot be written is logged and skipped.
-    static func writeCompanions(_ report: BackupReport, pdfPath: String) {
+    /// The previous CSV/JSON is removed first, so a failed write never leaves an old one
+    /// next to a new PDF.
+    static func writeCompanions(_ report: BackupReport, pdfPath: String,
+                                write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }) {
         let urls = companionURLs(forPDF: URL(fileURLWithPath: pdfPath))
         let contents: [(URL, () throws -> Data)] = [
             (urls[0], { Data(csvText(report).utf8) }),
             (urls[1], { try jsonData(report) }),
         ]
         for (url, make) in contents {
+            try? FileManager.default.removeItem(at: url)
             do {
-                try make().write(to: url, options: .atomic)
+                try write(make(), url)
             } catch {
                 DebugLog.warn("Backup report: \(url.lastPathComponent) not written: \(error.localizedDescription)")
             }

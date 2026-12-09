@@ -70,10 +70,19 @@ struct BackupReport: Equatable {
             return ChecksumList(fileName: url.lastPathComponent, sha256: hex)
         }
 
-        /// The latest ASC MHL generation of a roll folder.
+        /// The checksum list behind a report. An ASC MHL generation that does not parse
+        /// gives nil: the checksums then came from an earlier generation, so this file's
+        /// hash would vouch for a list the report did not use.
+        static func forReport(_ url: URL) -> ChecksumList? {
+            if url.deletingLastPathComponent().lastPathComponent == "ascmhl",
+               (try? ASCMHLReader.read(url: url)) == nil { return nil }
+            return at(url)
+        }
+
+        /// The latest ASC MHL generation of a roll folder, when it parses.
         static func latestASCMHL(rollFolder: String) -> ChecksumList? {
             let dir = FanOutCopier.ascMHLDir(rollFolder: rollFolder)
-            return ASCMHLChain.latestManifestFileName(ascmhlDir: dir).flatMap { at(dir.appendingPathComponent($0)) }
+            return ASCMHLChain.latestManifestFileName(ascmhlDir: dir).flatMap { forReport(dir.appendingPathComponent($0)) }
         }
     }
 
@@ -177,7 +186,7 @@ struct BackupReport: Equatable {
                      clips: clips(inRollFolder: folder, copiedThisRun: copiedThisRun, checked: checked),
                      checksumList: ReportArchive.hashList(
                         rootPath: rootPath, rollFolder: folder, destinationPath: destPath,
-                        style: config.hashListStyle).flatMap(ChecksumList.at))
+                        style: config.hashListStyle).flatMap(ChecksumList.forReport))
             }
         let allClips = rolls.flatMap(\.clips)
         let everyFileProved = !allClips.isEmpty && allClips.allSatisfy {
