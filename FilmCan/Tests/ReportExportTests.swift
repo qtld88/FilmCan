@@ -259,6 +259,18 @@ final class ReportExportTests: XCTestCase {
         XCTAssertEqual((obj["notices"] as? [[String: Any]])?.first?["title"] as? String, "Worn card")
     }
 
+    /// A result with no destination detail (older history record): header only, valid JSON.
+    func test_legacyResultWithoutDestinationDetail_exportsAnEmptyReport() throws {
+        let result = TransferResult(configurationName: "P", destination: "/gone", startTime: Date(), success: true)
+        let report = BackupReport.build(result: result, config: BackupConfiguration(), appVersion: "1")
+        XCTAssertEqual(csvRows(BackupReportWriter.csvText(report)), [BackupReportWriter.csvHeader.joined(separator: ",")])
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: BackupReportWriter.jsonData(report)) as? [String: Any])
+        XCTAssertEqual((obj["files"] as? [Any])?.count, 0)
+        XCTAssertEqual((obj["rolls"] as? [Any])?.count, 0)
+        XCTAssertNil(obj["verifyMode"])
+        XCTAssertNil(obj["sourceHealth"])
+    }
+
     // MARK: - Local copy
 
     func test_archive_copiesCSVAndJSONWithThePDF() throws {
