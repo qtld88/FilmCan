@@ -106,6 +106,26 @@ enum CardSealService {
         return Set(plannedDestinations).isSubset(of: provenDestinations(results, plan: plan))
     }
 
+    /// Why a card whose reads went wrong this run is not sealed, nil when it may be.
+    /// A failing card ("Do not format this card") or a disconnected one is never
+    /// declared backed up, whatever the destinations prove. A worn card still seals.
+    static func healthRefusal(source: String, results: [TransferResult]) -> String? {
+        let wanted = URL(fileURLWithPath: source).resolvingSymlinksInPath().standardizedFileURL.path
+        var failing = false, disconnected = false
+        for result in results {
+            for (root, h) in result.sourceHealth
+            where root == source
+                || URL(fileURLWithPath: root).resolvingSymlinksInPath().standardizedFileURL.path == wanted {
+                if h.verdict == .unreliable { failing = true }
+                if h.disconnected { disconnected = true }
+            }
+        }
+        let card = (source as NSString).lastPathComponent
+        if failing { return "\(card) is not sealed: the card is failing (do not format it)" }
+        if disconnected { return "\(card) is not sealed: the card was disconnected during the copy" }
+        return nil
+    }
+
     /// Destinations whose successful result proves every planned file.
     static func provenDestinations(_ results: [TransferResult], plan: RunPlan) -> Set<String> {
         let needed = Set(plan.files.map(\.sourcePath))

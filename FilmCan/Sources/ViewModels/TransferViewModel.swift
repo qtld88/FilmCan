@@ -550,6 +550,10 @@ class TransferViewModel: ObservableObject {
             let planned = plan.files(inRoot: source)
             // A loose file has no card to seal.
             guard let first = planned.first, first.isDirectoryRoot else { continue }
+            if let refusal = CardSealService.healthRefusal(source: source, results: results) {
+                DebugLog.warn(refusal)
+                continue
+            }
             do {
                 try await CardSealService.seal(
                     source: URL(fileURLWithPath: source),

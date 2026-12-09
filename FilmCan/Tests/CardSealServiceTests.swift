@@ -276,4 +276,44 @@ final class CardSealServiceTests: XCTestCase {
         XCTAssertFalse(CardSealService.isSealable(configId: demoId, defaults: defaults))
         XCTAssertTrue(CardSealService.isSealable(configId: UUID(), defaults: defaults))
     }
+
+    // MARK: card health
+
+    private func result(health: [String: SourceHealth]) -> TransferResult {
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date(), success: true)
+        r.sourceHealth = health
+        return r
+    }
+
+    /// The report says "Do not format this card": never declare it backed up.
+    func test_healthRefusal_failingCard_refusesSeal() throws {
+        let reason = try XCTUnwrap(CardSealService.healthRefusal(
+            source: "/Volumes/A001",
+            results: [result(health: ["/Volumes/A001": SourceHealth(failedReads: 1)])]))
+        XCTAssertTrue(reason.contains("failing"), reason)
+    }
+
+    func test_healthRefusal_disconnectedCard_refusesSeal() throws {
+        var h = SourceHealth()
+        h.disconnected = true
+        let reason = try XCTUnwrap(CardSealService.healthRefusal(
+            source: "/Volumes/A001", results: [result(health: ["/Volumes/A001": h])]))
+        XCTAssertTrue(reason.contains("disconnected"), reason)
+    }
+
+    func test_healthRefusal_wornOrGood_stillSeals_otherCardIgnored() {
+        XCTAssertNil(CardSealService.healthRefusal(
+            source: "/Volumes/A001", results: [result(health: ["/Volumes/A001": SourceHealth(retriedReads: 2)])]))
+        XCTAssertNil(CardSealService.healthRefusal(
+            source: "/Volumes/A001", results: [result(health: ["/Volumes/A001": SourceHealth()])]))
+        XCTAssertNil(CardSealService.healthRefusal(
+            source: "/Volumes/A001", results: [result(health: ["/Volumes/B001": SourceHealth(failedReads: 1)])]))
+    }
+
+    /// Health merges across the results of the run: one failing pass is enough.
+    func test_healthRefusal_worstAcrossResults() {
+        XCTAssertNotNil(CardSealService.healthRefusal(source: "/Volumes/A001", results: [
+            result(health: ["/Volumes/A001": SourceHealth()]),
+            result(health: ["/Volumes/A001": SourceHealth(spotMismatches: 1)])]))
+    }
 }

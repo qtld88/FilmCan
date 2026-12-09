@@ -295,7 +295,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | # | Check (real .app, phone notifications on) | Expected | Pass? |
 |---|-------------------|----------|-------|
 | SH1 | Start a Fast backup of a card, pull the card (or its reader) in the middle of the copy. | "Card disconnected" in the destination card, in the history record, in the PDF (when the run ends; a run that stops with an error writes no PDF), in the Mac notification and in the ntfy message. Never "good". | ☐ |
-| SH2 | A known-bad card or reader, if one is available. Back up in Fast. | "Worn card" or "Failing card" with the file names, in the same places as SH1. | ☐ |
+| SH2 | A known-bad card or reader, if one is available. Back up in Fast. | "Worn card" or "Failing card" with the file names, in the same places as SH1. A "Failing card" or "Card disconnected" card gets no seal badge (a worn one does). | ☐ |
 | SH3 | A card with many small files (hundreds of files under 1 MiB). Time a Fast backup with this build and with the previous build, same drives. | This build is at most about 3.5 % slower (option A accepted by the owner). Report the two times. | ☐ |
 
 ### Report exports gate (run when the report CSV/JSON, the checksum list hash or Sony lines changed)
