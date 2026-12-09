@@ -239,7 +239,7 @@ final class CardHistoryTests: XCTestCase {
                                                             copyFolderContents: true)).run()
         let r = try XCTUnwrap(results.first)
         XCTAssertTrue(r.success)
-        XCTAssertEqual(r.historyNotes.count, 1)
+        XCTAssertEqual(r.historyNotes.count, 2, "why it was refused, then where it was kept")
         XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("ascmhl/\(ReferenceCardFixture.generationName)").path))
         XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("CARD/ascmhl/\(ReferenceCardFixture.generationName)").path))
         XCTAssertTrue(fm.fileExists(atPath: dest.appendingPathComponent("Clips/A.mov").path))
@@ -274,7 +274,7 @@ final class CardHistoryTests: XCTestCase {
         let rs = try await FanOutCopier(config: config(sources: [card], dests: [dest], preset: preset)).run()
         let r = try XCTUnwrap(rs.first)
         XCTAssertTrue(r.success)
-        XCTAssertEqual(r.historyNotes.count, 1)
+        XCTAssertEqual(r.historyNotes.count, 2, "why it was refused, then where it was kept")
         let asc = dest.appendingPathComponent("CARD/ascmhl")
         XCTAssertEqual(try refs(asc).map(\.seq), [1], "our generation only, no card generation")
         XCTAssertEqual(Set(try entries(asc, try refs(asc)[0].path).map(\.relPath)), ["Clips/A.mov"])
@@ -293,7 +293,7 @@ final class CardHistoryTests: XCTestCase {
         let rs = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
         let r = try XCTUnwrap(rs.first)
         XCTAssertTrue(r.success, "the copy itself is verified by FilmCan")
-        XCTAssertEqual(r.historyNotes.count, 1)
+        XCTAssertEqual(r.historyNotes.count, 2, "why it was refused, then where it was kept")
         XCTAssertTrue(r.historyNotes.first?.contains("C002.MOV") == true)
         let asc = dest.appendingPathComponent("A001/ascmhl")
         let chain = try refs(asc)
@@ -431,11 +431,91 @@ final class CardHistoryTests: XCTestCase {
         let rs = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
         let r = try XCTUnwrap(rs.first)
         XCTAssertTrue(r.success)
-        XCTAssertEqual(r.historyNotes.count, 1)
+        XCTAssertEqual(r.historyNotes.count, 2, "why it was refused, then where it was kept")
         let asc = dest.appendingPathComponent("CARD/ascmhl")
         XCTAssertEqual(try refs(asc).map(\.seq), [1])
         XCTAssertFalse(fm.fileExists(atPath: asc.appendingPathComponent("0001_x.mhl").path))
         XCTAssertEqual(try entries(asc, try refs(asc)[0].path).map(\.relPath), ["A.mov"])
+    }
+
+    // MARK: 5b. A refused history is kept, never lost
+
+    private func refusedCopy(_ roll: URL) -> URL {
+        roll.appendingPathComponent(".filmcan/\(CardHistory.refusedCopyFolderName)")
+    }
+
+    private func assertSameFiles(_ a: URL, _ b: URL, file: StaticString = #filePath, line: UInt = #line) throws {
+        let names = try fm.contentsOfDirectory(atPath: a.path).sorted()
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: b.path).sorted(), names, file: file, line: line)
+        for n in names {
+            XCTAssertEqual(try Data(contentsOf: a.appendingPathComponent(n)),
+                           try Data(contentsOf: b.appendingPathComponent(n)), n, file: file, line: line)
+        }
+    }
+
+    /// A history refused when it is read: copied as it is next to the roll, out of the
+    /// roll's hash list, and the note says where.
+    func test_refusedAtLoad_historyCopiedAsIs_outsideTheHashList() async throws {
+        let card = try dir("CARD")
+        try write(Data("hello".utf8), card.appendingPathComponent("A.mov"))
+        try writeHistory(card, generations: [("0001_x.mhl", oneGeneration)], chainPaths: ["../../x.mhl"])
+        let dest = try dir("dest")
+        let rs = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
+        let r = try XCTUnwrap(rs.first)
+        XCTAssertTrue(r.success)
+        let kept = refusedCopy(dest.appendingPathComponent("CARD"))
+        try assertSameFiles(card.appendingPathComponent("ascmhl"), kept)
+        XCTAssertTrue(r.historyNotes.contains { $0.contains(".filmcan/\(CardHistory.refusedCopyFolderName)") },
+                      "\(r.historyNotes)")
+        let asc = dest.appendingPathComponent("CARD/ascmhl")
+        XCTAssertEqual(try entries(asc, try refs(asc)[0].path).map(\.relPath), ["A.mov"], "never in the hash list")
+    }
+
+    /// Refused at seal (the card's checksum disagrees): kept the same way.
+    func test_refusedAtSeal_historyCopiedAsIs() async throws {
+        let card = try await filmCanCard("A001", files: ["C001.MOV": randomData(4096)], generations: 1,
+                                         override: ["C001.MOV": String(repeating: "0", count: 32)])
+        let dest = try dir("dest")
+        _ = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
+        try assertSameFiles(card.appendingPathComponent("ascmhl"), refusedCopy(dest.appendingPathComponent("A001")))
+    }
+
+    /// A continued history needs no copy.
+    func test_continuedHistory_noRefusedCopy() async throws {
+        let card = try referenceCard()
+        let dest = try dir("dest")
+        _ = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
+        XCTAssertFalse(fm.fileExists(atPath: refusedCopy(dest.appendingPathComponent("CARD")).path))
+    }
+
+    /// The same refused history again: no second copy. Another folder of that name is
+    /// never overwritten: the copy gets a stamped name beside it.
+    func test_refusedCopy_sameAgainReused_otherFolderNeverOverwritten() async throws {
+        let card = try dir("CARD")
+        try write(Data("hello".utf8), card.appendingPathComponent("A.mov"))
+        try writeHistory(card, generations: [("0001_x.mhl", oneGeneration)], chainPaths: ["../../x.mhl"])
+        let dest = try dir("dest")
+        _ = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
+        try write(Data("more".utf8), card.appendingPathComponent("B.mov"))
+        _ = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
+        let filmcan = dest.appendingPathComponent("CARD/.filmcan")
+        let copies = { try self.fm.contentsOfDirectory(atPath: filmcan.path)
+            .filter { $0.hasPrefix(CardHistory.refusedCopyFolderName) } }
+        XCTAssertEqual(try copies(), [CardHistory.refusedCopyFolderName])
+
+        let other = try dir("dest2/CARD/.filmcan/\(CardHistory.refusedCopyFolderName)")
+        try Data("mine".utf8).write(to: other.appendingPathComponent("note.txt"))
+        let dest2 = tmp.appendingPathComponent("dest2")
+        let rs2 = try await FanOutCopier(config: config(sources: [card], dests: [dest2])).run()
+        let r = try XCTUnwrap(rs2.first)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: other.path), ["note.txt"], "never overwritten")
+        let stamped = try fm.contentsOfDirectory(atPath: other.deletingLastPathComponent().path)
+            .filter { $0.hasPrefix(CardHistory.refusedCopyFolderName + "-") }
+        XCTAssertEqual(stamped.count, 1)
+        let name = try XCTUnwrap(stamped.first)
+        try assertSameFiles(card.appendingPathComponent("ascmhl"),
+                            other.deletingLastPathComponent().appendingPathComponent(name))
+        XCTAssertTrue(r.historyNotes.contains { $0.contains(name) }, "\(r.historyNotes)")
     }
 
     /// The destination roll already holds another FilmCan history (no card refs):
@@ -451,7 +531,7 @@ final class CardHistoryTests: XCTestCase {
         let rs = try await FanOutCopier(config: config(sources: [plain], dests: [dest])).run()
         let r = try XCTUnwrap(rs.first)
         XCTAssertTrue(r.success)
-        XCTAssertEqual(r.historyNotes.count, 1)
+        XCTAssertEqual(r.historyNotes.count, 2, "why it was refused, then where it was kept")
         let asc = dest.appendingPathComponent("A001/ascmhl")
         XCTAssertEqual(try refs(asc).map(\.seq), [1, 2], "FilmCan's own chain, unchanged numbering")
         try assertChainConsistent(asc)

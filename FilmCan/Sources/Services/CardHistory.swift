@@ -25,6 +25,7 @@ struct CardHistory: Equatable, Sendable {
     }
 
     static let folderName = "ascmhl"
+    static let refusedCopyFolderName = "card-ascmhl-refused"
     static let chainFileName = "ascmhl_chain.xml"
     /// Generation numbers ascmhl writes on four digits; anything outside is not a real history.
     static let sequenceRange = 1..<100_000
@@ -252,6 +253,86 @@ enum CardHistoryMarker {
 
     static func remove(ascmhlDir: URL) {
         try? FileManager.default.removeItem(at: url(ascmhlDir: ascmhlDir))
+    }
+}
+
+/// A card history that was not continued is still kept: copied as it is under the
+/// roll's `.filmcan/` (out of the roll's hash list, never loaded as its history,
+/// skipped by the report and by a later backup of this drive).
+enum RefusedCardHistory {
+    /// Copies `<sourceRoot>/ascmhl` into `<rollFolder>/.filmcan/card-ascmhl-refused`.
+    /// An identical earlier copy is reused; another folder of that name is never
+    /// overwritten (the copy gets `-<UTC stamp>`). Folders and plain files only: links
+    /// are left out. Nil when the root has no real `ascmhl/` folder.
+    static func keep(sourceRoot: URL, rollFolder: URL, now: Date = Date(),
+                     maxBytes: Int = CardHistory.Limits.standard.totalBytes) throws -> URL? {
+        let fm = FileManager.default
+        let src = CardHistory.folder(sourceRoot: sourceRoot)
+        guard let type = try? fm.attributesOfItem(atPath: src.path)[.type] as? FileAttributeType,
+              type == .typeDirectory else { return nil }
+        let files = try tree(src, maxBytes: maxBytes)
+        let parent = rollFolder.appendingPathComponent(FilmCanPaths.hidden, isDirectory: true)
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let base = CardHistory.refusedCopyFolderName
+        let existing = ((try? fm.contentsOfDirectory(atPath: parent.path)) ?? [])
+            .filter { $0 == base || $0.hasPrefix(base + "-") }.sorted()
+        for name in existing {
+            let dir = parent.appendingPathComponent(name)
+            if (try? tree(dir, maxBytes: maxBytes)) == files { return dir }
+        }
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.timeZone = TimeZone(identifier: "UTC")
+        df.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        var name = base
+        var n = 1
+        while fm.fileExists(atPath: parent.appendingPathComponent(name).path) {
+            name = "\(base)-\(df.string(from: now))" + (n > 1 ? "-\(n)" : "")
+            n += 1
+        }
+        let temp = parent.appendingPathComponent(".\(base).partial-\(UUID().uuidString)")
+        do {
+            for (rel, data) in files {
+                let url = temp.appendingPathComponent(rel)
+                try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url)
+            }
+            try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+            let target = parent.appendingPathComponent(name)
+            try fm.moveItem(at: temp, to: target)
+            return target
+        } catch {
+            try? fm.removeItem(at: temp)
+            throw error
+        }
+    }
+
+    /// Relative path → bytes of every plain file under `dir` (links never followed).
+    private static func tree(_ dir: URL, maxBytes: Int) throws -> [String: Data] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
+        guard let en = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: keys,
+                                                      options: []) else { return [:] }
+        let depth = dir.standardizedFileURL.pathComponents.count
+        var out: [String: Data] = [:]
+        var total = 0
+        for case let url as URL in en {
+            let v = try url.resourceValues(forKeys: Set(keys))
+            if v.isSymbolicLink == true { continue }
+            guard v.isRegularFile == true else { continue }
+            let rel = url.standardizedFileURL.pathComponents.dropFirst(depth).joined(separator: "/")
+            let data = try Data(contentsOf: url)
+            total += data.count
+            guard total <= maxBytes else { throw CocoaError(.fileReadTooLarge) }
+            out[rel] = data
+        }
+        return out
+    }
+
+    static func note(root: String, kept: URL, rollFolder: URL) -> String {
+        let rel = kept.path.hasPrefix(rollFolder.path + "/")
+            ? String(kept.path.dropFirst(rollFolder.path.count + 1)) : kept.path
+        return "\((root as NSString).lastPathComponent): the card's ascmhl folder was kept as it is in "
+            + "\(rollFolder.lastPathComponent)/\(rel) (not part of the roll's hash list)."
     }
 }
 

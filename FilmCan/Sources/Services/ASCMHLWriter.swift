@@ -162,6 +162,15 @@ actor ASCMHLWriter: MHLWriting {
         }
     }
 
+    /// The card's history is in this roll's chain: continued now or by an earlier run.
+    func cardHistoryContinued() -> Bool {
+        guard cardImport != nil else { return false }
+        return cardHistoryProblem.map(\.alreadyContinued) ?? true
+    }
+
+    /// The roll folder this writer's `ascmhl/` sits in.
+    nonisolated var rollFolder: URL { ascmhlDir.deletingLastPathComponent() }
+
     /// Why the card's history was not continued (nil: continued, or there was none).
     func cardHistoryNote() -> CardHistoryProblem? { cardHistoryProblem }
 

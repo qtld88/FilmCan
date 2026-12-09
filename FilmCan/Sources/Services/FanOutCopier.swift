@@ -1039,6 +1039,7 @@ actor FanOutCopier {
         // A directory root's own ASC MHL history (never planned as media, see
         // FileEnumerator): loaded once, continued at seal where it can be trusted.
         var cardHistoryByRoot: [String: CardHistory] = [:]
+        var cardHistoryRefusedRoots: Set<String> = []
         var cardGenerationNamesByRoot: [String: Set<String>] = [:]
         for root in dirSourceRoots {
             let url = URL(fileURLWithPath: root)
@@ -1047,6 +1048,7 @@ actor FanOutCopier {
             case .none: break
             case .loaded(let history): cardHistoryByRoot[root] = history
             case .refused(let reason):
+                cardHistoryRefusedRoots.insert(root)
                 let note = CardHistoryPlanner.note(root: root, reason: reason)
                 DebugLog.warn(note)
                 for dest in config.destinations { builders[dest.destPath]?.addHistoryNote(note) }
@@ -1644,6 +1646,7 @@ actor FanOutCopier {
         }
         for (destPath, destMHLs) in sharedMHLsByDest {
             for (rootName, writer) in destMHLs {
+                var sealed = false
                 do {
                     if wasCancelled {
                         try await writer.finalizeAsPartial(reason: "Run cancelled or failed before completion")
@@ -1657,6 +1660,7 @@ actor FanOutCopier {
                             }
                         }
                         try await writer.seal()
+                        sealed = true
                     }
                 } catch {
                     // Don't fail the whole run on a manifest-finalize error, but never
@@ -1673,6 +1677,25 @@ actor FanOutCopier {
                     let note = CardHistoryPlanner.note(root: rootPathsByName[rootName] ?? rootName, problem: problem)
                     DebugLog.warn(note)
                     builders[destPath]?.addHistoryNote(note)
+                }
+                // A card history refused here is kept as it is, never lost.
+                if !wasCancelled, let rootPath = rootPathsByName[rootName], directoryRoots.contains(rootName) {
+                    let asc = writer as? ASCMHLWriter
+                    let continued = sealed ? (await asc?.cardHistoryContinued() ?? false) : false
+                    let refused = cardHistoryRefusedRoots.contains(rootPath)
+                        || (cardHistoryByRoot[rootPath] != nil && !continued)
+                    if refused, let roll = asc?.rollFolder
+                        ?? builders[destPath]?.rollFolders[rootPath].map({ URL(fileURLWithPath: $0) }) {
+                        do {
+                            if let kept = try RefusedCardHistory.keep(
+                                sourceRoot: URL(fileURLWithPath: rootPath), rollFolder: roll) {
+                                builders[destPath]?.addHistoryNote(
+                                    RefusedCardHistory.note(root: rootPath, kept: kept, rollFolder: roll))
+                            }
+                        } catch {
+                            DebugLog.warn("Card history of \(rootName) not kept at \(destPath): \(error.localizedDescription)")
+                        }
+                    }
                 }
             }
         }

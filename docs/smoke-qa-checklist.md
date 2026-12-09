@@ -278,7 +278,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | # | Check (real .app) | Expected | Pass? |
 |---|-------------------|----------|-------|
 | H1 | A card that another tool already offloaded (its root holds `ascmhl/` with generations 0001…000N). Back up with ASC MHL on, folder layout that keeps the card's folders. | The roll's `ascmhl/` holds the card's generations unchanged plus FilmCan's as N+1; `ascmhl_chain.xml` lists all of them. If `ascmhl` is installed, `ascmhl verify <roll>` passes. No `ascmhl/` copied as media inside the roll's media folders. | ☐ |
-| H2 | Same card, but edit one listed clip on a copy of the card first (or use "Copy folder contents" so the roll does not mirror the card). | The backup completes and the card is sealed; the destination card shows a warning that the card's history was not continued; FilmCan's generation is numbered from its own history. | ☐ |
+| H2 | Same card, but edit one listed clip on a copy of the card first (or use "Copy folder contents" so the roll does not mirror the card). | The backup completes and the card is sealed; the destination card shows a warning that the card's history was not continued; FilmCan's generation is numbered from its own history. The roll holds the card's `ascmhl/` unchanged under `.filmcan/card-ascmhl-refused/` (Finder: Cmd+Shift+. to see it), and the warning says so. | ☐ |
 | H3 | Card with `ascmhl/`: start a backup, Stop it early, run it again. | The second run resumes (copies only what is missing) and ends with the card's generations plus one FilmCan generation; no gap or duplicate number in the chain. | ☐ |
 | H4 | After H1, look at the source card. | Nothing added or changed in its `ascmhl/`. | ☐ |
 
