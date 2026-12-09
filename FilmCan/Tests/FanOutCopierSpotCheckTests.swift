@@ -480,6 +480,94 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
         XCTAssertEqual(copier.sourceHealth[card.path]?.disconnected, true)
     }
 
+    /// The card fails its second read; one destination's own re-read fails (its copy
+    /// vanished) or mismatches (its copy changed). Only the destinations whose re-read
+    /// matched keep the file; the other fails it and gets no not-reread entry.
+    private func assertOneDestinationLosesTheCopy(_ spoil: @escaping @Sendable (String) -> Void,
+                                                  line: UInt = #line) async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1"), d2 = try makeDir("d2")
+        var cfg = config(sources: [card.path], dests: [d1, d2],
+                         attempt: failSecondRead("a.mov", POSIXError(.EIO)))
+        let victim = d2.path
+        cfg._testOnDestReread = { destPath, _, _ in
+            guard destPath == victim else { return }
+            spoil(destPath + "/A001/a.mov")
+        }
+        let results = try await FanOutCopier(config: cfg).run()
+
+        XCTAssertTrue(fm.fileExists(atPath: d1.appendingPathComponent("A001/a.mov").path), line: line)
+        let r1 = try XCTUnwrap(results.first { $0.destinationPath == d1.path }, line: line)
+        XCTAssertTrue(r1.success, line: line)
+        XCTAssertTrue(r1.verifiedSourcePaths.contains { $0.hasSuffix("a.mov") }, line: line)
+        XCTAssertEqual(r1.sourceNotRereadFiles, ["a.mov"], line: line)
+        XCTAssertTrue(NotRereadLedger.load(rollFolder: d1.appendingPathComponent("A001").path).contains("a.mov"),
+                      line: line)
+
+        XCTAssertFalse(fm.fileExists(atPath: d2.appendingPathComponent("A001/a.mov").path),
+                       "a copy whose own re-read failed is never kept", line: line)
+        let r2 = try XCTUnwrap(results.first { $0.destinationPath == d2.path }, line: line)
+        XCTAssertFalse(r2.success, line: line)
+        XCTAssertFalse(r2.verifiedSourcePaths.contains { $0.hasSuffix("a.mov") }, line: line)
+        XCTAssertTrue(r2.sourceNotRereadFiles.isEmpty, line: line)
+        XCTAssertTrue(NotRereadLedger.load(rollFolder: d2.appendingPathComponent("A001").path).isEmpty, line: line)
+    }
+
+    func test_fast_cardNotReread_oneDestinationRereadFails_onlyThatCopyDropped() async throws {
+        try await assertOneDestinationLosesTheCopy { path in
+            try? FileManager.default.removeItem(atPath: path)
+        }
+    }
+
+    func test_fast_cardNotReread_oneDestinationMismatches_onlyThatCopyDropped() async throws {
+        try await assertOneDestinationLosesTheCopy { path in
+            guard let h = FileHandle(forUpdatingAtPath: path) else { return }
+            h.write(Data([0xDE, 0xAD, 0xBE, 0xEF]))
+            try? h.close()
+        }
+    }
+
+    /// A window read differently, then the full re-read of the file fails (read error
+    /// or card gone): `.unreadable`, the file fails everywhere, no "kept" note.
+    private func assertMismatchThenReadFailure(_ error: POSIXError, line: UInt = #line) async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1"), d2 = try makeDir("d2")
+        let attempts = Counter(), reads = Counter()
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1, d2],
+            attempt: { path, offset, _ in
+                guard (path as NSString).lastPathComponent == "a.mov", offset == 0 else { return }
+                // 1: the copy, 2: the spot window, 3+: the full re-read.
+                if attempts.bump("a0") >= 3 { throw error }
+            },
+            mutate: { path, offset, bytes in
+                guard (path as NSString).lastPathComponent == "a.mov", offset == 0 else { return }
+                if reads.bump("a0") == 2 { bytes[0] ^= 0xFF }
+            }))
+        let results = try await copier.run()
+        for d in [d1, d2] {
+            XCTAssertFalse(fm.fileExists(atPath: d.appendingPathComponent("A001/a.mov").path), line: line)
+            XCTAssertTrue(fm.fileExists(atPath: d.appendingPathComponent("A001/b.mov").path), line: line)
+            let r = try XCTUnwrap(results.first { $0.destinationPath == d.path }, line: line)
+            XCTAssertFalse(r.success, line: line)
+            XCTAssertFalse(r.verifiedSourcePaths.contains { $0.hasSuffix("a.mov") }, line: line)
+            XCTAssertTrue(r.sourceNotRereadFiles.isEmpty, line: line)
+            XCTAssertTrue(NotRereadLedger.load(rollFolder: d.appendingPathComponent("A001").path).isEmpty,
+                          line: line)
+        }
+        let h = try XCTUnwrap(copier.sourceHealth[card.path], line: line)
+        XCTAssertEqual(h.spotMismatches, 1, line: line)
+        XCTAssertEqual(h.verdict, .unreliable, line: line)
+    }
+
+    func test_fast_windowMismatchThenReadError_unreadable_fileFails() async throws {
+        try await assertMismatchThenReadFailure(POSIXError(.EIO))
+    }
+
+    func test_fast_windowMismatchThenDisconnect_unreadable_fileFails() async throws {
+        try await assertMismatchThenReadFailure(POSIXError(.ENXIO))
+    }
+
     /// Every read of `name` fails with `error`.
     private func failEveryRead(_ name: String, _ error: POSIXError) -> SourceReads.AttemptHook {
         { path, _, _ in
