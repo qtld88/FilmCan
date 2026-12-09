@@ -321,16 +321,20 @@ final class RawStillTests: XCTestCase {
         XCTAssertFalse(alive, "the tool's child survived the timeout")
     }
 
+    /// The tool runs at background priority: under CPU load it can be starved for
+    /// seconds. The payload only just exceeds the cap and the deadline is generous, so
+    /// the test checks the cap, not the machine's load.
     func test_toolOutput_isCapped() throws {
+        let payload = RawToolSession.maxOutputBytes + 128 * 1024
         let tool = try script("REDline", """
-        head -c 5000000 /dev/zero | tr '\\0' 'x'
+        head -c \(payload) /dev/zero | tr '\\0' 'x'
         echo
         echo "Total Frames: 10"
         """)
-        let session = RawToolSession(timeout: 20)
+        let session = RawToolSession(timeout: 180)
         XCTAssertEqual(session.run(tool, []), 0)
-        XCTAssertLessThanOrEqual(session.lastOutput.utf8.count, RawToolSession.maxOutputBytes)
-        XCTAssertGreaterThan(session.lastOutput.utf8.count, 0)
+        XCTAssertEqual(session.lastOutput.utf8.count, RawToolSession.maxOutputBytes,
+                       "the output past the cap is read and dropped")
     }
 
     func test_staleWorkFolders_areRemoved() throws {
