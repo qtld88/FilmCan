@@ -386,6 +386,14 @@ actor FanOutCopier {
     private var verifiedNamesByRollFolder: [String: Set<String>] = [:]
     /// Resumed manifest names that were listed as unverified and re-hashed this run.
     private var rehashedNamesByRollFolder: [String: Set<String>] = [:]
+    /// The not-reread ledger of each roll folder as it stood when the run began.
+    private var notRereadAtStart: [String: NotRereadLedger] = [:]
+    /// Names kept this run although the card failed its second read.
+    private var notRereadAddedByRollFolder: [String: Set<String>] = [:]
+    /// Listed names read again from the card this run and found matching the manifest.
+    private var notRereadClearedByRollFolder: [String: Set<String>] = [:]
+    /// Listed names the card still could not confirm this run (read failure or mismatch).
+    private var notRereadFailedByRollFolder: [String: Set<String>] = [:]
 
     private var completedFilesByDest: [String: Int] = [:]
     private var verifiedFilesByDest: [String: Int] = [:]
@@ -935,6 +943,10 @@ actor FanOutCopier {
         offNamesByRollFolder.removeAll()
         verifiedNamesByRollFolder.removeAll()
         rehashedNamesByRollFolder.removeAll()
+        notRereadAtStart.removeAll()
+        notRereadAddedByRollFolder.removeAll()
+        notRereadClearedByRollFolder.removeAll()
+        notRereadFailedByRollFolder.removeAll()
         completedFilesByDest.removeAll()
         verifiedFilesByDest.removeAll()
         verifiedBytesByDest.removeAll()
@@ -1102,6 +1114,7 @@ actor FanOutCopier {
                 byRoot[root] = Self.resumeEntries(manifest)
                 rollFolderByDestRoot[dest.destPath, default: [:]][root] = rf
                 if ledgerAtStart[rf] == nil { ledgerAtStart[rf] = UnverifiedLedger.load(rollFolder: rf) }
+                if notRereadAtStart[rf] == nil { notRereadAtStart[rf] = NotRereadLedger.load(rollFolder: rf) }
             }
             existingMHLByDest[dest.destPath] = byRoot
         }
@@ -1160,6 +1173,9 @@ actor FanOutCopier {
                     url: URL(fileURLWithPath: f.absPath), chunkSz: 8 * 1024 * 1024,
                     perfKey: "resume re-verify", sourceReads: sourceReads, sourceRoot: f.rootPath)
             }
+            // A file Fast kept while the card failed its second read: read it from the
+            // card once (for every destination) before trusting the skip.
+            var cardReread: String?? = nil
             var needed: [DestWriter.Config] = []
             for dest in config.destinations {
                 guard let recorded = existingMHLByDest[dest.destPath]?[f.rootName]?
@@ -1211,6 +1227,34 @@ actor FanOutCopier {
                             needed.append(dest); continue
                         }
                         rehashedNamesByRollFolder[rollFolder, default: []].insert(name)
+                    }
+                    if notRereadAtStart[rollFolder]?.contains(name) == true {
+                        if cardReread == nil {
+                            if let sourceHashForReverify {
+                                cardReread = .some(sourceHashForReverify)
+                            } else {
+                                cardReread = .some(try? await Self.rereadHashDetached(
+                                    url: URL(fileURLWithPath: f.absPath), chunkSz: 8 * 1024 * 1024,
+                                    perfKey: "card re-read", sourceReads: sourceReads,
+                                    sourceRoot: f.rootPath, shouldCancel: config.shouldCancel))
+                            }
+                        }
+                        let again = cardReread ?? nil
+                        guard let again, again.lowercased() == recorded.hash.lowercased() else {
+                            // Skipped (the copy matches its manifest), never proven.
+                            notRereadFailedByRollFolder[rollFolder, default: []].insert(name)
+                            if again == nil {
+                                if config.shouldCancel?() != true {
+                                    builders[dest.destPath]?.sourceNotRereadFiles.append(name)
+                                }
+                            } else {
+                                let note = "\(name) reads differently on the card than the backed-up copy: the card is not sealed"
+                                DebugLog.error(note)
+                                builders[dest.destPath]?.addHistoryError(note)
+                            }
+                            continue
+                        }
+                        notRereadClearedByRollFolder[rollFolder, default: []].insert(name)
                     }
                     trustedSkipPathsByDest[dest.destPath, default: []].insert(proofKey)
                 }
@@ -1334,6 +1378,7 @@ actor FanOutCopier {
         // Nothing to copy to any destination.
         guard !plannedFiles.isEmpty else {
             persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
+            persistNotRereadLedgers()
             return config.destinations.compactMap { builders[$0.destPath]?.build(skipped: skippedByDest[$0.destPath] ?? 0) }
         }
 
@@ -1601,11 +1646,13 @@ actor FanOutCopier {
         // certifying the interrupted generation in the chain.
         if let copyError {
             await finalizeManifestsAsPartial(sharedMHLsByDest, reason: "Run failed: \(copyError.localizedDescription)")
+            persistNotRereadLedgers()
             applyRecordedFolderDates()
             throw copyError
         }
         if let corrupt = outcomes.first(where: { $0.sourceCorrupted }) {
             await finalizeManifestsAsPartial(sharedMHLsByDest, reason: "Source corruption detected")
+            persistNotRereadLedgers()
             applyRecordedFolderDates()
             throw Error.sourceCorruption(corrupt.sourcePath)
         }
@@ -1716,6 +1763,7 @@ actor FanOutCopier {
             builders[destPath]?.rollManifestPaths = destMHLs.values.map { $0.manifestPath }.sorted()
         }
         persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
+        persistNotRereadLedgers()
         // Last write into the copied folders (manifests, ledgers, roll.json are done):
         // date them now or a later write would bump them back to today.
         applyRecordedFolderDates()
@@ -1791,6 +1839,10 @@ actor FanOutCopier {
                     }
                     #endif
                     if let writer = sharedMHLsByDest[r.destPath]?[c.rootName] {
+                        if outcome.sourceNotReread, r.verifyMode != .off, config.verifyMode != .off {
+                            recordNotReread(destPath: r.destPath, rootName: c.rootName,
+                                            name: r.transferredRelPath ?? c.sourceName)
+                        }
                         do {
                             // No per-file flush: `append` already renders a checkpoint
                             // every `Constants.mhlFlushEveryFiles` files and `seal()`
@@ -1875,6 +1927,47 @@ actor FanOutCopier {
                     try UnverifiedLedger.save(updated, rollFolder: rollFolder)
                 } catch {
                     DebugLog.warn("Unverified ledger not updated for \(rollFolder): \(error)")
+                }
+            }
+        }
+    }
+
+    /// A file kept without a second card read is listed on disk BEFORE its manifest
+    /// entry, which a checkpoint may write at once: a crash can then only cost a re-read
+    /// on the next run, never let it trust the single read.
+    private func recordNotReread(destPath: String, rootName: String, name: String) {
+        guard let rollFolder = rollFolderByDestRoot[destPath]?[rootName] else { return }
+        notRereadAddedByRollFolder[rollFolder, default: []].insert(name)
+        let old = notRereadAtStart[rollFolder] ?? NotRereadLedger()
+        guard !old.all else { return }   // the unreadable file on disk already lists everything
+        let now = NotRereadLedger(names: old.names.union(notRereadAddedByRollFolder[rollFolder] ?? []))
+        do {
+            try NotRereadLedger.save(now, rollFolder: rollFolder)
+        } catch {
+            DebugLog.warn("Not-reread ledger not updated for \(rollFolder): \(error)")
+        }
+    }
+
+    /// Bring each roll's not-reread ledger up to date at a verifying destination: an
+    /// entry clears when the card was read again and matched, or when the file was
+    /// copied and checked again this run with a good second read; files kept this run
+    /// without a second read are added (already on disk, see `recordNotReread`).
+    /// Best-effort.
+    private func persistNotRereadLedgers() {
+        for dest in config.destinations where Self.isVerifying(dest, config) {
+            for rollFolder in Set((rollFolderByDestRoot[dest.destPath] ?? [:]).values) {
+                let old = notRereadAtStart[rollFolder] ?? NotRereadLedger()
+                let added = notRereadAddedByRollFolder[rollFolder] ?? []
+                var names = old.all ? (notRereadFailedByRollFolder[rollFolder] ?? []) : old.names
+                names.subtract(notRereadClearedByRollFolder[rollFolder] ?? [])
+                names.subtract(verifiedNamesByRollFolder[rollFolder] ?? [])
+                names.formUnion(added)
+                let updated = NotRereadLedger(all: false, names: names)
+                guard updated != old else { continue }
+                do {
+                    try NotRereadLedger.save(updated, rollFolder: rollFolder)
+                } catch {
+                    DebugLog.warn("Not-reread ledger not updated for \(rollFolder): \(error)")
                 }
             }
         }

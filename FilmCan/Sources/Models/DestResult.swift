@@ -34,7 +34,8 @@ struct DestResult: Equatable {
     var verifiedSourcePaths: Set<String> = []
     var historyNotes: [String] = []
     /// Card history disagreements (the card's checksum differs from what FilmCan read):
-    /// shown as errors, apart from the harmless `historyNotes`.
+    /// shown as errors, apart from the harmless `historyNotes`. Also a file Fast kept
+    /// without a second card read that the card now reads differently.
     var historyErrors: [String] = []
     /// Fast: roll-relative names of files whose second card read failed (read error or
     /// card gone) while the destination re-read matched the copy-time hash. Kept, with a note.

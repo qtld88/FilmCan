@@ -480,6 +480,91 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
         XCTAssertEqual(copier.sourceHealth[card.path]?.disconnected, true)
     }
 
+    /// Every read of `name` fails with `error`.
+    private func failEveryRead(_ name: String, _ error: POSIXError) -> SourceReads.AttemptHook {
+        { path, _, _ in
+            if (path as NSString).lastPathComponent == name { throw error }
+        }
+    }
+
+    /// The decision `TransferViewModel.sealVerifiedSources` takes for one card.
+    private func sealable(_ copier: FanOutCopier, _ results: [DestResult], card: URL) async -> Bool {
+        var r = TransferResult(configurationName: "cfg", destination: results.first?.destinationPath ?? "",
+                               startTime: Date())
+        r.success = results.allSatisfy(\.success)
+        r.destinationResults = results
+        r.sourceHealth = copier.sourceHealth
+        let plan = await copier.runPlan
+        return CardSealService.shouldSeal(plannedDestinations: results.map(\.destinationPath),
+                                          results: [r], plan: plan)
+            && CardSealService.healthRefusal(source: card.path, results: [r]) == nil
+    }
+
+    /// A copy kept because the card failed its second read rests on one read of the
+    /// card. A later run of the same card must read it again before the card is sealed.
+    func test_fast_notRereadFile_isReReadOnNextRun_beforeTheCardSeals() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let roll = d1.appendingPathComponent("A001").path
+
+        let first = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1], attempt: failSecondRead("a.mov", POSIXError(.EIO))))
+        let firstResults = try await first.run()
+        try assertKeptWithNote(firstResults, [d1], file: "a.mov")
+        let sealedFirst = await sealable(first, firstResults, card: card)
+        XCTAssertFalse(sealedFirst)
+        XCTAssertTrue(NotRereadLedger.load(rollFolder: roll).contains("a.mov"))
+
+        // Still unreadable: skipped (the copy matches its manifest), never proven.
+        let stillBad = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1], attempt: failEveryRead("a.mov", POSIXError(.EIO))))
+        let stillBadResults = try await stillBad.run()
+        let r2 = try XCTUnwrap(stillBadResults.first)
+        XCTAssertFalse(r2.verifiedSourcePaths.contains { $0.hasSuffix("a.mov") })
+        XCTAssertTrue(r2.verifiedSourcePaths.contains { $0.hasSuffix("b.mov") })
+        XCTAssertEqual(r2.sourceNotRereadFiles, ["a.mov"])
+        XCTAssertTrue(fm.fileExists(atPath: d1.appendingPathComponent("A001/a.mov").path))
+        let sealedStillBad = await sealable(stillBad, stillBadResults, card: card)
+        XCTAssertFalse(sealedStillBad)
+        XCTAssertTrue(NotRereadLedger.load(rollFolder: roll).contains("a.mov"))
+
+        // The card reads again: the file is re-read, matches, the entry clears.
+        let clean = FanOutCopier(config: config(sources: [card.path], dests: [d1]))
+        let cleanResults = try await clean.run()
+        XCTAssertEqual(bytesRead(clean, card, "a.mov"), Int64(clipSize), "a.mov read once from the card")
+        XCTAssertEqual(bytesRead(clean, card, "b.mov"), 0, "a proven file is not read again")
+        XCTAssertTrue(try XCTUnwrap(cleanResults.first).verifiedSourcePaths.contains { $0.hasSuffix("a.mov") })
+        let sealedClean = await sealable(clean, cleanResults, card: card)
+        XCTAssertTrue(sealedClean)
+        XCTAssertTrue(NotRereadLedger.load(rollFolder: roll).isEmpty)
+        XCTAssertFalse(fm.fileExists(atPath: NotRereadLedger.url(rollFolder: roll).path))
+    }
+
+    /// The card now reads the kept file differently from its manifest: no proof, no seal,
+    /// and the backed-up copy is left alone.
+    func test_fast_notRereadFile_readsDifferentlyNextRun_neverProven_copyKept() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let roll = d1.appendingPathComponent("A001").path
+        _ = try await FanOutCopier(config: config(
+            sources: [card.path], dests: [d1], attempt: failSecondRead("a.mov", POSIXError(.EIO)))).run()
+        let before = try Data(contentsOf: d1.appendingPathComponent("A001/a.mov"))
+
+        let again = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1],
+            mutate: { path, offset, bytes in
+                if (path as NSString).lastPathComponent == "a.mov", offset == 0 { bytes[0] ^= 0xFF }
+            }))
+        let results = try await again.run()
+        let r = try XCTUnwrap(results.first)
+        XCTAssertFalse(r.verifiedSourcePaths.contains { $0.hasSuffix("a.mov") })
+        XCTAssertFalse(r.historyErrors.isEmpty)
+        let sealed = await sealable(again, results, card: card)
+        XCTAssertFalse(sealed)
+        XCTAssertEqual(try Data(contentsOf: d1.appendingPathComponent("A001/a.mov")), before)
+        XCTAssertTrue(NotRereadLedger.load(rollFolder: roll).contains("a.mov"))
+    }
+
     /// Paranoid unchanged: a source re-read that yields nothing is a verification failure.
     func test_paranoid_cardReadErrorOnSecondRead_stillFails() async throws {
         let card = try makeCard()
