@@ -568,6 +568,58 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
         try await assertMismatchThenReadFailure(POSIXError(.ENXIO))
     }
 
+    /// A window read differently, then the card is gone on the next window read (the
+    /// window loop, not the full re-read): `.unreadable`, the file fails everywhere.
+    func test_fast_windowMismatchThenDisconnectOnNextWindow_unreadable_fileFails() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let reads = Counter()
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1],
+            attempt: { path, offset, _ in
+                guard (path as NSString).lastPathComponent == "a.mov" else { return }
+                // Windows are read in offset order: offset 0 first, then the others.
+                if offset != 0, reads.value("flipped") > 0 { throw POSIXError(.ENXIO) }
+            },
+            mutate: { path, offset, bytes in
+                guard (path as NSString).lastPathComponent == "a.mov", offset == 0 else { return }
+                if reads.bump("a0") == 2 { bytes[0] ^= 0xFF; _ = reads.bump("flipped") }
+            }))
+        let results = try await copier.run()
+        XCTAssertFalse(fm.fileExists(atPath: d1.appendingPathComponent("A001/a.mov").path))
+        let r = try XCTUnwrap(results.first)
+        XCTAssertFalse(r.success)
+        XCTAssertFalse(r.verifiedSourcePaths.contains { $0.hasSuffix("a.mov") })
+        XCTAssertTrue(r.sourceNotRereadFiles.isEmpty)
+        XCTAssertGreaterThan(SpotCheck.plan(size: Int64(clipSize),
+                                            seed: SpotCheck.seed(name: "a.mov", size: Int64(clipSize))).count, 1,
+                             "a.mov has a window after offset 0")
+        XCTAssertEqual(copier.sourceHealth[card.path]?.disconnected, true)
+    }
+
+    /// A run that throws (source corruption) still lists a file kept without a second
+    /// card read: its manifest entry is on disk, so the next run must not trust it.
+    func test_fast_notRereadFile_listedEvenWhenTheRunThrows() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let bReads = Counter()
+        let failA = failSecondRead("a.mov", POSIXError(.EIO))
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1], attempt: failA,
+            mutate: { path, offset, bytes in
+                guard (path as NSString).lastPathComponent == "b.mov", offset == 0 else { return }
+                if bReads.bump("b0") > 1 { bytes[0] ^= 0xFF }
+            }))
+        do {
+            _ = try await copier.run()
+            XCTFail("b.mov reads differently twice: source corruption")
+        } catch FanOutCopier.Error.sourceCorruption(let path) {
+            XCTAssertTrue(path.hasSuffix("b.mov"))
+        }
+        XCTAssertTrue(fm.fileExists(atPath: d1.appendingPathComponent("A001/a.mov").path))
+        XCTAssertTrue(NotRereadLedger.load(rollFolder: d1.appendingPathComponent("A001").path).contains("a.mov"))
+    }
+
     /// Every read of `name` fails with `error`.
     private func failEveryRead(_ name: String, _ error: POSIXError) -> SourceReads.AttemptHook {
         { path, _, _ in
