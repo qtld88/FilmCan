@@ -32,13 +32,25 @@ Not officially supported. Local drives are recommended.
 ## Verification
 
 **How do I verify backups?**  
-Choose a Verification mode in Options, `Fast` (default) checks the hash computed during the copy; `Paranoid` re-reads every file from disk. FilmCan uses xxHash128.
+Choose a Verification mode in Options. `Fast` (default) re-reads every destination file from disk and compares it with the hash taken during the copy, then re-reads samples of the card to catch a bad read. `Paranoid` also re-reads the whole source. FilmCan uses xxHash128.
 
 **Can I stop and resume?**  
 Yes. Stop is clean (no partial files), and running again skips files already backed up to every destination and still present, only the rest is copied. See [Stop & Resume](./features/stop.md).
 
 **Hash lists?**  
 Yes. Created automatically unless Verification is Off. See [Hash Lists](./features/hash-lists.md).
+
+**Does FilmCan keep the original dates?**  
+Yes. Each copy gets the creation and modification dates of its source file, and the folders it fills get their source folders' dates. Folders that exist only in your preset (such as `Camera_Media`) keep today's date. It is best effort: a date that cannot be set never fails a backup.
+
+**What if my card is failing?**  
+FilmCan retries a failed read, counts slow reads, and tells you when a card looks worn, failing, or was disconnected, in [Transfer History](./features/transfer-history.md), in notifications and in the [PDF report](./features/backup-report.md). A failing or disconnected card is never sealed. Do not format it: copy it again, with another card reader if you can.
+
+**My card already has an ascmhl folder**  
+FilmCan reads it instead of copying it as media. When it can, it continues that history at each destination, so the chain lists the card's generations and FilmCan's own. If it cannot, the backup goes on as usual and a warning says why. See [Hash Lists](./features/hash-lists.md).
+
+**Why no stills for R3D, ARRIRAW or BRAW?**  
+macOS cannot decode them. FilmCan makes stills only when the camera maker's free tool is installed on the Mac; without it the report shows a file icon. See [PDF Backup Report](./features/backup-report.md).
 
 ---
 
@@ -125,13 +137,25 @@ Non officiellement pris en charge. Les disques locaux sont recommandés.
 ## Vérification
 
 **Comment vérifier les backups?**  
-Choisissez un mode de vérification dans Options, `Fast` (par défaut) vérifie le hachage calculé lors de la copie; `Paranoid` relit chaque fichier du disque. FilmCan utilise xxHash128.
+Choisissez un mode de vérification dans Options. `Fast` (par défaut) relit chaque fichier de destination sur le disque et le compare au hachage calculé pendant la copie, puis relit des échantillons de la carte pour repérer une mauvaise lecture. `Paranoid` relit aussi toute la source. FilmCan utilise xxHash128.
 
 **Puis-je arrêter et reprendre?**  
 Oui. L'arrêt est propre (pas de fichiers partiels), et l'exécution ultérieure ignore les fichiers déjà sauvegardés sur toutes les destinations et toujours présents, seul le reste est copié. Voir [Arrêt et reprise](./features/stop.md).
 
 **Listes de hachage?**  
 Oui. Créées automatiquement sauf si la vérification est désactivée. Voir [Listes de hachage](./features/hash-lists.md).
+
+**FilmCan garde-t-il les dates d'origine?**  
+Oui. Chaque copie reçoit les dates de création et de modification de son fichier source, et les dossiers remplis reçoivent celles des dossiers sources. Les dossiers qui n'existent que dans votre préset (comme `Camera_Media`) gardent la date du jour. C'est au mieux : une date impossible à poser n'échoue jamais un backup.
+
+**Et si ma carte est défaillante?**  
+FilmCan relance une lecture qui échoue, compte les lectures lentes et signale une carte usée, défaillante ou débranchée, dans l'[historique des transferts](./features/transfer-history.md), les notifications et le [rapport PDF](./features/backup-report.md). Une carte défaillante ou débranchée n'est jamais scellée. Ne la formatez pas : recopiez-la, avec un autre lecteur de cartes si possible.
+
+**Ma carte contient déjà un dossier ascmhl**  
+FilmCan le lit au lieu de le copier comme un média. Quand c'est possible, il poursuit cet historique sur chaque destination : la chaîne liste les générations de la carte puis celles de FilmCan. Sinon, le backup continue normalement et un avertissement explique pourquoi. Voir [Listes de hachage](./features/hash-lists.md).
+
+**Pourquoi pas de vignettes pour R3D, ARRIRAW ou BRAW?**  
+macOS ne sait pas les décoder. FilmCan ne fait des vignettes que si l'outil gratuit du fabricant de la caméra est installé sur le Mac; sinon le rapport affiche une icône de fichier. Voir [Rapport de sauvegarde PDF](./features/backup-report.md).
 
 ---
 
@@ -218,13 +242,25 @@ Nicht offiziell unterstützt. Lokale Laufwerke werden empfohlen.
 ## Verifizierung
 
 **Wie überprüfe ich Backups?**  
-Wählen Sie einen Verifizierungsmodus in Options, `Fast` (Standard) überprüft den während der Kopie berechneten Hash; `Paranoid` liest jede Datei erneut von der Festplatte. FilmCan verwendet xxHash128.
+Wählen Sie einen Verifizierungsmodus in Options. `Fast` (Standard) liest jede Zieldatei erneut von der Festplatte und vergleicht sie mit dem beim Kopieren berechneten Hash, dann liest es Stichproben der Karte erneut, um einen fehlerhaften Lesevorgang zu erkennen. `Paranoid` liest zusätzlich die gesamte Quelle erneut. FilmCan verwendet xxHash128.
 
 **Kann ich anhalten und fortsetzen?**  
 Ja. Der Stopp ist sauber (keine Teildateien), und das erneute Ausführen überspringt Dateien, die bereits auf alle Ziele gesichert wurden und immer noch vorhanden sind, nur der Rest wird kopiert. Siehe [Stop & Resume](./features/stop.md).
 
 **Hash-Listen?**  
 Ja. Automatisch erstellt, wenn die Verifizierung nicht ausgeschaltet ist. Siehe [Hash-Listen](./features/hash-lists.md).
+
+**Behält FilmCan die Originaldaten?**  
+Ja. Jede Kopie erhält das Erstellungs- und Änderungsdatum ihrer Quelldatei, und die befüllten Ordner erhalten das Datum der Quellordner. Ordner, die nur in Ihrem Preset existieren (etwa `Camera_Media`), behalten das heutige Datum. Das geschieht nach bestem Bemühen: Ein Datum, das sich nicht setzen lässt, lässt nie eine Sicherung scheitern.
+
+**Was, wenn meine Karte defekt ist?**  
+FilmCan wiederholt einen fehlgeschlagenen Lesevorgang, zählt langsame Lesevorgänge und meldet, wenn eine Karte abgenutzt oder defekt aussieht oder getrennt wurde: im [Übertragungsverlauf](./features/transfer-history.md), in den Benachrichtigungen und im [PDF-Bericht](./features/backup-report.md). Eine defekte oder getrennte Karte wird nie versiegelt. Formatieren Sie sie nicht: Kopieren Sie sie erneut, wenn möglich mit einem anderen Kartenleser.
+
+**Meine Karte hat schon einen ascmhl-Ordner**  
+FilmCan liest ihn, statt ihn als Medium zu kopieren. Wenn es geht, setzt es diesen Verlauf auf jedem Ziel fort, sodass die Kette die Generationen der Karte und die von FilmCan auflistet. Wenn nicht, läuft die Sicherung normal weiter und eine Warnung nennt den Grund. Siehe [Hash-Listen](./features/hash-lists.md).
+
+**Warum keine Vorschaubilder für R3D, ARRIRAW oder BRAW?**  
+macOS kann sie nicht dekodieren. FilmCan erstellt Vorschaubilder nur, wenn das kostenlose Werkzeug des Kameraherstellers auf dem Mac installiert ist; sonst zeigt der Bericht ein Dateisymbol. Siehe [PDF-Sicherungsbericht](./features/backup-report.md).
 
 ---
 
@@ -311,13 +347,25 @@ No oficialmente compatible. Se recomiendan las unidades locales.
 ## Verificación
 
 ¿Cómo verifico las copias de seguridad?
-Elija un modo de verificación en Opciones, `Fast` (predeterminado) verifica el hash calculado durante la copia; `Paranoid` relee cada archivo del disco. FilmCan utiliza xxHash128.
+Elija un modo de verificación en Opciones. `Fast` (predeterminado) relee cada archivo de destino del disco y lo compara con el hash calculado durante la copia, y luego relee muestras de la tarjeta para detectar una mala lectura. `Paranoid` relee además todo el origen. FilmCan utiliza xxHash128.
 
 ¿Puedo detener y reanudar?
 Sí. La parada es limpia (sin archivos parciales), y volver a ejecutar omite los archivos ya copias a todos los destinos y aún presentes, solo se copia el resto. Ver [Detener y reanudar](./features/stop.md).
 
 ¿Listas de hash?
 Sí. Se crean automáticamente a menos que la verificación esté desactivada. Ver [Listas de hash](./features/hash-lists.md).
+
+**¿FilmCan conserva las fechas originales?**  
+Sí. Cada copia recibe las fechas de creación y modificación de su archivo de origen, y las carpetas que rellena reciben las de las carpetas de origen. Las carpetas que solo existen en su preset (como `Camera_Media`) conservan la fecha de hoy. Es un esfuerzo razonable: una fecha que no se puede fijar nunca hace fallar un respaldo.
+
+**¿Y si mi tarjeta está fallando?**  
+FilmCan reintenta una lectura fallida, cuenta las lecturas lentas e indica cuándo una tarjeta parece desgastada, defectuosa o se desconectó, en el [Historial de transferencias](./features/transfer-history.md), en las notificaciones y en el [informe PDF](./features/backup-report.md). Una tarjeta defectuosa o desconectada nunca se sella. No la formatee: cópiela de nuevo, con otro lector de tarjetas si puede.
+
+**Mi tarjeta ya tiene una carpeta ascmhl**  
+FilmCan la lee en lugar de copiarla como medio. Cuando puede, continúa ese historial en cada destino, de modo que la cadena lista las generaciones de la tarjeta y las de FilmCan. Si no puede, el respaldo sigue con normalidad y un aviso explica el motivo. Ver [Listas de hash](./features/hash-lists.md).
+
+**¿Por qué no hay miniaturas para R3D, ARRIRAW o BRAW?**  
+macOS no puede decodificarlos. FilmCan solo crea miniaturas si la herramienta gratuita del fabricante de la cámara está instalada en el Mac; si no, el informe muestra un icono de archivo. Ver [Informe de respaldo en PDF](./features/backup-report.md).
 
 ---
 
