@@ -95,4 +95,17 @@ final class DestinationSpaceCheckTests: XCTestCase {
         XCTAssertEqual(DestinationListView.placesOnDriveText(included: 0, total: 2),
                        "2 places on this drive, none checked")
     }
+
+    /// QA 2026-12-10 #17/#18: a rerun on a drive that already holds the backup
+    /// warned "Insufficient Space" for the whole job.
+    func test_destinationHoldingTheBackup_isNotAShortfall() {
+        let table: [String: DestinationSpaceCheck.Probe] = [
+            "/Volumes/TINY_SSD/m16": .init(volumeKey: "tiny", available: 1 * gb, writableNow: 1 * gb)]
+        XCTAssertEqual(DestinationSpaceCheck.shortfalls(
+            destinations: ["/Volumes/TINY_SSD/m16"], requiredBytes: 3 * gb,
+            probe: probe(table), skip: ["/Volumes/TINY_SSD/m16"]), [])
+        XCTAssertEqual(DestinationSpaceCheck.shortfalls(
+            destinations: ["/Volumes/TINY_SSD/m16"], requiredBytes: 3 * gb,
+            probe: probe(table)).count, 1)
+    }
 }

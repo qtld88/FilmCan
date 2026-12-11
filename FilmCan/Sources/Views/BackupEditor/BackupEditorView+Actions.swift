@@ -194,7 +194,9 @@ extension BackupEditorView {
         DestinationSpaceCheck.shortfalls(
             destinations: viewModel.includedDestinationPaths,
             requiredBytes: previewInfo.totalBytes,
-            probe: DestinationSpaceCheck.liveProbe
+            probe: DestinationSpaceCheck.liveProbe,
+            skip: viewModel.config.forceRecopy
+                ? [] : (transferViewModel.verifiedDestinationsByConfig[viewModel.config.id] ?? [])
         ).map { ($0.destination, $0.needed, $0.available, $0.writableNow) }
     }
 

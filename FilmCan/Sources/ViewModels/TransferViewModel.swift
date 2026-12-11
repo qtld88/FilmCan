@@ -330,6 +330,15 @@ class TransferViewModel: ObservableObject {
                 SpeedNoteStore.shared.set(note, for: configId)
             }
 
+            // Destinations that now hold this backup: their capacity bar counts it as
+            // stored, and the next Run does not warn "Insufficient Space" for them.
+            let heldBackup = Set(perDestResults.filter(\.success).map(\.destination))
+            if !heldBackup.isEmpty {
+                setVerifiedDestinations(
+                    heldBackup.union(verifiedDestinationsByConfig[activeConfig.id] ?? []),
+                    for: activeConfig.id)
+            }
+
             // Re-run of an already-complete backup: every destination skipped
             // every file (nothing copied). Don't add a history card — show an
             // "already backed up" popup instead.

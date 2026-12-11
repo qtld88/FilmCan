@@ -24,14 +24,17 @@ enum DestinationSpaceCheck {
     }
 
     /// Destinations that may not fit. `probe` returns nil when the drive is not mounted.
+    /// `skip`: destinations that already hold this backup (the engine only copies
+    /// what is missing there and checks their space itself).
     static func shortfalls(destinations: [String],
                            requiredBytes: Int64,
-                           probe: (String) -> Probe?) -> [Shortfall] {
+                           probe: (String) -> Probe?,
+                           skip: Set<String> = []) -> [Shortfall] {
         guard requiredBytes > 0 else { return [] }
 
         var order: [String] = []
         var byVolume: [String: (paths: [String], probe: Probe)] = [:]
-        for dest in destinations {
+        for dest in destinations where !skip.contains(dest) {
             guard let p = probe(dest) else { continue }
             // Unknown free space is not a shortfall; the engine checks again.
             guard p.available != nil || p.writableNow != nil else { continue }
