@@ -860,8 +860,10 @@ struct AboutView: View {
                 .background(Color(nsColor: .textBackgroundColor))
                 .cornerRadius(8)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                // Wraps instead of scrolling: a hidden horizontal scroll clipped the
+                // last button at 740 pt (QA 2026-12-10 L10).
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
+                    Group {
                         donationButton(title: "Liberapay", url: "https://liberapay.com/FilmCan")
                         donationButton(title: "PayPal", url: "https://www.paypal.com/donate/?hosted_button_id=W5LXAQ8ENHUQN")
                         donationButton(title: "Buy Me a Coffee", url: "https://buymeacoffee.com/filmcan")
@@ -869,8 +871,9 @@ struct AboutView: View {
                         donationButton(title: "Tipeee", url: "https://en.tipeee.com/filmcan")
                         donationButton(title: "GitHub Sponsors", url: "https://github.com/sponsors/qtld88")
                     }
-                    .padding(.bottom, 2)
+                    .frame(maxWidth: .infinity)
                 }
+                .frame(maxWidth: 520)
             }
             .padding(.top, 30)
 

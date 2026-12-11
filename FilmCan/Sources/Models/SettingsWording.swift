@@ -76,9 +76,13 @@ enum MovieSettingsPanel {
     /// The settings rows need this much to show their switch or menu unclipped.
     static let minimumWidth: CGFloat = 480
 
+    /// The editor cards need this much next to the panel.
+    static let minimumEditorColumn: CGFloat = 520
+
     /// Below this editor width there is no room for the cards next to the panel:
-    /// the panel then takes the whole editor.
-    static let sideBySideEditorWidth: CGFloat = 840
+    /// the panel then takes the whole editor. At 840 the cards kept ~310 pt and the
+    /// panel overlapped them in a 900 px window (QA 2026-12-10 G7).
+    static let sideBySideEditorWidth: CGFloat = 48 + minimumWidth + minimumEditorColumn
 
     static func isSideBySide(editorWidth: CGFloat) -> Bool {
         editorWidth >= sideBySideEditorWidth
