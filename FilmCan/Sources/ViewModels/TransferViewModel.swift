@@ -458,8 +458,11 @@ class TransferViewModel: ObservableObject {
         clearProgressObservers()
         progressBinding?.cancel()
         currentService = nil
+        // The drives that hold the backup stay known: Refresh Drives calls this, and
+        // dropping them made the next Run warn "Insufficient Space" on full drives that
+        // already hold everything (QA 2026-12-11 #17 after repair). A drive swapped
+        // under the same path is dropped by `pruneVerifiedDestinationsOnOtherDrives`.
         if let targetId {
-            verifiedDestinationsByConfig.removeValue(forKey: targetId)
             tabProgressByConfig.removeValue(forKey: targetId)
         }
     }
@@ -1484,6 +1487,32 @@ class TransferViewModel: ObservableObject {
         }
     }
 
+    /// QA 2026-12-11 #9: after a successful repair the card stayed red ("I/O error")
+    /// and the drive was not counted as holding the backup.
+    private func markRepaired(destPath: String, plannedBytes: Int64) {
+        if let i = progress.perDestProgress.firstIndex(where: { $0.id == destPath }) {
+            progress.perDestProgress[i] = Self.repairedProgress(progress.perDestProgress[i])
+            progress.syncFromPerDest()
+        }
+        guard let configId = lastRunConfigId ?? activeConfigId else { return }
+        let bytes = Swift.max(verifiedJobBytesByConfig[configId] ?? 0, plannedBytes)
+        setVerifiedDestinations(
+            (verifiedDestinationsByConfig[configId] ?? []).union([destPath]), for: configId,
+            jobBytes: bytes > 0 ? bytes : nil)
+    }
+
+    nonisolated static func repairedProgress(_ p: DestProgress) -> DestProgress {
+        var r = p
+        r.status = .complete
+        r.failureReason = nil
+        r.bytesCompleted = r.bytesTotal
+        r.verifyBytesCompleted = r.verifyBytesTotal
+        r.currentFile = ""
+        r.speedBytesPerSecond = 0
+        r.estimatedTimeRemaining = nil
+        return r
+    }
+
     /// Find the most recent TransferResult whose `destinationResults` contains the failed
     /// dest, and flip that DestResult entry's `success` to true. UI re-renders via
     /// @Published `results`.
@@ -1500,6 +1529,8 @@ class TransferViewModel: ObservableObject {
                 if !stillFailing {
                     results[resultIndex].errorMessage = nil
                 }
+                let planned = results[resultIndex].destinationResults[destIdx].bytesPlanned
+                markRepaired(destPath: destPath, plannedBytes: planned)
                 return
             }
         }

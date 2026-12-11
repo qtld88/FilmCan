@@ -244,4 +244,21 @@ final class ExplodeFanOutResultTests: XCTestCase {
                                                                fileExists: { _ in false }), "/Volumes/A/a.mhl")
         XCTAssertNil(TransferViewModel.recordedHashListPath(nil, success: true))
     }
+
+    /// QA 2026-12-11 #9: a repaired destination's card stayed red.
+    func test_repairedProgress_isCompleteAndFull() {
+        var p = DestProgress(id: "/Volumes/B/r8", displayName: "r8")
+        p.status = .failed(.ioError("I/O error"))
+        p.failureReason = "I/O error"
+        p.bytesTotal = 100
+        p.bytesCompleted = 17
+        p.verifyBytesTotal = 100
+        p.verifyBytesCompleted = 10
+        let r = TransferViewModel.repairedProgress(p)
+        XCTAssertEqual(r.status, .complete)
+        XCTAssertNil(r.failureReason)
+        XCTAssertEqual(r.workFraction, 1)
+        XCTAssertEqual(r.bytesCompleted, 100)
+        XCTAssertEqual(r.verifyBytesCompleted, 100)
+    }
 }

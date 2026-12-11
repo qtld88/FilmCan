@@ -427,6 +427,7 @@ struct TransferHistoryView: View {
     private func performClearHistory() {
         if let selectedId = appState.selectedConfigId {
             appState.storage.clearHistory(for: selectedId)
+            transferViewModel.clearVerifiedDestinations(for: selectedId)
             transferViewModel.clearLastRun(for: selectedId)
         }
     }
