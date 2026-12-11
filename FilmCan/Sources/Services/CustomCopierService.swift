@@ -139,7 +139,7 @@ class CustomCopierService: ObservableObject, TransferService {
             filesSkipped: 0,
             errors: warnings,
             hashListPath: destResults.compactMap(\.mhlPath).first,
-            wasVerified: verifyMode == .paranoid && failedCount == 0
+            wasVerified: verifyMode != .off && failedCount == 0
         )
         result.destinationResults = destResults
         result.runPlan = await copier.runPlan

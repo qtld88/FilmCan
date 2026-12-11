@@ -206,6 +206,23 @@ final class ExplodeFanOutResultTests: XCTestCase {
         XCTAssertEqual(drs.map(\.success), [true, false])
     }
 
+    /// Owner decision 2026-12-11: Fast reads the destination back too, so it counts
+    /// as verified; Off never does.
+    func test_explode_wasVerified_fastYes_offNo() {
+        func exploded(_ mode: VerifyMode) -> TransferResult {
+            var dr = DestResult(destinationPath: "/Volumes/A", displayName: "A")
+            dr.success = true
+            dr.verifyMode = mode
+            var fanOut = TransferResult(configurationName: "M", destination: "/Volumes/A",
+                                        startTime: Date(), endTime: Date(), success: true)
+            fanOut.destinationResults = [dr]
+            return TransferViewModel().explodeFanOutResult(fanOut, configName: "M")[0]
+        }
+        XCTAssertTrue(exploded(.fast).wasVerified)
+        XCTAssertTrue(exploded(.paranoid).wasVerified)
+        XCTAssertFalse(exploded(.off).wasVerified)
+    }
+
     func test_explode_totalBytesIsPlannedTotal() {
         let vm = TransferViewModel()
         var dr = DestResult(destinationPath: "/Volumes/A", displayName: "A")

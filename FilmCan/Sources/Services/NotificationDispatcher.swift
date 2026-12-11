@@ -109,7 +109,8 @@ enum NotificationDispatcher {
                             "bytesTransferred": r.bytesTransferred,
                             "filesTransferred": r.filesTransferred,
                             "errorMessage": r.errorMessage ?? "",
-                            "wasVerified": r.wasVerified
+                            "wasVerified": r.wasVerified,
+                            "verifyMode": r.destinationResults.first?.verifyMode.rawValue ?? ""
                         ] as [String: Any]
                     }
                 ]

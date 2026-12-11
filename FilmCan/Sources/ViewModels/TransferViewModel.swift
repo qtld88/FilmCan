@@ -1048,7 +1048,8 @@ class TransferViewModel: ObservableObject {
                 filesSkipped: dr.filesSkipped,
                 errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? "Failed"],
                 hashListPath: dr.mhlPath,
-                wasVerified: dr.success && dr.verifyMode == .paranoid
+                // Fast and Paranoid both read every destination file back from disk.
+                wasVerified: dr.success && dr.verifyMode != .off
             )
             // Truthful "transferred items" list: exactly the files copied this run,
             // not the (cumulative) hash list which also carries forward prior entries.
