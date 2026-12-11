@@ -26,6 +26,9 @@ struct FlowLinkView: View {
     private let barWidth: CGFloat = 8
     private let barHeight: CGFloat = 86
     private let barGap: CGFloat = 6
+
+    /// Pointer over the bars or ribbons, in the view's space: shows the colour key at once.
+    @State private var hoverPoint: CGPoint?
     
     init(
         sources: [FlowNode],
@@ -50,11 +53,48 @@ struct FlowLinkView: View {
                 Canvas { context, size in
                     drawFlow(context: context, size: size, layout: layout)
                 }
-                    .allowsHitTesting(false)
+                .allowsHitTesting(false)
                 capacityBarsAnchor(layout: layout)
                     .allowsHitTesting(false)
-                barHoverTargets(layout: layout)
+                legendHoverTarget(layout: layout)
+                if let point = hoverPoint {
+                    // Zero-size anchor at the pointer; the key hangs below it, centred.
+                    Color.clear
+                        .frame(width: 1, height: 1)
+                        .overlay(alignment: .top) {
+                            FlowColorKey()
+                                .fixedSize()
+                                .offset(y: 18)
+                        }
+                        .position(point)
+                        .allowsHitTesting(false)
+                }
             }
+            .coordinateSpace(name: Self.hoverSpace)
+        }
+    }
+
+    private static let hoverSpace = "FlowLinkHover"
+
+    /// One target over the bars and the ribbons between them. A custom key instead of
+    /// `.help`: the system tooltip waits about a second, this one shows at once.
+    @ViewBuilder
+    private func legendHoverTarget(layout: FlowLayout) -> some View {
+        if let rect = capacityBarsRect(layout: layout)?.insetBy(dx: -6, dy: -6) {
+            // Not Color.clear: a fully clear view gets no hover area on macOS.
+            Rectangle()
+                .fill(Color.black.opacity(0.001))
+                .frame(width: rect.width, height: rect.height)
+                .contentShape(Rectangle())
+                .onContinuousHover(coordinateSpace: .named(Self.hoverSpace)) { phase in
+                    switch phase {
+                    case .active(let point): hoverPoint = point
+                    case .ended: hoverPoint = nil
+                    }
+                }
+                .accessibilityElement()
+                .accessibilityLabel(FlowColorKey.accessibilityText)
+                .position(x: rect.midX, y: rect.midY)
         }
     }
     
@@ -153,8 +193,6 @@ struct FlowLinkView: View {
         let freePercent: Int
         let backupOfUsedPercent: Int?
         let driveName: String
-        /// Hover text: the bar's segments in bytes, same words as the Save To legend.
-        let legend: String
 
         /// Where the ribbons attach: already there + to copy.
         var copyHeight: CGFloat { heldHeight + backupHeight }
@@ -202,13 +240,7 @@ struct FlowLinkView: View {
             freeRatio: freeRatio,
             backupColor: FilmCanTheme.brandGreen,
             backupOfUsedPercent: backupOfUsedPercent,
-            driveName: node.name,
-            legend: Self.legend(name: node.name, parts: [
-                ("used by other files", otherUsed),
-                ("already on every drive", heldBytes),
-                (heldBytes > 0 ? "still to copy" : "to copy", copyBytes - heldBytes),
-                ("free", freeBytes)
-            ], keepZero: heldBytes > 0 ? [] : ["to copy"])
+            driveName: node.name
         )
     }
 
@@ -254,22 +286,8 @@ struct FlowLinkView: View {
             freeRatio: freeRatio,
             backupColor: backupColor,
             backupOfUsedPercent: nil,
-            driveName: node.name,
-            legend: Self.legend(name: node.name, parts: [
-                ("used", usedOtherBytes),
-                ("already there", heldBytes),
-                ("to copy", toCopyBytes),
-                ("left", freeBytes)
-            ], keepZero: heldBytes > 0 ? [] : ["to copy"])
+            driveName: node.name
         )
-    }
-
-    /// "SHUTTLE_C" then one line per non-empty segment ("3,15 GB already there").
-    static func legend(name: String, parts: [(String, Int64)], keepZero: Set<String> = []) -> String {
-        let lines = parts
-            .filter { $0.1 > 0 || keepZero.contains($0.0) }
-            .map { "\(FilmCanFormatters.bytes($0.1)) \($0.0)" }
-        return ([name] + lines).joined(separator: "\n")
     }
 
     private func makeDiskBarInfo(
@@ -282,8 +300,7 @@ struct FlowLinkView: View {
         freeRatio: CGFloat,
         backupColor: Color,
         backupOfUsedPercent: Int?,
-        driveName: String,
-        legend: String
+        driveName: String
     ) -> DiskBarInfo {
         let rect = barRect(centerY: centerY, height: barHeight, width: barWidth, containerHeight: height, x: x)
         let totalHeight = rect.height
@@ -324,8 +341,7 @@ struct FlowLinkView: View {
             backupPercent: backupPercent,
             freePercent: freePercent,
             backupOfUsedPercent: backupOfUsedPercent,
-            driveName: driveName,
-            legend: legend
+            driveName: driveName
         )
     }
 
@@ -431,23 +447,6 @@ struct FlowLinkView: View {
             sourceCount: sourceCount,
             destinationCount: destinationCount
         )
-    }
-
-    /// Invisible, wider-than-the-bar targets that show each bar's legend on hover.
-    private func barHoverTargets(layout: FlowLayout) -> some View {
-        let bars = layout.sourceBarList + layout.destinationBarList
-        return ForEach(bars.indices, id: \.self) { index in
-            let info = bars[index].1
-            // Not Color.clear: a clear view gets no tooltip area on macOS.
-            Rectangle()
-                .fill(Color.black.opacity(0.001))
-                .frame(width: info.rect.width + 12, height: info.rect.height)
-                .contentShape(Rectangle())
-                .help(info.legend)
-                .accessibilityElement()
-                .accessibilityLabel(info.legend)
-                .position(x: info.rect.midX, y: info.rect.midY)
-        }
     }
 
     @ViewBuilder
@@ -568,5 +567,64 @@ private extension Array {
     subscript(safe index: Int) -> Element? {
         guard index >= 0, index < count else { return nil }
         return self[index]
+    }
+}
+
+/// Colour key of the flow bars and ribbons: what solid, striped and grey mean.
+struct FlowColorKey: View {
+    static let accessibilityText = "Grey: used by other files. Solid green: already on the drive. "
+        + "Striped: to copy, green fits, orange tight, red not enough space. Dark: free."
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            row(label: "Used by other files") { solid(FCCapacity.used) }
+            row(label: "Already on the drive") { solid(FCCapacity.alreadyThere) }
+            row(label: "To copy", detail: "green fits · orange tight · red too big") {
+                HStack(spacing: 2) {
+                    striped(FilmCanTheme.brandGreen)
+                    striped(FilmCanTheme.brandOrange)
+                    striped(FilmCanTheme.brandRed)
+                }
+            }
+            row(label: "Free") {
+                solid(FCCapacity.free)
+                    .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color.white.opacity(0.25), lineWidth: 1))
+            }
+        }
+        .font(.system(size: 11))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color(nsColor: .windowBackgroundColor).opacity(0.97))
+                .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
+    }
+
+    private func row<S: View>(label: String, detail: String? = nil, @ViewBuilder swatch: () -> S) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            swatch()
+                .frame(width: 40, alignment: .leading)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label).foregroundStyle(.primary)
+                if let detail {
+                    Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func solid(_ color: Color) -> some View {
+        RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 12, height: 12)
+    }
+
+    private func striped(_ color: Color) -> some View {
+        Canvas { context, size in
+            FCCapacity.fillStripes(CGRect(origin: .zero, size: size), color: color, in: context)
+        }
+        .frame(width: 12, height: 12)
+        .clipShape(RoundedRectangle(cornerRadius: 2))
     }
 }
