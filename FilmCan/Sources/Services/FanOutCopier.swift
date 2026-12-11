@@ -850,6 +850,7 @@ actor FanOutCopier {
         finalizedBytesByDest.removeAll()
         copyDoneByDest.removeAll()
         combinedSamplesByDest.removeAll()
+        copySamplesByDest.removeAll()
         etaEmitByDest.removeAll()
         etaSmoothedThroughputByDest.removeAll()
 
@@ -2478,10 +2479,13 @@ actor FanOutCopier {
     //
     // Throughput is measured over a 30 s sliding window of combined work and then
     // EMA-smoothed (`emaThroughput`) so the displayed ETA stays stable and converges
-    // rather than oscillating. Displayed speed is the smoothed throughput ÷ verify
-    // factor (the effective copy rate, which predicts the verify slowdown).
+    // rather than oscillating. While copying, the displayed speed is the measured copy rate
+    // (`displayedSpeed`); in the verify tail it is the read rate.
     private var copyDoneByDest: [String: Int64] = [:]
     private var combinedSamplesByDest: [String: [(t: Date, done: Int64)]] = [:]
+    /// Copy-only progress samples per dest, for the displayed speed while copying.
+    private var copySamplesByDest: [String: [(t: Date, done: Int64)]] = [:]
+    private let copySpeedWindow: TimeInterval = 10.0
     private var etaEmitByDest: [String: (t: Date, speed: Double, eta: TimeInterval?)] = [:]
     /// EMA-smoothed combined throughput (bytes/sec) per dest, feeding the ETA.
     private var etaSmoothedThroughputByDest: [String: Double] = [:]
@@ -2519,6 +2523,13 @@ actor FanOutCopier {
             samples.removeFirst(keepFrom)
         }
         combinedSamplesByDest[destPath] = samples
+        var copySamples = copySamplesByDest[destPath] ?? []
+        copySamples.append((now, copyDone))
+        let copyCutoff = now.addingTimeInterval(-copySpeedWindow)
+        if let keepFrom = copySamples.firstIndex(where: { $0.t >= copyCutoff }), keepFrom > 0 {
+            copySamples.removeFirst(keepFrom)
+        }
+        copySamplesByDest[destPath] = copySamples
 
         let elapsed = now.timeIntervalSince(jobStart)
         guard elapsed >= etaMinElapsed, combinedDone > 0, combinedTotal > 0, copyTotal > 0
@@ -2545,12 +2556,33 @@ actor FanOutCopier {
         etaSmoothedThroughputByDest[destPath] = smoothed
 
         let inVerifyTail = verifyMode != .off && copyDone >= copyTotal
-        let result = Self.computeCombinedSpeedETA(
+        let combined = Self.computeCombinedSpeedETA(
             combinedDone: combinedDone, combinedTotal: combinedTotal,
             copyTotal: copyTotal, throughput: smoothed,
             verifyTailReadPasses: inVerifyTail ? (verifyMode == .paranoid ? 2 : 1) : nil)
-        etaEmitByDest[destPath] = (now, result.speed, result.eta)
-        return result
+        let speed = Self.displayedSpeed(
+            combinedSpeed: combined.speed,
+            copyRate: inVerifyTail ? nil : Self.windowedRate(copySamples, now: now))
+        etaEmitByDest[destPath] = (now, speed, combined.eta)
+        return (speed, combined.eta)
+    }
+
+    /// Bytes per second across a sample window, or nil before it spans 0.5 s.
+    static func windowedRate(_ samples: [(t: Date, done: Int64)], now: Date) -> Double? {
+        guard let oldest = samples.first, let newest = samples.last else { return nil }
+        let dt = now.timeIntervalSince(oldest.t)
+        guard dt >= 0.5 else { return nil }
+        return Double(max(0, newest.done - oldest.done)) / dt
+    }
+
+    /// QA 2026-12-10 G2/#4: while copying, the readout showed combined throughput ÷ 2,
+    /// which is half the real rate whenever verify has not started yet (one big clip
+    /// is re-read only once fully copied) and climbed slowly through the cautious
+    /// average. The speed shown while copying is now the measured copy rate; the
+    /// ETA still counts the verify pass.
+    static func displayedSpeed(combinedSpeed: Double, copyRate: Double?) -> Double {
+        guard let copyRate, copyRate > 0 else { return combinedSpeed }
+        return copyRate
     }
 
     /// Combined copy+verify work for the ETA model. Fast and Paranoid both run a
