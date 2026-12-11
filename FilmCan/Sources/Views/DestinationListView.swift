@@ -760,15 +760,15 @@ struct DestinationListView: View {
         return HStack(spacing: 10) {
             legendItem(info.usedColor, "\(FilmCanFormatters.bytes(info.usedOtherBytes)) used")
             if info.heldBytes > 0 {
-                legendItem(info.heldColor, "\(FilmCanFormatters.bytes(info.heldBytes)) already there")
-            }
-            if showsToCopy {
                 HStack(spacing: 4) {
-                    StripedDot(color: info.backupSegmentColor).frame(width: 6, height: 6)
-                    Text("\(FilmCanFormatters.bytes(info.toCopyBytes)) to copy")
+                    StripedDot(color: info.heldColor).frame(width: 6, height: 6)
+                    Text("\(FilmCanFormatters.bytes(info.heldBytes)) already there")
                         .font(FCType.meta)
                         .foregroundColor(FilmCanTheme.textSecondary)
                 }
+            }
+            if showsToCopy {
+                legendItem(info.backupSegmentColor, "\(FilmCanFormatters.bytes(info.toCopyBytes)) to copy")
             }
             legendItem(info.freeColor, "\(FilmCanFormatters.bytes(info.freeAfterBytes)) left")
         }

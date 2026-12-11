@@ -85,10 +85,10 @@ struct DriveCapacityBar: View {
                         Rectangle()
                             .fill(info.usedColor)
                             .frame(width: geo.size.width * info.usedRatio)
-                        Rectangle()
-                            .fill(info.heldColor)
+                        StripedFill(color: info.heldColor)
                             .frame(width: geo.size.width * info.heldRatio)
-                        StripedFill(color: info.backupSegmentColor)
+                        Rectangle()
+                            .fill(info.backupSegmentColor)
                             .frame(width: geo.size.width * info.backupRatio)
                         Rectangle()
                             .fill(info.freeColor)
@@ -96,7 +96,8 @@ struct DriveCapacityBar: View {
                     }
                     .animation(.easeInOut(duration: 0.5), value: requiredBytes)
                 } else {
-                    StripedFill(color: info.backupSegmentColor)
+                    Rectangle()
+                        .fill(info.backupSegmentColor)
                         .frame(width: geo.size.width * min(1.0, info.ratioToAvailable ?? 0))
                         .animation(.easeInOut(duration: 0.5), value: requiredBytes)
                 }
@@ -112,7 +113,7 @@ struct DriveCapacityBar: View {
     }
 }
 
-/// Bytes still to write: stripes in the space verdict colour (see `FCCapacity`).
+/// Bytes of this job already on the drive: stripes (see `FCCapacity`).
 struct StripedFill: View {
     let color: Color
 
@@ -123,7 +124,7 @@ struct StripedFill: View {
     }
 }
 
-/// Legend dot for "to copy": a striped swatch, matching the bar.
+/// Legend dot for "already there": a striped swatch, matching the bar.
 struct StripedDot: View {
     let color: Color
 

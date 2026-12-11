@@ -29,6 +29,9 @@ struct FlowLinkView: View {
 
     /// Pointer over the bars or ribbons, in the view's space: shows the colour key at once.
     @State private var hoverPoint: CGPoint?
+    @State private var showsKey = false
+    @State private var keyDelay: Task<Void, Never>?
+    private static let keyDelayNanoseconds: UInt64 = 300_000_000
     
     init(
         sources: [FlowNode],
@@ -57,12 +60,13 @@ struct FlowLinkView: View {
                 capacityBarsAnchor(layout: layout)
                     .allowsHitTesting(false)
                 legendHoverTarget(layout: layout)
-                if let point = hoverPoint {
+                if showsKey, let point = hoverPoint {
                     // Zero-size anchor at the pointer; the key hangs below it, centred.
                     Color.clear
                         .frame(width: 1, height: 1)
                         .overlay(alignment: .top) {
-                            FlowColorKey()
+                            FlowColorKey(title: hoveredBar(at: point, layout: layout)?.driveName,
+                                         bytes: hoveredBar(at: point, layout: layout)?.bytes)
                                 .fixedSize()
                                 .offset(y: 18)
                         }
@@ -76,6 +80,14 @@ struct FlowLinkView: View {
 
     private static let hoverSpace = "FlowLinkHover"
 
+    /// The bar the key describes: left half of the diagram → nearest card bar,
+    /// right half → nearest drive bar (ribbons included), by height.
+    private func hoveredBar(at point: CGPoint, layout: FlowLayout) -> DiskBarInfo? {
+        let midX = (layout.startX + layout.endX) / 2
+        let bars = point.x < midX ? layout.sourceBarList : layout.destinationBarList
+        return bars.map(\.1).min { abs($0.rect.midY - point.y) < abs($1.rect.midY - point.y) }
+    }
+
     /// One target over the bars and the ribbons between them. A custom key instead of
     /// `.help`: the system tooltip waits about a second, this one shows at once.
     @ViewBuilder
@@ -88,8 +100,21 @@ struct FlowLinkView: View {
                 .contentShape(Rectangle())
                 .onContinuousHover(coordinateSpace: .named(Self.hoverSpace)) { phase in
                     switch phase {
-                    case .active(let point): hoverPoint = point
-                    case .ended: hoverPoint = nil
+                    case .active(let point):
+                        hoverPoint = point
+                        if !showsKey, keyDelay == nil {
+                            keyDelay = Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: Self.keyDelayNanoseconds)
+                                guard !Task.isCancelled else { return }
+                                showsKey = true
+                                keyDelay = nil
+                            }
+                        }
+                    case .ended:
+                        keyDelay?.cancel()
+                        keyDelay = nil
+                        showsKey = false
+                        hoverPoint = nil
                     }
                 }
                 .accessibilityElement()
@@ -178,9 +203,9 @@ struct FlowLinkView: View {
     private struct DiskBarInfo {
         let rect: CGRect
         let usedHeight: CGFloat
-        /// Part of this job already on the drive: solid, between used and to copy.
+        /// Part of this job already on the drive: striped, between used and to copy.
         let heldHeight: CGFloat
-        /// Part still to copy: striped in `backupColor`.
+        /// Part still to copy: solid in `backupColor`.
         let backupHeight: CGFloat
         let freeHeight: CGFloat
         let usedColor: Color
@@ -193,6 +218,8 @@ struct FlowLinkView: View {
         let freePercent: Int
         let backupOfUsedPercent: Int?
         let driveName: String
+        /// Byte counts behind the segments, for the hover key.
+        var bytes = FlowColorKey.Bytes()
 
         /// Where the ribbons attach: already there + to copy.
         var copyHeight: CGFloat { heldHeight + backupHeight }
@@ -230,7 +257,7 @@ struct FlowLinkView: View {
         } else {
             backupOfUsedPercent = nil
         }
-        return makeDiskBarInfo(
+        var info = makeDiskBarInfo(
             centerY: centerY,
             x: x,
             height: height,
@@ -242,6 +269,9 @@ struct FlowLinkView: View {
             backupOfUsedPercent: backupOfUsedPercent,
             driveName: node.name
         )
+        info.bytes = FlowColorKey.Bytes(used: otherUsed, held: heldBytes,
+                                        toCopy: copyBytes - heldBytes, free: freeBytes)
+        return info
     }
 
     private func diskBarInfoForDestination(node: FlowNode, centerY: CGFloat, x: CGFloat, height: CGFloat) -> DiskBarInfo? {
@@ -276,7 +306,7 @@ struct FlowLinkView: View {
             alreadyStored: false
         )
 
-        return makeDiskBarInfo(
+        var info = makeDiskBarInfo(
             centerY: centerY,
             x: x,
             height: height,
@@ -288,6 +318,9 @@ struct FlowLinkView: View {
             backupOfUsedPercent: nil,
             driveName: node.name
         )
+        info.bytes = FlowColorKey.Bytes(used: usedOtherBytes, held: heldBytes,
+                                        toCopy: toCopyBytes, free: freeBytes)
+        return info
     }
 
     private func makeDiskBarInfo(
@@ -371,12 +404,12 @@ struct FlowLinkView: View {
             }
             if info.backupHeight > 0 {
                 let backupRect = CGRect(x: rect.minX, y: cursor, width: rect.width, height: info.backupHeight)
-                FCCapacity.fillStripes(backupRect, color: info.backupColor, in: layer)
+                layer.fill(Path(backupRect), with: .color(info.backupColor))
                 cursor += info.backupHeight
             }
             if info.heldHeight > 0 {
                 let heldRect = CGRect(x: rect.minX, y: cursor, width: rect.width, height: info.heldHeight)
-                layer.fill(Path(heldRect), with: .color(info.heldColor))
+                FCCapacity.fillStripes(heldRect, color: info.heldColor, in: layer)
                 cursor += info.heldHeight
             }
             if info.usedHeight > 0 {
@@ -534,7 +567,7 @@ struct FlowLinkView: View {
                 let endY = stackedEnd ?? layout.destinationBars[destination.id]?.backupCenterY ?? fallbackEnd
 
                 // Two bands, both ends split the same way as the bars they meet:
-                // to copy (striped, verdict colour) above, already there (solid) below.
+                // to copy (solid, verdict colour) above, already there (striped) below.
                 let destHeld = layout.destinationBars[destination.id]?.heldFraction ?? 0
                 let sTop = startY - sourceThickness / 2
                 let sBottom = startY + sourceThickness / 2
@@ -547,15 +580,15 @@ struct FlowLinkView: View {
                 if sSplit - sTop > 0.1 || eSplit - eTop > 0.1 {
                     let band = flowBand(startX: layout.startX, startTop: sTop, startBottom: sSplit,
                                         endX: layout.endX, endTop: eTop, endBottom: eSplit)
-                    context.drawLayer { layer in
-                        layer.clip(to: band)
-                        FCCapacity.fillStripes(clippedTo: band.boundingRect, color: color, layer: layer)
-                    }
+                    context.fill(band, with: .color(color))
                 }
                 if sBottom - sSplit > 0.1 || eBottom - eSplit > 0.1 {
                     let band = flowBand(startX: layout.startX, startTop: sSplit, startBottom: sBottom,
                                         endX: layout.endX, endTop: eSplit, endBottom: eBottom)
-                    context.fill(band, with: .color(FCCapacity.alreadyThere))
+                    context.drawLayer { layer in
+                        layer.clip(to: band)
+                        FCCapacity.fillStripes(clippedTo: band.boundingRect, color: FCCapacity.alreadyThere, layer: layer)
+                    }
                 }
             }
         }
@@ -570,23 +603,36 @@ private extension Array {
     }
 }
 
-/// Colour key of the flow bars and ribbons: what solid, striped and grey mean.
+/// Colour key of the flow bars and ribbons, with the hovered bar's bytes in front.
 struct FlowColorKey: View {
-    static let accessibilityText = "Grey: used by other files. Solid green: already on the drive. "
-        + "Striped: to copy, green fits, orange tight, red not enough space. Dark: free."
+    struct Bytes {
+        var used: Int64 = 0
+        var held: Int64 = 0
+        var toCopy: Int64 = 0
+        var free: Int64 = 0
+    }
+
+    var title: String? = nil
+    var bytes: Bytes? = nil
+
+    static let accessibilityText = "Grey: used by other files. Striped green: already on the drive. "
+        + "Solid: to copy, green fits, orange tight, red not enough space. Dark: free."
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            row(label: "Used by other files") { solid(FCCapacity.used) }
-            row(label: "Already on the drive") { solid(FCCapacity.alreadyThere) }
-            row(label: "To copy", detail: "green fits · orange tight · red too big") {
+            if let title {
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.primary)
+            }
+            row(label: "Used by other files", amount: bytes?.used) { solid(FCCapacity.used) }
+            row(label: "Already on the drive", amount: bytes?.held) { striped(FCCapacity.alreadyThere) }
+            row(label: "To copy", amount: bytes?.toCopy, detail: "green fits · orange tight · red too big") {
                 HStack(spacing: 2) {
-                    striped(FilmCanTheme.brandGreen)
-                    striped(FilmCanTheme.brandOrange)
-                    striped(FilmCanTheme.brandRed)
+                    solid(FilmCanTheme.brandGreen)
+                    solid(FilmCanTheme.brandOrange)
+                    solid(FilmCanTheme.brandRed)
                 }
             }
-            row(label: "Free") {
+            row(label: "Free", amount: bytes?.free) {
                 solid(FCCapacity.free)
                     .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color.white.opacity(0.25), lineWidth: 1))
             }
@@ -602,13 +648,19 @@ struct FlowColorKey: View {
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
     }
 
-    private func row<S: View>(label: String, detail: String? = nil, @ViewBuilder swatch: () -> S) -> some View {
+    private func row<S: View>(label: String, amount: Int64? = nil, detail: String? = nil,
+                              @ViewBuilder swatch: () -> S) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             swatch()
                 .frame(width: 40, alignment: .leading)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
             VStack(alignment: .leading, spacing: 1) {
-                Text(label).foregroundStyle(.primary)
+                if let amount {
+                    (Text(FilmCanFormatters.bytes(amount)).fontWeight(.semibold) + Text(" " + label.lowercased()))
+                        .foregroundStyle(.primary)
+                } else {
+                    Text(label).foregroundStyle(.primary)
+                }
                 if let detail {
                     Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
                 }

@@ -176,11 +176,7 @@ struct QuickCopySetupView: View {
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
                 legendItem(info.usedColor, "\(FilmCanFormatters.bytes(used)) used")
-                HStack(spacing: 4) {
-                    StripedDot(color: info.backupSegmentColor).frame(width: 6, height: 6)
-                    Text("\(FilmCanFormatters.bytes(toCopy)) to copy")
-                        .font(FCType.meta).foregroundColor(FilmCanTheme.textTertiary)
-                }
+                legendItem(info.backupSegmentColor, "\(FilmCanFormatters.bytes(toCopy)) to copy")
                 legendItem(info.freeColor, "\(FilmCanFormatters.bytes(max(free - toCopy, 0))) left")
             }
             if info.notEnoughSpace {

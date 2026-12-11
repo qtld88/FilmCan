@@ -106,12 +106,12 @@ enum FCCapacity {
     static let free = track
     static let used = Color(hex: 0x8A8A8E)
     static let toCopyOpacity = 0.6
-    /// Bytes of this job already verified on the drive: solid, they are real data.
+    /// Bytes of this job already verified on the drive: striped green.
     static let alreadyThere = FilmCanTheme.brandGreen
 
-    /// "To copy" is striped (planned bytes, not on the drive yet) in the space verdict
-    /// colour; "already there" is solid. Same pattern in the Save To bar, the flow
-    /// ribbons and the vertical drive bars.
+    /// "Already there" is striped green; "to copy" is solid in the space verdict
+    /// colour. Same pattern in the Save To bar, the flow ribbons and the vertical
+    /// drive bars.
     static func fillStripes(_ rect: CGRect, color: Color, in context: GraphicsContext) {
         guard rect.width > 0, rect.height > 0 else { return }
         context.drawLayer { layer in
