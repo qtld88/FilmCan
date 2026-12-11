@@ -16,7 +16,7 @@ struct DestResultRow: View {
                 HStack(spacing: 8) {
                     Text(ByteCountFormatter.string(fromByteCount: result.bytesTransferred, countStyle: .file))
                     Text("•")
-                    Text("\(result.filesTransferred) files")
+                    Text(UIStrings.files(result.filesTransferred))
                     if result.filesSkipped > 0 {
                         Text("•")
                         Text("\(result.filesSkipped) skipped")

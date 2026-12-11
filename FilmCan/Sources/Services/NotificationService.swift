@@ -105,7 +105,7 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         if result.success {
             notify(
                 title: "Backup Complete",
-                body: "\(result.configurationName): \(summary.filesTransferred) files transferred"
+                body: "\(result.configurationName): \(UIStrings.files(summary.filesTransferred)) transferred"
             )
         } else {
             notify(

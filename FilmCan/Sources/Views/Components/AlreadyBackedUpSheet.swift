@@ -29,8 +29,20 @@ struct AlreadyBackedUpSheet: View {
     @State private var verifying = false
     @State private var result: (total: Int, missing: Int, mismatched: Int)?
 
-    private var destNames: String {
-        info.destinations.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+    private var destNames: String { Self.destinationNames(info.destinations) }
+
+    /// Drive names ("SSD_A, SSD_B"), not the last folder of each path, which read as
+    /// a list of movie folders (QA #20). Two destinations on one drive add the folder.
+    static func destinationNames(_ paths: [String]) -> String {
+        let drives = paths.map { path in
+            DriveUtilities.volumeRootPath(for: path).map { ($0 as NSString).lastPathComponent }
+                ?? (path as NSString).lastPathComponent
+        }
+        return zip(paths, drives).map { path, drive in
+            let folder = (path as NSString).lastPathComponent
+            let shared = drives.filter { $0 == drive }.count > 1
+            return shared && folder != drive ? "\(drive)/\(folder)" : drive
+        }.joined(separator: ", ")
     }
 
     var body: some View {

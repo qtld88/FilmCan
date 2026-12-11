@@ -27,7 +27,7 @@ struct DryRunSheet: View {
                         Text("Source: \(report.sourceName)")
                             .font(.headline)
                     }
-                    Text("\(report.totalFiles) files  •  \(ByteCountFormatter.string(fromByteCount: report.totalBytes, countStyle: .file))")
+                    Text("\(UIStrings.files(report.totalFiles))  •  \(ByteCountFormatter.string(fromByteCount: report.totalBytes, countStyle: .file))")
                         .foregroundColor(.secondary)
 
                     Divider()

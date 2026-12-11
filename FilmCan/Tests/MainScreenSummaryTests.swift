@@ -187,3 +187,20 @@ final class ShootDayHeaderTests: XCTestCase {
         XCTAssertEqual(vm.config.day, "Day02")
     }
 }
+
+/// QA 2026-12-10 #20: "1 files", and destination folders read as drive names.
+final class ResultWordingTests: XCTestCase {
+    func test_fileCount_singularAndPlural() {
+        XCTAssertEqual(UIStrings.files(1), "1 file")
+        XCTAssertEqual(UIStrings.files(0), "0 files")
+        XCTAssertEqual(UIStrings.files(3), "3 files")
+    }
+
+    func test_alreadyBackedUp_namesDrives_addsFolderOnlyWhenADriveRepeats() {
+        XCTAssertEqual(AlreadyBackedUpSheet.destinationNames(["/Volumes/SSD_A/m16", "/Volumes/SSD_B/m16"]),
+                       "SSD_A, SSD_B")
+        XCTAssertEqual(AlreadyBackedUpSheet.destinationNames(["/Volumes/SSD_A/m16", "/Volumes/SSD_A/m17"]),
+                       "SSD_A/m16, SSD_A/m17")
+        XCTAssertEqual(AlreadyBackedUpSheet.destinationNames(["/Users/me/Backups"]), "Backups")
+    }
+}

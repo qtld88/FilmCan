@@ -80,7 +80,7 @@ enum NotificationSummaryBuilder {
         }
 
         let title = "\(sourceName)'s backup for \(config.name): \(backupStatus)"
-        let body = "\(bytesText) (\(totalFiles) files) from \(sourceName) has been \(backupAction) to \(destinationName) in \(durationText)."
+        let body = "\(bytesText) (\(UIStrings.files(totalFiles))) from \(sourceName) has been \(backupAction) to \(destinationName) in \(durationText)."
 
         let sourcesText = Self.formatQuotedList([source])
         let destinationsText = Self.formatQuotedList(config.destinationPaths)
