@@ -335,6 +335,29 @@ Commit `fix(text): drive names in "already backed up", singular "file"`.
 3. **Design:** editor space check for a partly backed-up destination (#8 resume) needs post-resume bytes per destination.
 4. **Follow-ups:** verified destinations are keyed by path, not volume UUID (a different drive mounted at the same path in one session counts as holding the backup), and the pre-run space check skips them even when the card gained files (the engine pre-flight still stops the run); `ascmhl` source folder collision, duplicate-card sheet wording, killed run leaves no history, Sparkle App Management error text, About donation row, Movie settings overlap at 900 px, `package_release.sh` should refuse a `project.yml` newer than the pbxproj.
 
+## Tier C2 — owner decisions of 2026-12-11
+
+Decided with the owner after the first pass. Engine facts from the design read (FO = `Sources/Services/FanOutCopier.swift`): a file that fails verify is deleted today (FO ~2214 stream mismatch, ~2411 re-read mismatch, ~2416 re-read nil; ~2288 and ~2306 are source-side and stay deletes); Stop already drops queued verifies at `verifySource` entry, the long wait is the in-flight `rereadHashDetached` that never checks cancellation; Off writes a normal-looking MHL plus `.filmcan/unverified.json`.
+
+### C2.1 Quarantine instead of delete on a failed destination verify (#12)
+Keep finalize-then-verify. At the three destination-side sites rename the file to `<name>.filmcan-unverified` (best-effort, silent when the drive is gone), adopted pre-existing files included. Never on user cancel or Stop Now: an abandoned re-read throws its own error routed to `cancelledDestPaths`. A later verified copy removes the stale quarantine. Report/catalog walkers skip the suffix. Tests: Fast + Paranoid with `_testForceDestReadHashNil`, resume recopies and cleans, source-corruption path leaves neither.
+
+### C2.2 Stop drains, Stop Now abandons (#6b)
+First Stop stops copying but lets the verify lane finish and manifest the files already copied (`shouldAbandon` replaces `shouldCancel` at the verify entry). UI: "Checking N files before stopping…" (N = pending verify count, max over destinations) and a "Stop Now" button; same in Quick Copy. Stop Now makes `rereadHashDetached` / `rereadHash` and the settle sleep throw; abandoned files keep their final name, stay out of the manifest (partial), out of `verifiedSourcePaths`; resume re-verifies them through the unmanifested-homonym hash compare.
+
+### C2.3 Verification Off keeps its MHL, marked unverified (#16)
+Writers created for an Off destination render `<!-- filmcan:unverified reason="…" -->` in `processinfo` (ASC MHL; same comment in the simple list). Ledger unchanged. Checklist row #16 says so.
+
+### C2.4 `wasVerified` = Fast or Paranoid
+`TransferViewModel.explodeFanOutResult` and `CustomCopierService` use `verifyMode != .off`; webhook payload adds `verifyMode`. `CardSealServiceTests` expectation flips.
+
+### C2.5 Investigations (owner asked for them)
+- `refreshAllDriveData` on main every 6 s (0.2–3.6 s): measure, move blocking IOKit / statfs work off the main thread.
+- Speed readout under-reports (G2/#4): find the window/averaging, compare with bytes over wall time.
+
+### C2.6 Small follow-ups
+Source folder named `ascmhl` collision, duplicate-card sheet wording, killed run leaves no history, About row overflow, Movie settings overlap at 900 px. `package_release.sh` stale-project guard: done (6d30e3e).
+
 ## Manual gates to re-run after merge
 
 #3 (banner on exFAT), #8 + #9 + #10 (Retry panel, repair), #11 (partial MHL on failed dest), #12 (label), #17/#18 (no space popup), #20a, G7 (tab switch alerts, header menu).
