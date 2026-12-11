@@ -775,15 +775,18 @@ actor FanOutCopier {
                         rollFolder: rollFolder)
                 }
                 let writer: any MHLWriting
+                let unverifiedReason = Self.isVerifying(destCfg, config) ? nil : Self.offManifestNote
                 switch style {
                 case .ascMHL:
                     if isNetflix {
                         Self.scaffoldNetflixSiblings(destRoot: destCfg.destPath, rollFolder: rollFolder)
                     }
                     let ascDir = Self.ascMHLDir(rollFolder: rollFolder)
-                    writer = try ASCMHLWriter(ascmhlDir: ascDir, rollName: rootName)
+                    writer = try ASCMHLWriter(ascmhlDir: ascDir, rollName: rootName,
+                                              unverifiedReason: unverifiedReason)
                 case .simpleHidden:
-                    writer = try SimpleMHLWriter(destRoot: destCfg.destPath, rollName: rootName)
+                    writer = try SimpleMHLWriter(destRoot: destCfg.destPath, rollName: rootName,
+                                                 unverifiedReason: unverifiedReason)
                 }
                 byRoot[rootName] = writer
             }
@@ -1653,6 +1656,10 @@ actor FanOutCopier {
     }
 
     /// True when this destination checks what it writes (Fast or Paranoid).
+    /// Written into a Verification Off manifest (ASC MHL and simple list).
+    nonisolated static let offManifestNote =
+        "Verification Off: hashes computed while copying, files never read back"
+
     nonisolated static func isVerifying(_ dest: DestWriter.Config, _ config: Configuration) -> Bool {
         dest.verifyMode != .off && config.verifyMode != .off
     }

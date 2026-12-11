@@ -20,10 +20,14 @@ actor ASCMHLWriter: MHLWriting {
     private let creationDate: String
     /// Unchained FilmCan partial generations this one replaces (same number).
     private let supersededPartials: [URL]
+    /// Set for a Verification Off destination: the hashes were computed while copying
+    /// and no file was read back, which a plain MHL cannot say (QA #16).
+    private let unverifiedReason: String?
 
-    init(ascmhlDir: URL, rollName: String) throws {
+    init(ascmhlDir: URL, rollName: String, unverifiedReason: String? = nil) throws {
         self.ascmhlDir = ascmhlDir
         self.rollName = rollName
+        self.unverifiedReason = unverifiedReason
         // Do NOT create the ascmhl/ directory here — only when something is actually
         // written (render). A roll whose files aren't copied this run leaves no
         // empty ascmhl/ folder behind.
@@ -123,6 +127,9 @@ actor ASCMHLWriter: MHLWriting {
             xml += "    <process>in-place</process>\n"
             if let reason = partialReason {
                 xml += "    <!-- filmcan:partial reason=\"\(Self.esc(reason))\" -->\n"
+            }
+            if let reason = unverifiedReason {
+                xml += "    <!-- filmcan:unverified reason=\"\(Self.esc(reason))\" -->\n"
             }
             xml += "    <ignore>\n      <pattern>.DS_Store</pattern>\n      <pattern>ascmhl</pattern>\n    </ignore>\n"
             xml += "  </processinfo>\n"

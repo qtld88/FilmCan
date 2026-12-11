@@ -12,8 +12,11 @@ actor SimpleMHLWriter: MHLWriting {
     private var entries: [MHLEntry] = []
     private var indexByRelPath: [String: Int] = [:]
     private var finalized = false
+    /// Verification Off: see `ASCMHLWriter.unverifiedReason`.
+    private let unverifiedReason: String?
 
-    init(destRoot: String, rollName: String) throws {
+    init(destRoot: String, rollName: String, unverifiedReason: String? = nil) throws {
+        self.unverifiedReason = unverifiedReason
         // Directory is created lazily in render(), so a roll with nothing copied
         // this run leaves no hidden hash-list folder behind.
         let dir = URL(fileURLWithPath: destRoot)
@@ -74,6 +77,9 @@ actor SimpleMHLWriter: MHLWriting {
         ) {
             try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
             var xml = #"<?xml version="1.0" encoding="UTF-8"?>"# + "\n<hashlist>\n"
+            if let reason = unverifiedReason {
+                xml += "<!-- filmcan:unverified reason=\"\(Self.esc(reason))\" -->\n"
+            }
             for e in entries {
                 let mt = e.mtime.map { " mtime=\"\($0)\"" } ?? ""
                 xml += "<file name=\"\(Self.esc(e.relPath))\"\(mt)><hash>\(e.hash)</hash></file>\n"
