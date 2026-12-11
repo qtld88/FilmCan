@@ -2269,7 +2269,7 @@ actor FanOutCopier {
         for r in c.writerResults where r.success {
             if let dh = r.destHashFromStream, dh != c.verifiedSourceHash {
                 verifyFailed.insert(r.destPath)
-                try? fm.removeItem(atPath: r.writtenFilePath)
+                Self.quarantine(r.writtenFilePath)
             }
         }
 
@@ -2492,12 +2492,14 @@ actor FanOutCopier {
                     let hashMatchesExpected = hash == c.verifiedSourceHash
                     if let h = hash, h != c.verifiedSourceHash {
                         verifyFailed.insert(destPath)
-                        if let wp = writtenPathByDest[destPath] { try? fm.removeItem(atPath: wp) }
+                        if let wp = writtenPathByDest[destPath] { Self.quarantine(wp) }
                     } else if hash == nil {
-                        // nil hash (read failure or test seam): treat as verify failure,
-                        // delete the written file so the manifest is never poisoned.
+                        // nil hash (read failure, drive gone or test seam): a verify
+                        // failure. The file leaves its real name and the manifest.
                         verifyFailed.insert(destPath)
-                        if let wp = writtenPathByDest[destPath] { try? fm.removeItem(atPath: wp) }
+                        if let wp = writtenPathByDest[destPath] { Self.quarantine(wp) }
+                    } else if let wp = writtenPathByDest[destPath] {
+                        Self.removeStaleQuarantine(of: wp)
                     }
                     let verifyDestStatus: DestStatus
                     let newVerifiedBytes: Int64
@@ -2547,6 +2549,22 @@ actor FanOutCopier {
             sourceCorrupted: corrupted,
             cancelledDestPaths: stoppedMidFile.union(abandonedDests)
         )
+    }
+
+    /// Suffix of a destination file that failed verification: kept for the user,
+    /// never inscribed, never swept by `OrphanCleaner` (no `.filmcan-` prefix).
+    static let quarantineSuffix = ".filmcan-unverified"
+
+    /// Moves a file that failed its destination verification out of its real name.
+    /// Best-effort: when the drive is gone or the longer name exceeds NAME_MAX the
+    /// rename fails and the file simply stays; it is out of the manifest either way.
+    nonisolated static func quarantine(_ path: String) {
+        _ = Darwin.rename(path, path + quarantineSuffix)
+    }
+
+    /// A verified copy makes an earlier quarantined copy of the same file stale.
+    nonisolated static func removeStaleQuarantine(of path: String) {
+        _ = unlink(path + quarantineSuffix)
     }
 
     /// Outcome of one destination re-read in the verify lane.

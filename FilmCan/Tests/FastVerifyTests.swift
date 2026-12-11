@@ -32,6 +32,11 @@ final class FastVerifyTests: XCTestCase {
                        "fast verify must re-read the destination and fail on a bad read")
     }
 
+    func test_fast_failedDestRead_quarantinesFile_thenResumeRecopiesAndCleans() async throws {
+        guard XXH128StreamingHasher() != nil else { throw XCTSkip("no libxxhash") }
+        try await QuarantineHarness.assertFailedVerifyQuarantinesThenResumeCleans(mode: .fast)
+    }
+
     // MARK: - Paranoid settle before re-reading a drive that may ignore F_FULLFSYNC
 
     /// The wait counts from the moment the file was written (monotonic clock), not from
