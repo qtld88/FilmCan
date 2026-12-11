@@ -315,6 +315,7 @@ actor FanOutCopier {
         case destinationUnwritable(String)
         case duplicateSourceNames([String])
         case duplicateTargetPaths([String])
+        case sourceInHashListFolder([String])
         /// The user pressed Stop Now during a verification re-read.
         case verifyAbandoned
 
@@ -341,6 +342,8 @@ actor FanOutCopier {
                 return "Two or more sources resolve to the same destination folder: \(names.joined(separator: ", ")). Rename one so each lands in its own folder."
             case .duplicateTargetPaths(let names):
                 return "Two or more files would be copied to the same place: \(names.joined(separator: ", ")). Nothing was copied."
+            case .sourceInHashListFolder(let names):
+                return "These files would land in the folder where FilmCan keeps its checksum lists: \(names.joined(separator: ", ")). Put the \"ascmhl\" folder inside another folder and pick that one. Nothing was copied."
             case .verifyAbandoned:
                 return "Verification stopped by the user."
             }
@@ -1166,6 +1169,23 @@ actor FanOutCopier {
             }
             let clashes = TargetPathValidator.collisions(targets: targets, destRoot: dest.destPath)
             if !clashes.isEmpty { throw Error.duplicateTargetPaths(clashes) }
+
+            let writesASCMHL = config.organizationPreset?.name == OrganizationPreset.netflixIngestName
+                || config.hashListStyle == .ascMHL
+            guard writesASCMHL else { continue }
+            var rollFolderByRoot: [String: String] = [:]
+            let placed = zip(allPlannedFiles, targets).map { (f, t) -> (target: String, rollFolder: String) in
+                let rf = rollFolderByRoot[f.rootPath] ?? Self.resolveRollFolder(
+                    destRoot: dest.destPath, rootName: f.rootName, rootPath: f.rootPath,
+                    isDirectoryRoot: !f.relPath.isEmpty,
+                    preset: config.organizationPreset, copyFolderContents: config.copyFolderContents,
+                    date: jobStartTime, metadata: config.shootMetadata,
+                    mediaKind: mediaKind(forRoot: f.rootPath), rollNameIsAssigned: isAssignedRoll(f.rootPath))
+                rollFolderByRoot[f.rootPath] = rf
+                return (t.target, rf)
+            }
+            let inHashDir = TargetPathValidator.hashListFolderCollisions(targets: placed, destRoot: dest.destPath)
+            if !inHashDir.isEmpty { throw Error.sourceInHashListFolder(inHashDir) }
         }
 
         // Writability preflight: a destination that can't be written (disconnected

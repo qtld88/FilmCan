@@ -35,6 +35,29 @@ enum TargetPathValidator {
         return clashes.sorted()
     }
 
+    /// Rejects a planned file that would land in ANOTHER roll's `ascmhl/` folder, where
+    /// FilmCan writes that roll's checksum lists (e.g. a source folder named `ascmhl`
+    /// beside a loose clip whose roll folder is the destination root). A card's own
+    /// `ascmhl/` copied into its own roll folder is left alone.
+    static func hashListFolderCollisions(targets: [(target: String, rollFolder: String)],
+                                         destRoot: String) -> [String] {
+        // Not `standardizingPath`: it drops `/private` only for paths that already
+        // exist, so an existing roll folder and a not-yet-written target would differ.
+        func key(_ p: String) -> String {
+            URL(fileURLWithPath: p).standardized.path.precomposedStringWithCanonicalMapping.lowercased()
+        }
+        let hashDirs = Set(targets.map { key($0.rollFolder) + "/ascmhl/" })
+        var clashes = Set<String>()
+        for t in targets {
+            let ownDir = key(t.rollFolder) + "/ascmhl/"
+            let target = key(t.target)
+            if hashDirs.contains(where: { $0 != ownDir && target.hasPrefix($0) }) {
+                clashes.insert(display(t.target, destRoot: destRoot))
+            }
+        }
+        return clashes.sorted()
+    }
+
     private static func display(_ path: String, destRoot: String) -> String {
         let root = destRoot.hasSuffix("/") ? destRoot : destRoot + "/"
         return path.hasPrefix(root) ? String(path.dropFirst(root.count)) : path
