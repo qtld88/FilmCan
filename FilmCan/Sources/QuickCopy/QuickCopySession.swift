@@ -19,6 +19,8 @@ final class QuickCopySession: ObservableObject, Identifiable {
     @Published private(set) var phase: Phase = .setup
     /// Set when the user asked to stop; drives the "Stopping…" button state.
     @Published private(set) var stopRequested = false
+    /// Set by Stop Now: verification of the files already copied is dropped.
+    @Published private(set) var stopNowRequested = false
     /// Total bytes per selected item, filled in off the main thread.
     @Published private(set) var sizes: [String: Int64] = [:]
     /// Read on a timer, not on every redraw: free space includes purgeable space
@@ -208,6 +210,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         worker.alreadyBackedUp = nil
         worker.progress.resetProgress()
         stopRequested = false
+        stopNowRequested = false
         phase = .setup
         refreshCapacities()
     }
@@ -252,10 +255,19 @@ final class QuickCopySession: ObservableObject, Identifiable {
         }
     }
 
+    /// Stop Now, after Stop: drops the checks of files already copied. They stay
+    /// on the drive, out of the checksum list; the next run checks them.
+    func stopNow() {
+        guard stopRequested, isRunning else { return }
+        stopNowRequested = true
+        worker.abandonPendingVerification()
+    }
+
     private func reassertStop() -> Bool {
         guard phase == .running, !Task.isCancelled else { return false }
         if isRunning {
             worker.cancelAll()
+            if stopNowRequested { worker.abandonPendingVerification() }
             unblockPendingPrompts()
         }
         return true

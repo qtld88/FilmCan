@@ -642,6 +642,15 @@ struct DestinationListView: View {
         return (destinationRoot as NSString).appendingPathComponent(name)
     }
 
+    /// Shown after Stop. While copied files are still being checked, says how many.
+    static func stoppingMessage(pendingVerifyFiles: Int, destinationCount: Int) -> String {
+        if pendingVerifyFiles > 0 {
+            let files = pendingVerifyFiles == 1 ? "1 file" : "\(pendingVerifyFiles) files"
+            return "Checking \(files) before stopping…"
+        }
+        return destinationCount > 1 ? "Stopping the backups properly…" : "Stopping the backup properly…"
+    }
+
     private var transferControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             DriveFlushBanner(activeDests: progress.perDestProgress)
@@ -653,14 +662,22 @@ struct DestinationListView: View {
                 .tint(FilmCanTheme.dangerText)
                 .disabled(transferViewModel.isCancellingAll)
                 if transferViewModel.isCancellingAll, isActiveTransfer {
+                    let pending = progress.perDestProgress.map(\.pendingVerifyFiles).max() ?? 0
                     HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.small)
-                        Text(destinations.count > 1
-                             ? "Stopping the backups properly…"
-                             : "Stopping the backup properly…")
+                        Text(Self.stoppingMessage(pendingVerifyFiles: pending,
+                                                  destinationCount: destinations.count))
                             .font(FCType.metaStrong)
                             .foregroundColor(FilmCanTheme.textSecondary)
+                    }
+                    if pending > 0 {
+                        Button("Stop Now") {
+                            transferViewModel.abandonPendingVerification()
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(FilmCanTheme.dangerText)
+                        .help("Stop checking. Files not yet checked stay on the drive but are left out of the checksum list; the next backup checks them.")
                     }
                 }
                 Spacer()

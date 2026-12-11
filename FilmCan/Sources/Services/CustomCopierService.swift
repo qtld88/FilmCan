@@ -42,6 +42,11 @@ class CustomCopierService: ObservableObject, TransferService {
         cancellationState.update(isCancelled: true)
     }
 
+    func abandonVerification() {
+        cancel()
+        cancellationState.abandonVerification()
+    }
+
     func pause() {
         isPaused = true
         progress.isPaused = true
@@ -100,6 +105,7 @@ class CustomCopierService: ObservableObject, TransferService {
             reVerifyExistingOnResume: reVerifyExistingOnResume
         )
 
+        fanOutConfig.shouldAbandonVerify = { cancellationState.isAbandonedNow() }
         fanOutConfig.duplicatePolicy = duplicatePolicy
         fanOutConfig.duplicateCounterTemplate = duplicateCounterTemplate
         fanOutConfig.unreadableHandler = unreadableHandler

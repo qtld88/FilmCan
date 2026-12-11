@@ -92,6 +92,9 @@ class TransferViewModel: ObservableObject {
     private var currentService: TransferService? = nil
     private let isBackgroundWorker: Bool
     private var concurrentWorkers: [UUID: TransferViewModel] = [:]
+    /// Workers already stopped, possibly still draining their verify lane, so a
+    /// later Stop Now still reaches them.
+    private var drainingWorkers: [TransferViewModel] = []
     private var concurrentWorkerCancellables: [UUID: Set<AnyCancellable>] = [:]
 
     init(isBackgroundWorker: Bool = false) {
@@ -1399,6 +1402,8 @@ class TransferViewModel: ObservableObject {
             for worker in concurrentWorkers.values {
                 worker.cancelAll()
             }
+            drainingWorkers.removeAll { !$0.isTransferring }
+            drainingWorkers.append(contentsOf: concurrentWorkers.values)
             concurrentWorkers.removeAll()
             concurrentWorkerCancellables.values.forEach { set in
                 set.forEach { $0.cancel() }
@@ -1416,6 +1421,18 @@ class TransferViewModel: ObservableObject {
         duplicates.close()
     }
 
+    /// Stop Now, after Stop: drop the verification still running or queued. The
+    /// files it would have checked keep their names and stay out of the manifest.
+    func abandonPendingVerification() {
+        drainingWorkers.forEach { $0.abandonPendingVerification() }
+        drainingWorkers.removeAll()
+        if isParallelRun {
+            activeServices.forEach { $0.abandonVerification() }
+        } else {
+            currentService?.abandonVerification()
+        }
+    }
+
     func cancelAll(for configId: UUID) {
         if activeConfigId == configId {
             cancelAll()
@@ -1423,6 +1440,8 @@ class TransferViewModel: ObservableObject {
         }
         if let worker = concurrentWorkers[configId] {
             worker.cancelAll()
+            drainingWorkers.removeAll { !$0.isTransferring }
+            drainingWorkers.append(worker)
             concurrentWorkers.removeValue(forKey: configId)
             concurrentWorkerCancellables[configId]?.forEach { $0.cancel() }
             concurrentWorkerCancellables.removeValue(forKey: configId)

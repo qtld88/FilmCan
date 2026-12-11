@@ -180,8 +180,6 @@ struct CopyResult: Sendable {
     let filesTotalByDest: [String: Int]
     let skippedByDest: [String: Int]
     let jobStartTime: Date
-    /// The copy was aborted mid-file by the user — skip verification entirely.
-    let cancelledEarly: Bool
     /// The source root name (for MHL writer lookup in the verify lane).
     let rootName: String
     /// Source mtime at copy time; carried to the verify lane for MHL entries.
@@ -268,6 +266,10 @@ actor FanOutCopier {
         /// into the existing roll (same card), false to save this source as a fresh
         /// "-N" roll (different card). When nil, the recommendation is applied silently.
         var rollIdentityHandler: (@Sendable (RollIdentityQuery) async -> Bool)? = nil
+        /// Stop Now: the second press after Stop. Stop (`shouldCancel`) stops copying
+        /// but lets the verify lane finish the files already copied; this abandons
+        /// that lane at once, even mid re-read. Abandoned files are never quarantined.
+        var shouldAbandonVerify: (@Sendable () -> Bool)? = nil
         #if DEBUG
         var _testForceDestReadHashNil: Bool = false
         /// Called when a destination re-read starts (after any settle), with the time
@@ -313,6 +315,8 @@ actor FanOutCopier {
         case destinationUnwritable(String)
         case duplicateSourceNames([String])
         case duplicateTargetPaths([String])
+        /// The user pressed Stop Now during a verification re-read.
+        case verifyAbandoned
 
         var errorDescription: String? {
             switch self {
@@ -337,6 +341,8 @@ actor FanOutCopier {
                 return "Two or more sources resolve to the same destination folder: \(names.joined(separator: ", ")). Rename one so each lands in its own folder."
             case .duplicateTargetPaths(let names):
                 return "Two or more files would be copied to the same place: \(names.joined(separator: ", ")). Nothing was copied."
+            case .verifyAbandoned:
+                return "Verification stopped by the user."
             }
         }
     }
@@ -403,6 +409,29 @@ actor FanOutCopier {
     private func completedFilesForDest(_ destPath: String) -> Int {
         completedFilesByDest[destPath] ?? 0
     }
+
+    /// Copied files waiting for (or in) the verify lane. Falls during a drained Stop.
+    private var pendingVerifyFiles = 0
+
+    private func addPendingVerify(_ delta: Int) {
+        pendingVerifyFiles = max(0, pendingVerifyFiles + delta)
+    }
+
+    private func pendingVerifyCount() -> Int { pendingVerifyFiles }
+
+    /// True when this copied file goes through the verify lane's checks (and so
+    /// counts in `pendingVerifyFiles`).
+    nonisolated static func awaitsVerification(_ c: CopyResult, verifyMode: VerifyMode) -> Bool {
+        verifyMode != .off && c.sourceReadError == nil
+            && c.writerResults.contains { $0.success && $0.filesTransferred > 0 && $0.verifyMode != .off }
+    }
+
+    /// Stop or Stop Now: no new copy starts. Stop Now always implies Stop.
+    nonisolated var stopRequested: Bool {
+        config.shouldCancel?() == true || abandonRequested
+    }
+
+    nonisolated var abandonRequested: Bool { config.shouldAbandonVerify?() == true }
 
     private func recordVerifyCompletion(destPath: String, totalFiles: Int) -> Bool {
         let next = (verifiedFilesByDest[destPath] ?? 0) + 1
@@ -1391,7 +1420,7 @@ actor FanOutCopier {
 
                 func enqueueNext() -> Bool {
                     // Stop starting new files once the user cancels.
-                    if config.shouldCancel?() == true { return false }
+                    if stopRequested { return false }
                     // Skip files whose target dests have all fatally failed (e.g.
                     // ran out of space) — don't keep spawning writers that fail.
                     while let (index, file) = iter.next() {
@@ -1455,6 +1484,9 @@ actor FanOutCopier {
                             DebugLog.warn("FanOutCopier: destination fatally failed, skipping remaining files: \(w.destPath)")
                         }
                     }
+                    if Self.awaitsVerification(copyResult, verifyMode: config.verifyMode) {
+                        addPendingVerify(1)
+                    }
                     try? await verifyChannel.send(copyResult)
                     _ = enqueueNext()
                 }
@@ -1504,7 +1536,13 @@ actor FanOutCopier {
         // Finalize each shared MHL. A cancelled run writes a PARTIAL manifest (no
         // chain entry) so it never certifies an interrupted generation; a clean run
         // seals and records the generation in the chain.
-        let wasCancelled = config.shouldCancel?() == true
+        // A Stop pressed once every destination had copied its whole plan, whose
+        // drain then verified every file, cut nothing: that run completes and seals.
+        let planCut = config.destinations.contains {
+            (completedFilesByDest[$0.destPath] ?? 0) < (filesTotalByDest[$0.destPath] ?? 0)
+        }
+        let wasCancelled = stopRequested
+            && (planCut || outcomes.contains { !$0.cancelledDestPaths.isEmpty })
 
         // On cancel, any destination that didn't finish all the files it needed is a
         // failure (not a silent success) — even if the stop landed before its first
@@ -1607,6 +1645,7 @@ actor FanOutCopier {
         var it = channel.makeAsyncIterator()
         while let c = try? await it.next() {
             let outcome = await verifySource(c)
+            if Self.awaitsVerification(c, verifyMode: config.verifyMode) { addPendingVerify(-1) }
             // Append MHL ONLY after verify passes — never before. If the file was
             // deleted (nil hash, hash mismatch, source corruption) no entry is written.
             if !outcome.sourceCorrupted {
@@ -1892,7 +1931,7 @@ actor FanOutCopier {
 
                 // User cancel: return before finalize so the temp file is never
                 // renamed to its final path. DestWriter.deinit removes the temp.
-                if config.shouldCancel?() == true {
+                if stopRequested {
                     return DestWriterResult(
                         destPath: destCfg.destPath, displayName: destCfg.displayName,
                         success: false, bytesTransferred: totalBytes, filesTransferred: 0,
@@ -2065,7 +2104,7 @@ actor FanOutCopier {
             while true {
                 // User cancel: stop reading; channels are finished below so the
                 // writer tasks drain and abort before finalizing (no partial file).
-                if config.shouldCancel?() == true { break }
+                if stopRequested { break }
                 #if DEBUG
                 if failReadAfterFirstChunk && chunksSent >= 1 {
                     throw POSIXError(.EIO)
@@ -2136,7 +2175,6 @@ actor FanOutCopier {
             filesTotalByDest: filesTotalByDest,
             skippedByDest: skippedByDest,
             jobStartTime: jobStartTime,
-            cancelledEarly: config.shouldCancel?() == true,
             rootName: rootName,
             srcMtime: srcMtime,
             sourceReadError: readFailure
@@ -2167,8 +2205,13 @@ actor FanOutCopier {
         // writer finished), snapping the bar back to the bytes actually finalized on
         // disk — the in-flight file was discarded, so the count drops to what Finder
         // shows rather than leaving the pre-stop in-flight figure on screen.
-        func emitCancelled() async -> Set<String> {
-            for r in c.writerResults {
+        let countedAsPending = Self.awaitsVerification(c, verifyMode: config.verifyMode)
+        func pendingAfterThisFile() async -> Int {
+            max(0, await self.pendingVerifyCount() - (countedAsPending ? 1 : 0))
+        }
+
+        func emitCancelled(_ only: Set<String>? = nil) async -> Set<String> {
+            for r in c.writerResults where only?.contains(r.destPath) ?? true {
                 let dTotal = c.bytesTotalByDest[r.destPath] ?? c.totalBytesAllSources
                 var prog = DestProgress(
                     id: r.destPath, displayName: (r.destPath as NSString).lastPathComponent,
@@ -2182,13 +2225,17 @@ actor FanOutCopier {
                 prog.verifyBytesCompleted = await self.verifiedBytesForDest(r.destPath)
                 prog.currentFile = "Stopped"
                 prog.filesSkipped = c.skippedByDest[r.destPath] ?? 0
+                prog.pendingVerifyFiles = await pendingAfterThisFile()
                 config.progressHandler?(prog)
             }
-            return Set(c.writerResults.map { $0.destPath })
+            return only ?? Set(c.writerResults.map { $0.destPath })
         }
 
-        // Cancelled before or during verification: mark cancelled, don't verify.
-        if c.cancelledEarly || config.shouldCancel?() == true {
+        // Destinations the Stop caught mid-file: nothing was finalized there. A
+        // destination that finalized the file before the Stop is still verified
+        // (Stop drains the verify lane; only Stop Now abandons it).
+        let stoppedMidFile = Set(c.writerResults.filter { $0.failureReason == .userCancel }.map(\.destPath))
+        if abandonRequested || (!stoppedMidFile.isEmpty && !c.writerResults.contains { $0.success }) {
             let cancelled = await emitCancelled()
             return PerSourceOutcome(
                 sourcePath: c.sourcePath, writerResults: c.writerResults,
@@ -2196,13 +2243,15 @@ actor FanOutCopier {
                 cancelledDestPaths: cancelled
             )
         }
+        if !stoppedMidFile.isEmpty { _ = await emitCancelled(stoppedMidFile) }
 
         // Source read failed during copy: no destination finalized the file and
         // each writer result already carries the failure. Nothing to verify.
         if c.sourceReadError != nil {
             return PerSourceOutcome(
                 sourcePath: c.sourcePath, writerResults: c.writerResults,
-                verifyFailedDestPaths: [], sourceCorrupted: false
+                verifyFailedDestPaths: [], sourceCorrupted: false,
+                cancelledDestPaths: stoppedMidFile
             )
         }
 
@@ -2210,7 +2259,8 @@ actor FanOutCopier {
         if config.verifyMode == .off {
             return PerSourceOutcome(
                 sourcePath: c.sourcePath, writerResults: c.writerResults,
-                verifyFailedDestPaths: [], sourceCorrupted: false
+                verifyFailedDestPaths: [], sourceCorrupted: false,
+                cancelledDestPaths: stoppedMidFile
             )
         }
 
@@ -2227,17 +2277,19 @@ actor FanOutCopier {
         // Fast mode trusts the copy-time source hash but still re-reads every
         // destination below (after the same settle as Paranoid).
         var corrupted = false
+        var abandonedDests: Set<String> = []
+        // A stream mismatch found before Stop Now stays a verification failure; the
+        // rest were stopped, not checked.
+        func abandonedOutcome() async -> PerSourceOutcome {
+            let cancelled = await emitCancelled()
+            return PerSourceOutcome(
+                sourcePath: c.sourcePath, writerResults: c.writerResults,
+                verifyFailedDestPaths: verifyFailed, sourceCorrupted: false,
+                cancelledDestPaths: cancelled.subtracting(verifyFailed)
+            )
+        }
         if config.verifyMode == .paranoid {
-            if config.shouldCancel?() == true {
-                // A stream mismatch found before the stop stays a verification
-                // failure; the rest were stopped, not checked.
-                let cancelled = await emitCancelled()
-                return PerSourceOutcome(
-                    sourcePath: c.sourcePath, writerResults: c.writerResults,
-                    verifyFailedDestPaths: verifyFailed, sourceCorrupted: false,
-                    cancelledDestPaths: cancelled.subtracting(verifyFailed)
-                )
-            }
+            if abandonRequested { return await abandonedOutcome() }
 
             @Sendable func emitSourceRereadProgress(read: Int64) async {
                 for r in c.writerResults where r.success {
@@ -2265,6 +2317,7 @@ actor FanOutCopier {
                     prog.speedBytesPerSecond = se.speed
                     prog.estimatedTimeRemaining = se.eta
                     prog.filesSkipped = c.skippedByDest[r.destPath] ?? 0
+                    prog.pendingVerifyFiles = await self.pendingVerifyCount()
                     self.config.progressHandler?(prog)
                 }
             }
@@ -2274,7 +2327,11 @@ actor FanOutCopier {
             do {
                 sourceHashFromDisk = try await rereadHash(
                     url: c.sourceURL, chunkSz: c.chunkSz, perfKey: "source re-read",
+                    shouldAbandon: config.shouldAbandonVerify,
                     onProgress: { read in await emitSourceRereadProgress(read: read) })
+            } catch Error.verifyAbandoned {
+                for r in c.writerResults { await self.clearVerifyInFlight(destPath: r.destPath) }
+                return await abandonedOutcome()
             } catch {
                 DebugLog.error("FanOutCopier: paranoid source re-read failed for \(c.sourcePath): \(error.localizedDescription)")
                 sourceHashFromDisk = nil
@@ -2306,6 +2363,7 @@ actor FanOutCopier {
                     prog.verifyBytesCompleted = await self.verifiedBytesForDest(r.destPath)
                     prog.currentFile = "Source re-read failed — retry"
                     prog.filesSkipped = c.skippedByDest[r.destPath] ?? 0
+                    prog.pendingVerifyFiles = await pendingAfterThisFile()
                     config.progressHandler?(prog)
                 }
             } else if let diskHash = sourceHashFromDisk, diskHash != c.verifiedSourceHash {
@@ -2321,6 +2379,7 @@ actor FanOutCopier {
                         filesTotal: c.filesTotalByDest[r.destPath] ?? c.totalSources, verifyMode: .paranoid)
                     prog.currentFile = "Source read error — retry"
                     prog.filesSkipped = c.skippedByDest[r.destPath] ?? 0
+                    prog.pendingVerifyFiles = await pendingAfterThisFile()
                     config.progressHandler?(prog)
                 }
             }
@@ -2346,12 +2405,13 @@ actor FanOutCopier {
             // F_FULLFSYNC), and for every destination as before. Fast never waits.
             let needsSettle = config.verifyMode == .paranoid
                 && config.destinations.contains { $0.requiresFullFsync }
-            await withTaskGroup(of: (String, String?).self) { group in
+            let shouldAbandon = config.shouldAbandonVerify
+            await withTaskGroup(of: (String, DestReread).self) { group in
                 for r in c.writerResults where r.success && r.filesTransferred > 0 && !verifyFailed.contains(r.destPath) {
                     let destFileURL = URL(fileURLWithPath: r.writtenFilePath)
                     let destPath = r.destPath
                     let finalizedAt = r.finalizedAt
-                    group.addTask {
+                    group.addTask { () -> (String, DestReread) in
                         // Paranoid settle for drives that may not honor F_FULLFSYNC
                         // (exFAT USB, some SD cards): re-read at least
                         // `fullFsyncSettle` after the file was written. It used to be a
@@ -2363,23 +2423,25 @@ actor FanOutCopier {
                             let wait = Self.settleRemaining(finalizedAt: finalizedAt,
                                                            now: ProcessInfo.processInfo.systemUptime)
                             if wait > 0 {
-                                await IOPerfProbe.shared.measureAsync(.settleSleep, key: "verify") {
-                                    try? await Task.sleep(for: .seconds(wait))
+                                let abandoned = await IOPerfProbe.shared.measureAsync(.settleSleep, key: "verify") {
+                                    await Self.sleep(wait, unlessAbandoned: shouldAbandon)
                                 }
+                                if abandoned { return (destPath, .abandoned) }
                             }
                         }
                         #if DEBUG
                         self.config._testOnDestReread?(destPath, finalizedAt, ProcessInfo.processInfo.systemUptime)
-                        if self.config._testForceDestReadHashNil { return (destPath, nil) }
+                        if shouldAbandon?() == true { return (destPath, .abandoned) }
+                        if self.config._testForceDestReadHashNil { return (destPath, .unreadable) }
                         #endif
                         let dTotal = c.bytesTotalByDest[destPath] ?? c.totalBytesAllSources
                         let mode = verifyModeByDest[destPath] ?? self.config.verifyMode
                         let filesTotal = c.filesTotalByDest[destPath] ?? c.totalSources
-                        let hash: String?
                         do {
-                            hash = try await Self.rereadHashDetached(
+                            let hash = try await Self.rereadHashDetached(
                             url: destFileURL, chunkSz: c.chunkSz,
                             perfKey: (destPath as NSString).lastPathComponent,
+                            shouldAbandon: shouldAbandon,
                             onProgress: { read in
                                 let inFlight = mode == .paranoid
                                     ? Self.paranoidVerifyInFlight(
@@ -2403,16 +2465,30 @@ actor FanOutCopier {
                                 prog.speedBytesPerSecond = se.speed
                                 prog.estimatedTimeRemaining = se.eta
                                 prog.filesSkipped = c.skippedByDest[destPath] ?? 0
+                                prog.pendingVerifyFiles = await self.pendingVerifyCount()
                                 self.config.progressHandler?(prog)
                             })
+                            return (destPath, .hashed(hash))
+                        } catch Error.verifyAbandoned {
+                            return (destPath, .abandoned)
                         } catch {
                             DebugLog.error("FanOutCopier: destination re-read failed for \(destFileURL.path): \(error.localizedDescription)")
-                            hash = nil
+                            return (destPath, .unreadable)
                         }
-                        return (destPath, hash)
                     }
                 }
-                for await (destPath, hash) in group {
+                for await (destPath, reread) in group {
+                    // Stop Now: not checked, so neither failed nor passed. The file
+                    // keeps its name and stays out of the manifest.
+                    let hash: String?
+                    switch reread {
+                    case .abandoned:
+                        abandonedDests.insert(destPath)
+                        await self.clearVerifyInFlight(destPath: destPath)
+                        continue
+                    case .unreadable: hash = nil
+                    case .hashed(let h): hash = h
+                    }
                     let hashMatchesExpected = hash == c.verifiedSourceHash
                     if let h = hash, h != c.verifiedSourceHash {
                         verifyFailed.insert(destPath)
@@ -2457,17 +2533,41 @@ actor FanOutCopier {
                     prog.speedBytesPerSecond = se.speed
                     prog.estimatedTimeRemaining = se.eta
                     prog.filesSkipped = c.skippedByDest[destPath] ?? 0
+                    prog.pendingVerifyFiles = await pendingAfterThisFile()
                     config.progressHandler?(prog)
                 }
             }
+            if !abandonedDests.isEmpty { _ = await emitCancelled(abandonedDests) }
         }
 
         return PerSourceOutcome(
             sourcePath: c.sourcePath,
             writerResults: c.writerResults,
             verifyFailedDestPaths: verifyFailed,
-            sourceCorrupted: corrupted
+            sourceCorrupted: corrupted,
+            cancelledDestPaths: stoppedMidFile.union(abandonedDests)
         )
+    }
+
+    /// Outcome of one destination re-read in the verify lane.
+    enum DestReread: Sendable {
+        case hashed(String)
+        /// Open/read error, drive gone, or the test seam: a verification failure.
+        case unreadable
+        /// Stop Now: never a verification failure.
+        case abandoned
+    }
+
+    /// Sleeps `seconds` in short slices; returns true as soon as Stop Now is pressed.
+    nonisolated static func sleep(_ seconds: TimeInterval,
+                                  unlessAbandoned shouldAbandon: (@Sendable () -> Bool)?) async -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + seconds
+        while true {
+            if shouldAbandon?() == true { return true }
+            let left = deadline - ProcessInfo.processInfo.systemUptime
+            if left <= 0 { return false }
+            try? await Task.sleep(for: .seconds(min(left, 0.05)))
+        }
     }
 
     // Combined-throughput speed/ETA per destination.
@@ -2652,9 +2752,11 @@ actor FanOutCopier {
     nonisolated private func rereadHash(
         url: URL, chunkSz: Int,
         perfKey: String = "verify",
+        shouldAbandon: (@Sendable () -> Bool)? = nil,
         onProgress: (@Sendable (Int64) async -> Void)? = nil
     ) async throws -> String {
-        try await Self.rereadHashDetached(url: url, chunkSz: chunkSz, perfKey: perfKey, onProgress: onProgress)
+        try await Self.rereadHashDetached(url: url, chunkSz: chunkSz, perfKey: perfKey,
+                                          shouldAbandon: shouldAbandon, onProgress: onProgress)
     }
 
     /// Re-reads `url` with caching disabled and returns its xxh128 hex hash.
@@ -2667,9 +2769,11 @@ actor FanOutCopier {
         url: URL, chunkSz: Int,
         reportEveryBytes: Int64 = 16 * 1024 * 1024,
         perfKey: String = "verify",
+        shouldAbandon: (@Sendable () -> Bool)? = nil,
         onProgress: (@Sendable (Int64) async -> Void)? = nil
     ) async throws -> String {
         try await Task.detached(priority: .utility) { () async throws -> String in
+            if shouldAbandon?() == true { throw Error.verifyAbandoned }
             let handle = try FileHandle(forReadingFrom: url)
             defer { try? handle.close() }
             _ = fcntl(handle.fileDescriptor, F_NOCACHE, 1)
@@ -2683,6 +2787,7 @@ actor FanOutCopier {
             // accumulate for the ENTIRE file (observed: 2 dests + source re-read
             // ~= 3x a multi-GB clip = >15 GB). Drain per chunk.
             while true {
+                if shouldAbandon?() == true { throw Error.verifyAbandoned }
                 let chunkLen = try autoreleasepool { () throws -> Int in
                     let readStart = DispatchTime.now()
                     if #available(macOS 10.15.4, *) {

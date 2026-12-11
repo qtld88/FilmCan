@@ -18,6 +18,9 @@ struct DestProgress: Identifiable, Equatable {
     var requiresFullFsync: Bool = false
     /// Files already backed up and skipped this run (resume skip).
     var filesSkipped: Int = 0
+    /// Copied files still waiting for verification (run-wide, set on verify-lane
+    /// emits). Drives "Checking N files before stopping…" after Stop.
+    var pendingVerifyFiles: Int = 0
 }
 
 extension DestProgress {

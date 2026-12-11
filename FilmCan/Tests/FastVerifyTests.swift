@@ -44,6 +44,25 @@ final class FastVerifyTests: XCTestCase {
                        "a file this run did not write (kept as identical) needs no settle")
     }
 
+    /// Stop Now cuts the Paranoid settle short instead of waiting it out.
+    func test_settleSleep_returnsAtOnceOnStopNow() async {
+        let start = Date()
+        let flag = Flag()
+        Task { try? await Task.sleep(for: .milliseconds(100)); flag.set() }
+        let abandoned = await FanOutCopier.sleep(5, unlessAbandoned: { flag.get() })
+        XCTAssertTrue(abandoned)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0)
+        let completed = await FanOutCopier.sleep(0.05, unlessAbandoned: { false })
+        XCTAssertFalse(completed)
+    }
+
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        func set() { lock.lock(); value = true; lock.unlock() }
+        func get() -> Bool { lock.lock(); defer { lock.unlock() }; return value }
+    }
+
     private final class RereadLog: @unchecked Sendable {
         private let lock = NSLock()
         private var entries: [(dest: String, gap: TimeInterval?)] = []
