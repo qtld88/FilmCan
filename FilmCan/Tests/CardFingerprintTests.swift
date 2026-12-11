@@ -189,6 +189,20 @@ final class CardFingerprintTests: XCTestCase {
             for: [.init(plannedName: "Untitled", earlier: hits)], formatDate: { _ in "" }))
     }
 
+    /// QA 2026-12-10 #4: one roll copied by two runs listed twice.
+    func test_warningText_sameEarlierRollFromTwoRuns_isOneLine() {
+        let keys = [clipKey("C0004.MP4", 5 * mb, 1)]
+        let first = roll("C0004.MP4", drive: "BKP_EXFAT", clipKeys: keys, date: 1_000)
+        let second = roll("C0004.MP4", drive: "2FAST", clipKeys: keys, date: 2_000)
+        let hits = [CatalogEarlierCopy(roll: first, matchingClips: 1, cardClips: 1),
+                    CatalogEarlierCopy(roll: second, matchingClips: 1, cardClips: 1)]
+        let text = EarlierCopyWarning.message(
+            for: [.init(plannedName: "UNTITLED_01", earlier: hits)],
+            formatDate: { "\(Int($0.timeIntervalSince1970))" })
+        XCTAssertEqual(text, "“UNTITLED_01” already copied as “C0004.MP4” on BKP_EXFAT, 2FAST (2000)."
+                       + "\n\nThe folders on your drives will have different names for the same card.")
+    }
+
     func test_catalogJSON_withoutClipKeys_stillDecodes() throws {
         let legacy = """
         [{"configId":null,"copies":[],"files":[],"firstBackedUp":"2026-11-12T10:00:00Z",
