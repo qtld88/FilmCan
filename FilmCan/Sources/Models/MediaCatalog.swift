@@ -178,7 +178,11 @@ enum MediaCatalog {
             return "\(parts[0])|\(parts[1])"
         })
         var hits: [CatalogEarlierCopy] = []
-        for roll in rolls where roll.mediaKind == mediaKind && !roll.copies.isEmpty {
+        // Only verified copies count: a failed run whose files were removed holds
+        // nothing on any drive (QA 2026-12-11, owner: no warning for it).
+        for var roll in rolls where roll.mediaKind == mediaKind {
+            roll.copies = roll.copies.filter(\.verified)
+            guard !roll.copies.isEmpty else { continue }
             let matching: Int
             if let keys = roll.clipKeys, !keys.isEmpty {
                 matching = CardFingerprint.matchingClipCount(clipKeys, keys)

@@ -189,6 +189,21 @@ final class CardFingerprintTests: XCTestCase {
             for: [.init(plannedName: "Untitled", earlier: hits)], formatDate: { _ in "" }))
     }
 
+    /// QA 2026-12-11: a failed run (copy not verified, files removed) is not "already copied".
+    func test_earlierCopies_ignoreUnverifiedCopies() {
+        let keys = [clipKey("C0003.MP4", 5 * mb, 1)]
+        var failedRun = roll("C0003.MP4", drive: "TINY_SSD", clipKeys: keys)
+        failedRun.copies[0].verified = false
+        XCTAssertEqual(MediaCatalog.earlierCopies(ofClipKeys: keys, mediaKind: .camera, in: [failedRun]), [])
+
+        var mixed = roll("C0003.MP4", drive: "SHUTTLE_A", clipKeys: keys)
+        mixed.copies.append(CatalogCopy(destVolumeUUID: "TINY_SSD", destVolumeName: "TINY_SSD",
+                                        rollFolderPath: "/Volumes/TINY_SSD/C0003.MP4",
+                                        verified: false, date: Date(timeIntervalSince1970: 2_000)))
+        let hits = MediaCatalog.earlierCopies(ofClipKeys: keys, mediaKind: .camera, in: [mixed])
+        XCTAssertEqual(hits.first?.roll.copies.map(\.destVolumeName), ["SHUTTLE_A"])
+    }
+
     /// QA 2026-12-10 #4: one roll copied by two runs listed twice.
     func test_warningText_sameEarlierRollFromTwoRuns_isOneLine() {
         let keys = [clipKey("C0004.MP4", 5 * mb, 1)]
