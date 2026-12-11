@@ -373,6 +373,26 @@ final class FanOutCopierSafetyTests: XCTestCase {
     /// Pre-flight must throw `insufficientSpace` and write NOTHING when the
     /// destination volume is too small for the payload. Uses a real ~12 MB
     /// disk image. Skips (not fails) if hdiutil isn't usable in this environment.
+    /// QA 2026-12-11: the only destination vanished mid-file and history blamed the
+    /// source ("Source corruption detected"). The copy stopped reading the source once
+    /// every destination died, so its hash covered part of the file.
+    func test_onlyDestinationDiesMidFile_paranoid_isNotSourceCorruption() async throws {
+        let (card, dest) = try makeCard(files: 1, bytes: 128 * 1024 * 1024)
+        var cfg = stopConfig(card: card, dest: dest, mode: .paranoid, box: StopBox(), progress: nil)
+        cfg._testDestWriteFailsFileNames = ["C0000.MOV"]
+        do {
+            let results = try await FanOutCopier(config: cfg).run()
+            let r = try XCTUnwrap(results.first)
+            XCTAssertFalse(r.success)
+            XCTAssertFalse(String(describing: r.failureReason).lowercased().contains("corrupt"),
+                           String(describing: r.failureReason))
+        } catch FanOutCopier.Error.sourceCorruption {
+            XCTFail("a dead destination is not source corruption")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: dest.appendingPathComponent("A001/C0000.MOV").path))
+    }
+
     func test_safety_insufficientSpace_onSmallVolume() async throws {
         let fm = FileManager.default
 

@@ -283,6 +283,9 @@ actor FanOutCopier {
         var _testNilSourceRereadFileNames: Set<String> = []
         /// Source files whose paranoid source re-read yields a different hash.
         var _testCorruptSourceRereadFileNames: Set<String> = []
+        /// Files (by last path component) whose every destination write throws EIO,
+        /// as when the destination drive disappears mid-file.
+        var _testDestWriteFailsFileNames: Set<String> = []
         #endif
     }
 
@@ -1898,6 +1901,11 @@ actor FanOutCopier {
                     for try await chunk in channel {
                         if writeFailed == nil {
                             do {
+                                #if DEBUG
+                                if self.config._testDestWriteFailsFileNames.contains(destFileURL.lastPathComponent) {
+                                    throw POSIXError(.EIO)
+                                }
+                                #endif
                                 try await writer.write(data: chunk.data)
                                 IOPerfProbe.shared.measure(
                                     .destHash, key: destCfg.displayName,
@@ -2277,6 +2285,17 @@ actor FanOutCopier {
 
         // Verification disabled: copy only, no checks.
         if config.verifyMode == .off {
+            return PerSourceOutcome(
+                sourcePath: c.sourcePath, writerResults: c.writerResults,
+                verifyFailedDestPaths: [], sourceCorrupted: false,
+                cancelledDestPaths: stoppedMidFile
+            )
+        }
+
+        // No destination finalized this file: nothing to verify. Once every destination
+        // has died the copy stops reading the source, so its hash covers only part of
+        // the file and a full re-read would be reported as source corruption.
+        if !c.writerResults.contains(where: { $0.success }) {
             return PerSourceOutcome(
                 sourcePath: c.sourcePath, writerResults: c.writerResults,
                 verifyFailedDestPaths: [], sourceCorrupted: false,
