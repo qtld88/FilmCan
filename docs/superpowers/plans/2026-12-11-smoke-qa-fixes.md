@@ -333,7 +333,7 @@ Commit `fix(text): drive names in "already backed up", singular "file"`.
 1. **Owner decisions (verification):** rename-before-verify (#12), Stop waiting for paranoid re-read (#6b: at least say "Finishing checks on N files…"), MHL written with Verification Off (#16), `wasVerified` = full re-read only.
 2. **Investigate first:** `refreshAllDriveData` on main every 6 s (G7), speed readout under-reports (G2, #4).
 3. **Design:** editor space check for a partly backed-up destination (#8 resume) needs post-resume bytes per destination.
-4. **Follow-ups:** `ascmhl` source folder collision, duplicate-card sheet wording, killed run leaves no history, Sparkle App Management error text, About donation row, Movie settings overlap at 900 px, `package_release.sh` should refuse a `project.yml` newer than the pbxproj.
+4. **Follow-ups:** verified destinations are keyed by path, not volume UUID (a different drive mounted at the same path in one session counts as holding the backup), and the pre-run space check skips them even when the card gained files (the engine pre-flight still stops the run); `ascmhl` source folder collision, duplicate-card sheet wording, killed run leaves no history, Sparkle App Management error text, About donation row, Movie settings overlap at 900 px, `package_release.sh` should refuse a `project.yml` newer than the pbxproj.
 
 ## Manual gates to re-run after merge
 

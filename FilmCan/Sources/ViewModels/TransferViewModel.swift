@@ -1168,7 +1168,9 @@ class TransferViewModel: ObservableObject {
         if let engineError = error as? FanOutCopier.Error {
             switch engineError {
             case .insufficientSpace(let path, _, _), .destinationUnwritable(let path):
-                culprit = destinations.first { $0 == path || path.hasPrefix($0 + "/") }
+                // Longest match: a destination nested in another one is the culprit itself.
+                culprit = destinations.filter { $0 == path || path.hasPrefix($0 + "/") }
+                    .max { $0.count < $1.count }
             default:
                 break
             }

@@ -180,6 +180,32 @@ final class ExplodeFanOutResultTests: XCTestCase {
         XCTAssertTrue(rs.allSatisfy { $0.errorMessage == FanOutCopier.Error.noDestinations.localizedDescription })
     }
 
+    func test_runError_nestedDestinations_culpritIsLongestMatch() {
+        let err = FanOutCopier.Error.destinationUnwritable("/Volumes/A/inner")
+        let rs = TransferViewModel.failedRunResults(
+            error: err, configName: "M", destinations: ["/Volumes/A", "/Volumes/A/inner"], startedAt: Date())
+        XCTAssertTrue(rs[0].errorMessage!.hasPrefix("Not started"), rs[0].errorMessage!)
+        XCTAssertFalse(rs[1].errorMessage!.hasPrefix("Not started"), rs[1].errorMessage!)
+    }
+
+    /// Sequential copy: one pass per drive, each with its own times. The Retry panel
+    /// must see both drives, or it never has a sibling to repair from.
+    func test_retryPanel_seesEveryPassOfASequentialRun() {
+        func pass(_ path: String, ok: Bool, at t: TimeInterval) -> TransferResult {
+            var dr = DestResult(destinationPath: path, displayName: path)
+            dr.success = ok
+            var r = TransferResult(configurationName: "M", destination: path,
+                                   startTime: Date(timeIntervalSince1970: t),
+                                   endTime: Date(timeIntervalSince1970: t + 5), success: ok)
+            r.destinationResults = [dr]
+            return r
+        }
+        let drs = DestinationListView.runDestResults([pass("/Volumes/A", ok: true, at: 0),
+                                                      pass("/Volumes/B", ok: false, at: 10)])
+        XCTAssertEqual(drs.map(\.destinationPath), ["/Volumes/A", "/Volumes/B"])
+        XCTAssertEqual(drs.map(\.success), [true, false])
+    }
+
     func test_explode_totalBytesIsPlannedTotal() {
         let vm = TransferViewModel()
         var dr = DestResult(destinationPath: "/Volumes/A", displayName: "A")

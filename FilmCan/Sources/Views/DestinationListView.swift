@@ -680,14 +680,22 @@ struct DestinationListView: View {
             && results.contains(where: { !$0.success && $0.failureReason != .userCancel })
     }
 
-    /// Most-recent per-destination results from the fan-out engine.
+    /// Per-destination results of the last run (`results` is reset at each run start).
     private var latestFanOutDestResults: [DestResult] {
-        guard let mostRecent = transferViewModel.results.last(where: { !$0.destinationResults.isEmpty }) else { return [] }
-        let start = mostRecent.startTime
-        let end = mostRecent.endTime
-        return transferViewModel.results
-            .filter { $0.startTime == start && $0.endTime == end && !$0.destinationResults.isEmpty }
-            .flatMap { $0.destinationResults }
+        Self.runDestResults(transferViewModel.results)
+    }
+
+    /// Every pass of the run, not only the last one: sequential copy runs one pass per
+    /// destination with its own start/end times, so grouping by time kept only the
+    /// last drive and the Retry panel never had a sibling to repair from.
+    static func runDestResults(_ results: [TransferResult]) -> [DestResult] {
+        var order: [String] = []
+        var byPath: [String: DestResult] = [:]
+        for dr in results.flatMap(\.destinationResults) {
+            if byPath[dr.destinationPath] == nil { order.append(dr.destinationPath) }
+            byPath[dr.destinationPath] = dr
+        }
+        return order.compactMap { byPath[$0] }
     }
 
     private func destinationCapacityBlock(
