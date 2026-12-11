@@ -200,6 +200,9 @@ struct DestinationListView: View {
                         isLocked: isActiveTransfer,
                         setIncluded: setIncluded.map { set in { set(paths, $0) } })
                     VStack(alignment: .leading, spacing: 8) {
+                        // The drive menu covers the header row, not only the shared-drive
+                        // note under it (often empty, so right-click did nothing: QA G7).
+                        VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
                             Image(systemName: DriveUtilities.driveIconName(isExternal: summary.isExternal, style: .filled))
                                 .foregroundColor(FilmCanTheme.textSecondary)
@@ -214,8 +217,16 @@ struct DestinationListView: View {
                             }
                         }
                         sharedDriveNote(paths: paths)
+                        }
                         .contentShape(Rectangle())
                         .contextMenu {
+                            if summary.paths.count == 1, let only = summary.paths.first?.path {
+                                Button("Choose a Folder on This Drive…") {
+                                    chooseFolder(replacing: only)
+                                }
+                                .disabled(isActiveTransfer)
+                                Divider()
+                            }
                             Button("Remove drive from this backup") {
                                 removeDriveGroup(summary.id)
                             }
