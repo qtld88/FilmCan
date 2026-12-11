@@ -63,8 +63,19 @@ struct DestinationListView: View {
 
                 if isActiveTransfer {
                     transferControls
+                } else if showsRetryPanel {
+                    // After the run: a destination failed, offer the repair.
+                    FailedDestRetryPanel(
+                        results: latestFanOutDestResults,
+                        sourcePaths: transferViewModel.currentSources,
+                        onRepair: { failed, sibling, choice in
+                            Task { @MainActor in
+                                _ = await transferViewModel.repairFailedDest(failed: failed, sibling: sibling, choice: choice)
+                            }
+                        }
+                    )
                 }
-                
+
                 // Add button (always visible)
                 if !destinations.isEmpty {
                     Button(action: addDestination) {
@@ -623,17 +634,6 @@ struct DestinationListView: View {
     private var transferControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             ExFATBanner(activeDests: progress.perDestProgress)
-            if !isActiveTransfer, !latestFanOutDestResults.isEmpty, latestFanOutDestResults.contains(where: { !$0.success }) {
-                FailedDestRetryPanel(
-                    results: latestFanOutDestResults,
-                    sourcePaths: transferViewModel.currentSources,
-                    onRepair: { failed, sibling, choice in
-                        Task { @MainActor in
-                            _ = await transferViewModel.repairFailedDest(failed: failed, sibling: sibling, choice: choice)
-                        }
-                    }
-                )
-            }
             HStack(spacing: 12) {
                 Button(destinations.count > 1 ? "Stop Backups" : "Stop Backup") {
                     transferViewModel.cancelAll(for: configId)
@@ -656,6 +656,17 @@ struct DestinationListView: View {
             }
         }
         .padding(.top, 4)
+    }
+
+    /// The last run of THIS movie left a failed destination. It used to sit inside
+    /// `transferControls`, which only exists while a run is active: never shown.
+    /// Shown only when a repair is possible: a destination failed (not stopped by
+    /// the user) and another one of the same run succeeded.
+    private var showsRetryPanel: Bool {
+        guard transferViewModel.lastRunConfigId == configId else { return false }
+        let results = latestFanOutDestResults
+        return results.contains(where: { $0.success })
+            && results.contains(where: { !$0.success && $0.failureReason != .userCancel })
     }
 
     /// Most-recent per-destination results from the fan-out engine.

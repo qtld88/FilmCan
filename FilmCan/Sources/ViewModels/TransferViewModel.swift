@@ -19,6 +19,8 @@ class TransferViewModel: ObservableObject {
     
     @Published var isTransferring: Bool = false
     @Published var activeConfigId: UUID? = nil
+    /// The movie `results` belong to (kept after the run ends, unlike `activeConfigId`).
+    @Published var lastRunConfigId: UUID? = nil
     @Published var progress = TransferProgress()
     @Published var results: [TransferResult] = []
     @Published var currentDestinationIndex: Int = 0
@@ -155,6 +157,7 @@ class TransferViewModel: ObservableObject {
         progress.resetProgress()
         isTransferring = true
         results = []
+        lastRunConfigId = activeConfig.id
         destinationProgress.removeAll()
         pathProgress.removeAll()
         destinationLiveProgress.removeAll()
