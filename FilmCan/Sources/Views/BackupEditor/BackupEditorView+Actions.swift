@@ -202,9 +202,10 @@ extension BackupEditorView {
     }
 
     func buildSpaceWarningMessage(_ destinations: [(destination: String, needed: Int64, available: Int64, writableNow: Int64)]) -> String {
+        let driveNames = DestinationSpaceCheck.driveNames(destinations.map(\.destination))
         if destinations.count == 1 {
             let dest = destinations[0]
-            let name = (dest.destination as NSString).lastPathComponent
+            let name = driveNames.first ?? (dest.destination as NSString).lastPathComponent
             let neededStr = FilmCanFormatters.bytes(dest.needed, style: .file)
             let writableStr = FilmCanFormatters.bytes(dest.writableNow, style: .file)
             // Purgeable trap: Finder shows enough, but most of it is snapshots/
@@ -221,7 +222,7 @@ extension BackupEditorView {
             }
             return "Not enough space on \(name).\n\nNeeded: \(neededStr)\nUsable now: \(writableStr)\n\nThe backup may fail or be incomplete."
         } else {
-            let names = destinations.map { ($0.destination as NSString).lastPathComponent }.joined(separator: ", ")
+            let names = driveNames.joined(separator: ", ")
             return "Some destinations may not have enough usable space right now: \(names).\n\nFinder may show more free space than is immediately usable (local snapshots/caches). The backup may fail or be incomplete on these drives."
         }
     }

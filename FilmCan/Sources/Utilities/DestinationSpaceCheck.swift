@@ -75,6 +75,28 @@ enum DestinationSpaceCheck {
         }
     }
 
+    /// The drive a destination is on, as the user knows it: QA 2026-12-10 saw the
+    /// space warning list folder names ("r8, r8") for two drives.
+    static func driveName(for path: String, liveVolumeName: (String) -> String? = DestinationSpaceCheck.liveVolumeName) -> String {
+        let parts = (path as NSString).standardizingPath.split(separator: "/").map(String.init)
+        if parts.count >= 2, parts[0] == "Volumes" { return parts[1] }
+        if let name = liveVolumeName(path), !name.isEmpty { return name }
+        return (path as NSString).lastPathComponent
+    }
+
+    /// Ordered drive names of these destinations, each once.
+    static func driveNames(_ destinations: [String], liveVolumeName: (String) -> String? = DestinationSpaceCheck.liveVolumeName) -> [String] {
+        var seen = Set<String>()
+        return destinations.map { driveName(for: $0, liveVolumeName: liveVolumeName) }
+            .filter { seen.insert($0).inserted }
+    }
+
+    static func liveVolumeName(_ path: String) -> String? {
+        let fm = FileManager.default
+        guard let folder = existingFolder(for: path, fileExists: { fm.fileExists(atPath: $0) }) else { return nil }
+        return (try? URL(fileURLWithPath: folder).resourceValues(forKeys: [.volumeNameKey]))?.volumeName
+    }
+
     /// The real drive, as the editor sees it now.
     static func liveProbe(_ path: String) -> Probe? {
         let fm = FileManager.default

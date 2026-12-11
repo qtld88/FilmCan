@@ -130,4 +130,13 @@ final class DestinationSpaceCheckTests: XCTestCase {
         let pruned = TransferViewModel.prunedVerified(byConfig, recorded: recorded, current: { now[$0] })
         XCTAssertEqual(pruned[id], ["/Volumes/SSD/m", "/Volumes/GONE/m"])
     }
+
+    /// QA 2026-12-11: the space warning named folders ("r8, r8"), not drives.
+    func test_driveNames_areDrives_eachOnce() {
+        XCTAssertEqual(DestinationSpaceCheck.driveNames(
+            ["/Volumes/SHUTTLE_A/r8", "/Volumes/SHUTTLE_B/r8", "/Volumes/SHUTTLE_B/other"],
+            liveVolumeName: { _ in nil }), ["SHUTTLE_A", "SHUTTLE_B"])
+        XCTAssertEqual(DestinationSpaceCheck.driveName(
+            for: "/Users/me/Backups/r20", liveVolumeName: { _ in "Macintosh HD" }), "Macintosh HD")
+    }
 }
