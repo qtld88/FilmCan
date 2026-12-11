@@ -225,4 +225,30 @@ final class FanOutCopierReadFailureTests: XCTestCase {
         XCTAssertTrue(ASCMHLChain.read(ascmhlDir: ascDir).isEmpty,
                       "a partial generation is never recorded in the chain")
     }
+
+    // MARK: - QA 2026-12-10 #11: a failed destination never seals its manifest
+
+    func test_failedDestination_manifestIsPartial_notSealed() async throws {
+        let card = try makeDir("A002")
+        try randomData(40 * 1024 * 1024).write(to: card.appendingPathComponent("broken.mov"))
+        try randomData(256 * 1024).write(to: card.appendingPathComponent("good.mov"))
+        let d1 = try makeDir("p1")
+
+        var cfg = config(sources: [card.path], dests: [d1])
+        cfg._testSourceReadFailsFileNames = ["broken.mov"]
+        let results = try await FanOutCopier(config: cfg).run()
+        XCTAssertFalse(try XCTUnwrap(results.first).success)
+
+        var manifests: [String] = []
+        let e = fm.enumerator(atPath: d1.path)
+        while let p = e?.nextObject() as? String {
+            if p.hasSuffix(".mhl") { manifests.append(d1.appendingPathComponent(p).path) }
+        }
+        XCTAssertFalse(manifests.isEmpty, "good.mov was verified: its hash is recorded")
+        for m in manifests {
+            let xml = try String(contentsOfFile: m)
+            XCTAssertTrue(xml.contains("filmcan:partial"),
+                          "a failed destination must not seal a complete-looking manifest (\(m))")
+        }
+    }
 }

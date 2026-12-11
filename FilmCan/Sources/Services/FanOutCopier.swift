@@ -88,6 +88,19 @@ struct DestResultBuilder {
         totalDuration += result.durationSec
     }
 
+    /// The cause the user reads. A lost drive or an I/O error is the cause; the
+    /// verify re-read that failed after it is only a symptom.
+    static func failureCause(failures: [DestFailureReason], verificationFailed: Bool,
+                             destPath: String,
+                             exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) })
+        -> DestFailureReason? {
+        if let drive = DriveUtilities.disconnectedDriveName(for: destPath, exists: exists) {
+            return .driveDisconnected(drive)
+        }
+        if let concrete = failures.first(where: { $0 != .verify }) { return concrete }
+        return verificationFailed ? .verify : failures.first
+    }
+
     mutating func markVerificationFailed() {
         success = false
         verificationFailed = true
@@ -105,18 +118,23 @@ struct DestResultBuilder {
     }
 
     func build(skipped: Int = 0) -> DestResult {
-        DestResult(
+        let ok = success && !verificationFailed
+        return DestResult(
             destinationPath: destPath,
             displayName: displayName,
-            success: success && !verificationFailed,
+            success: ok,
             filesTransferred: totalFiles,
             filesSkipped: skipped,
             filesFailedAfterCopy: verificationFailed ? totalFiles : failures.count,
             bytesTransferred: totalBytes,
-            failureReason: verificationFailed ? .verify : failures.first,
+            failureReason: ok ? nil : Self.failureCause(failures: failures,
+                                                       verificationFailed: verificationFailed,
+                                                       destPath: destPath),
             mhlPath: mhlPaths.first,
             mhlPaths: rollManifestPaths.isEmpty ? mhlPaths : rollManifestPaths,
-            manifestUnsealedReason: manifestUnsealedReason,
+            // "Copied and verified, only the manifest is missing" is only true of a
+            // destination that succeeded.
+            manifestUnsealedReason: ok ? manifestUnsealedReason : nil,
             durationSec: totalDuration,
             verifyMode: verifyMode,
             transferredFileNames: transferredNames,
@@ -1490,10 +1508,16 @@ actor FanOutCopier {
             }
         }
         for (destPath, destMHLs) in sharedMHLsByDest {
+            // A destination that failed (a file missing, a verify mismatch, a lost
+            // drive) never seals a generation: its list would look complete.
+            let destFailed = builders[destPath].map { !$0.success || $0.verificationFailed } ?? false
+            let partial = wasCancelled || destFailed
             for (rootName, writer) in destMHLs {
                 do {
-                    if wasCancelled {
-                        try await writer.finalizeAsPartial(reason: "Run cancelled or failed before completion")
+                    if partial {
+                        try await writer.finalizeAsPartial(reason: wasCancelled
+                            ? "Run cancelled or failed before completion"
+                            : "Destination failed before completion")
                     } else {
                         try await writer.seal()
                     }
@@ -1502,8 +1526,8 @@ actor FanOutCopier {
                     // swallow it silently — the manifest is the deliverable, so a seal
                     // failure must be diagnosable in release builds AND surfaced to the
                     // operator (the copy verified; only the manifest is missing).
-                    DebugLog.error("MHL \(wasCancelled ? "partial-finalize" : "seal") failed for \(rootName) at \(destPath): \(error.localizedDescription)")
-                    if !wasCancelled {
+                    DebugLog.error("MHL \(partial ? "partial-finalize" : "seal") failed for \(rootName) at \(destPath): \(error.localizedDescription)")
+                    if !partial {
                         builders[destPath]?.markManifestUnsealed(error.localizedDescription)
                     }
                 }

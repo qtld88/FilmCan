@@ -978,7 +978,7 @@ class TransferViewModel: ObservableObject {
                 endTime: fanOut.endTime,
                 success: dr.success,
                 errorMessage: dr.success ? nil : dr.failureReason?.displayMessage,
-                warningMessage: Self.manifestUnsealedWarning(dr.manifestUnsealedReason),
+                warningMessage: dr.success ? Self.manifestUnsealedWarning(dr.manifestUnsealedReason) : nil,
                 filesTransferred: dr.filesTransferred,
                 bytesTransferred: dr.bytesTransferred,
                 totalBytes: dr.bytesTransferred,

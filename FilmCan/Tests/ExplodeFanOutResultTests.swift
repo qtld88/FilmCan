@@ -116,4 +116,45 @@ final class ExplodeFanOutResultTests: XCTestCase {
         XCTAssertEqual(exploded[0].startTime, start)
         XCTAssertEqual(exploded[0].endTime, end)
     }
+
+    // MARK: - QA 2026-12-10 (#8 B1, #12)
+
+    func test_failedDest_neverGetsSafeAndVerifiedWarning() {
+        let vm = TransferViewModel()
+        var dr = DestResult(destinationPath: "/Volumes/SHUTTLE_B", displayName: "SHUTTLE_B")
+        dr.success = false
+        dr.failureReason = .ioError("The file couldn't be saved.")
+        dr.manifestUnsealedReason = "No such file or directory"
+        var fanOut = TransferResult(configurationName: "M", destination: dr.destinationPath,
+                                    startTime: Date(), endTime: Date(), success: false)
+        fanOut.destinationResults = [dr]
+        let r = vm.explodeFanOutResult(fanOut, configName: "M")[0]
+        XCTAssertNil(r.warningMessage, "a failed destination is never 'safe and hash-verified'")
+        XCTAssertFalse(r.success)
+    }
+
+    func test_failureCause_ioFailureWinsOverVerifyLabel() {
+        XCTAssertEqual(DestResultBuilder.failureCause(failures: [.ioError("gone")], verificationFailed: true,
+                                                      destPath: "/tmp/x", exists: { _ in true }),
+                       .ioError("gone"))
+    }
+
+    func test_failureCause_verifyOnlyKeepsVerifyLabel() {
+        XCTAssertEqual(DestResultBuilder.failureCause(failures: [], verificationFailed: true,
+                                                      destPath: "/tmp/x", exists: { _ in true }),
+                       .verify)
+    }
+
+    func test_failureCause_driveGoneSaysDisconnected() {
+        XCTAssertEqual(DestResultBuilder.failureCause(failures: [], verificationFailed: true,
+                                                      destPath: "/Volumes/SHUTTLE_B/m12", exists: { _ in false }),
+                       .driveDisconnected("SHUTTLE_B"))
+    }
+
+    func test_builder_failedDestDropsUnsealedReason() {
+        var b = DestResultBuilder(destPath: "/tmp/x", displayName: "x", verifyMode: .paranoid)
+        b.markManifestUnsealed("disk gone")
+        b.markVerificationFailed()
+        XCTAssertNil(b.build().manifestUnsealedReason)
+    }
 }
