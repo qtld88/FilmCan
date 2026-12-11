@@ -50,9 +50,11 @@ struct FlowLinkView: View {
                 Canvas { context, size in
                     drawFlow(context: context, size: size, layout: layout)
                 }
+                    .allowsHitTesting(false)
                 capacityBarsAnchor(layout: layout)
+                    .allowsHitTesting(false)
+                barHoverTargets(layout: layout)
             }
-            .allowsHitTesting(false)
         }
     }
     
@@ -151,6 +153,8 @@ struct FlowLinkView: View {
         let freePercent: Int
         let backupOfUsedPercent: Int?
         let driveName: String
+        /// Hover text: the bar's segments in bytes, same words as the Save To legend.
+        let legend: String
 
         /// Where the ribbons attach: already there + to copy.
         var copyHeight: CGFloat { heldHeight + backupHeight }
@@ -198,7 +202,13 @@ struct FlowLinkView: View {
             freeRatio: freeRatio,
             backupColor: FilmCanTheme.brandGreen,
             backupOfUsedPercent: backupOfUsedPercent,
-            driveName: node.name
+            driveName: node.name,
+            legend: Self.legend(name: node.name, parts: [
+                ("used by other files", otherUsed),
+                ("already on every drive", heldBytes),
+                (heldBytes > 0 ? "still to copy" : "to copy", copyBytes - heldBytes),
+                ("free", freeBytes)
+            ], keepZero: heldBytes > 0 ? [] : ["to copy"])
         )
     }
 
@@ -244,8 +254,22 @@ struct FlowLinkView: View {
             freeRatio: freeRatio,
             backupColor: backupColor,
             backupOfUsedPercent: nil,
-            driveName: node.name
+            driveName: node.name,
+            legend: Self.legend(name: node.name, parts: [
+                ("used", usedOtherBytes),
+                ("already there", heldBytes),
+                ("to copy", toCopyBytes),
+                ("left", freeBytes)
+            ], keepZero: heldBytes > 0 ? [] : ["to copy"])
         )
+    }
+
+    /// "SHUTTLE_C" then one line per non-empty segment ("3,15 GB already there").
+    static func legend(name: String, parts: [(String, Int64)], keepZero: Set<String> = []) -> String {
+        let lines = parts
+            .filter { $0.1 > 0 || keepZero.contains($0.0) }
+            .map { "\(FilmCanFormatters.bytes($0.1)) \($0.0)" }
+        return ([name] + lines).joined(separator: "\n")
     }
 
     private func makeDiskBarInfo(
@@ -258,7 +282,8 @@ struct FlowLinkView: View {
         freeRatio: CGFloat,
         backupColor: Color,
         backupOfUsedPercent: Int?,
-        driveName: String
+        driveName: String,
+        legend: String
     ) -> DiskBarInfo {
         let rect = barRect(centerY: centerY, height: barHeight, width: barWidth, containerHeight: height, x: x)
         let totalHeight = rect.height
@@ -299,7 +324,8 @@ struct FlowLinkView: View {
             backupPercent: backupPercent,
             freePercent: freePercent,
             backupOfUsedPercent: backupOfUsedPercent,
-            driveName: driveName
+            driveName: driveName,
+            legend: legend
         )
     }
 
@@ -405,6 +431,23 @@ struct FlowLinkView: View {
             sourceCount: sourceCount,
             destinationCount: destinationCount
         )
+    }
+
+    /// Invisible, wider-than-the-bar targets that show each bar's legend on hover.
+    private func barHoverTargets(layout: FlowLayout) -> some View {
+        let bars = layout.sourceBarList + layout.destinationBarList
+        return ForEach(bars.indices, id: \.self) { index in
+            let info = bars[index].1
+            // Not Color.clear: a clear view gets no tooltip area on macOS.
+            Rectangle()
+                .fill(Color.black.opacity(0.001))
+                .frame(width: info.rect.width + 12, height: info.rect.height)
+                .contentShape(Rectangle())
+                .help(info.legend)
+                .accessibilityElement()
+                .accessibilityLabel(info.legend)
+                .position(x: info.rect.midX, y: info.rect.midY)
+        }
     }
 
     @ViewBuilder
