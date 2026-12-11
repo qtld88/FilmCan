@@ -355,8 +355,13 @@ Writers created for an Off destination render `<!-- filmcan:unverified reason="â
 - `refreshAllDriveData` on main every 6 s (0.2â€“3.6 s): measure, move blocking IOKit / statfs work off the main thread.
 - Speed readout under-reports (G2/#4): find the window/averaging, compare with bytes over wall time.
 
+Status: both done. Drive tick re-scans only on mount change (466d2a2); readout shows the measured copy rate while copying (b796a5f).
+
 ### C2.6 Small follow-ups
-Source folder named `ascmhl` collision, duplicate-card sheet wording, killed run leaves no history, About row overflow, Movie settings overlap at 900 px. `package_release.sh` stale-project guard: done (6d30e3e).
+Done: duplicate-card sheet one line per roll (191afd2), About row wraps + Movie settings full-width below 1048 pt (436b755), killed run becomes an "interrupted" history entry at next launch (ceb66b6, b68fab7), `package_release.sh` stale-project guard (6d30e3e). Open: source folder named `ascmhl` collision (engine, after C2.1/C2.2 merge).
+
+### C2.7 Bugs from the 2026-12-11 virtual-disk QA re-run
+Done: repaired destination turns green and stays in the held set; Refresh Drives no longer drops that set (0e7e96a); sibling repair sweeps orphan temps (95117ff); space warning names drives (cd34220); lost destination records no checksum-list path (5fcc1fe). Owner decision pending: "already copied" sheet after a failed run whose files were removed (#3), DO NOT UNPLUG banner on HFS+ (#5).
 
 ## Manual gates to re-run after merge
 
