@@ -366,3 +366,11 @@ Done: repaired destination turns green and stays in the held set; Refresh Drives
 ## Manual gates to re-run after merge
 
 #3 (banner on exFAT), #8 + #9 + #10 (Retry panel, repair), #11 (partial MHL on failed dest), #12 (label), #17/#18 (no space popup), #20a, G7 (tab switch alerts, header menu).
+
+### Manual results 2026-12-11 (branch build, virtual HFS+ disks)
+- #20 PASS: run with a source folder named `ascmhl` refused before any write.
+- #21 PASS: drive pulled mid-copy → run fails; the history now says "disconnected", not "source corruption" (fix e2ba459). Re-run to another drive: no "already copied" alert; catalog lists only the verified copy; resume on the failed drive keeps the unmanifested file after a hash compare and removes the crash temp.
+- #8 / #9 / #22 PASS: drive pulled at ~370 MB → ✗ + Retry; repair "From sibling" → green, MHLs identical, no `.filmcan-*` left; Refresh + Run → "Already backed up", no space popup.
+- #6b PASS: Stop shows "Checking N files before stopping…" + Stop Now, partial MHL lists the verified files. Stop Now (caught on a loaded machine at 40 MB/s): stops at once, the abandoned C0003 keeps its name and is not in the MHL.
+- FIXED: after a Stop, the next Run warned "Insufficient Space" with the whole job as needed. `heldBytes` now also credits the verified part of an unfinished destination (`DestinationSpaceCheck.partialHeld`); bar shows "1.77 GB to copy", Run starts with no popup.
+- Minor: the copy log's "Bytes: X of Y" after a Stop counts the in-flight file whose temp was discarded.

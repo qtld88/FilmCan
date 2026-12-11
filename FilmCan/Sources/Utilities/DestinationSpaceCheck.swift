@@ -61,6 +61,21 @@ enum DestinationSpaceCheck {
         return result
     }
 
+    /// Bytes of the job each unfinished destination already holds verified (a run that
+    /// was stopped or lost a drive). The next run only copies the rest there, so the
+    /// space check and the capacity bar must not ask for the whole job again.
+    /// Destinations that finished are credited in full elsewhere (`heldBytes`).
+    static func partialHeld(_ destResults: [DestResult], plan: RunPlan) -> [String: Int64] {
+        var sizes: [String: Int64] = [:]
+        for file in plan.files { sizes[file.sourcePath] = file.size }
+        var held: [String: Int64] = [:]
+        for dr in destResults where !dr.success {
+            let bytes = dr.verifiedSourcePaths.reduce(Int64(0)) { $0 + (sizes[$1] ?? 0) }
+            if bytes > 0 { held[dr.destinationPath] = bytes }
+        }
+        return held
+    }
+
     /// The nearest existing folder at or above `path`, without leaving its drive.
     /// A destination folder that a run will create still has its drive's space.
     /// Nil when the drive itself is missing: climbing out of `/Volumes/<name>`

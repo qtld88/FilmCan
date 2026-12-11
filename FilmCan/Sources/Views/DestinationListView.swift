@@ -178,6 +178,7 @@ struct DestinationListView: View {
     
     private var driveBlocks: some View {
         let summaries = driveSummaries(for: destinations)
+        let partialHeldBytes = transferViewModel.partialHeldBytes(for: configId)
         let fulfilled = fulfilledDestinationsForCurrentConfig()
         let numbers = MainScreenChrome.displayNumbers(for: summaries.map(\.id)) { id in
             summaries.first { $0.id == id }?.paths.contains { isIncluded($0.path) } ?? true
@@ -186,13 +187,16 @@ struct DestinationListView: View {
             ForEach(summaries) { summary in
                 let paths = summary.paths.map(\.path)
                 let driveIncluded = paths.contains(where: isIncluded)
-                let driveRequiredBytes = driveIncluded ? requiredBytes : 0
                 let backupStoredOnDrive = !isActiveTransfer
                     ? driveHasStoredBackup(
                         summary: summary,
                         fulfilledDestinations: fulfilled
                     )
                     : false
+                // After a Stop, only the part not yet verified there is still to copy.
+                let partialHeld = backupStoredOnDrive ? 0
+                    : paths.filter(isIncluded).compactMap { partialHeldBytes[$0] }.max() ?? 0
+                let driveRequiredBytes = driveIncluded ? max(requiredBytes - partialHeld, 0) : 0
                 HStack(alignment: .center, spacing: 12) {
                     DriveIncludeColumn(
                         number: numbers[summary.id],

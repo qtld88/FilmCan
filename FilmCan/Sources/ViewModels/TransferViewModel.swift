@@ -37,6 +37,9 @@ class TransferViewModel: ObservableObject {
     @Published var verifiedDestinationsByConfig: [UUID: Set<String>] = [:]
     /// Planned size of the run that verified `verifiedDestinationsByConfig`.
     private var verifiedJobBytesByConfig: [UUID: Int64] = [:]
+    /// Bytes of the job a destination holds verified after a run that did not finish
+    /// there (Stop, lost drive). Credited by the space check and the capacity bar.
+    @Published private(set) var partialHeldBytesByConfig: [UUID: [String: Int64]] = [:]
     @Published var destinationProgress: [String: Double] = [:]
     @Published var pathProgress: [String: Double] = [:]
     @Published var destinationLiveProgress: [String: DestinationLiveProgress] = [:]
@@ -347,6 +350,13 @@ class TransferViewModel: ObservableObject {
                 SpeedNoteStore.shared.set(note, for: configId)
             }
 
+            // Destinations a run did not finish keep what it verified there; a finished
+            // destination is credited in full just below.
+            if let runPlan {
+                recordPartialHeld(perDestResults.flatMap(\.destinationResults),
+                                  plan: runPlan, for: activeConfig.id)
+            }
+
             // Destinations that now hold this backup: their capacity bar counts it as
             // stored, and the next Run does not warn "Insufficient Space" for them.
             let heldBackup = Set(perDestResults.filter(\.success).map(\.destination))
@@ -632,16 +642,41 @@ class TransferViewModel: ObservableObject {
         }
     }
 
-    /// Bytes of this movie's job each verified destination already holds.
+    /// Bytes of this movie's job each destination already holds: the whole job where
+    /// it was verified, the verified part where a run stopped or failed there.
     func heldBytes(for configId: UUID) -> [String: Int64] {
+        var held = partialHeldBytes(for: configId)
         let bytes = verifiedJobBytesByConfig[configId] ?? 0
-        guard bytes > 0 else { return [:] }
-        return Dictionary(uniqueKeysWithValues: (verifiedDestinationsByConfig[configId] ?? []).map { ($0, bytes) })
+        guard bytes > 0 else { return held }
+        for dest in verifiedDestinationsByConfig[configId] ?? [] { held[dest] = bytes }
+        return held
+    }
+
+    /// Verified bytes left by runs that did not finish, on drives still the same ones.
+    func partialHeldBytes(for configId: UUID) -> [String: Int64] {
+        (partialHeldBytesByConfig[configId] ?? [:]).filter { dest, _ in
+            guard let was = verifiedVolumeIds[dest], let now = DriveUtilities.volumeUUID(for: dest) else { return true }
+            return was == now
+        }
+    }
+
+    /// This run's word replaces the earlier one for every destination it reached:
+    /// a finished destination drops its partial entry, an unfinished one gets what
+    /// it now holds (the resumed files count, they are in `verifiedSourcePaths`).
+    private func recordPartialHeld(_ destResults: [DestResult], plan: RunPlan, for configId: UUID) {
+        var map = partialHeldBytesByConfig[configId] ?? [:]
+        for dr in destResults { map.removeValue(forKey: dr.destinationPath) }
+        for (dest, bytes) in DestinationSpaceCheck.partialHeld(destResults, plan: plan) {
+            map[dest] = bytes
+            if verifiedVolumeIds[dest] == nil { verifiedVolumeIds[dest] = DriveUtilities.volumeUUID(for: dest) }
+        }
+        partialHeldBytesByConfig[configId] = map.isEmpty ? nil : map
     }
 
     func clearVerifiedDestinations(for configId: UUID) {
         verifiedDestinationsByConfig.removeValue(forKey: configId)
         verifiedJobBytesByConfig.removeValue(forKey: configId)
+        partialHeldBytesByConfig.removeValue(forKey: configId)
     }
 
     func resetDestinationPresentation(for destination: String) {

@@ -139,4 +139,42 @@ final class DestinationSpaceCheckTests: XCTestCase {
         XCTAssertEqual(DestinationSpaceCheck.driveName(
             for: "/Users/me/Backups/r20", liveVolumeName: { _ in "Macintosh HD" }), "Macintosh HD")
     }
+
+    // MARK: - Partial credit after a Stop (smoke QA 2026-12-11 #6b)
+
+    private func plannedFile(_ name: String, _ size: Int64) -> PlannedSourceFile {
+        PlannedSourceFile(sourcePath: "/Volumes/CARD/CLIPS/\(name)", rootPath: "/Volumes/CARD",
+                          relPath: "CLIPS/\(name)", size: size, modified: 0, isDirectoryRoot: true)
+    }
+
+    /// A stopped run verified two of three clips on SHUTTLE: those bytes are already
+    /// there. A destination that finished holds the whole job through `heldBytes`, and
+    /// one that verified nothing gets no credit.
+    func test_partialHeld_countsOnlyVerifiedFilesOfUnfinishedDestinations() {
+        let plan = RunPlan(files: [plannedFile("A.MP4", 2 * gb), plannedFile("B.MP4", 2 * gb),
+                                   plannedFile("C.MP4", 1 * gb)])
+        var stopped = DestResult(destinationPath: "/Volumes/SHUTTLE/t6b", displayName: "SHUTTLE")
+        stopped.verifiedSourcePaths = ["/Volumes/CARD/CLIPS/A.MP4", "/Volumes/CARD/CLIPS/B.MP4"]
+        var done = DestResult(destinationPath: "/Volumes/OTHER/t6b", displayName: "OTHER")
+        done.success = true
+        done.verifiedSourcePaths = Set(plan.files.map(\.sourcePath))
+        let empty = DestResult(destinationPath: "/Volumes/EMPTY/t6b", displayName: "EMPTY")
+
+        let held = DestinationSpaceCheck.partialHeld([stopped, done, empty], plan: plan)
+
+        XCTAssertEqual(held, ["/Volumes/SHUTTLE/t6b": 4 * gb])
+    }
+
+    /// Field report: 4.92 GB card, Stop after 3.15 GB, 3.2 GB free: the next Run
+    /// warned "Insufficient Space, needed 4.92 GB". Only the missing part is needed.
+    func test_stoppedRun_partialCredit_noShortfall() {
+        let result = DestinationSpaceCheck.shortfalls(
+            destinations: ["/Volumes/SHUTTLE_B/t6b"],
+            requiredBytes: 4_920_000_000,
+            probe: probe(["/Volumes/SHUTTLE_B/t6b": .init(volumeKey: "/Volumes/SHUTTLE_B",
+                                                          available: 3_200_000_000,
+                                                          writableNow: 3_200_000_000)]),
+            held: ["/Volumes/SHUTTLE_B/t6b": 3_154_000_000])
+        XCTAssertEqual(result, [])
+    }
 }
