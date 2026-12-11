@@ -287,7 +287,12 @@ class BackupEditorViewModel: ObservableObject {
     var genericCardSupportActive: Bool { !config.rollNumbering.enabled }
 
     @Published var genericCardWarning: GenericCardWarning?
-    private var dismissedGenericCards: Set<String> = []
+    /// Lives in `GenericCardDismissals` (per movie, for the app session): a tab switch
+    /// builds a new view model, and the alert came back every time (QA G7).
+    private var dismissedGenericCards: Set<String> {
+        get { GenericCardDismissals.shared.keys(for: config.id) }
+        set { GenericCardDismissals.shared.set(newValue, for: config.id) }
+    }
     /// Card keys whose name the user typed (or cleared): never auto-written again.
     private var userEditedGenericCards: Set<String> = []
     /// Card keys whose name this session suggested: the only ones recomputed.
@@ -1180,4 +1185,14 @@ class BackupEditorViewModel: ObservableObject {
             updateSelectedPresetFromCurrent()
         }
     }
+}
+
+/// Generic card alerts the user dismissed, per movie, until the app quits.
+@MainActor
+final class GenericCardDismissals {
+    static let shared = GenericCardDismissals()
+    private var byConfig: [UUID: Set<String>] = [:]
+
+    func keys(for configId: UUID) -> Set<String> { byConfig[configId] ?? [] }
+    func set(_ keys: Set<String>, for configId: UUID) { byConfig[configId] = keys }
 }
