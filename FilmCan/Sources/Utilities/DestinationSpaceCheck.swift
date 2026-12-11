@@ -76,6 +76,56 @@ enum DestinationSpaceCheck {
         return held
     }
 
+    /// A source card as the space check sees it: its size and its clips.
+    struct CardToCredit: Equatable {
+        let path: String
+        let bytes: Int64
+        let clipKeys: [String]
+        let mediaKind: SourceMediaKind
+    }
+
+    /// Bytes of the job each destination already holds according to the Catalog, so
+    /// the credit survives a relaunch. A card counts in full at a destination only when
+    /// a verified copy of every one of its clips sits in a roll folder under that
+    /// destination, on the same drive (volume UUID), and the folder still exists. Any
+    /// new clip, other card, other folder or other drive gives no credit, so the next
+    /// day's card on the same movie is still checked.
+    static func catalogHeld(cards: [CardToCredit],
+                            destinations: [String],
+                            rolls: [CatalogRoll],
+                            volumeUUID: (String) -> String?,
+                            folderExists: (String) -> Bool) -> [String: Int64] {
+        var held: [String: Int64] = [:]
+        for dest in destinations {
+            guard let uuid = volumeUUID(dest) else { continue }
+            let prefix = (dest as NSString).standardizingPath + "/"
+            var bytes: Int64 = 0
+            for card in cards where card.bytes > 0 {
+                let clips = Set(card.clipKeys).count
+                guard clips > 0 else { continue }
+                let holds = rolls.contains { roll in
+                    guard roll.mediaKind == card.mediaKind,
+                          let keys = roll.clipKeys, !keys.isEmpty,
+                          CardFingerprint.matchingClipCount(card.clipKeys, keys) == clips
+                    else { return false }
+                    return roll.copies.contains { copy in
+                        let folder = (copy.rollFolderPath as NSString).standardizingPath
+                        return copy.verified && copy.destVolumeUUID == uuid
+                            && folder.hasPrefix(prefix) && folderExists(folder)
+                    }
+                }
+                if holds { bytes += card.bytes }
+            }
+            if bytes > 0 { held[dest] = bytes }
+        }
+        return held
+    }
+
+    /// Two credits for the same job: the larger one per destination.
+    static func mergingHeld(_ a: [String: Int64], _ b: [String: Int64]) -> [String: Int64] {
+        a.merging(b) { max($0, $1) }
+    }
+
     /// The nearest existing folder at or above `path`, without leaving its drive.
     /// A destination folder that a run will create still has its drive's space.
     /// Nil when the drive itself is missing: climbing out of `/Volumes/<name>`

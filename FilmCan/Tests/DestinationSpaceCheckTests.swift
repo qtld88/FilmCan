@@ -177,4 +177,70 @@ final class DestinationSpaceCheckTests: XCTestCase {
             held: ["/Volumes/SHUTTLE_B/t6b": 3_154_000_000])
         XCTAssertEqual(result, [])
     }
+
+    // MARK: - Catalog credit (survives a relaunch)
+
+    private let shuttleUUID = "UUID-SHUTTLE-C"
+    private let cardKeys = ["C0003.MP4|1577058304|100", "C0004.MP4|1577058304|200"]
+
+    private func roll(keys: [String], folder: String, uuid: String? = "UUID-SHUTTLE-C",
+                      verified: Bool = true, kind: SourceMediaKind = .camera) -> CatalogRoll {
+        CatalogRoll(configId: UUID(), projectName: "QA T6B", shootDay: "2026-12-11",
+                    rollName: "QA_CARD8", mediaKind: kind, sourceVolumeUUID: nil,
+                    sourcePath: "/Volumes/QA_CARD8", firstBackedUp: Date(), files: [],
+                    copies: [CatalogCopy(destVolumeUUID: uuid, destVolumeName: "SHUTTLE_C",
+                                         rollFolderPath: folder, verified: verified, date: Date())],
+                    clipKeys: keys)
+    }
+
+    private func credit(_ rolls: [CatalogRoll], keys: [String]? = nil, kind: SourceMediaKind = .camera,
+                        existing: Set<String> = ["/Volumes/SHUTTLE_C/t6b/QA_CARD8"]) -> [String: Int64] {
+        DestinationSpaceCheck.catalogHeld(
+            cards: [.init(path: "/Volumes/QA_CARD8", bytes: 4_920_000_000,
+                          clipKeys: keys ?? cardKeys, mediaKind: kind)],
+            destinations: ["/Volumes/SHUTTLE_C/t6b", "/Volumes/SHUTTLE_C/t22"],
+            rolls: rolls,
+            volumeUUID: { $0.hasPrefix("/Volumes/SHUTTLE_C") ? self.shuttleUUID : nil },
+            folderExists: { existing.contains($0) })
+    }
+
+    /// Field report 2026-12-11: after a relaunch, the bar asked for the whole 4.92 GB
+    /// card on SHUTTLE_C although it was already there, verified. The catalog knows it.
+    func test_catalogHeld_sameCardVerifiedInThisFolder_creditsTheCard() {
+        XCTAssertEqual(credit([roll(keys: cardKeys, folder: "/Volumes/SHUTTLE_C/t6b/QA_CARD8")]),
+                       ["/Volumes/SHUTTLE_C/t6b": 4_920_000_000])
+    }
+
+    /// The next day's card on the same movie and drive must still be warned about.
+    func test_catalogHeld_otherCardOrGrownCard_noCredit() {
+        let r = roll(keys: cardKeys, folder: "/Volumes/SHUTTLE_C/t6b/QA_CARD8")
+        XCTAssertEqual(credit([r], keys: ["C0001.MP4|1577058304|900"]), [:])
+        XCTAssertEqual(credit([r], keys: cardKeys + ["C0005.MP4|1350041600|300"]), [:])
+        XCTAssertEqual(credit([r], keys: []), [:])
+    }
+
+    func test_catalogHeld_otherFolderOrDriveOrUnverifiedOrDeleted_noCredit() {
+        // Same drive, another destination folder (t22 holds its own copy).
+        XCTAssertEqual(credit([roll(keys: cardKeys, folder: "/Volumes/SHUTTLE_C/t22/QA_CARD8")],
+                              existing: ["/Volumes/SHUTTLE_C/t22/QA_CARD8"]),
+                       ["/Volumes/SHUTTLE_C/t22": 4_920_000_000])
+        XCTAssertEqual(credit([roll(keys: cardKeys, folder: "/Volumes/SHUTTLE_C/t6bis/QA_CARD8")],
+                              existing: ["/Volumes/SHUTTLE_C/t6bis/QA_CARD8"]), [:])
+        // Another drive mounted under the same name.
+        XCTAssertEqual(credit([roll(keys: cardKeys, folder: "/Volumes/SHUTTLE_C/t6b/QA_CARD8",
+                                    uuid: "UUID-OTHER")]), [:])
+        XCTAssertEqual(credit([roll(keys: cardKeys, folder: "/Volumes/SHUTTLE_C/t6b/QA_CARD8",
+                                    verified: false)]), [:])
+        // Roll folder deleted since.
+        XCTAssertEqual(credit([roll(keys: cardKeys, folder: "/Volumes/SHUTTLE_C/t6b/QA_CARD8")],
+                              existing: []), [:])
+        // Sound roll of the same clips is not this camera card.
+        XCTAssertEqual(credit([roll(keys: cardKeys, folder: "/Volumes/SHUTTLE_C/t6b/QA_CARD8",
+                                    kind: .sound)]), [:])
+    }
+
+    func test_mergingHeld_keepsTheLargerCreditPerDestination() {
+        XCTAssertEqual(DestinationSpaceCheck.mergingHeld(["/a": 3, "/b": 9], ["/a": 5, "/c": 1]),
+                       ["/a": 5, "/b": 9, "/c": 1])
+    }
 }

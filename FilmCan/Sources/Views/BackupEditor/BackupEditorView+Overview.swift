@@ -134,6 +134,7 @@ extension BackupEditorView {
                 footerView: nil,
                 isTourHighlighted: appState.activeTourTargetId == "destinationPanel",
                 requiredBytes: includedRequiredBytes,
+                catalogHeldBytes: viewModel.config.forceRecopy ? [:] : catalogHeldBytes,
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
                 mediaKind: { viewModel.mediaKind(for: $0) },
@@ -240,6 +241,7 @@ extension BackupEditorView {
                 footerView: nil,
                 isTourHighlighted: appState.activeTourTargetId == "destinationPanel",
                 requiredBytes: includedRequiredBytes,
+                catalogHeldBytes: viewModel.config.forceRecopy ? [:] : catalogHeldBytes,
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
                 mediaKind: { viewModel.mediaKind(for: $0) },
@@ -279,6 +281,39 @@ extension BackupEditorView {
                 previewInfo.sourceSizes = sizes
                 previewInfo.sourceItemCounts = itemCounts
                 previewInfo.isLoading = false
+                refreshCatalogCredit()
+            }
+        }
+    }
+
+    /// Recomputes `catalogHeldBytes` off the main thread (clip keys read the card).
+    /// Unknown until it returns: the bar and the Run check then ask for the whole job.
+    func refreshCatalogCredit() {
+        let sources = viewModel.includedSourcePaths
+        let destinations = viewModel.destinations
+        let sizes = previewInfo.sourceSizes
+        let kinds = Dictionary(uniqueKeysWithValues: sources.map { ($0, viewModel.mediaKind(for: $0)) })
+        let rolls = MediaCatalogStore.shared.rolls
+        guard !rolls.isEmpty, !destinations.isEmpty else {
+            catalogHeldBytes = [:]
+            return
+        }
+        Task.detached(priority: .utility) {
+            let cards = sources.map { path in
+                DestinationSpaceCheck.CardToCredit(
+                    path: path, bytes: sizes[path] ?? 0,
+                    clipKeys: CardFingerprint.keys(forSource: path),
+                    mediaKind: kinds[path] ?? .camera)
+            }
+            let held = DestinationSpaceCheck.catalogHeld(
+                cards: cards, destinations: destinations, rolls: rolls,
+                volumeUUID: { DriveUtilities.volumeUUID(for: $0) },
+                folderExists: { FileManager.default.fileExists(atPath: $0) })
+            await MainActor.run {
+                // A newer refresh started meanwhile with other inputs: drop this one.
+                guard viewModel.includedSourcePaths == sources,
+                      viewModel.destinations == destinations else { return }
+                catalogHeldBytes = held
             }
         }
     }

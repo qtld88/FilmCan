@@ -19,6 +19,8 @@ struct BackupEditorView: View {
     @State var showFolderPicker = false
     @State var folderPickerMode: FolderPickerMode = .destination
     @State var previewInfo = PreviewInfo()
+    /// Bytes of this job each destination holds per the Catalog (survives a relaunch).
+    @State var catalogHeldBytes: [String: Int64] = [:]
     @State var isEditingName = false
     @FocusState var isNameFocused: Bool
     @State var optionsAvailableWidth: CGFloat = 0
@@ -313,7 +315,10 @@ struct BackupEditorView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .filmCanDriveListChanged)) { _ in
             refreshAllDriveData(includePreview: false)
+            refreshCatalogCredit()
         }
+        .onReceive(MediaCatalogStore.shared.$rolls.dropFirst()) { _ in refreshCatalogCredit() }
+        .onChange(of: viewModel.destinations) { _ in refreshCatalogCredit() }
     }
 
     @ViewBuilder
