@@ -103,9 +103,31 @@ final class DestinationSpaceCheckTests: XCTestCase {
             "/Volumes/TINY_SSD/m16": .init(volumeKey: "tiny", available: 1 * gb, writableNow: 1 * gb)]
         XCTAssertEqual(DestinationSpaceCheck.shortfalls(
             destinations: ["/Volumes/TINY_SSD/m16"], requiredBytes: 3 * gb,
-            probe: probe(table), skip: ["/Volumes/TINY_SSD/m16"]), [])
+            probe: probe(table), held: ["/Volumes/TINY_SSD/m16": 3 * gb]), [])
         XCTAssertEqual(DestinationSpaceCheck.shortfalls(
             destinations: ["/Volumes/TINY_SSD/m16"], requiredBytes: 3 * gb,
             probe: probe(table)).count, 1)
+    }
+
+    /// The card gained 2 GB since the verified run: only those 2 GB are needed, and
+    /// a drive with 1 GB free must still warn.
+    func test_destinationHoldingAnOlderBackup_warnsForTheNewBytesOnly() {
+        let table: [String: DestinationSpaceCheck.Probe] = [
+            "/Volumes/TINY_SSD/m16": .init(volumeKey: "tiny", available: 1 * gb, writableNow: 1 * gb)]
+        let short = DestinationSpaceCheck.shortfalls(
+            destinations: ["/Volumes/TINY_SSD/m16"], requiredBytes: 5 * gb,
+            probe: probe(table), held: ["/Volumes/TINY_SSD/m16": 3 * gb])
+        XCTAssertEqual(short.map(\.needed), [2 * gb])
+    }
+
+    /// A verified path stays verified while its drive is unplugged or plugged back,
+    /// and drops when another drive is mounted under the same name.
+    func test_verifiedPath_dropsOnlyWhenAnotherDriveIsMountedThere() {
+        let id = UUID()
+        let byConfig = [id: Set(["/Volumes/SSD/m", "/Volumes/GONE/m", "/Volumes/SWAP/m"])]
+        let recorded = ["/Volumes/SSD/m": "U1", "/Volumes/GONE/m": "U2", "/Volumes/SWAP/m": "U3"]
+        let now: [String: String] = ["/Volumes/SSD/m": "U1", "/Volumes/SWAP/m": "OTHER"]
+        let pruned = TransferViewModel.prunedVerified(byConfig, recorded: recorded, current: { now[$0] })
+        XCTAssertEqual(pruned[id], ["/Volumes/SSD/m", "/Volumes/GONE/m"])
     }
 }

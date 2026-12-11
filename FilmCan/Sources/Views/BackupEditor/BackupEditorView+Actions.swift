@@ -195,8 +195,7 @@ extension BackupEditorView {
             destinations: viewModel.includedDestinationPaths,
             requiredBytes: previewInfo.totalBytes,
             probe: DestinationSpaceCheck.liveProbe,
-            skip: viewModel.config.forceRecopy
-                ? [] : (transferViewModel.verifiedDestinationsByConfig[viewModel.config.id] ?? [])
+            held: viewModel.config.forceRecopy ? [:] : transferViewModel.heldBytes(for: viewModel.config.id)
         ).map { ($0.destination, $0.needed, $0.available, $0.writableNow) }
     }
 

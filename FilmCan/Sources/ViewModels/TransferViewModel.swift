@@ -35,6 +35,8 @@ class TransferViewModel: ObservableObject {
     /// UI shows an "already backed up" popup instead of adding a history card.
     @Published var alreadyBackedUp: AlreadyBackedUpInfo? = nil
     @Published var verifiedDestinationsByConfig: [UUID: Set<String>] = [:]
+    /// Planned size of the run that verified `verifiedDestinationsByConfig`.
+    private var verifiedJobBytesByConfig: [UUID: Int64] = [:]
     @Published var destinationProgress: [String: Double] = [:]
     @Published var pathProgress: [String: Double] = [:]
     @Published var destinationLiveProgress: [String: DestinationLiveProgress] = [:]
@@ -95,6 +97,11 @@ class TransferViewModel: ObservableObject {
     init(isBackgroundWorker: Bool = false) {
         self.isBackgroundWorker = isBackgroundWorker
         duplicatesObserver = duplicates.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        // A mount is the only event that can put another drive under a verified path.
+        mountObserver = NSWorkspace.shared.notificationCenter
+            .publisher(for: NSWorkspace.didMountNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.pruneVerifiedDestinationsOnOtherDrives() }
     }
     
     /// `organizationPresetOverride`: a fully-built preset for this run (Quick Copy).
@@ -336,7 +343,8 @@ class TransferViewModel: ObservableObject {
             if !heldBackup.isEmpty {
                 setVerifiedDestinations(
                     heldBackup.union(verifiedDestinationsByConfig[activeConfig.id] ?? []),
-                    for: activeConfig.id)
+                    for: activeConfig.id,
+                    jobBytes: perDestResults.filter(\.success).map(\.totalBytes).max())
             }
 
             // Re-run of an already-complete backup: every destination skipped
@@ -577,12 +585,50 @@ class TransferViewModel: ObservableObject {
         }
     }
 
-    func setVerifiedDestinations(_ destinations: Set<String>, for configId: UUID) {
+    /// `jobBytes`: planned size of the run that proved them; nil (History › Verify)
+    /// gives no space credit, so the pre-run space check stays as strict as before.
+    func setVerifiedDestinations(_ destinations: Set<String>, for configId: UUID, jobBytes: Int64? = nil) {
         verifiedDestinationsByConfig[configId] = destinations
+        verifiedJobBytesByConfig[configId] = jobBytes
+        for dest in destinations where verifiedVolumeIds[dest] == nil {
+            verifiedVolumeIds[dest] = DriveUtilities.volumeUUID(for: dest)
+        }
+    }
+
+    /// Volume UUID each verified destination path was on when it was recorded.
+    private var verifiedVolumeIds: [String: String] = [:]
+    private var mountObserver: AnyCancellable?
+
+    /// A verified path now on another drive (same mount name reused) no longer holds
+    /// the backup: no "stored" bar, and the space check applies to it again.
+    func pruneVerifiedDestinationsOnOtherDrives() {
+        let pruned = Self.prunedVerified(verifiedDestinationsByConfig, recorded: verifiedVolumeIds,
+                                         current: DriveUtilities.volumeUUID(for:))
+        if pruned != verifiedDestinationsByConfig { verifiedDestinationsByConfig = pruned }
+    }
+
+    /// Drops a path only when a different, known volume is mounted there; an
+    /// unmounted drive keeps its entry (plugging the same drive back keeps it valid).
+    nonisolated static func prunedVerified(_ byConfig: [UUID: Set<String>], recorded: [String: String],
+                                           current: (String) -> String?) -> [UUID: Set<String>] {
+        byConfig.mapValues { paths in
+            paths.filter { path in
+                guard let was = recorded[path], let now = current(path) else { return true }
+                return was == now
+            }
+        }
+    }
+
+    /// Bytes of this movie's job each verified destination already holds.
+    func heldBytes(for configId: UUID) -> [String: Int64] {
+        let bytes = verifiedJobBytesByConfig[configId] ?? 0
+        guard bytes > 0 else { return [:] }
+        return Dictionary(uniqueKeysWithValues: (verifiedDestinationsByConfig[configId] ?? []).map { ($0, bytes) })
     }
 
     func clearVerifiedDestinations(for configId: UUID) {
         verifiedDestinationsByConfig.removeValue(forKey: configId)
+        verifiedJobBytesByConfig.removeValue(forKey: configId)
     }
 
     func resetDestinationPresentation(for destination: String) {

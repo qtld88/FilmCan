@@ -24,17 +24,17 @@ enum DestinationSpaceCheck {
     }
 
     /// Destinations that may not fit. `probe` returns nil when the drive is not mounted.
-    /// `skip`: destinations that already hold this backup (the engine only copies
-    /// what is missing there and checks their space itself).
+    /// `held`: bytes of this job a destination already holds (a verified earlier run);
+    /// only the rest is needed there, so a rerun after the card grew still warns.
     static func shortfalls(destinations: [String],
                            requiredBytes: Int64,
                            probe: (String) -> Probe?,
-                           skip: Set<String> = []) -> [Shortfall] {
+                           held: [String: Int64] = [:]) -> [Shortfall] {
         guard requiredBytes > 0 else { return [] }
 
         var order: [String] = []
         var byVolume: [String: (paths: [String], probe: Probe)] = [:]
-        for dest in destinations where !skip.contains(dest) {
+        for dest in destinations where requiredBytes - (held[dest] ?? 0) > 0 {
             guard let p = probe(dest) else { continue }
             // Unknown free space is not a shortfall; the engine checks again.
             guard p.available != nil || p.writableNow != nil else { continue }
@@ -49,7 +49,7 @@ enum DestinationSpaceCheck {
         var result: [Shortfall] = []
         for key in order {
             guard let group = byVolume[key] else { continue }
-            let needed = requiredBytes * Int64(group.paths.count)
+            let needed = group.paths.reduce(Int64(0)) { $0 + max(0, requiredBytes - (held[$1] ?? 0)) }
             let available = group.probe.available ?? 0
             let writableNow = group.probe.writableNow ?? available
             guard needed > writableNow else { continue }

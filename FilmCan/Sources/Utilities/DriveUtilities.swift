@@ -26,6 +26,15 @@ enum DriveUtilities {
         }
     }
     
+    /// UUID of the volume holding `path` (nil when not mounted or unknown).
+    static func volumeUUID(for path: String) -> String? {
+        // The volume root, not the folder: another drive mounted under the same name
+        // may not have the folder at all.
+        let probe = volumeRootPath(for: path) ?? path
+        guard FileManager.default.fileExists(atPath: probe) else { return nil }
+        return try? URL(fileURLWithPath: probe).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+    }
+
     static func summary(for path: String) -> Summary {
         let url = URL(fileURLWithPath: path)
         let volumeFileSystemTypeKey = URLResourceKey(rawValue: "volumeFileSystemType")
