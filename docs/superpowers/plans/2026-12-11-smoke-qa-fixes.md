@@ -361,7 +361,7 @@ Status: both done. Drive tick re-scans only on mount change (466d2a2); readout s
 Done: duplicate-card sheet one line per roll (191afd2), About row wraps + Movie settings full-width below 1048 pt (436b755), killed run becomes an "interrupted" history entry at next launch (ceb66b6, b68fab7), `package_release.sh` stale-project guard (6d30e3e). Open: source folder named `ascmhl` collision (engine, after C2.1/C2.2 merge).
 
 ### C2.7 Bugs from the 2026-12-11 virtual-disk QA re-run
-Done: repaired destination turns green and stays in the held set; Refresh Drives no longer drops that set (0e7e96a); sibling repair sweeps orphan temps (95117ff); space warning names drives (cd34220); lost destination records no checksum-list path (5fcc1fe). "Already copied" sheet ignores unverified copies (942df47, owner decision). Owner decision pending: DO NOT UNPLUG banner on HFS+ (#5).
+Done: repaired destination turns green and stays in the held set; Refresh Drives no longer drops that set (0e7e96a); sibling repair sweeps orphan temps (95117ff); space warning names drives (cd34220); lost destination records no checksum-list path (5fcc1fe). "Already copied" sheet ignores unverified copies (942df47, owner decision). DO NOT UNPLUG banner on HFS+ is intended (owner 2026-12-11: every external drive); checklist reworded, `ExFATBanner` renamed `DriveFlushBanner`.
 
 ## Manual gates to re-run after merge
 

@@ -116,7 +116,7 @@ Finder right-click → Services → "FilmCan Copy" (or a Dock-icon drop) opens a
 | `FanOutProgressBar` | `Views/Components/FanOutProgressBar.swift` | Two-color bar: copy=yellow fill, verify=green overlay (Offshoot-style) |
 | `InlineFanOutProgress` | `Views/Components/InlineFanOutProgress.swift` | Per-dest progress row: bar + speed + ETA + current file + status badge |
 | `FailedDestRetryPanel` | `Views/Components/FailedDestRetryPanel.swift` | Retry sheet after partial fan-out failure |
-| `ExFATBanner` | in `DestinationListView.swift` | Warning banner when exFAT/F_FULLFSYNC destination detected |
+| `DriveFlushBanner` | `Views/Components/DriveFlushBanner.swift` | "DO NOT UNPLUG" banner while a destination that needs F_FULLFSYNC (any external drive, exFAT, NTFS, network share) is copying |
 | `DriveCapacityBar` | `Views/Components/DriveCapacityBar.swift` | Capacity bar, left to right = used · to copy · free (same order as the vertical bar bottom-up); used by Save To cards and Quick Copy |
 | `FolderTreePreview` | `Views/Components/FolderTreePreview.swift` | Resolved destination folder tree, always fully expanded; "Folders on every drive" when all destinations match, else one per drive (main window Save To + Quick Copy) |
 | `CameraSoundSwitch` | `Views/Components/CameraSoundSwitch.swift` | Two-position Camera/Sound switch (either side flips it); main window source cards + Quick Copy rows |

@@ -644,7 +644,7 @@ struct DestinationListView: View {
 
     private var transferControls: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ExFATBanner(activeDests: progress.perDestProgress)
+            DriveFlushBanner(activeDests: progress.perDestProgress)
             HStack(spacing: 12) {
                 Button(destinations.count > 1 ? "Stop Backups" : "Stop Backup") {
                     transferViewModel.cancelAll(for: configId)

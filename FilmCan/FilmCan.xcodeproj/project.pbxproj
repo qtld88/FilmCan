@@ -119,6 +119,7 @@
 		695913F9928C23E38743D1B2 /* DataIntegrityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A6DC9FACD5035B47A5E3C96 /* DataIntegrityTests.swift */; };
 		6A1495C244606EC2E72C29E9 /* TransferProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9D99A9948745B469ACD3E0F /* TransferProgressTests.swift */; };
 		6B8AE9A3E1447A3A0C49E676 /* GenericRollNameScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79A15F599AC73BDCEE3A041F /* GenericRollNameScanner.swift */; };
+		6BF2A7C86935AC19D30276D7 /* DriveFlushBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48C583503DA9F0D6D588B741 /* DriveFlushBanner.swift */; };
 		6CCBD270F6D01E3953F3407B /* InterruptedRunJournalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5123D5FEA662034277123374 /* InterruptedRunJournalTests.swift */; };
 		6E67359DE3EF3C1D07E0E7CB /* UpdaterService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA403948401A20FE881D3511 /* UpdaterService.swift */; };
 		6EC92C5DDF9101A699D3374F /* DriveListTicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F520051A32E25326D791F1 /* DriveListTicker.swift */; };
@@ -167,7 +168,6 @@
 		8E3A60028B4927FA5CD1C2A2 /* DryRunPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18663FD23B1C73B08D717384 /* DryRunPlanner.swift */; };
 		8EA1BB03FD52EB731E4D533E /* HashListNamer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DBCBAAD1A5249AA2E5D417F /* HashListNamer.swift */; };
 		8F61245D84E246B01D743954 /* ReportArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE789DBFBCCC89E8F4705009 /* ReportArchive.swift */; };
-		8FA18785A60525202826D859 /* ExFATBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F0DD06EC7ECB97D8645DF6A /* ExFATBanner.swift */; };
 		8FB51E96880B9666CA75247B /* EjectButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69F0BE9B53DE291CB6F404FE /* EjectButton.swift */; };
 		8FDADE840130AECF5F157752 /* QuickCopyFormModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BC949E75917E6C3C40A2B73 /* QuickCopyFormModelTests.swift */; };
 		9024EF7F30FDA41D6F9EEA03 /* OrganizationPresetDecodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10B204014C9C5F4C12050AA /* OrganizationPresetDecodingTests.swift */; };
@@ -335,7 +335,6 @@
 		0AE6F9D5B1A54705430F1A5F /* PhonePushQRBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhonePushQRBlock.swift; sourceTree = "<group>"; };
 		0D4C9259A7AF9ACBC20B9852 /* TransferHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferHistoryView.swift; sourceTree = "<group>"; };
 		0E6E572DBDEDB92DFC387BE9 /* DayFolderResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayFolderResolverTests.swift; sourceTree = "<group>"; };
-		0F0DD06EC7ECB97D8645DF6A /* ExFATBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExFATBanner.swift; sourceTree = "<group>"; };
 		0F8848FFA0501F7C9475DAE6 /* SimpleMHLReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimpleMHLReader.swift; sourceTree = "<group>"; };
 		0F89693E77483EB4B517F982 /* RollFolderField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollFolderField.swift; sourceTree = "<group>"; };
 		1238000C84EF3FD8AEEF2625 /* TransferViewModel+Presentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TransferViewModel+Presentation.swift"; sourceTree = "<group>"; };
@@ -400,6 +399,7 @@
 		461C5B2FF45D415A0D871F16 /* SpeedAdviceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedAdviceTests.swift; sourceTree = "<group>"; };
 		47D2A112F945F989A5E2A3A3 /* MHLAppendFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MHLAppendFailureTests.swift; sourceTree = "<group>"; };
 		4882B2F12F61AB72895AD3A0 /* NetworkSpeedProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkSpeedProbe.swift; sourceTree = "<group>"; };
+		48C583503DA9F0D6D588B741 /* DriveFlushBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveFlushBanner.swift; sourceTree = "<group>"; };
 		493E9CCA8A02D3E16ADEB97C /* HashListWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HashListWriter.swift; sourceTree = "<group>"; };
 		4AA5039ECB5C1CDC05BE6ED3 /* DayFolderResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayFolderResolver.swift; sourceTree = "<group>"; };
 		4CB495BFADEC5314C0DDC0BF /* CardFingerprintTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardFingerprintTests.swift; sourceTree = "<group>"; };
@@ -905,9 +905,9 @@
 				99EEF061FAA5D33F284585FD /* CameraSoundSwitch.swift */,
 				7E5364C1CCBEA47F790397BF /* DemoBanner.swift */,
 				D773D04FCBCF041D69410417 /* DriveCapacityBar.swift */,
+				48C583503DA9F0D6D588B741 /* DriveFlushBanner.swift */,
 				2397C31C6386DF722864F2E6 /* DriveIncludeColumn.swift */,
 				69F0BE9B53DE291CB6F404FE /* EjectButton.swift */,
-				0F0DD06EC7ECB97D8645DF6A /* ExFATBanner.swift */,
 				C6B85F2C3736A9CE8AB9E8BA /* FanOutProgressBar.swift */,
 				312EFE8F6ADBEC0FC91E0A38 /* FCCard.swift */,
 				5EA3C1D0BE6EA1CCACC435A4 /* FolderStructureEditor.swift */,
@@ -1360,6 +1360,7 @@
 				94A8CC6F6C3E782E7A3802B5 /* DriveAnchorPreferences.swift in Sources */,
 				ECF2972E98F138A27FDC74BF /* DriveCapacityBar.swift in Sources */,
 				A29FDCB8A2EE46E85F197C4E /* DriveEjector.swift in Sources */,
+				6BF2A7C86935AC19D30276D7 /* DriveFlushBanner.swift in Sources */,
 				D97A2288C4AAE29B53CB4294 /* DriveIncludeColumn.swift in Sources */,
 				8CFA818BB15A1431BD7D0411 /* DriveInfoCache.swift in Sources */,
 				6EC92C5DDF9101A699D3374F /* DriveListTicker.swift in Sources */,
@@ -1375,7 +1376,6 @@
 				9A67A62E45B5CEBE5A4EF7CE /* EarlierCopyWarning.swift in Sources */,
 				8FB51E96880B9666CA75247B /* EjectButton.swift in Sources */,
 				AC0D7BA40F0814AB5305A2ED /* EngineOptions.swift in Sources */,
-				8FA18785A60525202826D859 /* ExFATBanner.swift in Sources */,
 				9A5D1736A87B604795828764 /* Extensions.swift in Sources */,
 				7A9B503E6B5097B65FC075A1 /* FCCard.swift in Sources */,
 				D7A83C90CEDD75D5EA772503 /* FailedDestRetryPanel.swift in Sources */,

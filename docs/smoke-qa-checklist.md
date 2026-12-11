@@ -153,7 +153,7 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 |---|---|---|---|---|---|---|
 | 1 | Single file → 2× SSD | flat 5 GB MOV | SSD-A, SSD-B | paranoid | Both green checkmarks, MHL on each, no `.filmcan-*` orphans, throughput ≈ slowest dest write speed | ☐ |
 | 2 | Card directory → 2× SSD | mounted card root | SSD-A, SSD-B | paranoid | Recursive tree mirrored under `<dest>/<cardName>/`, one MHL per source root with full file list, sealed `<sealed/>` tag | ☐ |
-| 3 | Card directory → SSD + exFAT HDD | mounted card root | SSD-A, HDD-exFAT | paranoid | "DO NOT UNPLUG" banner visible while HDD active, both complete, HDD throughput visibly lower | ☐ |
+| 3 | Card directory → SSD + exFAT HDD | mounted card root | SSD-A, HDD-exFAT | paranoid | "DO NOT UNPLUG" banner visible while HDD active (it shows for every external, exFAT, NTFS or network destination, not only exFAT; never for an internal drive), both complete, HDD throughput visibly lower | ☐ |
 | 4 | Multi-source job | 1 clip + 2 card dirs (two or more loose files are blocked by design) | SSD-A, SSD-B | paranoid | Aggregate bytes counter monotonic (no rewinds), per-dest tile shows correct file N/M, all sources land at correct dest paths | ☐ |
 | 5 | Fast mode | card dir | SSD-A, SSD-B | fast | Both finish faster than paranoid run; tiles show sealed checkmark (fast also stream-verifies) | ☐ |
 | 6 | Cancel mid-copy | flat 20 GB clip | SSD-A, SSD-B | paranoid | Stop button kills both writers cleanly; no orphans in dest dirs; partial MHL shows `<filmcan:partial reason="…"/>` | ☐ |
@@ -267,7 +267,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 - The FilmCan Engine is the only user-facing engine (rsync retired from the UI in
   1.2.0). There is no engine picker to test; rsync code is dormant.
 - Sandbox stays disabled (entitlement file `com.apple.security.app-sandbox = false`).
-- Drive speed classifier still flags exFAT external as "slow flush required" so the `DO NOT UNPLUG` banner appears.
+- Drive speed classifier still flags every external drive (exFAT, HFS+, APFS), NTFS and network destination as "slow flush required" so the `DO NOT UNPLUG` banner appears; an internal drive never shows it.
 
 ### Speed advice gate (run when the speed advice changed; needs real drives)
 
