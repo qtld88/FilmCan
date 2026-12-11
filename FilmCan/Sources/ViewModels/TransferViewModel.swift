@@ -78,6 +78,8 @@ class TransferViewModel: ObservableObject {
     private var config: BackupConfiguration?
     private var transferStartTime: Date?
     private var lastRunContext: RunContext?
+    /// Per-destination results of the last fan-out pass that threw before copying.
+    private var lastFailedRunResults: [TransferResult] = []
     private var isPausingAll: Bool = false
     private var activeServices: [TransferService] = []
     private var duplicatePromptCancelled: Bool = false
@@ -255,6 +257,7 @@ class TransferViewModel: ObservableObject {
                 defer {
                     if group.count == 1 { passSeconds[group[0]] = Date().timeIntervalSince(passStart) }
                 }
+                lastFailedRunResults = []
                 let fanOutResult = await runFanOut(
                     destinations: group,
                     sources: sources,
@@ -265,10 +268,12 @@ class TransferViewModel: ObservableObject {
                 groupPlans.append(fanOutResult.runPlan)
                 let exploded = explodeFanOutResult(fanOutResult, configName: activeConfig.name)
                 // If exploded is empty the fan-out threw before producing per-dest
-                // results (e.g. insufficient disk space). Fall back to the aggregate
-                // result so the error surfaces in history and triggers a notification.
-                let groupResults: [TransferResult] = exploded.isEmpty ? [fanOutResult] : exploded
-                results.removeAll(where: { $0.id == fanOutResult.id })
+                // results (e.g. insufficient disk space): one failed result per
+                // destination, so the error surfaces in history for every drive.
+                let thrown = lastFailedRunResults.isEmpty ? [fanOutResult] : lastFailedRunResults
+                let groupResults: [TransferResult] = exploded.isEmpty ? thrown : exploded
+                let replacedIds = Set(thrown.map(\.id)).union([fanOutResult.id])
+                results.removeAll(where: { replacedIds.contains($0.id) })
                 results.append(contentsOf: groupResults)
                 perDestResults.append(contentsOf: groupResults)
             }
@@ -981,7 +986,7 @@ class TransferViewModel: ObservableObject {
                 warningMessage: dr.success ? Self.manifestUnsealedWarning(dr.manifestUnsealedReason) : nil,
                 filesTransferred: dr.filesTransferred,
                 bytesTransferred: dr.bytesTransferred,
-                totalBytes: dr.bytesTransferred,
+                totalBytes: max(dr.bytesPlanned, dr.bytesTransferred),
                 filesSkipped: dr.filesSkipped,
                 errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? "Failed"],
                 hashListPath: dr.mhlPath,
@@ -1047,6 +1052,8 @@ class TransferViewModel: ObservableObject {
                 chunkSize: nil
             )
         }
+        // The engine's progress rows do not carry the flag; the exFAT banner reads it.
+        let fullFsyncDests = Set(fanOutDests.filter(\.requiresFullFsync).map(\.destPath))
 
         do {
             defer {
@@ -1100,27 +1107,9 @@ class TransferViewModel: ObservableObject {
                         // each runFanOut call only reports its own destination, and
                         // a wholesale replace would drop the already-finished dests'
                         // rows (losing their completed state in the UI).
-                        for incoming in progresses {
-                            var prog = incoming
-                            if let idx = self.progress.perDestProgress.firstIndex(where: { $0.id == prog.id }) {
-                                // Clamp copy/verify bytes to a per-dest running max so the
-                                // bars never visibly step backward. With the copy/verify
-                                // pipeline, emits arrive from concurrent producers and can
-                                // be delivered slightly out of order; a stale copy-phase
-                                // emit must not reset the verify bar a completed verify
-                                // already advanced. Terminal states (failed) bypass the
-                                // clamp so a cancel/verify failure can still surface.
-                                let prev = self.progress.perDestProgress[idx]
-                                if case .failed = prog.status {} else {
-                                    prog.bytesCompleted = max(prog.bytesCompleted, prev.bytesCompleted)
-                                    prog.verifyBytesCompleted = max(prog.verifyBytesCompleted, prev.verifyBytesCompleted)
-                                }
-                                prog.status = Self.mergedStatus(previous: prev.status, incoming: prog.status)
-                                self.progress.perDestProgress[idx] = prog
-                            } else {
-                                self.progress.perDestProgress.append(prog)
-                            }
-                        }
+                        Self.mergeProgress(into: &self.progress.perDestProgress,
+                                           incoming: progresses,
+                                           fullFsyncDests: fullFsyncDests)
                         self.progress.syncFromPerDest()
                         for prog in progresses {
                             let copyFraction = prog.progressFraction
@@ -1144,24 +1133,77 @@ class TransferViewModel: ObservableObject {
             results.append(result)
             return result
         } catch {
-            let failed = TransferResult(
-                configurationName: config.name,
-                destination: destinations.first ?? "",
-                startTime: transferStartTime ?? Date(),
+            let failed = Self.failedRunResults(error: error, configName: config.name,
+                                               destinations: destinations,
+                                               startedAt: transferStartTime ?? Date())
+            lastFailedRunResults = failed
+            results.append(contentsOf: failed)
+            return failed.first ?? TransferResult(
+                configurationName: config.name, destination: "", startTime: transferStartTime ?? Date(),
+                endTime: Date(), success: false, errorMessage: error.localizedDescription,
+                warningMessage: nil, filesTransferred: 0, bytesTransferred: 0, totalBytes: 0,
+                filesSkipped: 0, errors: [error.localizedDescription], hashListPath: nil, wasVerified: false)
+        }
+    }
+
+    /// The engine stopped before copying: one failed result per destination, so
+    /// history and the cards show every drive. An error that names a destination
+    /// (no space, not writable) goes to that one; the others read "Not started".
+    nonisolated static func failedRunResults(error: Swift.Error, configName: String,
+                                             destinations: [String], startedAt: Date) -> [TransferResult] {
+        let message = error.localizedDescription
+        var culprit: String?
+        if let engineError = error as? FanOutCopier.Error {
+            switch engineError {
+            case .insufficientSpace(let path, _, _), .destinationUnwritable(let path):
+                culprit = destinations.first { $0 == path || path.hasPrefix($0 + "/") }
+            default:
+                break
+            }
+        }
+        return destinations.map { destination in
+            let text = (culprit == nil || culprit == destination) ? message : "Not started: \(message)"
+            return TransferResult(
+                configurationName: configName,
+                destination: destination,
+                startTime: startedAt,
                 endTime: Date(),
                 success: false,
-                errorMessage: error.localizedDescription,
+                errorMessage: text,
                 warningMessage: nil,
                 filesTransferred: 0,
                 bytesTransferred: 0,
                 totalBytes: 0,
                 filesSkipped: 0,
-                errors: [error.localizedDescription],
+                errors: [text],
                 hashListPath: nil,
                 wasVerified: false
             )
-            results.append(failed)
-            return failed
+        }
+    }
+
+    /// Merge by id rather than replace: in sequential copy mode each runFanOut call
+    /// only reports its own destination, and a wholesale replace would drop the
+    /// already-finished dests' rows. Copy/verify bytes are clamped to a per-dest
+    /// running max so the bars never step backward (emits from concurrent producers
+    /// can arrive out of order); a failed state bypasses the clamp so a cancel or
+    /// verify failure still surfaces. Each row gets its drive's F_FULLFSYNC flag.
+    nonisolated static func mergeProgress(into rows: inout [DestProgress],
+                                          incoming: [DestProgress],
+                                          fullFsyncDests: Set<String>) {
+        for var prog in incoming {
+            prog.requiresFullFsync = fullFsyncDests.contains(prog.id)
+            if let idx = rows.firstIndex(where: { $0.id == prog.id }) {
+                let prev = rows[idx]
+                if case .failed = prog.status {} else {
+                    prog.bytesCompleted = max(prog.bytesCompleted, prev.bytesCompleted)
+                    prog.verifyBytesCompleted = max(prog.verifyBytesCompleted, prev.verifyBytesCompleted)
+                }
+                prog.status = mergedStatus(previous: prev.status, incoming: prog.status)
+                rows[idx] = prog
+            } else {
+                rows.append(prog)
+            }
         }
     }
 

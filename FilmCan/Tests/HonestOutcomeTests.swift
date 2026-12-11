@@ -391,4 +391,28 @@ final class HonestOutcomeTests: XCTestCase {
         XCTAssertEqual(r.destinationResults.first?.failureReason, .userCancel)
         XCTAssertEqual(r.errorMessage, DestFailureReason.userCancel.displayMessage)
     }
+
+    // QA 2026-12-10 #3: the exFAT "do not unplug" banner never showed.
+    func test_mergeProgress_stampsFullFsyncFlag() {
+        var rows = [DestProgress(id: "/Volumes/EX", displayName: "EX", status: .preparing),
+                    DestProgress(id: "/Volumes/SSD", displayName: "SSD", status: .preparing)]
+        var ex = DestProgress(id: "/Volumes/EX", displayName: "EX", status: .active)
+        ex.bytesCompleted = 10
+        let ssd = DestProgress(id: "/Volumes/SSD", displayName: "SSD", status: .active)
+        TransferViewModel.mergeProgress(into: &rows, incoming: [ex, ssd], fullFsyncDests: ["/Volumes/EX"])
+        XCTAssertTrue(rows[0].requiresFullFsync)
+        XCTAssertFalse(rows[1].requiresFullFsync)
+        XCTAssertEqual(rows[0].status, .active)
+        XCTAssertEqual(rows[0].bytesCompleted, 10)
+    }
+
+    func test_mergeProgress_keepsBarsMonotonic() {
+        var prev = DestProgress(id: "/d", displayName: "d", status: .active)
+        prev.bytesCompleted = 50
+        var rows = [prev]
+        var stale = DestProgress(id: "/d", displayName: "d", status: .active)
+        stale.bytesCompleted = 20
+        TransferViewModel.mergeProgress(into: &rows, incoming: [stale], fullFsyncDests: [])
+        XCTAssertEqual(rows[0].bytesCompleted, 50)
+    }
 }

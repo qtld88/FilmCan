@@ -49,6 +49,8 @@ struct DestResultBuilder {
     let displayName: String
     let verifyMode: VerifyMode
     var totalBytes: Int64 = 0
+    /// Bytes this destination needed this run (after resume), for "X of Y" in logs.
+    var bytesPlanned: Int64 = 0
     var totalFiles: Int = 0
     var success: Bool = true
     var failures: [DestFailureReason] = []
@@ -139,7 +141,8 @@ struct DestResultBuilder {
             verifyMode: verifyMode,
             transferredFileNames: transferredNames,
             rollFolders: rollFolders,
-            verifiedSourcePaths: verifiedSourcePaths
+            verifiedSourcePaths: verifiedSourcePaths,
+            bytesPlanned: bytesPlanned
         )
     }
 }
@@ -319,10 +322,12 @@ actor FanOutCopier {
             case .sourceCorruption(let s):
                 return "Source corruption detected during copy — RAM or source drive issue. Retry recommended. (\(s))"
             case .insufficientSpace(let path, let available, let required):
-                let dest = (path as NSString).lastPathComponent
+                // Name the drive: two destinations often share a folder name ("m16").
+                let drive = DriveUtilities.volumeRootPath(for: path)
+                    .map { ($0 as NSString).lastPathComponent } ?? (path as NSString).lastPathComponent
                 let av = FilmCanFormatters.bytes(available, style: .file)
                 let req = FilmCanFormatters.bytes(required, style: .file)
-                return "Not enough space on \"\(dest)\" — needs \(req), only \(av) is writable right now. Finder may show more free space, but most of it is held by local snapshots or caches that couldn't be reclaimed. Free space (empty Trash, remove files, or delete snapshots) or pick another drive."
+                return "Not enough space on \"\(drive)\": needs \(req), only \(av) free. Nothing was copied. Free some space or pick another drive."
             case .destinationUnwritable(let path):
                 if let driveName = DriveUtilities.disconnectedDriveName(for: path) {
                     return DriveUtilities.driveNotConnectedMessage(driveName: driveName)
@@ -1177,6 +1182,7 @@ actor FanOutCopier {
         for dest in config.destinations {
             bytesTotalByDest[dest.destPath] = fullJobBytes
             filesTotalByDest[dest.destPath] = fullJobFiles
+            builders[dest.destPath]?.bytesPlanned = neededBytesByDest[dest.destPath] ?? 0
             let sBytes = skippedBytesByDest[dest.destPath] ?? 0
             let sFiles = skippedByDest[dest.destPath] ?? 0
             finalizedBytesByDest[dest.destPath] = sBytes

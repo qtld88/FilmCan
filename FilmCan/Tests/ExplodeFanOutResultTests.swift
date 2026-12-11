@@ -157,4 +157,37 @@ final class ExplodeFanOutResultTests: XCTestCase {
         b.markVerificationFailed()
         XCTAssertNil(b.build().manifestUnsealedReason)
     }
+
+    // MARK: - QA 2026-12-10 #20a, #6, #8: run errors and totals
+
+    func test_runError_oneResultPerDestination_spaceErrorOnItsDrive() {
+        let err = FanOutCopier.Error.insufficientSpace(destPath: "/Volumes/TINY_SSD/m16",
+                                                       available: 1_680_000_000, required: 3_410_000_000)
+        let rs = TransferViewModel.failedRunResults(
+            error: err, configName: "M",
+            destinations: ["/Volumes/BKP_HFS/QA/m16", "/Volumes/TINY_SSD/m16"], startedAt: Date())
+        XCTAssertEqual(rs.map(\.destination), ["/Volumes/BKP_HFS/QA/m16", "/Volumes/TINY_SSD/m16"])
+        XCTAssertTrue(rs.allSatisfy { !$0.success })
+        XCTAssertTrue(rs[1].errorMessage!.contains("\"TINY_SSD\""), rs[1].errorMessage!)
+        XCTAssertTrue(rs[0].errorMessage!.hasPrefix("Not started"), rs[0].errorMessage!)
+    }
+
+    func test_runError_unnamedError_goesToEveryDestination() {
+        let rs = TransferViewModel.failedRunResults(
+            error: FanOutCopier.Error.noDestinations, configName: "M",
+            destinations: ["/Volumes/A", "/Volumes/B"], startedAt: Date())
+        XCTAssertEqual(rs.count, 2)
+        XCTAssertTrue(rs.allSatisfy { $0.errorMessage == FanOutCopier.Error.noDestinations.localizedDescription })
+    }
+
+    func test_explode_totalBytesIsPlannedTotal() {
+        let vm = TransferViewModel()
+        var dr = DestResult(destinationPath: "/Volumes/A", displayName: "A")
+        dr.bytesTransferred = 5
+        dr.bytesPlanned = 9
+        var fanOut = TransferResult(configurationName: "M", destination: "/Volumes/A",
+                                    startTime: Date(), endTime: Date(), success: false)
+        fanOut.destinationResults = [dr]
+        XCTAssertEqual(vm.explodeFanOutResult(fanOut, configName: "M")[0].totalBytes, 9)
+    }
 }
