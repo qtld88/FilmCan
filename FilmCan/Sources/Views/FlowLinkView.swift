@@ -7,6 +7,9 @@ struct FlowLinkView: View {
         let sizeBytes: Int64
         let totalBytes: Int64?
         let availableBytes: Int64?
+        /// Destination only: bytes of this job already verified on the drive (a stopped
+        /// run, or the Catalog). Only the rest has to fit.
+        var heldBytes: Int64 = 0
     }
     
     let sources: [FlowNode]
@@ -73,8 +76,8 @@ struct FlowLinkView: View {
     }
     
     private func destinationTotalThicknesses() -> [String: CGFloat] {
-        let total = max(totalBytes, 1)
         return Dictionary(uniqueKeysWithValues: destinations.map { destination in
+            let total = max(totalBytes - destination.heldBytes, 1)
             let available = destination.availableBytes ?? 0
             let ratio: Double
             if available > 0 {
@@ -189,10 +192,11 @@ struct FlowLinkView: View {
             freeBytes = max(total - usedBytes, 0)
             effectiveRequiredForSpace = 0
         } else {
-            backupBytes = min(Int64(requiredBytes), max(available, 0))
+            let stillNeeded = max(Int64(requiredBytes) - node.heldBytes, 0)
+            backupBytes = min(stillNeeded, max(available, 0))
             usedOtherBytes = usedBytes
             freeBytes = max(total - usedBytes - backupBytes, 0)
-            effectiveRequiredForSpace = Int64(requiredBytes)
+            effectiveRequiredForSpace = stillNeeded
         }
 
         let usedRatio = CGFloat(Double(usedOtherBytes) / Double(total))

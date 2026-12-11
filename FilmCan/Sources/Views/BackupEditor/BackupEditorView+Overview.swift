@@ -374,10 +374,16 @@ extension BackupEditorView {
             var available: [String: Int64] = [:]
             var totals: [String: Int64] = [:]
             var names: [String: String] = [:]
+            var held: [String: Int64] = [:]
             var order: [String] = []
+            // Same credit as the Save To bar: a stopped run's verified part, or a card
+            // the Catalog shows there. Force Recopy needs everything again.
+            let credit = viewModel.config.forceRecopy ? [:] : DestinationSpaceCheck.mergingHeld(
+                transferViewModel.partialHeldBytes(for: viewModel.config.id), catalogHeldBytes)
             for destination in viewModel.includedDestinationPaths {
                 let cached = DriveInfoCache.shared.info(for: destination)
                 let summary = cached.summary
+                held[summary.id] = max(held[summary.id] ?? 0, credit[destination] ?? 0)
                 if available[summary.id] == nil {
                     order.append(summary.id)
                     if transferViewModel.isTransferActive(for: viewModel.config.id),
@@ -397,7 +403,8 @@ extension BackupEditorView {
                     name: names[id] ?? "Drive",
                     sizeBytes: 0,
                     totalBytes: totals[id],
-                    availableBytes: available[id] ?? 0
+                    availableBytes: available[id] ?? 0,
+                    heldBytes: held[id] ?? 0
                 )
             }
         }
