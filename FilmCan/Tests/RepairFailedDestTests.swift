@@ -95,9 +95,18 @@ final class RepairFailedDestTests: XCTestCase {
         )
         parent.destinationResults = [sibling, failed]
         vm.results = [parent]
+        let configId = UUID()
+        vm.lastRunConfigId = configId
+        var failedCard = DestProgress(id: failedRoot.path, displayName: "failed")
+        failedCard.status = .failed(.ioError("simulated"))
+        vm.progress.perDestProgress = [failedCard]
 
         // Act
         let ok = await vm.repairFailedDest(failed: failed, sibling: sibling, choice: .fromSibling)
+
+        // QA 2026-12-11 #9: the card turns green and the drive counts as holding the backup.
+        XCTAssertEqual(vm.progress.perDestProgress.first?.status, .complete)
+        XCTAssertEqual(vm.verifiedDestinationsByConfig[configId], [failedRoot.path])
 
         // Assert
         XCTAssertTrue(ok, "Sibling repair should report success when all MHL files copy + hash-verify")

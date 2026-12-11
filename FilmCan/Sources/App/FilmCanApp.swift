@@ -150,9 +150,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         SecretsMigration.run()
 
         // A backup the previous process never finished (killed, crashed) goes to history.
-        let historyLimit = UserDefaults.standard.object(forKey: "historyRetentionLimit") as? Int ?? 200
-        for entry in InterruptedRunJournal.shared.takeLeftovers().reversed() {
-            ConfigurationStorage.shared.appendHistory(entry, retentionLimit: historyLimit)
+        // Not in the test host: it shares the real history.json.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            let historyLimit = UserDefaults.standard.object(forKey: "historyRetentionLimit") as? Int ?? 200
+            for entry in InterruptedRunJournal.shared.takeLeftovers().reversed() {
+                ConfigurationStorage.shared.appendHistory(entry, retentionLimit: historyLimit)
+            }
         }
 
         // Initialize notification service
