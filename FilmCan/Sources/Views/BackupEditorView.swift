@@ -45,6 +45,7 @@ struct BackupEditorView: View {
     @State var optionsReady = false
     @State var netflixValidation: NetflixValidationInfo?
     @State var lastDriveRefresh: Date = .distantPast
+    @State var driveScanGate = DriveScanGate()
     @State var driveRefreshCounter: Int = 0
     @ObservedObject private var driveCache = DriveInfoCache.shared
     let optionToggleWidth: CGFloat = 60

@@ -170,7 +170,9 @@ extension BackupEditorView {
             if includePreview {
                 refreshPreview(bypassCache: force)
             }
-            viewModel.drivesDidChange()
+            if driveScanGate.shouldScan(signature: DriveScanGate.mountSignature(), now: now, force: force) {
+                viewModel.drivesDidChange()
+            }
             driveRefreshCounter &+= 1
             if includePreview {
                 transferViewModel.clearLastRun(for: viewModel.config.id)
