@@ -149,6 +149,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         // older than the Keychain switch, and erase the plaintext copy.
         SecretsMigration.run()
 
+        // A backup the previous process never finished (killed, crashed) goes to history.
+        let historyLimit = UserDefaults.standard.object(forKey: "historyRetentionLimit") as? Int ?? 200
+        for entry in InterruptedRunJournal.shared.takeLeftovers().reversed() {
+            ConfigurationStorage.shared.appendHistory(entry, retentionLimit: historyLimit)
+        }
+
         // Initialize notification service
         let notificationService = NotificationService.shared
 

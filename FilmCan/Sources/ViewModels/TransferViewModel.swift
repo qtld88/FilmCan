@@ -151,6 +151,13 @@ class TransferViewModel: ObservableObject {
         let volumeLease = VolumesInUse.shared.acquire(
             paths: activeConfig.sourcePaths + activeConfig.destinationPaths)
         defer { VolumesInUse.shared.release(volumeLease) }
+        // Left behind only if the process dies mid-run; read back at the next launch.
+        let recordedAs = Self.recordConfig(activeConfig, recordAs: recordAs)
+        let runMarker = InterruptedRunJournal.shared.begin(.init(
+            configId: recordedAs.id, configName: recordedAs.name, startedAt: Date(),
+            sources: activeConfig.sourcePaths, destinations: activeConfig.destinationPaths,
+            options: TransferOptionsSnapshot(config: activeConfig, presetName: nil)))
+        defer { InterruptedRunJournal.shared.end(runMarker) }
         if !isBackgroundWorker {
             activeTransferConfigIds.insert(activeConfig.id)
             tabProgressByConfig[activeConfig.id] = 0
