@@ -67,7 +67,8 @@ extension BackupEditorView {
                 in: FolderTreeBuilder.lines(for: destination, sources: sources, options: options))
         }
         return RunSubtitle.text(sourceCount: sources.count, driveCount: destinations.count,
-                                newFoldersPerDrive: perDrive, isRunning: false)
+                                newFoldersPerDrive: perDrive, isRunning: false,
+                                forceRecopy: viewModel.config.forceRecopy)
     }
 
     private var overviewRowLayout: some View {

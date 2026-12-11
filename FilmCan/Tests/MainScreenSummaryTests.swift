@@ -99,9 +99,16 @@ final class MainScreenSummaryTests: XCTestCase {
 
     func testRunSubtitleNothingNewOrRunning() {
         XCTAssertEqual(RunSubtitle.text(sourceCount: 1, driveCount: 2, newFoldersPerDrive: [0, 0], isRunning: false),
-                       "Folders already exist: only missing files are copied")
+                       "Into existing folders: files already there are skipped")
         XCTAssertEqual(RunSubtitle.text(sourceCount: 1, driveCount: 2, newFoldersPerDrive: [3, 3], isRunning: true),
                        "Backup in progress")
+    }
+
+    /// QA 2026-12-10 #20a: force re-copy still said "only missing files are copied".
+    func testRunSubtitleForceRecopy() {
+        XCTAssertEqual(RunSubtitle.text(sourceCount: 1, driveCount: 1, newFoldersPerDrive: [0],
+                                        isRunning: false, forceRecopy: true),
+                       "Every file is copied again")
     }
 
     func testNewFolderCountIgnoresFilesExistingFoldersAndUnnamedLines() {
