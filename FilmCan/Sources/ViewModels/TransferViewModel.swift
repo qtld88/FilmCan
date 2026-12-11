@@ -1039,6 +1039,17 @@ class TransferViewModel: ObservableObject {
         HistoryRecorder.manifestUnsealedWarning(reason)
     }
 
+    /// A failed destination keeps its checksum-list path only if the file is there:
+    /// QA 2026-12-11 #8 found history pointing at a list never written on a drive
+    /// that vanished mid-run.
+    nonisolated static func recordedHashListPath(
+        _ path: String?, success: Bool,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> String? {
+        guard let path else { return nil }
+        return success || fileExists(path) ? path : nil
+    }
+
     func explodeFanOutResult(_ fanOut: TransferResult, configName: String) -> [TransferResult] {
         fanOut.destinationResults.map { dr in
             var r = TransferResult(
@@ -1054,7 +1065,7 @@ class TransferViewModel: ObservableObject {
                 totalBytes: max(dr.bytesPlanned, dr.bytesTransferred),
                 filesSkipped: dr.filesSkipped,
                 errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? "Failed"],
-                hashListPath: dr.mhlPath,
+                hashListPath: Self.recordedHashListPath(dr.mhlPath, success: dr.success),
                 // Fast and Paranoid both read every destination file back from disk.
                 wasVerified: dr.success && dr.verifyMode != .off
             )

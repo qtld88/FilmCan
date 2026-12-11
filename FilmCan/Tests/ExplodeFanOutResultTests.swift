@@ -233,4 +233,15 @@ final class ExplodeFanOutResultTests: XCTestCase {
         fanOut.destinationResults = [dr]
         XCTAssertEqual(vm.explodeFanOutResult(fanOut, configName: "M")[0].totalBytes, 9)
     }
+
+    /// QA 2026-12-11 #8: history kept the path of a list never written on a lost drive.
+    func test_recordedHashListPath_failedDestWithoutFile_isNil() {
+        XCTAssertNil(TransferViewModel.recordedHashListPath("/Volumes/GONE/a.mhl", success: false,
+                                                             fileExists: { _ in false }))
+        XCTAssertEqual(TransferViewModel.recordedHashListPath("/Volumes/B/a.mhl", success: false,
+                                                               fileExists: { _ in true }), "/Volumes/B/a.mhl")
+        XCTAssertEqual(TransferViewModel.recordedHashListPath("/Volumes/A/a.mhl", success: true,
+                                                               fileExists: { _ in false }), "/Volumes/A/a.mhl")
+        XCTAssertNil(TransferViewModel.recordedHashListPath(nil, success: true))
+    }
 }
