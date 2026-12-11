@@ -77,7 +77,7 @@ struct FlowLinkView: View {
     
     private func destinationTotalThicknesses() -> [String: CGFloat] {
         return Dictionary(uniqueKeysWithValues: destinations.map { destination in
-            let total = max(totalBytes - destination.heldBytes, 1)
+            let total = max(totalBytes, 1)
             let available = destination.availableBytes ?? 0
             let ratio: Double
             if available > 0 {
@@ -89,17 +89,20 @@ struct FlowLinkView: View {
         })
     }
     
-    private func flowPath(start: CGPoint, end: CGPoint, startThickness: CGFloat, endThickness: CGFloat, width: CGFloat) -> Path {
-        let startTop = CGPoint(x: start.x, y: start.y - startThickness / 2)
-        let startBottom = CGPoint(x: start.x, y: start.y + startThickness / 2)
-        let endTop = CGPoint(x: end.x, y: end.y - endThickness / 2)
-        let endBottom = CGPoint(x: end.x, y: end.y + endThickness / 2)
-        let dx = max(end.x - start.x, 1)
+    /// A ribbon from the vertical span [startTop, startBottom] at `startX` to
+    /// [endTop, endBottom] at `endX`.
+    private func flowBand(startX: CGFloat, startTop startTopY: CGFloat, startBottom startBottomY: CGFloat,
+                          endX: CGFloat, endTop endTopY: CGFloat, endBottom endBottomY: CGFloat) -> Path {
+        let startTop = CGPoint(x: startX, y: startTopY)
+        let startBottom = CGPoint(x: startX, y: startBottomY)
+        let endTop = CGPoint(x: endX, y: endTopY)
+        let endBottom = CGPoint(x: endX, y: endBottomY)
+        let dx = max(endX - startX, 1)
         let controlOffset = max(dx * 0.5, 8)
-        let c1 = CGPoint(x: start.x + controlOffset, y: startTop.y)
-        let c2 = CGPoint(x: end.x - controlOffset, y: endTop.y)
-        let c3 = CGPoint(x: end.x - controlOffset, y: endBottom.y)
-        let c4 = CGPoint(x: start.x + controlOffset, y: startBottom.y)
+        let c1 = CGPoint(x: startX + controlOffset, y: startTop.y)
+        let c2 = CGPoint(x: endX - controlOffset, y: endTop.y)
+        let c3 = CGPoint(x: endX - controlOffset, y: endBottom.y)
+        let c4 = CGPoint(x: startX + controlOffset, y: startBottom.y)
         
         var path = Path()
         path.move(to: startTop)
@@ -116,7 +119,7 @@ struct FlowLinkView: View {
 
     private func stackedBackupCenters(info: DiskBarInfo, count: Int) -> [CGFloat] {
         guard count > 0 else { return [] }
-        let backupHeight = max(info.backupHeight, 0)
+        let backupHeight = max(info.copyHeight, 0)
         if backupHeight <= 0 {
             return Array(repeating: info.backupCenterY, count: count)
         }
@@ -133,9 +136,13 @@ struct FlowLinkView: View {
     private struct DiskBarInfo {
         let rect: CGRect
         let usedHeight: CGFloat
+        /// Part of this job already on the drive: solid, between used and to copy.
+        let heldHeight: CGFloat
+        /// Part still to copy: striped in `backupColor`.
         let backupHeight: CGFloat
         let freeHeight: CGFloat
         let usedColor: Color
+        let heldColor: Color
         let backupColor: Color
         let freeColor: Color
         let backupCenterY: CGFloat
@@ -144,6 +151,22 @@ struct FlowLinkView: View {
         let freePercent: Int
         let backupOfUsedPercent: Int?
         let driveName: String
+
+        /// Where the ribbons attach: already there + to copy.
+        var copyHeight: CGFloat { heldHeight + backupHeight }
+        /// Share of the ribbon end that is already there.
+        var heldFraction: CGFloat { copyHeight > 0 ? heldHeight / copyHeight : 0 }
+    }
+
+    /// Share of the job already on every destination: the card side shows only that
+    /// much as copied (a part missing on one drive is still to copy from the card).
+    private var sourceHeldFraction: CGFloat {
+        guard totalBytes > 0, !destinations.isEmpty else { return 0 }
+        let fractions = destinations.map { node -> Double in
+            if destinationStoredDrives.contains(node.id) { return 1 }
+            return min(1, Double(max(node.heldBytes, 0)) / Double(totalBytes))
+        }
+        return CGFloat(fractions.min() ?? 0)
     }
 
     private func diskBarInfoForSource(node: FlowNode, centerY: CGFloat, x: CGFloat, height: CGFloat) -> DiskBarInfo? {
@@ -154,8 +177,10 @@ struct FlowLinkView: View {
         let otherUsed = max(usedBytes - copyBytes, 0)
         let freeBytes = max(total - usedBytes, 0)
 
+        let heldBytes = Int64((Double(copyBytes) * Double(sourceHeldFraction)).rounded())
         let usedRatio = CGFloat(Double(otherUsed) / Double(total))
-        let backupRatio = CGFloat(Double(copyBytes) / Double(total))
+        let heldRatio = CGFloat(Double(heldBytes) / Double(total))
+        let backupRatio = CGFloat(Double(copyBytes - heldBytes) / Double(total))
         let freeRatio = CGFloat(Double(freeBytes) / Double(total))
         let backupOfUsedPercent: Int?
         if usedBytes > 0 {
@@ -168,9 +193,10 @@ struct FlowLinkView: View {
             x: x,
             height: height,
             usedRatio: usedRatio,
+            heldRatio: heldRatio,
             backupRatio: backupRatio,
             freeRatio: freeRatio,
-            backupColor: FilmCanTheme.brandGreen.opacity(FCCapacity.toCopyOpacity),
+            backupColor: FilmCanTheme.brandGreen,
             backupOfUsedPercent: backupOfUsedPercent,
             driveName: node.name
         )
@@ -181,40 +207,31 @@ struct FlowLinkView: View {
         let available = node.availableBytes ?? 0
         let usedBytes = max(total - available, 0)
         let requiredBytes = max(totalBytes, 0)
+        // Whole job stored there, or the part a stopped run / the Catalog proves.
         let isStored = destinationStoredDrives.contains(node.id)
-        let backupBytes: Int64
-        let usedOtherBytes: Int64
-        let freeBytes: Int64
-        let effectiveRequiredForSpace: Int64
-        if isStored {
-            backupBytes = min(Int64(requiredBytes), usedBytes)
-            usedOtherBytes = max(usedBytes - backupBytes, 0)
-            freeBytes = max(total - usedBytes, 0)
-            effectiveRequiredForSpace = 0
-        } else {
-            let stillNeeded = max(Int64(requiredBytes) - node.heldBytes, 0)
-            backupBytes = min(stillNeeded, max(available, 0))
-            usedOtherBytes = usedBytes
-            freeBytes = max(total - usedBytes - backupBytes, 0)
-            effectiveRequiredForSpace = stillNeeded
-        }
+        let heldBytes = min(isStored ? requiredBytes : min(max(node.heldBytes, 0), requiredBytes), usedBytes)
+        let stillNeeded = isStored ? 0 : max(requiredBytes - max(node.heldBytes, 0), 0)
+        let toCopyBytes = min(stillNeeded, max(available, 0))
+        let usedOtherBytes = max(usedBytes - heldBytes, 0)
+        let freeBytes = max(total - usedBytes - toCopyBytes, 0)
 
         let usedRatio = CGFloat(Double(usedOtherBytes) / Double(total))
-        let backupRatio = CGFloat(Double(backupBytes) / Double(total))
+        let heldRatio = CGFloat(Double(heldBytes) / Double(total))
+        let backupRatio = CGFloat(Double(toCopyBytes) / Double(total))
         let freeRatio = CGFloat(Double(freeBytes) / Double(total))
 
         let ratioToAvailable: Double?
-        if effectiveRequiredForSpace <= 0 {
+        if stillNeeded <= 0 {
             ratioToAvailable = 0
         } else if available > 0 {
-            ratioToAvailable = Double(effectiveRequiredForSpace) / Double(available)
+            ratioToAvailable = Double(stillNeeded) / Double(available)
         } else {
             ratioToAvailable = Double.infinity
         }
         let backupColor = FCCapacity.toCopyColor(
             ratioToAvailable: ratioToAvailable,
             backupFraction: Double(backupRatio),
-            alreadyStored: isStored
+            alreadyStored: false
         )
 
         return makeDiskBarInfo(
@@ -222,9 +239,10 @@ struct FlowLinkView: View {
             x: x,
             height: height,
             usedRatio: usedRatio,
+            heldRatio: heldRatio,
             backupRatio: backupRatio,
             freeRatio: freeRatio,
-            backupColor: backupColor.opacity(FCCapacity.toCopyOpacity),
+            backupColor: backupColor,
             backupOfUsedPercent: nil,
             driveName: node.name
         )
@@ -235,6 +253,7 @@ struct FlowLinkView: View {
         x: CGFloat,
         height: CGFloat,
         usedRatio: CGFloat,
+        heldRatio: CGFloat,
         backupRatio: CGFloat,
         freeRatio: CGFloat,
         backupColor: Color,
@@ -244,8 +263,9 @@ struct FlowLinkView: View {
         let rect = barRect(centerY: centerY, height: barHeight, width: barWidth, containerHeight: height, x: x)
         let totalHeight = rect.height
         var usedHeight = totalHeight * usedRatio
+        let heldHeight = totalHeight * heldRatio
         var backupHeight = totalHeight * backupRatio
-        var freeHeight = max(0, totalHeight - usedHeight - backupHeight)
+        var freeHeight = max(0, totalHeight - usedHeight - heldHeight - backupHeight)
         let minBackupHeight: CGFloat = 2
         if backupRatio > 0, backupHeight > 0, backupHeight < minBackupHeight {
             let delta = minBackupHeight - backupHeight
@@ -260,16 +280,18 @@ struct FlowLinkView: View {
         }
         let usedColor = FCCapacity.used
         let freeColor = FCCapacity.free
-        let backupCenterY = rect.minY + freeHeight + backupHeight / 2
+        let backupCenterY = rect.minY + freeHeight + (backupHeight + heldHeight) / 2
         let usedPercent = Int(round(usedRatio * 100))
-        let backupPercent = Int(round(backupRatio * 100))
+        let backupPercent = Int(round((backupRatio + heldRatio) * 100))
         let freePercent = max(0, 100 - usedPercent - backupPercent)
         return DiskBarInfo(
             rect: rect,
             usedHeight: usedHeight,
+            heldHeight: heldHeight,
             backupHeight: backupHeight,
             freeHeight: freeHeight,
             usedColor: usedColor,
+            heldColor: FCCapacity.alreadyThere,
             backupColor: backupColor,
             freeColor: freeColor,
             backupCenterY: backupCenterY,
@@ -307,8 +329,13 @@ struct FlowLinkView: View {
             }
             if info.backupHeight > 0 {
                 let backupRect = CGRect(x: rect.minX, y: cursor, width: rect.width, height: info.backupHeight)
-                layer.fill(Path(backupRect), with: .color(info.backupColor))
+                FCCapacity.fillStripes(backupRect, color: info.backupColor, in: layer)
                 cursor += info.backupHeight
+            }
+            if info.heldHeight > 0 {
+                let heldRect = CGRect(x: rect.minX, y: cursor, width: rect.width, height: info.heldHeight)
+                layer.fill(Path(heldRect), with: .color(info.heldColor))
+                cursor += info.heldHeight
             }
             if info.usedHeight > 0 {
                 let usedRect = CGRect(x: rect.minX, y: cursor, width: rect.width, height: info.usedHeight)
@@ -441,8 +468,9 @@ struct FlowLinkView: View {
             let sourceRatio = layout.ratios[source.id] ?? (1.0 / Double(max(sources.count, 1)))
             let fallbackThickness = clamp(CGFloat(sourceRatio) * maxThickness, minThickness, maxThickness)
             let sourceThickness = layout.sourceBars[source.id]
-                .map { max(minThickness, $0.backupHeight) }
+                .map { max(minThickness, $0.copyHeight) }
                 ?? fallbackThickness
+            let sourceHeld = layout.sourceBars[source.id]?.heldFraction ?? sourceHeldFraction
             let fallbackStart = sourceCenters[source.id] ?? layout.sourcePositions[safe: sIndex] ?? size.height / 2
             let startY = layout.sourceBars[source.id]?.backupCenterY ?? fallbackStart
 
@@ -454,7 +482,7 @@ struct FlowLinkView: View {
                 // ribbon end visibly thinner than the bar segment it connects to.
                 let destThickness = layout.destinationBars[destination.id]
                     .map { info in
-                        let slice = info.backupHeight / CGFloat(max(sources.count, 1))
+                        let slice = info.copyHeight / CGFloat(max(sources.count, 1))
                         return max(slice, minThickness)
                     }
                     ?? fallbackDestThickness
@@ -463,16 +491,30 @@ struct FlowLinkView: View {
                 let stackedEnd = destinationStackedCenters[destination.id]?[safe: rank]
                 let endY = stackedEnd ?? layout.destinationBars[destination.id]?.backupCenterY ?? fallbackEnd
 
-                let path = flowPath(
-                    start: CGPoint(x: layout.startX, y: startY),
-                    end: CGPoint(x: layout.endX, y: endY),
-                    startThickness: sourceThickness,
-                    endThickness: destThickness,
-                    width: size.width
-                )
+                // Two bands, both ends split the same way as the bars they meet:
+                // to copy (striped, verdict colour) above, already there (solid) below.
+                let destHeld = layout.destinationBars[destination.id]?.heldFraction ?? 0
+                let sTop = startY - sourceThickness / 2
+                let sBottom = startY + sourceThickness / 2
+                let sSplit = sBottom - sourceThickness * sourceHeld
+                let eTop = endY - destThickness / 2
+                let eBottom = endY + destThickness / 2
+                let eSplit = eBottom - destThickness * destHeld
 
-                let color = layout.destinationBars[destination.id]?.backupColor ?? Color.accentColor.opacity(0.35)
-                context.fill(path, with: .color(color))
+                let color = layout.destinationBars[destination.id]?.backupColor ?? Color.accentColor
+                if sSplit - sTop > 0.1 || eSplit - eTop > 0.1 {
+                    let band = flowBand(startX: layout.startX, startTop: sTop, startBottom: sSplit,
+                                        endX: layout.endX, endTop: eTop, endBottom: eSplit)
+                    context.drawLayer { layer in
+                        layer.clip(to: band)
+                        FCCapacity.fillStripes(clippedTo: band.boundingRect, color: color, layer: layer)
+                    }
+                }
+                if sBottom - sSplit > 0.1 || eBottom - eSplit > 0.1 {
+                    let band = flowBand(startX: layout.startX, startTop: sSplit, startBottom: sBottom,
+                                        endX: layout.endX, endTop: eSplit, endBottom: eBottom)
+                    context.fill(band, with: .color(FCCapacity.alreadyThere))
+                }
             }
         }
     }

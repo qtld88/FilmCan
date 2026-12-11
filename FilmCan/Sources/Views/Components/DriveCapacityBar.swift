@@ -6,54 +6,64 @@ struct DriveCapacityInfo {
     let ratioToAvailable: Double?
     let hasTotal: Bool
     let usedRatio: Double
+    /// Bytes of this job already verified on the drive (part of what the drive uses).
+    let heldRatio: Double
     let backupRatio: Double
     let freeRatio: Double
     let usedPercent: Int
+    let heldPercent: Int
     let backupPercent: Int
     let freePercent: Int
+    let usedOtherBytes: Int64
+    let heldBytes: Int64
+    let toCopyBytes: Int64
+    let freeAfterBytes: Int64
     let usedColor: Color
     let freeColor: Color
+    let heldColor: Color
     let backupSegmentColor: Color
 
-    init(requiredBytes: Int64, available: Int64?, total: Int64?, treatBackupAsUsed: Bool = false) {
+    /// `requiredBytes`: what this run still has to write there. `heldBytes`: what the
+    /// drive already holds of the job (a stopped run, a card the Catalog shows there).
+    /// `treatBackupAsUsed`: the whole job is already there, `requiredBytes` included.
+    init(requiredBytes: Int64, available: Int64?, total: Int64?,
+         treatBackupAsUsed: Bool = false, heldBytes: Int64 = 0) {
         let totalBytes = total ?? 0
         let hasTotal = totalBytes > 0 && available != nil
         let availableBytes = available ?? 0
         let usedBytes = max(totalBytes - availableBytes, 0)
-        let backupBytes: Int64
-        let usedOtherBytes: Int64
-        let freeAfterBytes: Int64
-        let effectiveRequiredForSpace: Int64
-        if treatBackupAsUsed {
-            backupBytes = min(requiredBytes, usedBytes)
-            usedOtherBytes = max(usedBytes - backupBytes, 0)
-            freeAfterBytes = max(totalBytes - usedBytes, 0)
-            effectiveRequiredForSpace = 0
-        } else {
-            backupBytes = min(requiredBytes, max(availableBytes, 0))
-            usedOtherBytes = usedBytes
-            freeAfterBytes = max(totalBytes - usedBytes - backupBytes, 0)
-            effectiveRequiredForSpace = requiredBytes
-        }
+        let held = min(treatBackupAsUsed ? requiredBytes : max(heldBytes, 0), usedBytes)
+        let stillNeeded = treatBackupAsUsed ? 0 : max(requiredBytes, 0)
+        let toCopy = min(stillNeeded, max(availableBytes, 0))
+        let usedOther = max(usedBytes - held, 0)
+        let freeAfter = max(totalBytes - usedBytes - toCopy, 0)
         let ratioToAvailable = available.map { availableBytes -> Double in
-            if effectiveRequiredForSpace <= 0 { return 0.0 }
+            if stillNeeded <= 0 { return 0.0 }
             if availableBytes <= 0 { return Double.infinity }
-            return Double(effectiveRequiredForSpace) / Double(availableBytes)
+            return Double(stillNeeded) / Double(availableBytes)
         }
+        func ratio(_ v: Int64) -> Double { hasTotal ? Double(v) / Double(totalBytes) : 0 }
         self.ratioToAvailable = ratioToAvailable
         self.hasTotal = hasTotal
-        usedRatio = hasTotal ? Double(usedOtherBytes) / Double(totalBytes) : 0
-        backupRatio = hasTotal ? Double(backupBytes) / Double(totalBytes) : 0
-        freeRatio = hasTotal ? Double(freeAfterBytes) / Double(totalBytes) : 0
+        usedRatio = ratio(usedOther)
+        heldRatio = ratio(held)
+        backupRatio = ratio(toCopy)
+        freeRatio = ratio(freeAfter)
         usedPercent = Int(round(usedRatio * 100))
+        heldPercent = Int(round(heldRatio * 100))
         backupPercent = Int(round(backupRatio * 100))
-        freePercent = max(0, 100 - usedPercent - backupPercent)
+        freePercent = max(0, 100 - usedPercent - heldPercent - backupPercent)
+        usedOtherBytes = usedOther
+        self.heldBytes = held
+        toCopyBytes = toCopy
+        freeAfterBytes = freeAfter
         usedColor = FCCapacity.used
         freeColor = FCCapacity.free
+        heldColor = FCCapacity.alreadyThere
         backupSegmentColor = FCCapacity.toCopyColor(
             ratioToAvailable: ratioToAvailable,
             backupFraction: backupRatio,
-            alreadyStored: treatBackupAsUsed
+            alreadyStored: false
         )
     }
 
@@ -76,7 +86,9 @@ struct DriveCapacityBar: View {
                             .fill(info.usedColor)
                             .frame(width: geo.size.width * info.usedRatio)
                         Rectangle()
-                            .fill(info.backupSegmentColor.opacity(FCCapacity.toCopyOpacity))
+                            .fill(info.heldColor)
+                            .frame(width: geo.size.width * info.heldRatio)
+                        StripedFill(color: info.backupSegmentColor)
                             .frame(width: geo.size.width * info.backupRatio)
                         Rectangle()
                             .fill(info.freeColor)
@@ -84,8 +96,7 @@ struct DriveCapacityBar: View {
                     }
                     .animation(.easeInOut(duration: 0.5), value: requiredBytes)
                 } else {
-                    Rectangle()
-                        .fill(info.backupSegmentColor.opacity(FCCapacity.toCopyOpacity))
+                    StripedFill(color: info.backupSegmentColor)
                         .frame(width: geo.size.width * min(1.0, info.ratioToAvailable ?? 0))
                         .animation(.easeInOut(duration: 0.5), value: requiredBytes)
                 }
@@ -96,7 +107,27 @@ struct DriveCapacityBar: View {
         .accessibilityElement()
         .accessibilityLabel("Drive space")
         .accessibilityValue(info.hasTotal
-            ? "\(info.usedPercent) percent used, \(info.backupPercent) percent to copy, \(info.freePercent) percent free after"
+            ? "\(info.usedPercent) percent used, \(info.heldPercent) percent already there, \(info.backupPercent) percent to copy, \(info.freePercent) percent free after"
             : "Capacity unknown")
+    }
+}
+
+/// Bytes still to write: stripes in the space verdict colour (see `FCCapacity`).
+struct StripedFill: View {
+    let color: Color
+
+    var body: some View {
+        Canvas { context, size in
+            FCCapacity.fillStripes(CGRect(origin: .zero, size: size), color: color, in: context)
+        }
+    }
+}
+
+/// Legend dot for "to copy": a striped swatch, matching the bar.
+struct StripedDot: View {
+    let color: Color
+
+    var body: some View {
+        StripedFill(color: color).clipShape(Circle())
     }
 }

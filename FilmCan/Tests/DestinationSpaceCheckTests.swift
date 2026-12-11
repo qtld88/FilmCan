@@ -243,4 +243,28 @@ final class DestinationSpaceCheckTests: XCTestCase {
         XCTAssertEqual(DestinationSpaceCheck.mergingHeld(["/a": 3, "/b": 9], ["/a": 5, "/c": 1]),
                        ["/a": 5, "/b": 9, "/c": 1])
     }
+
+    /// QA 2026-12-11: during a resume the bar must split the drive into used by
+    /// others · this job already there (solid) · still to copy (striped) · left.
+    func test_capacityInfo_splitsAlreadyThereFromToCopy() {
+        let gb: Int64 = 1_000_000_000
+        let info = DriveCapacityInfo(requiredBytes: 419_000_000, available: 1_830_000_000,
+                                     total: 8_250_000_000, heldBytes: 4_510_000_000)
+        XCTAssertEqual(info.heldBytes, 4_510_000_000)
+        XCTAssertEqual(info.toCopyBytes, 419_000_000)
+        XCTAssertEqual(info.usedOtherBytes, 8_250_000_000 - 1_830_000_000 - 4_510_000_000)
+        XCTAssertEqual(info.freeAfterBytes, 1_830_000_000 - 419_000_000)
+        XCTAssertFalse(info.notEnoughSpace)
+
+        let stored = DriveCapacityInfo(requiredBytes: 4 * gb, available: 2 * gb, total: 8 * gb,
+                                       treatBackupAsUsed: true)
+        XCTAssertEqual(stored.heldBytes, 4 * gb)
+        XCTAssertEqual(stored.toCopyBytes, 0)
+        XCTAssertEqual(stored.freeAfterBytes, 2 * gb)
+        XCTAssertFalse(stored.notEnoughSpace)
+
+        let tooBig = DriveCapacityInfo(requiredBytes: 3 * gb, available: 2 * gb, total: 8 * gb,
+                                       heldBytes: 1 * gb)
+        XCTAssertTrue(tooBig.notEnoughSpace)
+    }
 }

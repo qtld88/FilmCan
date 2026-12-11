@@ -106,6 +106,33 @@ enum FCCapacity {
     static let free = track
     static let used = Color(hex: 0x8A8A8E)
     static let toCopyOpacity = 0.6
+    /// Bytes of this job already verified on the drive: solid, they are real data.
+    static let alreadyThere = FilmCanTheme.brandGreen
+
+    /// "To copy" is striped (planned bytes, not on the drive yet) in the space verdict
+    /// colour; "already there" is solid. Same pattern in the Save To bar, the flow
+    /// ribbons and the vertical drive bars.
+    static func fillStripes(_ rect: CGRect, color: Color, in context: GraphicsContext) {
+        guard rect.width > 0, rect.height > 0 else { return }
+        context.drawLayer { layer in
+            layer.clip(to: Path(rect))
+            fillStripes(clippedTo: rect, color: color, layer: layer)
+        }
+    }
+
+    /// Stripes over `bounds` in a context already clipped to the shape to fill.
+    static func fillStripes(clippedTo bounds: CGRect, color: Color, layer: GraphicsContext) {
+        layer.fill(Path(bounds), with: .color(color.opacity(0.3)))
+        let spacing: CGFloat = 5
+        var lines = Path()
+        var x = bounds.minX - bounds.height
+        while x < bounds.maxX + bounds.height {
+            lines.move(to: CGPoint(x: x, y: bounds.maxY))
+            lines.addLine(to: CGPoint(x: x + bounds.height, y: bounds.minY))
+            x += spacing
+        }
+        layer.stroke(lines, with: .color(color.opacity(0.85)), lineWidth: 2)
+    }
 
     static func toCopyColor(ratioToAvailable: Double?, backupFraction: Double, alreadyStored: Bool) -> Color {
         if alreadyStored { return FilmCanTheme.brandGreen }

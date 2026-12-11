@@ -250,6 +250,7 @@ struct DestinationListView: View {
                             destinationCapacityBlock(
                                 summary: summary,
                                 requiredBytes: driveRequiredBytes,
+                                heldBytes: driveIncluded ? min(partialHeld, requiredBytes) : 0,
                                 backupStoredOnDrive: backupStoredOnDrive
                             )
                             .padding(.leading, 26)
@@ -726,24 +727,20 @@ struct DestinationListView: View {
     private func destinationCapacityBlock(
         summary: DriveSummary,
         requiredBytes: Int64,
+        heldBytes: Int64,
         backupStoredOnDrive: Bool
     ) -> some View {
         let info = DriveCapacityInfo(
             requiredBytes: requiredBytes,
             available: summary.availableBytes,
             total: summary.totalBytes,
-            treatBackupAsUsed: backupStoredOnDrive
+            treatBackupAsUsed: backupStoredOnDrive,
+            heldBytes: heldBytes
         )
         return VStack(alignment: .leading, spacing: 4) {
             DriveCapacityBar(info: info, requiredBytes: requiredBytes)
             if info.hasTotal, let total = summary.totalBytes, let available = summary.availableBytes {
-                capacityLegend(
-                    info: info,
-                    requiredBytes: requiredBytes,
-                    available: available,
-                    total: total,
-                    treatBackupAsUsed: backupStoredOnDrive
-                )
+                capacityLegend(info: info)
             }
             if info.notEnoughSpace {
                 Label("Not enough space", systemImage: "exclamationmark.triangle.fill")
@@ -753,35 +750,29 @@ struct DestinationListView: View {
         }
     }
 
-    private func capacityLegend(
-        info: DriveCapacityInfo,
-        requiredBytes: Int64,
-        available: Int64,
-        total: Int64,
-        treatBackupAsUsed: Bool
-    ) -> some View {
-        let usedBytes = max(total - available, 0)
-        let toCopy: Int64
-        let usedOther: Int64
-        let left: Int64
-        if treatBackupAsUsed {
-            toCopy = min(requiredBytes, usedBytes)
-            usedOther = max(usedBytes - toCopy, 0)
-            left = max(total - usedBytes, 0)
-        } else {
-            toCopy = min(requiredBytes, max(available, 0))
-            usedOther = usedBytes
-            left = max(total - usedBytes - toCopy, 0)
-        }
-        let copyLabel = treatBackupAsUsed ? "already there" : "to copy"
+    private func capacityLegend(info: DriveCapacityInfo) -> some View {
         func pct(_ value: Int) -> String { value == 0 ? "<1%" : "\(value)%" }
+        let showsToCopy = info.toCopyBytes > 0 || info.heldBytes == 0
+        var help = ["\(pct(info.usedPercent)) used"]
+        if info.heldBytes > 0 { help.append("\(pct(info.heldPercent)) already there") }
+        if showsToCopy { help.append("\(pct(info.backupPercent)) to copy") }
+        help.append("\(pct(info.freePercent)) left")
         return HStack(spacing: 10) {
-            legendItem(info.usedColor, "\(FilmCanFormatters.bytes(usedOther)) used")
-            legendItem(info.backupSegmentColor.opacity(FCCapacity.toCopyOpacity),
-                       "\(FilmCanFormatters.bytes(toCopy)) \(copyLabel)")
-            legendItem(info.freeColor, "\(FilmCanFormatters.bytes(left)) left")
+            legendItem(info.usedColor, "\(FilmCanFormatters.bytes(info.usedOtherBytes)) used")
+            if info.heldBytes > 0 {
+                legendItem(info.heldColor, "\(FilmCanFormatters.bytes(info.heldBytes)) already there")
+            }
+            if showsToCopy {
+                HStack(spacing: 4) {
+                    StripedDot(color: info.backupSegmentColor).frame(width: 6, height: 6)
+                    Text("\(FilmCanFormatters.bytes(info.toCopyBytes)) to copy")
+                        .font(FCType.meta)
+                        .foregroundColor(FilmCanTheme.textSecondary)
+                }
+            }
+            legendItem(info.freeColor, "\(FilmCanFormatters.bytes(info.freeAfterBytes)) left")
         }
-        .help("\(pct(info.usedPercent)) used · \(pct(info.backupPercent)) \(copyLabel) · \(pct(info.freePercent)) left")
+        .help(help.joined(separator: " · "))
     }
 
     private func legendItem(_ color: Color, _ text: String) -> some View {
