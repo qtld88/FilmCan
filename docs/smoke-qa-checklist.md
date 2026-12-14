@@ -17,7 +17,7 @@ test. Tick it only after the result matches the Expected column.
 dated results file in `~/FilmCanQA/`. Commit the checklist with the fix it proves, or alone.
 
 **Open work, in order (blocks merging `qt1/qa-fixes-2026-12-11` into `main`):**
-1. A2 #24 drive bars after a Stop (striped = already there).
+1. Fix: the space credit of a stopped run is lost when FilmCan relaunches (false "Insufficient Space", seen 12-14).
 2. A2 #12 exact timing, #15 "interrupted" history entry, #18 resume, then #8b (sequential) and #7.
 3. A1 G7 follow-up fixes by hand: "generic card name" alerts once per movie per session; right-click works
    on the whole destination drive card. C1 #16 (`filmcan:unverified` marker).
@@ -107,7 +107,7 @@ Take the Tier B screenshot named in the row's scenario while it runs (during cop
 | 18 | Resume — partial | #2 source + one new clip added | SSD-A, SSD-B | fast | Only the new clip copies; row reads "Resuming — N files already backed up…"; a history card is added | ◐ 12-10 PASS before fixes; re-run on qa-fixes NOT done |
 | 21 | "Already copied" after a failed run | card dir | SSD-A (unplug at 50%) | paranoid | Run fails. Re-run the same card to SSD-B: no "Card already copied" sheet (the failed copy was never verified). After a successful run, the sheet lists only the drives that hold a verified copy | ☑ 12-11 qa-fixes |
 | 22 | Repaired destination | continuation of #9 | — | paranoid | After the repair the card turns green; Refresh Drives then Run: no "Insufficient Space" for the repaired drive; no `.filmcan-*` temp left on it | ☑ 12-11 qa-fixes |
-| 24 | Drive bars after a Stop | card dir, 5+ GB | one drive | fast | Run Now, Stop at ~30 %, wait for "Checking…" to end. Save To bar and the flow diagram: grey = other files, **striped green** = this job already on the drive, **solid** green/orange/red = still to copy, then free. Hover a bar or the ribbon: after 0.3 s a key shows the drive name and the GB of each part (card bars: card name) | ☐ |
+| 24 | Drive bars after a Stop | card dir, 5+ GB | one drive | fast | Run Now, Stop at ~30 %, wait for "Checking…" to end. Save To bar and the flow diagram: grey = other files, **striped green** = this job already on the drive, **solid** green/orange/red = still to copy, then free. Hover a bar or the ribbon: after 0.3 s a key shows the drive name and the GB of each part (card bars: card name) | ☑ 12-14 qa-fixes (key on hover checked 12-14 on 2451180) |
 
 ## Tier B — Visual pass (screenshots, agent alone)
 
@@ -125,7 +125,7 @@ backup), controls that stay active when they should be greyed.
 | VP5 | During a copy (from A2), light and dark | Yellow copy bar + green verify bar move, speed and ETA plausible, "DO NOT UNPLUG" on external drives, day stepper greyed | ☐ |
 | VP6 | After a successful copy | Green checks; no "Not enough space" on the bars; "Folders already on every drive" folded line; subtitle about existing folders | ☐ |
 | VP7 | After a failed destination (A2 #8) | Red tile naming the drive and the reason ("disconnected"), Retry panel under Save To, the other drive green | ☐ |
-| VP8 | After a Stop (A2 #6b, #24) | "Checking N files before stopping…" + Stop Now, then striped part on the bars; hover key lists GB per part | ☐ |
+| VP8 | After a Stop (A2 #6b, #24) | "Checking N files before stopping…" + Stop Now, then striped part on the bars; hover key lists GB per part | ◐ 12-14: striped bar OK; "Checking N files" + Stop Now not captured |
 | VP9 | During a resume (A2 #18) | "Resuming — N files already here, copying the rest"; bar counts only what is left | ☐ |
 | VP10 | Movie settings panel, all groups open, then the narrowest window | Nothing clipped or past the edge; folder tree readable; panel takes the whole window when narrow | ☐ |
 | VP11 | Settings window, each of the 8 pages | Every page shows content, sentences wrap, About row inside the window | ☐ |
