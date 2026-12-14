@@ -21,6 +21,8 @@ struct BackupEditorView: View {
     @State var previewInfo = PreviewInfo()
     /// Bytes of this job each destination holds per the Catalog (survives a relaunch).
     @State var catalogHeldBytes: [String: Int64] = [:]
+    /// Files the checksum list on each destination already proves (`manifestHeld`).
+    @State var manifestHeldBytes: [String: Int64] = [:]
     @State var isEditingName = false
     @FocusState var isNameFocused: Bool
     @State var optionsAvailableWidth: CGFloat = 0

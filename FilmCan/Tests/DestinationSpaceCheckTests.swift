@@ -267,4 +267,110 @@ final class DestinationSpaceCheckTests: XCTestCase {
                                        heldBytes: 1 * gb)
         XCTAssertTrue(tooBig.notEnoughSpace)
     }
+
+    // MARK: - Credit from the checksum list on the drive (QA 2026-12-14)
+
+    private func tempDir(_ name: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("space-manifest-\(UUID().uuidString)").appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        return url
+    }
+
+    private func writeClip(_ dir: URL, _ name: String, bytes: Int) throws {
+        var data = [UInt8](repeating: 0, count: bytes)
+        data.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, $0.count) }
+        try Data(data).write(to: dir.appendingPathComponent(name))
+    }
+
+    private func countedSize(_ url: URL) throws -> Int64 {
+        let v = try url.resourceValues(forKeys: [.fileSizeKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey])
+        return max(Int64(v.fileSize ?? 0), Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? 0))
+    }
+
+    /// A finished backup (sealed ASC MHL on the drive), FilmCan relaunched, one new
+    /// clip on the card: only the new clip is needed, so a drive with room for it
+    /// but not for the whole card is not short of space.
+    private func backedUpCardPlusNewClip() async throws -> (card: URL, dest: URL, old: Int64, new: Int64) {
+        let card = try tempDir("CLIPS")
+        let dest = try tempDir("SHUTTLE_A")
+        for name in ["C001.mov", "C002.mov", "C003.mov"] { try writeClip(card, name, bytes: 300_000) }
+        let cfg = FanOutCopier.Configuration(
+            sources: [card.path],
+            destinations: [DestWriter.Config(destPath: dest.path, displayName: "SHUTTLE_A",
+                                             verifyMode: .fast, requiresFullFsync: false, chunkSize: nil)],
+            verifyMode: .fast, mhlBasePath: nil, dryRun: false, progressHandler: nil)
+        let first = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(first.first?.success, true)
+        let old = try ["C001.mov", "C002.mov", "C003.mov"]
+            .reduce(Int64(0)) { $0 + (try countedSize(card.appendingPathComponent($1))) }
+        try writeClip(card, "C004.mov", bytes: 120_000)
+        let new = try countedSize(card.appendingPathComponent("C004.mov"))
+        return (card, dest, old, new)
+    }
+
+    func test_manifestHeld_finishedBackupPlusNewClip_needsOnlyTheNewClip() async throws {
+        let (card, dest, old, new) = try await backedUpCardPlusNewClip()
+
+        let held = DestinationSpaceCheck.manifestHeld(
+            sources: [card.path], destinations: [dest.path], placement: .init())
+        XCTAssertEqual(held[dest.path], old, "the three backed-up clips are already on the drive")
+
+        let (required, _, _, _, _) = PreviewCalculator.calculateTotalsAndSizes(for: [card.path], bypassCache: true)
+        XCTAssertEqual(required, old + new)
+        // Room for the new clip, not for the whole card.
+        let small = DestinationSpaceCheck.Probe(volumeKey: dest.path, available: new + 10_000,
+                                                writableNow: new + 10_000)
+        XCTAssertEqual(DestinationSpaceCheck.shortfalls(
+            destinations: [dest.path], requiredBytes: required, probe: { _ in small }, held: held), [])
+        XCTAssertEqual(DestinationSpaceCheck.shortfalls(
+            destinations: [dest.path], requiredBytes: required, probe: { _ in small }).count, 1,
+            "without the credit the same drive is reported short (the bug)")
+
+        // The engine agrees: it copies only the new clip.
+        let cfg = FanOutCopier.Configuration(
+            sources: [card.path],
+            destinations: [DestWriter.Config(destPath: dest.path, displayName: "SHUTTLE_A",
+                                             verifyMode: .fast, requiresFullFsync: false, chunkSize: nil)],
+            verifyMode: .fast, mhlBasePath: nil, dryRun: false, progressHandler: nil)
+        let second = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(second.first?.filesTransferred, 1)
+        XCTAssertEqual(second.first?.filesSkipped, 3)
+    }
+
+    func test_manifestHeld_noCreditWithoutProof() async throws {
+        let (card, dest, old, _) = try await backedUpCardPlusNewClip()
+        let fm = FileManager.default
+        let roll = dest.appendingPathComponent("CLIPS")
+        func credit() -> Int64 {
+            DestinationSpaceCheck.manifestHeld(
+                sources: [card.path], destinations: [dest.path], placement: .init())[dest.path] ?? 0
+        }
+        XCTAssertEqual(credit(), old)
+
+        // A clip missing at the destination is not credited.
+        try fm.removeItem(at: roll.appendingPathComponent("C001.mov"))
+        XCTAssertLessThan(credit(), old)
+
+        // A truncated copy is not credited either.
+        try Data(count: 10).write(to: roll.appendingPathComponent("C002.mov"))
+        let c002 = try countedSize(card.appendingPathComponent("C002.mov"))
+        XCTAssertEqual(credit(), old - c002 - (try countedSize(card.appendingPathComponent("C001.mov"))))
+
+        // Another roll folder (a dated template this run resolves elsewhere): nothing.
+        var preset = OrganizationPreset()
+        preset.useFolderTemplate = true
+        preset.folderTemplate = "{date}"
+        XCTAssertNil(DestinationSpaceCheck.manifestHeld(
+            sources: [card.path], destinations: [dest.path],
+            placement: .init(preset: preset))[dest.path])
+
+        // An unreadable checksum list proves nothing.
+        let ascmhl = roll.appendingPathComponent("ascmhl")
+        for name in try fm.contentsOfDirectory(atPath: ascmhl.path) where name.hasSuffix(".mhl") {
+            try Data("not xml".utf8).write(to: ascmhl.appendingPathComponent(name))
+        }
+        XCTAssertEqual(credit(), 0)
+    }
 }

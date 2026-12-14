@@ -67,15 +67,28 @@ extension BackupEditorView {
     }
 
     private func checkSpaceThenBegin() {
-        // Pre-flight space check
-        let insufficientSpaceDestinations = checkSpaceBeforeTransfer()
-        if !insufficientSpaceDestinations.isEmpty {
-            spaceWarningMessage = buildSpaceWarningMessage(insufficientSpaceDestinations)
-            showSpaceWarning = true
-            return
+        // Files the drives' checksum lists already prove are read now, off the main
+        // thread, with this run's placement: a credit computed before a template or
+        // roll-name change could point at another folder.
+        let sources = viewModel.includedSourcePaths
+        let destinations = viewModel.includedDestinationPaths
+        let placement = runPlacement
+        let skipCredit = viewModel.config.forceRecopy
+        isPreparingRun = true
+        Task { @MainActor in
+            let manifest = skipCredit ? [:] : await Task.detached(priority: .userInitiated) {
+                DestinationSpaceCheck.manifestHeld(
+                    sources: sources, destinations: destinations, placement: placement)
+            }.value
+            isPreparingRun = false
+            let insufficientSpaceDestinations = checkSpaceBeforeTransfer(manifestHeld: manifest)
+            if !insufficientSpaceDestinations.isEmpty {
+                spaceWarningMessage = buildSpaceWarningMessage(insufficientSpaceDestinations)
+                showSpaceWarning = true
+                return
+            }
+            beginTransfer()
         }
-        
-        beginTransfer()
     }
 
     /// Content copies (no roll folder) are not checked: their folder is the destination's.
@@ -188,7 +201,7 @@ extension BackupEditorView {
         }
     }
 
-    func checkSpaceBeforeTransfer() -> [(destination: String, needed: Int64, available: Int64, writableNow: Int64)] {
+    func checkSpaceBeforeTransfer(manifestHeld: [String: Int64] = [:]) -> [(destination: String, needed: Int64, available: Int64, writableNow: Int64)] {
         // Checked, mounted destinations only; several on one drive add up. Warns when
         // the job won't fit in what's writable RIGHT NOW (statfs, excludes purgeable) —
         // the real ENOSPC risk, whether the drive is full or only looks free because
@@ -198,7 +211,9 @@ extension BackupEditorView {
             requiredBytes: previewInfo.totalBytes,
             probe: DestinationSpaceCheck.liveProbe,
             held: viewModel.config.forceRecopy ? [:] : DestinationSpaceCheck.mergingHeld(
-                transferViewModel.heldBytes(for: viewModel.config.id), catalogHeldBytes)
+                DestinationSpaceCheck.mergingHeld(
+                    transferViewModel.heldBytes(for: viewModel.config.id), catalogHeldBytes),
+                manifestHeld)
         ).map { ($0.destination, $0.needed, $0.available, $0.writableNow) }
     }
 

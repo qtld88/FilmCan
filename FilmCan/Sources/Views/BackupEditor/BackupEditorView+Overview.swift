@@ -134,7 +134,7 @@ extension BackupEditorView {
                 footerView: nil,
                 isTourHighlighted: appState.activeTourTargetId == "destinationPanel",
                 requiredBytes: includedRequiredBytes,
-                catalogHeldBytes: viewModel.config.forceRecopy ? [:] : catalogHeldBytes,
+                catalogHeldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
                 mediaKind: { viewModel.mediaKind(for: $0) },
@@ -241,7 +241,7 @@ extension BackupEditorView {
                 footerView: nil,
                 isTourHighlighted: appState.activeTourTargetId == "destinationPanel",
                 requiredBytes: includedRequiredBytes,
-                catalogHeldBytes: viewModel.config.forceRecopy ? [:] : catalogHeldBytes,
+                catalogHeldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
                 mediaKind: { viewModel.mediaKind(for: $0) },
@@ -286,34 +286,70 @@ extension BackupEditorView {
         }
     }
 
-    /// Recomputes `catalogHeldBytes` off the main thread (clip keys read the card).
-    /// Unknown until it returns: the bar and the Run check then ask for the whole job.
+    /// What the drives already hold of this job by the Catalog or by their checksum lists.
+    var storedCopyCredit: [String: Int64] {
+        DestinationSpaceCheck.mergingHeld(catalogHeldBytes, manifestHeldBytes)
+    }
+
+    /// Where the next run will place each source: the same preset, shoot tokens, day,
+    /// roll names and copy mode the folder preview and the run use.
+    var runPlacement: DestinationSpaceCheck.RunPlacement {
+        let sources = viewModel.includedSourcePaths
+        var names: [String: String] = [:]
+        for path in sources {
+            if let name = viewModel.rollNamePreview(for: path)
+                ?? viewModel.rollNameOverride(for: path)
+                ?? viewModel.netflixRollNameFixes[path] {
+                names[path] = name
+            }
+        }
+        return DestinationSpaceCheck.RunPlacement(
+            preset: previewOrganizationPreset,
+            copyFolderContents: viewModel.config.copyFolderContents,
+            date: Date(),
+            metadata: previewShootMetadata,
+            mediaKinds: Dictionary(uniqueKeysWithValues: sources.map { ($0, viewModel.mediaKind(for: $0)) }),
+            rollNames: names)
+    }
+
+    /// Recomputes `catalogHeldBytes` off the main thread (clip keys and checksum lists
+    /// read the drives): the Catalog's whole cards, or the files the checksum list on
+    /// each destination already proves. Unknown until it returns: the bar then asks for
+    /// the whole job.
     func refreshCatalogCredit() {
         let sources = viewModel.includedSourcePaths
         let destinations = viewModel.destinations
         let sizes = previewInfo.sourceSizes
-        let kinds = Dictionary(uniqueKeysWithValues: sources.map { ($0, viewModel.mediaKind(for: $0)) })
+        let placement = runPlacement
+        let kinds = placement.mediaKinds
         let rolls = MediaCatalogStore.shared.rolls
-        guard !rolls.isEmpty, !destinations.isEmpty else {
+        guard !sources.isEmpty, !destinations.isEmpty else {
             catalogHeldBytes = [:]
+            manifestHeldBytes = [:]
             return
         }
         Task.detached(priority: .utility) {
-            let cards = sources.map { path in
-                DestinationSpaceCheck.CardToCredit(
-                    path: path, bytes: sizes[path] ?? 0,
-                    clipKeys: CardFingerprint.keys(forSource: path),
-                    mediaKind: kinds[path] ?? .camera)
+            var held: [String: Int64] = [:]
+            if !rolls.isEmpty {
+                let cards = sources.map { path in
+                    DestinationSpaceCheck.CardToCredit(
+                        path: path, bytes: sizes[path] ?? 0,
+                        clipKeys: CardFingerprint.keys(forSource: path),
+                        mediaKind: kinds[path] ?? .camera)
+                }
+                held = DestinationSpaceCheck.catalogHeld(
+                    cards: cards, destinations: destinations, rolls: rolls,
+                    volumeUUID: { DriveUtilities.volumeUUID(for: $0) },
+                    folderExists: { FileManager.default.fileExists(atPath: $0) })
             }
-            let held = DestinationSpaceCheck.catalogHeld(
-                cards: cards, destinations: destinations, rolls: rolls,
-                volumeUUID: { DriveUtilities.volumeUUID(for: $0) },
-                folderExists: { FileManager.default.fileExists(atPath: $0) })
+            let manifest = DestinationSpaceCheck.manifestHeld(
+                sources: sources, destinations: destinations, placement: placement)
             await MainActor.run {
                 // A newer refresh started meanwhile with other inputs: drop this one.
                 guard viewModel.includedSourcePaths == sources,
                       viewModel.destinations == destinations else { return }
                 catalogHeldBytes = held
+                manifestHeldBytes = manifest
             }
         }
     }
@@ -379,7 +415,7 @@ extension BackupEditorView {
             // Same credit as the Save To bar: a stopped run's verified part, or a card
             // the Catalog shows there. Force Recopy needs everything again.
             let credit = viewModel.config.forceRecopy ? [:] : DestinationSpaceCheck.mergingHeld(
-                transferViewModel.partialHeldBytes(for: viewModel.config.id), catalogHeldBytes)
+                transferViewModel.partialHeldBytes(for: viewModel.config.id), storedCopyCredit)
             for destination in viewModel.includedDestinationPaths {
                 let cached = DriveInfoCache.shared.info(for: destination)
                 let summary = cached.summary
