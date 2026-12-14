@@ -10,6 +10,13 @@ private final class StopFlag: @unchecked Sendable {
     func get() -> Bool { lock.lock(); defer { lock.unlock() }; return stopped }
 }
 
+private final class StatusLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var statuses: [DestStatus] = []
+    func append(_ s: DestStatus) { lock.lock(); statuses.append(s); lock.unlock() }
+    var all: [DestStatus] { lock.lock(); defer { lock.unlock() }; return statuses }
+}
+
 /// Session 5 of the audit: the functions around the engine must never announce a
 /// result that is not true (repair, verify data, PDF report, statuses).
 /// Real disk I/O in a temp folder, no mocks.
@@ -180,6 +187,55 @@ final class HonestOutcomeTests: XCTestCase {
         XCTAssertEqual(TransferViewModel.mergedStatus(previous: .active, incoming: .failed(.verify)),
                        .failed(.verify))
         XCTAssertEqual(TransferViewModel.mergedStatus(previous: .complete, incoming: .active), .complete)
+    }
+
+    // QA 2026-12-14 bug B: drive force-detached during the Paranoid settle / re-read.
+    // The card read "Verification mismatch" while history said the drive was gone.
+
+    func test_liveVerifyFailure_unreadableOnLostDrive_saysDisconnected() {
+        XCTAssertEqual(FanOutCopier.liveVerifyFailure(hashRead: false, destPath: "/Volumes/SHUTTLE_A/t12",
+                                                      exists: { _ in false }),
+                       .driveDisconnected("SHUTTLE_A"))
+        XCTAssertEqual(FanOutCopier.liveVerifyFailure(hashRead: false, destPath: "/Volumes/SHUTTLE_A/t12",
+                                                      exists: { _ in true }),
+                       .verify, "an unreadable file on a drive still there stays a verification failure")
+        XCTAssertEqual(FanOutCopier.liveVerifyFailure(hashRead: true, destPath: "/Volumes/SHUTTLE_A/t12",
+                                                      exists: { _ in false }),
+                       .verify, "a hash that differs is always a mismatch")
+    }
+
+    func test_mergedStatus_lostDriveReplacesVerifyOnly() {
+        XCTAssertEqual(TransferViewModel.mergedStatus(previous: .failed(.verify),
+                                                      incoming: .failed(.driveDisconnected("A"))),
+                       .failed(.driveDisconnected("A")))
+        XCTAssertEqual(TransferViewModel.mergedStatus(previous: .failed(.userCancel),
+                                                      incoming: .failed(.driveDisconnected("A"))),
+                       .failed(.userCancel))
+        XCTAssertEqual(TransferViewModel.mergedStatus(previous: .failed(.driveDisconnected("A")),
+                                                      incoming: .failed(.verify)),
+                       .failed(.driveDisconnected("A")))
+    }
+
+    /// Guard: a destination re-read that fails on a folder that is still there keeps
+    /// the "Verification mismatch" card.
+    func test_unreadableReread_onMountedDest_cardSaysVerificationMismatch() async throws {
+        guard XXH128StreamingHasher() != nil else { throw XCTSkip("no libxxhash") }
+        let card = try makeCard("A001", files: ["C0001.MP4"], size: 256 * 1024)
+        let dest = try makeDir("dest")
+        let seen = StatusLog()
+        var cfg = FanOutCopier.Configuration(
+            sources: [card.path],
+            destinations: [DestWriter.Config(destPath: dest.path, displayName: "dest",
+                                             verifyMode: .paranoid, requiresFullFsync: false,
+                                             chunkSize: 32 * 1024)],
+            verifyMode: .paranoid, mhlBasePath: nil, dryRun: false,
+            progressHandler: { seen.append($0.status) })
+        cfg._testForceDestReadHashNil = true
+        let results = try await FanOutCopier(config: cfg).run()
+
+        XCTAssertEqual(results.first?.success, false)
+        XCTAssertTrue(seen.all.contains(.failed(.verify)))
+        XCTAssertFalse(seen.all.contains { if case .failed(.driveDisconnected) = $0 { return true }; return false })
     }
 
     // MARK: - Finding 4: PDF report

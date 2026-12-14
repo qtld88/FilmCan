@@ -293,6 +293,7 @@ class TransferViewModel: ObservableObject {
                     probe: probe
                 )
                 groupPlans.append(fanOutResult.runPlan)
+                relabelLostDrives(fanOutResult.destinationResults)
                 let exploded = explodeFanOutResult(fanOutResult, configName: activeConfig.name)
                 // If exploded is empty the fan-out threw before producing per-dest
                 // results (e.g. insufficient disk space): one failed result per
@@ -1086,6 +1087,19 @@ class TransferViewModel: ObservableObject {
         return result
     }
 
+    /// A destination that ended on a lost drive shows that cause on its card too, even
+    /// when its live re-read failed before the volume was gone.
+    private func relabelLostDrives(_ destResults: [DestResult]) {
+        for dr in destResults {
+            guard let reason = dr.failureReason, case .driveDisconnected = reason,
+                  let idx = progress.perDestProgress.firstIndex(where: { $0.id == dr.destinationPath })
+            else { continue }
+            progress.perDestProgress[idx].status = Self.mergedStatus(
+                previous: progress.perDestProgress[idx].status, incoming: .failed(reason))
+        }
+        progress.syncFromPerDest()
+    }
+
     /// Flip a waiting destination's card to "cancelled".
     private func markCancelledBeforeStart(_ destination: String) {
         let cancelled = DestStatus.failed(.userCancel)
@@ -1354,9 +1368,13 @@ class TransferViewModel: ObservableObject {
     /// main actor through unordered Tasks, so a stale `.active` can land after the
     /// final `.complete` (card stuck at 99%) or after a `.failed` (red card turned
     /// back into a running one). Only a failure overrides `.complete`; a failure
-    /// keeps its first cause.
+    /// keeps its first cause, except that a lost drive replaces "Verification
+    /// mismatch" (the re-read can fail a moment before the volume disappears).
     nonisolated static func mergedStatus(previous: DestStatus, incoming: DestStatus) -> DestStatus {
         switch previous {
+        case .failed(.verify):
+            if case .failed(.driveDisconnected) = incoming { return incoming }
+            return previous
         case .failed:
             return previous
         case .complete:
