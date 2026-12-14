@@ -108,7 +108,7 @@ Take the Tier B screenshot named in the row's scenario while it runs (during cop
 | 21 | "Already copied" after a failed run | card dir | SSD-A (unplug at 50%) | paranoid | Run fails. Re-run the same card to SSD-B: no "Card already copied" sheet (the failed copy was never verified). After a successful run, the sheet lists only the drives that hold a verified copy | ☑ 12-11 qa-fixes |
 | 22 | Repaired destination | continuation of #9 | — | paranoid | After the repair the card turns green; Refresh Drives then Run: no "Insufficient Space" for the repaired drive; no `.filmcan-*` temp left on it | ☑ 12-11 qa-fixes |
 | 24 | Drive bars after a Stop | card dir, 5+ GB | one drive | fast | Run Now, Stop at ~30 %, wait for "Checking…" to end. Save To bar and the flow diagram: grey = other files, **striped green** = this job already on the drive, **solid** green/orange/red = still to copy, then free. Hover a bar or the ribbon: after 0.3 s a key shows the drive name and the GB of each part (card bars: card name) | ☑ 12-14 qa-fixes (key on hover checked 12-14 on 2451180) |
-| 25 | Credit survives a relaunch | continuation of #24 | one drive | fast | Quit FilmCan after the Stop and relaunch: the bar still shows the striped "already there" part and only the rest "to copy"; Run Now starts with no "Insufficient Space" | ☐ |
+| 25 | Credit survives a relaunch | continuation of #24 | one drive | fast | Quit FilmCan after the Stop and relaunch: the bar still shows the striped "already there" part and only the rest "to copy"; Run Now starts with no "Insufficient Space" | ☑ 12-14 qa-fixes (QA T6B, SHUTTLE_C, 4,5 GB striped kept after quit+relaunch; run resumed to 100 %) |
 
 ## Tier B — Visual pass (screenshots, agent alone)
 
