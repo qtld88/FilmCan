@@ -1,5 +1,8 @@
 # QA Checklist
 
+> **Superseded (2026-12-14).** Manual QA now runs from `docs/smoke-qa-checklist.md`, which carries the
+> status of every row and the handoff notes. This older list is kept for history only; do not run it.
+
 Manual test procedure for FilmCan. This validates core flows and checks for doc/UI mismatches. (The FilmCan Engine is the only copy engine; rsync was retired from the UI in 1.2.0.)
 
 ---

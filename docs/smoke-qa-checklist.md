@@ -3,6 +3,35 @@
 Run this checklist on a fresh, signed build before every release. Each row is
 one independent test. Tick the box only after the result column matches.
 
+## Status and handoff (updated 2026-12-14)
+
+**Read this first if you pick the QA work up.** This file is the single source of truth for manual QA.
+`docs/qa.md` is an older list kept for history; do not run it.
+
+**Marks in the Pass? column:** `☐` never run · `◐ <date>: …` partly run, the note says what is left ·
+`☑ <date> <build>` passed · `⏭` cannot be run by an agent. `12-10 main` = build `46bb426` (1.5.0/38);
+`12-11 qa-fixes` = branch `qt1/qa-fixes-2026-12-11`. Raw evidence: `~/FilmCanQA/results.md` (12-10),
+`~/FilmCanQA/results-2026-12-11.md`, screenshots in `~/FilmCanQA/evidence/`.
+
+**After every passed test:** replace its `☐`/`◐` by `☑ <MM-DD> <branch>` here, and add one line to the
+dated results file in `~/FilmCanQA/`. Commit the checklist with the fix it proves, or alone.
+
+**Open work, in order (blocks merging `qt1/qa-fixes-2026-12-11` into `main`):**
+1. #24 drive bars after a Stop (striped = already there).
+2. #12 exact timing, #15 "interrupted" history entry, #16 `filmcan:unverified` marker, #18 resume on qa-fixes.
+3. G7 follow-up fixes, checked by hand: the "generic card name" alerts show once per movie per session (B3);
+   right-click works on the whole destination drive card (B4). Then #8b (sequential) and #7.
+4. Merge into `main`, then the branch `qt1/alphareplica-top5` (its own new gates: Q20, R2, S16–S19, W1–W8,
+   H1–H4, DT1–DT3, SH1–SH3, E1–E4 live in that branch's copy of this file).
+5. Before any release: re-run the whole Release gate (G1–G8) on the release build, then every feature gate
+   still at `☐` whose code changed since its last pass.
+
+**How to run on this Mac without real drives:** disk images in `~/FilmCanQA/vdisks/` (`hdiutil attach`;
+SHUTTLE_A/B/C HFS+ 8 GB, SPARE_EXFAT, TINY_SSD 2 GB, QA_CARD8 fake card, UNTITLED). Helpers in
+`~/FilmCanQA/bin/` (`detach_when.sh` pulls a disk at a byte count, `lasthist.py` prints the last history
+entry, `qa_movie.py` makes a QA movie). Build the branch: see CLAUDE.md "To run a branch build". Quit every
+other FilmCan first (same bundle id). Back up `~/Library/Application Support/FilmCan` before a session.
+
 ## ⛔ RELEASE GATE — non-negotiable
 
 **No release ships until the Gate block below is run on a real build and every
@@ -15,14 +44,14 @@ structurally cannot catch these. The smoke run is the only thing that can.
 
 | # | Gate check (run the actual .app) | Expected | Pass? |
 |---|---|---|---|
-| G1 | **New-tab default verify mode.** Create a brand-new backup tab, open Options → Verification. | Mode reads **Fast** by default (never Paranoid). | ☐ |
-| G2 | **Space preflight vs Finder (internal drive).** Pick a destination on the internal APFS drive. Note Finder's "Available". Start a copy whose size is comfortably under Finder-free but possibly over strict statfs (e.g. 15 GB when Finder shows >40 GB free). | No false "Not enough space"; the number FilmCan shows is within a few % of Finder's Available, not tens of GB lower. Job runs. | ☐ |
-| G3 | **Live progress movement.** Start a ≥10 GB copy to a real EXTERNAL drive (ideally a slow/HDD one). Watch the destination card for the first 30 s. | The copy bar, byte counter, speed, and ETA all visibly advance within a few seconds and keep moving — never frozen at 0 while bytes are clearly being written. | ☐ |
-| G4 | **Throughput sanity.** During G3, compare observed MB/s to the drive's known write speed. | Within ~2× of the drive's real speed; not pathologically stalled by backpressure. | ☐ |
+| G1 | **New-tab default verify mode.** Create a brand-new backup tab, open Options → Verification. | Mode reads **Fast** by default (never Paranoid). | ☑ 12-10 main |
+| G2 | **Space preflight vs Finder (internal drive).** Pick a destination on the internal APFS drive. Note Finder's "Available". Start a copy whose size is comfortably under Finder-free but possibly over strict statfs (e.g. 15 GB when Finder shows >40 GB free). | No false "Not enough space"; the number FilmCan shows is within a few % of Finder's Available, not tens of GB lower. Job runs. | ☑ 12-10 main |
+| G3 | **Live progress movement.** Start a ≥10 GB copy to a real EXTERNAL drive (ideally a slow/HDD one). Watch the destination card for the first 30 s. | The copy bar, byte counter, speed, and ETA all visibly advance within a few seconds and keep moving — never frozen at 0 while bytes are clearly being written. | ☑ 12-10 main |
+| G4 | **Throughput sanity.** During G3, compare observed MB/s to the drive's known write speed. | Within ~2× of the drive's real speed; not pathologically stalled by backpressure. | ☑ 12-10 main |
 | G5 | **Purgeable space warning (same-disk / snapshot-heavy).** On a drive where Finder shows ample free but `df -h` (statfs) shows less than the job needs (mostly local snapshots), start a backup to it. | An OVERRIDABLE warning appears explaining Finder shows more than is usable now (snapshots/caches) and a real backup needs real bytes — with Continue Anyway. FilmCan does NOT silently fail at 26%: either the kernel reclaims as it writes and it completes, or it blocks/aborts cleanly. Cross-volume backup to a normal external drive shows no such warning and just works (Finder-parity). | ☐ |
 | G6 | **Green verify bar steady + present in Fast.** Watch the destination card on a Fast-mode run, then a Paranoid run. | Fast: green verify bar tracks the yellow copy bar as it goes (inline stream verify) and completes on the disk re-read — steady, never flashing in/out. Paranoid: green advances during the separate verify pass, steady. Off mode: no green bar at all. | ☐ |
-| G7 | **Nav responsiveness.** Build DEBUG, run `log stream --predicate 'subsystem == "com.filmcan.app"'`. With an external drive mounted, switch Film tabs, switch Options tabs (esp. Destinations), add/remove sources & dests. | No `MainThreadWatchdog: HANG` (>500ms) lines attributed to the drive/list regions (`sourceDriveNodes`, `destinationDriveNodes`, `sourceListSummaries`, `destListSummaries`, `getFileMetadata`). NOTE: residual `region='idle'` hangs from heavy editor view-body construction are a known, separately-tracked issue (see technical-debt) — not a release blocker yet. | ☐ |
-| G8 | **Auto-update check.** Build version N (current `main`), install it. Bump `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` in `project.yml`, build version N+1, run `package_release.sh` for N+1 pointing `SUFeedURL` at a local/staging copy of the resulting `appcast.xml` (see spec Testing section). Launch version N, wait for the background check or trigger **Check for Updates…**. | Update alert appears with N+1's release notes; Install downloads, verifies the EdDSA signature, installs, and relaunches as N+1 with no crash. Confirm whether a Gatekeeper "unidentified developer" prompt appears on the relaunch (ad-hoc-signed app, not notarized) — record the answer either way; it is not a failure by itself, but it must be known before advertising auto-update to users. | ☐ |
+| G7 | **Nav responsiveness.** Build DEBUG, run `log stream --predicate 'subsystem == "com.filmcan.app"'`. With an external drive mounted, switch Film tabs, switch Options tabs (esp. Destinations), add/remove sources & dests. | No `MainThreadWatchdog: HANG` (>500ms) lines attributed to the drive/list regions (`sourceDriveNodes`, `destinationDriveNodes`, `sourceListSummaries`, `destListSummaries`, `getFileMetadata`). NOTE: residual `region='idle'` hangs from heavy editor view-body construction are a known, separately-tracked issue (see technical-debt) — not a release blocker yet. | ☑ 12-10 main (criteria met; see results) |
+| G8 | **Auto-update check.** Build version N (current `main`), install it. Bump `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` in `project.yml`, build version N+1, run `package_release.sh` for N+1 pointing `SUFeedURL` at a local/staging copy of the resulting `appcast.xml` (see spec Testing section). Launch version N, wait for the background check or trigger **Check for Updates…**. | Update alert appears with N+1's release notes; Install downloads, verifies the EdDSA signature, installs, and relaunches as N+1 with no crash. Confirm whether a Gatekeeper "unidentified developer" prompt appears on the relaunch (ad-hoc-signed app, not notarized) — record the answer either way; it is not a failure by itself, but it must be known before advertising auto-update to users. | ☑ 12-10 main (App Management prompt on 1st install) |
 
 If any Gate row fails, the release is blocked — fix and re-run, do not ship.
 
@@ -56,12 +85,12 @@ If any Gate row fails, the release is blocked — fix and re-run, do not ship.
 |---|-------------------|----------|-------|
 | F1 | In Terminal: `tccutil reset All com.filmcan.app`. Launch FilmCan, add a camera card as a source. | The macOS dialog "FilmCan would like to access files on a removable volume" shows a sentence explaining why. | ☐ |
 | F2 | Same reset, then pick a folder inside Documents, then Desktop, then Downloads. | Each macOS dialog shows its own explaining sentence. | ☐ |
-| F3 | Plug a camera card. Click "+" to create a new movie. | The card appears in Copy From by itself, tagged Camera (a sound recorder card: Sound). | ☐ |
+| F3 | Plug a camera card. Click "+" to create a new movie. | The card appears in Copy From by itself, tagged Camera (a sound recorder card: Sound). | ☑ 12-10 main (sim) |
 | F4 | In the new movie: Options › Source and Options › Logs. | "Detect camera and sound cards automatically" is on; "PDF report with thumbnails" is on. | ☐ |
 | F5 | Open a movie that existed before this build. | Both switches are as you left them. | ☐ |
 | F6 | New movie, one real card, one drive, run the backup. Time it. Switch the PDF report off, wipe the destination folder, run again, time it. | A `_report.pdf` sits next to the log after the first run. Note the time difference (thumbnail extraction). | ☐ |
 | F7 | Finder › right-click a folder › Services › FilmCan Copy. Run it once with Movie = a movie whose « PDF report with thumbnails » is on, once with Movie = None. | With the movie: a PDF report is written next to the log, as in the main window. With None: no PDF. | ☐ |
-| F8 | Back up a card named « Untitled » (roll folder proposed: `Untitled_01`). Eject it, plug in another card also named « Untitled ». | The new card sits in the same source slot and its Roll folder reads `Untitled_02`, not empty. Plug the first card back: it shows `Untitled_01` again. | ☐ |
+| F8 | Back up a card named « Untitled » (roll folder proposed: `Untitled_01`). Eject it, plug in another card also named « Untitled ». | The new card sits in the same source slot and its Roll folder reads `Untitled_02`, not empty. Plug the first card back: it shows `Untitled_01` again. | ◐ 12-10 (sim): eject/replug ok; "back up, then plug another Untitled" not run |
 
 ### Phone notifications gate (run when Settings › Push or the `/phone/` site page changed)
 
@@ -85,13 +114,13 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 
 | # | Check (real .app, "Detect camera and sound cards automatically" on) | Expected | Pass? |
 |---|-------------------|----------|-------|
-| C1 | Plug a photo camera, drone or phone card with a `DCIM` folder holding video. | Added to Copy From, badge "Camera card", tagged Camera. | ☐ |
-| C2 | Plug a `DCIM` card holding photos only. | Not added, no badge. | ☐ |
-| C3 | Plug an Insta360 card. | Badge "Insta360 card". | ☐ |
-| C4 | Plug an AVCHD camcorder card (`PRIVATE/AVCHD` or `AVCHD` at the root). | Badge "AVCHD card". A Panasonic card with `PANA_GRP` still says "Panasonic card"; a Sony card with `M4ROOT` still says "Sony card". | ☐ |
-| C5 | Plug a Panasonic P2 card. | Badge "Panasonic card". | ☐ |
-| C6 | Plug ARRI, RED, Sony, Canon, Blackmagic, GoPro, DJI and sound recorder cards you have. | Same badge as before this build. | ☐ |
-| C7 | Plug a backup drive that happens to have a `DCIM` folder with video at its root. | It is proposed as a camera card (expected). Right-click › "Not a camera card": it leaves and does not come back. | ☐ |
+| C1 | Plug a photo camera, drone or phone card with a `DCIM` folder holding video. | Added to Copy From, badge "Camera card", tagged Camera. | ☑ 12-10 main (sim) |
+| C2 | Plug a `DCIM` card holding photos only. | Not added, no badge. | ☑ 12-10 main (sim) |
+| C3 | Plug an Insta360 card. | Badge "Insta360 card". | ☑ 12-10 main (sim) |
+| C4 | Plug an AVCHD camcorder card (`PRIVATE/AVCHD` or `AVCHD` at the root). | Badge "AVCHD card". A Panasonic card with `PANA_GRP` still says "Panasonic card"; a Sony card with `M4ROOT` still says "Sony card". | ◐ 12-10 (sim): PANA_GRP / M4ROOT not tested |
+| C5 | Plug a Panasonic P2 card. | Badge "Panasonic card". | ☑ 12-10 main (sim) |
+| C6 | Plug ARRI, RED, Sony, Canon, Blackmagic, GoPro, DJI and sound recorder cards you have. | Same badge as before this build. | ☑ 12-10 main (sim, not compared to old build) |
+| C7 | Plug a backup drive that happens to have a `DCIM` folder with video at its root. | It is proposed as a camera card (expected). Right-click › "Not a camera card": it leaves and does not come back. | ☑ 12-10 main (sim) |
 
 ### Report copies gate (run when `ReportArchive` or the report flow changed)
 
@@ -116,10 +145,10 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 | M4 | Type a text-only day ("Pickups") in Options › Source. | The stepper shows it with both arrows greyed. | ☐ |
 | M5 | 1 card, 2 drives, ready to copy. | No summary line above the columns: the header row is followed directly by Copy From / Save To. | ☐ |
 | M6 | 3 cards, 2 drives. | Everything fits without scrolling at 1280 × 800; the flow links between the columns are where they were. | ☐ |
-| M7 | Look under "Run Now" with no card, then no drive, then both, then after a completed backup. | "Add a card or a folder to copy", "Add a drive to save to", "N folders will be created" (one drive) or "N folders per drive will be created" (several drives getting the same folders), "Into existing folders: files already there are skipped" ("Every file is copied again" with Force re-copy on). The button is not clipped. | ☐ |
-| M8 | A whole card as source, then a subfolder of a card. | The card shows no path line (hover its name: tooltip with the path). The subfolder still shows its path. | ☐ |
-| M9 | One source and one drive, then two of each. | No order number with one row; 1, 2 with two. Checkboxes stay aligned. | ☐ |
-| M10 | After a completed backup, same cards and drives still plugged. | Save To shows one folded line "Folders already on every drive"; clicking it opens the tree. | ☐ |
+| M7 | Look under "Run Now" with no card, then no drive, then both, then after a completed backup. | "Add a card or a folder to copy", "Add a drive to save to", "N folders will be created" (one drive) or "N folders per drive will be created" (several drives getting the same folders), "Into existing folders: files already there are skipped" ("Every file is copied again" with Force re-copy on). The button is not clipped. | ◐ 12-10: no card / no drive / N folders OK; re-check the wording after a backup and with Force re-copy (fix B2) |
+| M8 | A whole card as source, then a subfolder of a card. | The card shows no path line (hover its name: tooltip with the path). The subfolder still shows its path. | ☑ 12-10 main |
+| M9 | One source and one drive, then two of each. | No order number with one row; 1, 2 with two. Checkboxes stay aligned. | ☑ 12-10 main |
+| M10 | After a completed backup, same cards and drives still plugged. | Save To shows one folded line "Folders already on every drive"; clicking it opens the tree. | ☑ 12-10 main |
 | M11 | `defaults delete com.filmcan.app historyListView`, relaunch, open History. | Compact list. Switch to cards, relaunch: still cards. | ☐ |
 | M12 | Start a backup. | The stepper (day text and both arrows) is visibly greyed during the copy and comes back after it; subtitle says "Backup in progress". | ☐ |
 
@@ -151,30 +180,32 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 
 | # | Scenario | Source kind | Dests | Verify mode | Expected | Pass? |
 |---|---|---|---|---|---|---|
-| 1 | Single file → 2× SSD | flat 5 GB MOV | SSD-A, SSD-B | paranoid | Both green checkmarks, MHL on each, no `.filmcan-*` orphans, throughput ≈ slowest dest write speed | ☐ |
-| 2 | Card directory → 2× SSD | mounted card root | SSD-A, SSD-B | paranoid | Recursive tree mirrored under `<dest>/<cardName>/`, one MHL per source root with full file list, sealed `<sealed/>` tag | ☐ |
-| 3 | Card directory → SSD + exFAT HDD | mounted card root | SSD-A, HDD-exFAT | paranoid | "DO NOT UNPLUG" banner visible while HDD active (it shows for every external, exFAT, NTFS or network destination, not only exFAT; never for an internal drive), both complete, HDD throughput visibly lower | ☐ |
-| 4 | Multi-source job | 1 clip + 2 card dirs (two or more loose files are blocked by design) | SSD-A, SSD-B | paranoid | Aggregate bytes counter monotonic (no rewinds), per-dest tile shows correct file N/M, all sources land at correct dest paths | ☐ |
-| 5 | Fast mode | card dir | SSD-A, SSD-B | fast | Both finish faster than paranoid run; tiles show sealed checkmark (fast also stream-verifies) | ☐ |
-| 6 | Cancel mid-copy | flat 20 GB clip | SSD-A, SSD-B | paranoid | Stop button kills both writers cleanly; no orphans in dest dirs; partial MHL shows `<filmcan:partial reason="…"/>` | ☐ |
-| 6b | Stop drains, Stop Now abandons | card dir, 10+ clips of 1 GB+ | SSD-A, SSD-B | paranoid | First **Stop**: no new file starts; the card reads "Checking N files before stopping…" with a **Stop Now** button, N falls; the files already copied are verified and listed in a partial MHL. Second run: press Stop, then **Stop Now** during a re-read: stops at once; the abandoned file keeps its name, is not in the MHL, not counted as verified; a re-run re-checks it. Same in Quick Copy | ☐ |
-| 7 | Insufficient free space | flat 100 GB clip | SSD with 50 GB free | paranoid | Run shows the "Insufficient Space" warning (Cancel / Continue Anyway). On Continue, the engine stops before any write only when even the optimistic free-space figure is short; no temp files created. A drive that already holds this backup gets no warning | ☐ |
-| 8 | One dest fails mid-copy | card dir | SSD-A (good), SSD-B (unplug at 50%) | paranoid | SSD-A completes & verifies; SSD-B shows ✗ + Retry button; `FailedDestRetryPanel` mounts; pressing Retry opens `RetryRepairSheet` | ☐ |
-| 9 | Repair from sibling | continuation of #8 (re-plug SSD-B) | — | paranoid | Choose "From sibling"; all SSD-B files copied + hash-verified from SSD-A; row flips to green checkmark; MHL on SSD-B matches SSD-A | ☐ |
-| 10 | Repair from source | continuation of #8 (SD card still mounted) | — | paranoid | Choose "From source"; SSD-B re-copied from source card with full paranoid re-read; row flips green | ☐ |
-| 11 | Source unplugged mid-job | card dir | SSD-A, SSD-B | paranoid | Both dests report I/O failure with clear reason text; no half-written final files (only sealed `.filmcan-*` orphans, cleaned on next run) | ☐ |
-| 12 | Dest unplugged at finalize | flat 5 GB | SSD-A (unplug after copy, before fsync) | paranoid | Failure surfaced; nothing reported as `success`; MHL marked partial. A file whose destination verification fails is renamed `<name>.filmcan-unverified` (not deleted, not in the MHL, absent from PDF report and catalog); a later verified copy of it removes that file | ☐ |
-| 13 | Power-loss simulation | flat 10 GB → exFAT HDD | HDD-exFAT | paranoid + `F_FULLFSYNC` required | After hard reboot mid-copy: no half-written final filenames; only `.filmcan-*` orphans (which the next run cleans) | ☐ |
-| 14 | Webhook v1 + v2 | any small job, v1 then v2 | SSD-A, SSD-B | fast | v1: one ntfy / webhook per dest. v2 (`webhookTemplateFormatVersion = 2`): single aggregated event with both dest summaries | ☐ |
-| 15 | App relaunch mid-job | flat 50 GB | SSD-A, SSD-B | paranoid | Force-quit FilmCan during copy. Relaunch. Next run cleans `.filmcan-*` orphans from dests | ☐ |
-| 16 | Off verify mode | card dir | SSD-A, SSD-B | off | Copy completes; tiles reach 100% + Complete; the MHL is written from copy-time hashes and says `filmcan:unverified`; `.filmcan/unverified.json` lists the files; no card seal | ☐ |
-| 17 | Resume skip | re-run of #2 (unchanged) | SSD-A, SSD-B | fast | **No new history card** — "Already backed up" popup; "Verify data" matches all files | ☐ |
-| 18 | Resume — partial | #2 source + one new clip added | SSD-A, SSD-B | fast | Only the new clip copies; row reads "Resuming — N files already backed up…"; a history card is added | ☐ |
-| 19 | Resume — deleted file | #2, delete one file from SSD-B | SSD-A, SSD-B | fast | Only the deleted file is re-copied to SSD-B (presence check, not just MHL) | ☐ |
-| 20 | Source folder named `ascmhl` | 1 loose clip + a folder named `ascmhl` (from a card) | SSD-A | paranoid | Run refused before any write: "These files would land in the folder where FilmCan keeps its checksum lists…"; nothing on SSD-A. A whole card that holds its own `ascmhl/` still copies | ☐ |
-| 21 | "Already copied" after a failed run | card dir | SSD-A (unplug at 50%) | paranoid | Run fails. Re-run the same card to SSD-B: no "Card already copied" sheet (the failed copy was never verified). After a successful run, the sheet lists only the drives that hold a verified copy | ☐ |
-| 22 | Repaired destination | continuation of #9 | — | paranoid | After the repair the card turns green; Refresh Drives then Run: no "Insufficient Space" for the repaired drive; no `.filmcan-*` temp left on it | ☐ |
-| 20 | Force re-copy | #2 with Force re-copy ON | SSD-A, SSD-B | fast | Every file re-copied; nothing skipped | ☐ |
+| 1 | Single file → 2× SSD | flat 5 GB MOV | SSD-A, SSD-B | paranoid | Both green checkmarks, MHL on each, no `.filmcan-*` orphans, throughput ≈ slowest dest write speed | ☑ 12-10 main |
+| 2 | Card directory → 2× SSD | mounted card root | SSD-A, SSD-B | paranoid | Recursive tree mirrored under `<dest>/<cardName>/`, one MHL per source root with full file list, sealed `<sealed/>` tag | ☑ 12-10 main |
+| 3 | Card directory → SSD + exFAT HDD | mounted card root | SSD-A, HDD-exFAT | paranoid | "DO NOT UNPLUG" banner visible while HDD active (it shows for every external, exFAT, NTFS or network destination, not only exFAT; never for an internal drive), both complete, HDD throughput visibly lower | ☑ 12-11 qa-fixes (exFAT image) |
+| 4 | Multi-source job | 1 clip + 2 card dirs (two or more loose files are blocked by design) | SSD-A, SSD-B | paranoid | Aggregate bytes counter monotonic (no rewinds), per-dest tile shows correct file N/M, all sources land at correct dest paths | ☑ 12-10 main |
+| 5 | Fast mode | card dir | SSD-A, SSD-B | fast | Both finish faster than paranoid run; tiles show sealed checkmark (fast also stream-verifies) | ☑ 12-10 main |
+| 6 | Cancel mid-copy | flat 20 GB clip | SSD-A, SSD-B | paranoid | Stop button kills both writers cleanly; no orphans in dest dirs; partial MHL shows `<filmcan:partial reason="…"/>` | ◐ 12-10: single file, no MHL because 0 file finished; covered by #6b |
+| 6b | Stop drains, Stop Now abandons | card dir, 10+ clips of 1 GB+ | SSD-A, SSD-B | paranoid | First **Stop**: no new file starts; the card reads "Checking N files before stopping…" with a **Stop Now** button, N falls; the files already copied are verified and listed in a partial MHL. Second run: press Stop, then **Stop Now** during a re-read: stops at once; the abandoned file keeps its name, is not in the MHL, not counted as verified; a re-run re-checks it. Same in Quick Copy | ☑ 12-11 qa-fixes |
+| 7 | Insufficient free space | flat 100 GB clip | SSD with 50 GB free | paranoid | Run shows the "Insufficient Space" warning (Cancel / Continue Anyway). On Continue, the engine stops before any write only when even the optimistic free-space figure is short; no temp files created. A drive that already holds this backup gets no warning | ◐ 12-10: warning shows, row reworded since; re-check after the space-credit changes |
+| 8 | One dest fails mid-copy | card dir | SSD-A (good), SSD-B (unplug at 50%) | paranoid | SSD-A completes & verifies; SSD-B shows ✗ + Retry button; `FailedDestRetryPanel` mounts; pressing Retry opens `RetryRepairSheet` | ☑ 12-11 qa-fixes |
+| 9 | Repair from sibling | continuation of #8 (re-plug SSD-B) | — | paranoid | Choose "From sibling"; all SSD-B files copied + hash-verified from SSD-A; row flips to green checkmark; MHL on SSD-B matches SSD-A | ☑ 12-11 qa-fixes |
+| 10 | Repair from source | continuation of #8 (SD card still mounted) | — | paranoid | Choose "From source"; SSD-B re-copied from source card with full paranoid re-read; row flips green | ☑ 12-11 qa-fixes |
+| 11 | Source unplugged mid-job | card dir | SSD-A, SSD-B | paranoid | Both dests report I/O failure with clear reason text; no half-written final files (only sealed `.filmcan-*` orphans, cleaned on next run) | ☑ 12-11 qa-fixes |
+| 12 | Dest unplugged at finalize | flat 5 GB | SSD-A (unplug after copy, before fsync) | paranoid | Failure surfaced; nothing reported as `success`; MHL marked partial. A file whose destination verification fails is renamed `<name>.filmcan-unverified` (not deleted, not in the MHL, absent from PDF report and catalog); a later verified copy of it removes that file | ◐ 12-11: lost-drive label OK via #8; exact timing (unplug before re-read) NOT run |
+| 13 | Power-loss simulation | flat 10 GB → exFAT HDD | HDD-exFAT | paranoid + `F_FULLFSYNC` required | After hard reboot mid-copy: no half-written final filenames; only `.filmcan-*` orphans (which the next run cleans) | ⏭ needs a hard power cut (owner only) |
+| 14 | Webhook v1 + v2 | any small job, v1 then v2 | SSD-A, SSD-B | fast | v1: one ntfy / webhook per dest. v2 (`webhookTemplateFormatVersion = 2`): single aggregated event with both dest summaries | ☑ 12-10 main |
+| 15 | App relaunch mid-job | flat 50 GB | SSD-A, SSD-B | paranoid | Force-quit FilmCan during copy. Relaunch. Next run cleans `.filmcan-*` orphans from dests; History shows the killed run as "interrupted" | ◐ 12-10: orphan cleanup OK; "interrupted" history entry (ceb66b6) NOT checked |
+| 16 | Off verify mode | card dir | SSD-A, SSD-B | off | Copy completes; tiles reach 100% + Complete; the MHL is written from copy-time hashes and says `filmcan:unverified`; `.filmcan/unverified.json` lists the files; no card seal | ◐ 12-10: MHL + unverified.json OK; `filmcan:unverified` marker (C2.3) NOT checked |
+| 17 | Resume skip | re-run of #2 (unchanged) | SSD-A, SSD-B | fast | **No new history card** — "Already backed up" popup; "Verify data" matches all files | ☑ 12-11 qa-fixes |
+| 18 | Resume — partial | #2 source + one new clip added | SSD-A, SSD-B | fast | Only the new clip copies; row reads "Resuming — N files already backed up…"; a history card is added | ◐ 12-10 PASS before fixes; re-run on qa-fixes NOT done |
+| 19 | Resume — deleted file | #2, delete one file from SSD-B | SSD-A, SSD-B | fast | Only the deleted file is re-copied to SSD-B (presence check, not just MHL) | ☑ 12-10 main |
+| 20 | Source folder named `ascmhl` | 1 loose clip + a folder named `ascmhl` (from a card) | SSD-A | paranoid | Run refused before any write: "These files would land in the folder where FilmCan keeps its checksum lists…"; nothing on SSD-A. A whole card that holds its own `ascmhl/` still copies | ☑ 12-11 qa-fixes |
+| 21 | "Already copied" after a failed run | card dir | SSD-A (unplug at 50%) | paranoid | Run fails. Re-run the same card to SSD-B: no "Card already copied" sheet (the failed copy was never verified). After a successful run, the sheet lists only the drives that hold a verified copy | ☑ 12-11 qa-fixes |
+| 22 | Repaired destination | continuation of #9 | — | paranoid | After the repair the card turns green; Refresh Drives then Run: no "Insufficient Space" for the repaired drive; no `.filmcan-*` temp left on it | ☑ 12-11 qa-fixes |
+| 23 | Force re-copy (was a second "#20"; "#20a" in the 2026-12 results) | #2 with Force re-copy ON | SSD-A, SSD-B (one of them too small) | fast | Every file re-copied; nothing skipped. Run Now subtitle says "Every file is copied again". With a too-small drive: one result per drive, the error names the drive (not the folder) | ☑ 12-11 qa-fixes (two drives, one too small) |
+| 8b | One dest fails, sequential copy | as #8, movie set to "One destination at a time" | SSD-A, SSD-B (unplug the one copying) | paranoid | Same as #8; the waiting drive is not marked failed; a drive the user stopped is reported cancelled | ☐ |
+| 24 | Drive bars after a Stop | card dir, 5+ GB | one drive | fast | Run Now, Stop at ~30 %, wait for "Checking…" to end. Save To bar and the flow diagram: grey = other files, **striped green** = this job already on the drive, **solid** green/orange/red = still to copy, then free. Hover a bar or the ribbon: after 0.3 s a key shows the drive name and the GB of each part (card bars: card name) | ☐ |
 
 ### Movie settings gate (run when presets or movie creation changed)
 
@@ -186,7 +217,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | S2 | Run a backup of an existing movie with an existing card. | Same folders and files as with the previous build (resume finds everything). | ☐ |
 | S3 | In movie A, change the folder template. Open movie B. | B's template and folder preview are unchanged. | ☐ |
 | S4 | Look for a Preset menu in a movie's settings (Destinations) and anywhere else. | No Preset menu anywhere. Destinations has the folder organization switch and a "Use Netflix Ingest folders" button (it asks before replacing the movie's folder and naming settings). | ☐ |
-| S4b | Click "+" in the tab bar (and File › New Backup, ⌘N). | It asks what to start from: Blank movie, Netflix Ingest, Like <movie> (newest first), From a settings file…. Each creates and selects a movie; closing the popover creates nothing. With no movie yet ("Create First Movie") the same choice shows, without the "Like" list. | ☐ |
+| S4b | Click "+" in the tab bar (and File › New Backup, ⌘N). | It asks what to start from: Blank movie, Netflix Ingest, Like <movie> (newest first), From a settings file…. Each creates and selects a movie; closing the popover creates nothing. With no movie yet ("Create First Movie") the same choice shows, without the "Like" list. | ◐ 12-10: choices OK, "newest first" order not checked |
 | S4c | Export Settings… (right-click on a tab, or the movie settings), then "+" › From a settings file… on a test copy. | A new movie (never an overwrite) with the same folder settings, no drives, no day, no episode carried over; a name already taken gets " 2". An old presets file shows "Presets no longer exist. Create a movie and export its settings instead." | ☐ |
 | S4d | Update with your current settings (keep a copy of `configs.json` and `presets.json` first), then back up with each movie. | Each movie copies to the same folders and files as before the update. | ☐ |
 | S7 | Switch folder organization off, then on again. | The movie's own folders return unchanged. | ☐ |
@@ -204,20 +235,20 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | L1 | Look under Copy From / Save To, then at the top right. | Nothing under the columns (no line, no Options card). A gear sits left of the History and Catalog icons. | ☐ |
 | L2 | Click the gear. | A panel opens on the right: the Preset menu, then Basic, Source, Destinations and Logs stacked as titles with a chevron. Click a title: its group opens or closes; several can be open. Copy From and Save To are still visible and readable. | ☐ |
 | L3 | In the panel, change the folder layout. | The folder preview in Save To follows at once. | ☐ |
-| L4 | Open all four groups, at 1280 × 800 and in a full-screen window. | Every setting that was in the Options card is there; every switch and menu on the right of a row stays inside the panel, nothing clipped or past the edge. Quit and relaunch: the same groups are open. | ☐ |
+| L4 | Open all four groups, at 1280 × 800 and in a full-screen window. | Every setting that was in the Options card is there; every switch and menu on the right of a row stays inside the panel, nothing clipped or past the edge. Quit and relaunch: the same groups are open. | ◐ 12-10: groups reopen after relaunch; clipping not checked |
 | L5 | With the panel open, open History, then Catalog. Then click the gear again. | The panel closes when History or Catalog opens; clicking the gear closes that pane and opens the panel. | ☐ |
-| L6 | Panel open, switch movie tab; quit and relaunch. | The panel stays open and shows the current movie's settings. | ☐ |
+| L6 | Panel open, switch movie tab; quit and relaunch. | The panel stays open and shows the current movie's settings. | ☑ 12-10 main |
 | L8 | Narrow the window to its minimum with the panel open. | The panel takes the whole window (close button top right); closing it shows the cards again. | ☐ |
 | L9 | Run the quick tour. | The former "Options Tabs" step highlights the gear. | ☐ |
-| L10 | Open Settings (Cmd+,). | A sidebar with Appearance, Notifications, Phone & webhooks, History, Drives, Recognition, Shortcuts, About; each page shows what its tab showed. Reopen Settings: the last page is selected. | ☐ |
-| L11 | Read the labels in Basic and Destinations. | "Full check (re-reads every file)", "If a file already exists", "Checksum list format", "Folder layout", "Rename files", "Custom date in names". | ☐ |
+| L10 | Open Settings (Cmd+,). | A sidebar with Appearance, Notifications, Phone & webhooks, History, Drives, Recognition, Shortcuts, About; each page shows what its tab showed. Reopen Settings: the last page is selected. | ☑ 12-10 main (About row overflow fixed 436b755, not re-seen) |
+| L11 | Read the labels in Basic and Destinations. | "Full check (re-reads every file)", "If a file already exists", "Checksum list format", "Folder layout", "Rename files", "Custom date in names". | ☑ 12-10 main |
 | L12 | Run a backup; open its log and history entry. | Same wording as before in logs and history (only the settings labels changed). | ☐ |
 
 ### Folder layout gate (run when the folder editor or the folder preview changed)
 
 | # | Check (real .app) | Expected | Pass? |
 |---|-------------------|----------|-------|
-| T1 | Movie settings › Destinations, a new movie. | "Start from" with four choices (One day, Several days, Netflix Ingest, Free), then a small tree starting at "Drive". | ☐ |
+| T1 | Movie settings › Destinations, a new movie. | "Start from" with four choices (One day, Several days, Netflix Ingest, Free), then a small tree starting at "Drive". | ☑ 12-10 main |
 | T2 | Click "Several days". | Tree: Movie name › Shoot day › Camera ("Cards go here") and Sound ("Sound goes here"). The folder preview in Save To shows the movie's name and the day. The text field below shows `{movie}/{day}/Camera`. | ☐ |
 | T3 | "…" on "Camera" › Rename, type RUSHES, Return. | The tree, the text field and the preview all show RUSHES. | ☐ |
 | T4 | "…" on a folder › Add a folder inside › Date; then Move up / Move down; then Remove. | Each action shows at once in the tree and the preview; Move is greyed when it cannot apply. | ☐ |
@@ -226,7 +257,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | T7 | Type `ARRI/{sourceDriveName}/CARD_{source}` in the text field. | The tree is replaced by one sentence saying the layout is edited as text; the preview still follows the text. | ☐ |
 | T8 | A movie using Netflix Ingest. | The tree shows the Netflix layout; an edit in the tree changes the Camera folder / Sound folder fields above, and the reverse. | ☐ |
 | T9 | An existing movie with its own layout, untouched. | Same folder preview and same folders written as before this build. | ☐ |
-| T10 | Folder preview (Save To and Quick Copy) with a card never copied, then after its backup. | Folders to be created carry a small "new" mark; after the backup the mark is gone. Files and "contents of…" lines never carry it. | ☐ |
+| T10 | Folder preview (Save To and Quick Copy) with a card never copied, then after its backup. | Folders to be created carry a small "new" mark; after the backup the mark is gone. Files and "contents of…" lines never carry it. | ◐ 12-10: "new" mark before backup OK; after-backup not checked |
 | T11 | Tree at the panel's narrowest width. | The four starting choices wrap; names, marks and the "…" button stay visible. | ☐ |
 | T12 | A movie with a layout: switch "Folder layout" off. | The tree is replaced by "The folder layout is switched off. Switch it on to edit it here."; switching it on brings the same layout back. | ☐ |
 | T13 | A movie with its own settings: Preset menu › Off. | The tree is replaced by a sentence saying the movie's settings are set aside; choosing "This movie's settings" in the Preset menu brings them back unchanged. | ☐ |

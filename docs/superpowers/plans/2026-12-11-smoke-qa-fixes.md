@@ -365,7 +365,7 @@ Done: repaired destination turns green and stays in the held set; Refresh Drives
 
 ## Manual gates to re-run after merge
 
-#3 (banner on exFAT), #8 + #9 + #10 (Retry panel, repair), #11 (partial MHL on failed dest), #12 (label), #17/#18 (no space popup), #20a, G7 (tab switch alerts, header menu).
+Status lives in `docs/smoke-qa-checklist.md` (section "Status and handoff"). On 2026-12-14 done: #3, #6b, #8–#11, #17, #20, #21, #22, #23 (ex-#20a). Left: #24 (drive bars after Stop), #12 exact timing, #15, #16, #18, G7 follow-ups (B3, B4), #8b, #7.
 
 ### Manual results 2026-12-11 (branch build, virtual HFS+ disks)
 - #20 PASS: run with a source folder named `ascmhl` refused before any write.
