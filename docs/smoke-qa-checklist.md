@@ -121,18 +121,18 @@ backup), controls that stay active when they should be greyed.
 |---|---|---|---|
 | VP1 | Empty screen, no movie | "Create First Movie" and "Try with made-up cards"; nothing clipped | ☐ |
 | VP2 | Movie with no card, then no drive | Hint under Run Now: "Add a card or a folder to copy", "Add a drive to save to" | ☐ |
-| VP3 | 1 card + 2 drives, ready | Copy From / Save To, flow diagram, capacity bars (other files · to copy · free), folder preview with "new" marks, subtitle under Run Now | ☐ |
+| VP3 | 1 card + 2 drives, ready | Copy From / Save To, flow diagram, capacity bars (other files · to copy · free), folder preview with "new" marks, subtitle under Run Now | ☑ 12-14 qa-fixes (screens seen during #15/#18 runs, light mode) |
 | VP4 | 3 cards + 2 drives | Everything fits without scrolling; numbering 1..3; checkboxes aligned | ☐ |
 | VP5 | During a copy (from A2), light and dark | Yellow copy bar + green verify bar move, speed and ETA plausible, "DO NOT UNPLUG" on external drives, day stepper greyed | ☐ |
-| VP6 | After a successful copy | Green checks; no "Not enough space" on the bars; "Folders already on every drive" folded line; subtitle about existing folders | ☐ |
+| VP6 | After a successful copy | Green checks; no "Not enough space" on the bars; "Folders already on every drive" folded line; subtitle about existing folders | ☑ 12-14 qa-fixes (after #18 and #7 runs, light mode; dark not checked, see VP16) |
 | VP7 | After a failed destination (A2 #8) | Red tile naming the drive and the reason ("disconnected"), Retry panel under Save To, the other drive green | ☐ |
 | VP8 | After a Stop (A2 #6b, #24) | "Checking N files before stopping…" + Stop Now, then striped part on the bars; hover key lists GB per part | ◐ 12-14: striped bar OK; "Checking N files" + Stop Now not captured |
-| VP9 | During a resume (A2 #18) | "Resuming — N files already here, copying the rest"; bar counts only what is left | ☐ |
+| VP9 | During a resume (A2 #18) | "Resuming — N files already here, copying the rest"; bar counts only what is left | ☑ 12-14 qa-fixes ("Resuming – 3 files already here, copying the rest in step with the other destinations (the source is read once)"; en dash, not the em dash of the row) |
 | VP10 | Movie settings panel, all groups open, then the narrowest window | Nothing clipped or past the edge; folder tree readable; panel takes the whole window when narrow | ☐ |
 | VP11 | Settings window, each of the 8 pages | Every page shows content, sentences wrap, About row inside the window | ☐ |
 | VP12 | Quick Copy window, empty then filled | Chips, Camera/Sound switches, Save To bars, folder tree; no Preset row | ☐ |
 | VP13 | History (list and cards), one entry, Catalog window | Drive names, statuses and sizes match the run | ☐ |
-| VP14 | Each dialog met during A2: Insufficient Space, Already backed up, Card already copied, Duplicate found | Drive names (not folder names), singular/plural right, buttons not clipped | ☐ |
+| VP14 | Each dialog met during A2: Insufficient Space, Already backed up, Card already copied, Duplicate found | Drive names (not folder names), singular/plural right, buttons not clipped | ◐ 12-14 qa-fixes: Insufficient Space (drive names, plural list), Card already copied ("3 of 4 clips"), Duplicate found seen and fine; "Already backed up" not re-seen |
 | VP15 | A PDF report | Thumbnails, sizes, checksums, status line | ☐ |
 | VP16 | VP3 and VP6 in dark mode | Same content, every text readable | ☐ |
 
