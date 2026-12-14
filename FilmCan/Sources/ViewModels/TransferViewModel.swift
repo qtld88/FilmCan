@@ -100,8 +100,12 @@ class TransferViewModel: ObservableObject {
     private var drainingWorkers: [TransferViewModel] = []
     private var concurrentWorkerCancellables: [UUID: Set<AnyCancellable>] = [:]
 
-    init(isBackgroundWorker: Bool = false) {
+    private let partialHeldStore: PartialHeldStore
+
+    init(isBackgroundWorker: Bool = false, partialHeldStore: PartialHeldStore = .standard) {
         self.isBackgroundWorker = isBackgroundWorker
+        self.partialHeldStore = partialHeldStore
+        if !isBackgroundWorker { restorePartialHeld() }
         duplicatesObserver = duplicates.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         // A mount is the only event that can put another drive under a verified path.
         mountObserver = NSWorkspace.shared.notificationCenter
@@ -671,12 +675,31 @@ class TransferViewModel: ObservableObject {
             if verifiedVolumeIds[dest] == nil { verifiedVolumeIds[dest] = DriveUtilities.volumeUUID(for: dest) }
         }
         partialHeldBytesByConfig[configId] = map.isEmpty ? nil : map
+        savePartialHeld(for: configId)
+    }
+
+    /// Credit left by stopped runs before this launch, with the drive it was on.
+    private func restorePartialHeld() {
+        for (configId, entries) in partialHeldStore.load() {
+            partialHeldBytesByConfig[configId] = entries.mapValues(\.bytes)
+            for (dest, entry) in entries where verifiedVolumeIds[dest] == nil {
+                if let id = entry.volumeId { verifiedVolumeIds[dest] = id }
+            }
+        }
+    }
+
+    private func savePartialHeld(for configId: UUID) {
+        let map = partialHeldBytesByConfig[configId]?.reduce(into: [String: PartialHeldStore.Entry]()) {
+            $0[$1.key] = .init(bytes: $1.value, volumeId: verifiedVolumeIds[$1.key])
+        }
+        partialHeldStore.save(map, for: configId)
     }
 
     func clearVerifiedDestinations(for configId: UUID) {
         verifiedDestinationsByConfig.removeValue(forKey: configId)
         verifiedJobBytesByConfig.removeValue(forKey: configId)
         partialHeldBytesByConfig.removeValue(forKey: configId)
+        partialHeldStore.save(nil, for: configId)
     }
 
     func resetDestinationPresentation(for destination: String) {
