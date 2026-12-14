@@ -264,22 +264,25 @@ class TransferViewModel: ObservableObject {
             var perDestResults: [TransferResult] = []
             var groupPlans: [RunPlan?] = []
             for group in destinationGroups {
-                if isCancellingAll { break }
-                // Sequential: a destination stopped while it was still waiting is not
-                // copied. The running one is the current destination (Stop on it
-                // cancels the current pass only).
-                if group.count == 1, let only = group.first {
-                    if cancelledDestinations.contains(only) {
+                // Sequential: a destination stopped while it was still waiting (its own
+                // Stop, or Stop Backups) is not copied but still ends cancelled, on its
+                // card and in history. The running one is the current destination (Stop
+                // on it cancels the current pass only).
+                let notStarted = Self.destinationsStoppedBeforeStart(
+                    group: group, cancellingAll: isCancellingAll,
+                    cancelledDestinations: cancelledDestinations)
+                if !notStarted.isEmpty {
+                    for destination in notStarted {
                         let skipped = Self.cancelledBeforeStartResult(
-                            destination: only, configName: activeConfig.name,
+                            destination: destination, configName: activeConfig.name,
                             startedAt: transferStartTime ?? Date())
-                        markCancelledBeforeStart(only)
+                        markCancelledBeforeStart(destination)
                         results.append(skipped)
                         perDestResults.append(skipped)
-                        continue
                     }
-                    currentDestination = only
+                    continue
                 }
+                if group.count == 1 { currentDestination = group[0] }
                 let passStart = Date()
                 defer {
                     if group.count == 1 { passSeconds[group[0]] = Date().timeIntervalSince(passStart) }
@@ -1067,6 +1070,17 @@ class TransferViewModel: ObservableObject {
             }
         }
         return (total, missing, mismatched)
+    }
+
+    /// The destinations of a pass that is not run because the user stopped them
+    /// before it started: all of them after Stop Backups, or a waiting destination
+    /// stopped on its own (sequential copy).
+    nonisolated static func destinationsStoppedBeforeStart(
+        group: [String], cancellingAll: Bool, cancelledDestinations: Set<String>
+    ) -> [String] {
+        if cancellingAll { return group }
+        if group.count == 1, cancelledDestinations.contains(group[0]) { return group }
+        return []
     }
 
     /// The result of a destination the user stopped before its turn came (sequential

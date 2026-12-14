@@ -448,6 +448,91 @@ final class HonestOutcomeTests: XCTestCase {
         XCTAssertEqual(r.errorMessage, DestFailureReason.userCancel.displayMessage)
     }
 
+    // QA 2026-12-14 bug A: Stop Backups while the first of two sequential destinations
+    // copied left the waiting one at "Preparing…" with no history result.
+
+    func test_stoppedBeforeStart_whichPassesAreSkipped() {
+        let skip = TransferViewModel.destinationsStoppedBeforeStart
+        XCTAssertEqual(skip(["/Volumes/B"], true, []), ["/Volumes/B"], "Stop Backups: the waiting pass is skipped")
+        XCTAssertEqual(skip(["/Volumes/A", "/Volumes/B"], true, []), ["/Volumes/A", "/Volumes/B"])
+        XCTAssertEqual(skip(["/Volumes/B"], false, ["/Volumes/B"]), ["/Volumes/B"], "its own Stop while waiting")
+        XCTAssertEqual(skip(["/Volumes/B"], false, ["/Volumes/A"]), [])
+        XCTAssertEqual(skip(["/Volumes/A", "/Volumes/B"], false, ["/Volumes/B"]), [],
+                       "a parallel pass is never split")
+        XCTAssertEqual(skip(["/Volumes/B"], false, []), [])
+    }
+
+    /// The sequential driver, as `startTransfer` runs it: one engine pass per
+    /// destination. Stop Backups while A copies: A's pass ends cancelled and B,
+    /// which never started, gets the same cancelled result.
+    func test_sequential_stopAllWhileFirstCopies_everyDestinationCancelled() async throws {
+        let card = try makeCard("A001", files: ["C0001.MP4", "C0002.MP4", "C0003.MP4", "C0004.MP4"],
+                                size: 1024 * 1024)
+        let destA = try makeDir("SHUTTLE_A")
+        let destB = try makeDir("SHUTTLE_B")
+        let stopAll = StopFlag()
+        var outcomes: [String: (success: Bool, reason: DestFailureReason?)] = [:]
+        for group in [[destA], [destB]] {
+            let paths = group.map(\.path)
+            let skipped = TransferViewModel.destinationsStoppedBeforeStart(
+                group: paths, cancellingAll: stopAll.get(), cancelledDestinations: [])
+            if !skipped.isEmpty {
+                for d in skipped {
+                    let r = TransferViewModel.cancelledBeforeStartResult(
+                        destination: d, configName: "Film", startedAt: Date())
+                    outcomes[d] = (r.success, r.destinationResults.first?.failureReason)
+                }
+                continue
+            }
+            let results = try await run(
+                sources: [card], dests: group,
+                progress: { prog in
+                    if prog.status == .active, prog.bytesCompleted > 0 { stopAll.set() }
+                },
+                shouldCancel: { stopAll.get() })
+            for r in results { outcomes[r.destinationPath] = (r.success, r.failureReason) }
+        }
+
+        XCTAssertTrue(stopAll.get())
+        XCTAssertEqual(outcomes.count, 2, "every planned destination has a result")
+        for d in [destA.path, destB.path] {
+            XCTAssertEqual(outcomes[d]?.success, false, d)
+            XCTAssertEqual(outcomes[d]?.reason, .userCancel, d)
+        }
+        let bFiles = try FileManager.default.contentsOfDirectory(atPath: destB.path)
+        XCTAssertTrue(bFiles.isEmpty, "nothing is written on the destination that never started")
+    }
+
+    /// Reverse order: A is complete, Stop Backups while B copies. A keeps its success;
+    /// only B is cancelled, and no pass is left to skip.
+    func test_sequential_stopAllWhileSecondCopies_firstKeepsSuccess() async throws {
+        let card = try makeCard("A001", files: ["C0001.MP4", "C0002.MP4", "C0003.MP4", "C0004.MP4"],
+                                size: 1024 * 1024)
+        let destA = try makeDir("SHUTTLE_A")
+        let destB = try makeDir("SHUTTLE_B")
+        let stopAll = StopFlag()
+        var outcomes: [String: (success: Bool, reason: DestFailureReason?)] = [:]
+        for group in [[destA], [destB]] {
+            let paths = group.map(\.path)
+            XCTAssertTrue(TransferViewModel.destinationsStoppedBeforeStart(
+                group: paths, cancellingAll: stopAll.get(), cancelledDestinations: []).isEmpty)
+            let isB = paths == [destB.path]
+            let results = try await run(
+                sources: [card], dests: group,
+                progress: { prog in
+                    if isB, prog.status == .active, prog.bytesCompleted > 0 { stopAll.set() }
+                },
+                shouldCancel: { isB && stopAll.get() })
+            for r in results { outcomes[r.destinationPath] = (r.success, r.failureReason) }
+        }
+
+        XCTAssertTrue(stopAll.get())
+        XCTAssertEqual(outcomes[destA.path]?.success, true)
+        XCTAssertNil(outcomes[destA.path]?.reason)
+        XCTAssertEqual(outcomes[destB.path]?.success, false)
+        XCTAssertEqual(outcomes[destB.path]?.reason, .userCancel)
+    }
+
     // QA 2026-12-10 #3: the exFAT "do not unplug" banner never showed.
     func test_mergeProgress_stampsFullFsyncFlag() {
         var rows = [DestProgress(id: "/Volumes/EX", displayName: "EX", status: .preparing),
