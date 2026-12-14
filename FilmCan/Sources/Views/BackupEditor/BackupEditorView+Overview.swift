@@ -323,6 +323,10 @@ extension BackupEditorView {
         let placement = runPlacement
         let kinds = placement.mediaKinds
         let rolls = MediaCatalogStore.shared.rolls
+        // The 6 s drive tick calls this: no checksum-list reads on drives a run is
+        // writing to. The bar shows live progress then; the credit is kept as it was.
+        let readsManifests = !transferViewModel.isTransferring
+            && !transferViewModel.isTransferActive(for: viewModel.config.id)
         guard !sources.isEmpty, !destinations.isEmpty else {
             catalogHeldBytes = [:]
             manifestHeldBytes = [:]
@@ -342,14 +346,14 @@ extension BackupEditorView {
                     volumeUUID: { DriveUtilities.volumeUUID(for: $0) },
                     folderExists: { FileManager.default.fileExists(atPath: $0) })
             }
-            let manifest = DestinationSpaceCheck.manifestHeld(
-                sources: sources, destinations: destinations, placement: placement)
+            let manifest = readsManifests ? DestinationSpaceCheck.manifestHeld(
+                sources: sources, destinations: destinations, placement: placement) : nil
             await MainActor.run {
                 // A newer refresh started meanwhile with other inputs: drop this one.
                 guard viewModel.includedSourcePaths == sources,
                       viewModel.destinations == destinations else { return }
                 catalogHeldBytes = held
-                manifestHeldBytes = manifest
+                if let manifest { manifestHeldBytes = manifest }
             }
         }
     }

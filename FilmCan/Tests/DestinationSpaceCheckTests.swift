@@ -327,6 +327,11 @@ final class DestinationSpaceCheckTests: XCTestCase {
         XCTAssertEqual(DestinationSpaceCheck.shortfalls(
             destinations: [dest.path], requiredBytes: required, probe: { _ in small }).count, 1,
             "without the credit the same drive is reported short (the bug)")
+        // A drive too small even for the new clip: needed is the new clip alone.
+        let tiny = DestinationSpaceCheck.Probe(volumeKey: dest.path, available: 1, writableNow: 1)
+        XCTAssertEqual(DestinationSpaceCheck.shortfalls(
+            destinations: [dest.path], requiredBytes: required, probe: { _ in tiny }, held: held)
+            .first?.needed, new)
 
         // The engine agrees: it copies only the new clip.
         let cfg = FanOutCopier.Configuration(
