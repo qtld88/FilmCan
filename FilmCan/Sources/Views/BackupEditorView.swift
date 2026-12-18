@@ -357,9 +357,15 @@ struct BackupEditorView: View {
                         }
                     }
                     .padding(.vertical, 16)
+                    // Pinned to the panel's width so nothing wider can spill over the editor.
+                    .frame(width: settingsWidth, alignment: .leading)
                 }
                 .frame(width: settingsWidth)
                 .frame(maxHeight: .infinity)
+                // The rows are sized from the panel's own width. Measuring the content
+                // instead fed back: content too wide once stayed too wide.
+                .onAppear { optionsAvailableWidth = settingsWidth }
+                .onChange(of: settingsWidth) { optionsAvailableWidth = $0 }
                 .transition(.move(edge: .trailing))
             }
         }

@@ -9,7 +9,7 @@ struct FilmCanApp: App {
     var body: some Scene {
         WindowGroup(id: MainWindowTarget.sceneId) {
             MainView()
-                .frame(minWidth: 500, minHeight: 500)
+                .frame(minHeight: 500)
                 .modifier(InitialWindowSizer())
                 .environmentObject(appState)
                 .environmentObject(appState.storage)

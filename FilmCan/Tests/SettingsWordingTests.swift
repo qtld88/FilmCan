@@ -85,3 +85,11 @@ final class SettingsWordingTests: XCTestCase {
         XCTAssertEqual(MovieSettingsSections.contentWidth(panelWidth: 10), 0)
     }
 }
+
+final class MainWindowLayoutTests: XCTestCase {
+    func test_minimumWidth_growsWithTheOpenPane() {
+        XCTAssertEqual(MainWindowLayout.minimumWidth(rightPaneWidth: 0), 640)
+        XCTAssertEqual(MainWindowLayout.minimumWidth(rightPaneWidth: 250), 751)
+        XCTAssertEqual(MainWindowLayout.minimumWidth(rightPaneWidth: 420), 921)
+    }
+}
