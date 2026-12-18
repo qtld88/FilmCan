@@ -63,6 +63,8 @@ struct DestinationListView: View {
 
                 if isActiveTransfer {
                     transferControls
+                } else if showsFailedDestRetryPanel {
+                    failedDestRetryPanel
                 }
                 
                 // Add button (always visible)
@@ -623,17 +625,6 @@ struct DestinationListView: View {
     private var transferControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             ExFATBanner(activeDests: progress.perDestProgress)
-            if !isActiveTransfer, !latestFanOutDestResults.isEmpty, latestFanOutDestResults.contains(where: { !$0.success }) {
-                FailedDestRetryPanel(
-                    results: latestFanOutDestResults,
-                    sourcePaths: transferViewModel.currentSources,
-                    onRepair: { failed, sibling, choice in
-                        Task { @MainActor in
-                            _ = await transferViewModel.repairFailedDest(failed: failed, sibling: sibling, choice: choice)
-                        }
-                    }
-                )
-            }
             HStack(spacing: 12) {
                 Button(destinations.count > 1 ? "Stop Backups" : "Stop Backup") {
                     transferViewModel.cancelAll(for: configId)
@@ -659,6 +650,26 @@ struct DestinationListView: View {
     }
 
     /// Most-recent per-destination results from the fan-out engine.
+    /// The view model keeps only its last run's results, sources and run context, so the
+    /// panel shows only on the movie that ran last, once that run has ended.
+    private var showsFailedDestRetryPanel: Bool {
+        guard transferViewModel.activeConfigId == configId else { return false }
+        return latestFanOutDestResults.contains(where: { !$0.success })
+    }
+
+    private var failedDestRetryPanel: some View {
+        FailedDestRetryPanel(
+            results: latestFanOutDestResults,
+            sourcePaths: transferViewModel.currentSources,
+            onRepair: { failed, sibling, choice in
+                Task { @MainActor in
+                    _ = await transferViewModel.repairFailedDest(failed: failed, sibling: sibling, choice: choice)
+                }
+            }
+        )
+        .padding(.top, 4)
+    }
+
     private var latestFanOutDestResults: [DestResult] {
         guard let mostRecent = transferViewModel.results.last(where: { !$0.destinationResults.isEmpty }) else { return [] }
         let start = mostRecent.startTime
