@@ -11,6 +11,7 @@ struct BackupListView: View {
     @ObservedObject private var storage = ConfigurationStorage.shared
     @State private var draggingConfigId: UUID? = nil
     @State private var showNewMovieChoice = false
+    @State private var deleteCandidate: BackupConfiguration? = nil
     
     var body: some View {
         HStack(spacing: 0) {
@@ -44,10 +45,7 @@ struct BackupListView: View {
                                 appState.selectedConfigId = newConfig.id
                             },
                             onDelete: {
-                                appState.storage.delete(config)
-                                if appState.selectedConfigId == config.id {
-                                    appState.selectedConfigId = nil
-                                }
+                                deleteCandidate = config
                             },
                             onShowLogs: {
                                 openLogs(for: config)
@@ -100,6 +98,32 @@ struct BackupListView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(FilmCanTheme.sidebar)
+        .confirmationDialog(
+            deleteTitle,
+            isPresented: Binding(
+                get: { deleteCandidate != nil },
+                set: { if !$0 { deleteCandidate = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Movie", role: .destructive) {
+                if let config = deleteCandidate {
+                    appState.storage.delete(config)
+                    if appState.selectedConfigId == config.id {
+                        appState.selectedConfigId = nil
+                    }
+                }
+                deleteCandidate = nil
+            }
+            Button("Cancel", role: .cancel) { deleteCandidate = nil }
+        } message: {
+            Text("Its settings, folder layout and drive rules are removed. This cannot be undone. Files already copied stay on the drives.")
+        }
+    }
+
+    private var deleteTitle: String {
+        let name = deleteCandidate?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return "Delete \u{201C}\(name.isEmpty ? "Untitled Movie" : name)\u{201D}?"
     }
 }
 
@@ -180,7 +204,8 @@ private struct MovieTabButton: View {
             Button("Show Destination") { onShowDestination() }
             Button("Show Logs") { onShowLogs() }
             Divider()
-            Button("Delete", role: .destructive) { onDelete() }
+            Button("Delete\u{2026}", role: .destructive) { onDelete() }
+                .disabled(isActiveTransfer)
         }
         .onHover { hovering in
             isHovered = hovering
