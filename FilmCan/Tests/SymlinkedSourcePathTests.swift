@@ -151,4 +151,22 @@ final class SymlinkedSourcePathTests: XCTestCase {
         XCTAssertFalse(real.isEmpty)
         XCTAssertEqual(CardFingerprint.keys(forSource: link.path), real)
     }
+
+    /// Run 1 through `/var/…`, run 2 through the canonical `/private/var/…`: same card,
+    /// same roll folder, nothing rewritten, no "-2" roll.
+    func test_rerun_throughOtherPathForm_resumesSameRoll() async throws {
+        let card = try makeCard()
+        let dests = try makeDests(1)
+        _ = try await run(source: card.path, dests: dests)
+        let target = dests[0].appendingPathComponent("A001_C001").appendingPathComponent(rels[0])
+        let before = try XCTUnwrap(inode(target))
+
+        let canonical = try XCTUnwrap(FileEnumerator.canonicalPath(card.path))
+        XCTAssertNotEqual(canonical, card.path)
+        let (results, _) = try await run(source: canonical, dests: dests)
+        XCTAssertTrue(results.allSatisfy(\.success))
+        XCTAssertEqual(inode(target), before, "resume rewrote a file already copied and recorded")
+        let rolls = try fm.contentsOfDirectory(atPath: dests[0].path).filter { !$0.hasPrefix(".") }
+        XCTAssertEqual(rolls, ["A001_C001"], "a second roll folder was created")
+    }
 }
