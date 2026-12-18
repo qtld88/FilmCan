@@ -43,6 +43,7 @@ struct MainView: View {
     
     var body: some View {
         decoratedContent
+            .frame(minWidth: MainWindowLayout.minimumWidth(rightPaneWidth: rightPaneWidth))
             .background(MainWindowReader(window: $hostWindow))
             .onAppear {
                 if !didShowQuickTour {
@@ -165,7 +166,10 @@ struct MainView: View {
     @ViewBuilder
     private var mainContent: some View {
         HStack(spacing: 0) {
+            // With history or the catalog open the editor keeps room for its cards
+            // (below ~500 pt its title and drive names broke letter by letter).
             editorPanel
+                .frame(minWidth: rightPane == .none ? 0 : MainWindowLayout.editorMinWidthWithPane)
             switch rightPane {
             case .none:
                 EmptyView()
@@ -182,6 +186,15 @@ struct MainView: View {
                 catalogPane
                     .transition(.move(edge: .trailing))
             }
+        }
+    }
+
+    /// Width of the open history or catalog pane, 0 when none is open.
+    private var rightPaneWidth: CGFloat {
+        switch rightPane {
+        case .none: return 0
+        case .history: return 250
+        case .catalog: return clampedCatalogWidth
         }
     }
 
@@ -621,5 +634,19 @@ struct ResultsView: View {
             .padding()
         }
         .frame(width: 500, height: 400)
+    }
+}
+
+enum MainWindowLayout {
+    /// The editor alone stays readable down to this width (the window's minimum).
+    static let windowMinWidth: CGFloat = 640
+    /// Editor width kept when history or the catalog is open beside it.
+    static let editorMinWidthWithPane: CGFloat = 500
+
+    /// The window's minimum width. Set on the window's root view, not inside: an outer
+    /// minimum replaces the inner ones, so a pane opened in a narrow window was cut off.
+    static func minimumWidth(rightPaneWidth: CGFloat) -> CGFloat {
+        guard rightPaneWidth > 0 else { return windowMinWidth }
+        return max(windowMinWidth, editorMinWidthWithPane + rightPaneWidth + 1)
     }
 }

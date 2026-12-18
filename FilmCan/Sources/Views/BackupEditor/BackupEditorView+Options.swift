@@ -150,13 +150,6 @@ extension BackupEditorView {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear { optionsAvailableWidth = proxy.size.width }
-                    .onChange(of: proxy.size.width) { optionsAvailableWidth = $0 }
-            }
-        )
         .onAppear { if isGroupOpen(.destinations) { scheduleDestinationsLoad() } }
     }
 
@@ -237,20 +230,21 @@ extension BackupEditorView {
 
     /// Folder organization on/off, the Netflix Ingest model and the settings export.
     private var presetSelector: some View {
-        HStack(spacing: 12) {
-            Toggle("Organize folders", isOn: Binding(
-                get: { viewModel.folderOrganizationIsOn },
-                set: { on in
-                    viewModel.setFolderOrganization(on)
-                    if on { expandOptionsIfNeeded() }
-                }))
-                .toggleStyle(.switch)
-                .help("On: this movie creates folders and names files from its own settings. Off: it copies as is; its settings are kept aside.")
-            Button("Use Netflix Ingest folders") { confirmNetflixIngest = true }
-                .help("Replaces this movie's folder and naming settings with the Netflix Ingest ones.")
-            Button("Export Settings\u{2026}") { exportMovieSettings() }
-                .help("Saves this movie's settings to a file another movie can start from.")
-            Spacer(minLength: 0)
+        // One line when the panel is wide enough, else the buttons go under the switch:
+        // a single line wider than the panel pushed the whole panel over the editor.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                organizeFoldersToggle
+                presetButtons
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                organizeFoldersToggle
+                HStack(spacing: 12) {
+                    presetButtons
+                    Spacer(minLength: 0)
+                }
+            }
         }
         .alert("Use Netflix Ingest folders?", isPresented: $confirmNetflixIngest) {
             Button("Replace", role: .destructive) {
@@ -272,6 +266,26 @@ extension BackupEditorView {
                 viewModel.showValidationError = true
             }
         }
+    }
+
+    private var organizeFoldersToggle: some View {
+        Toggle("Organize folders", isOn: Binding(
+            get: { viewModel.folderOrganizationIsOn },
+            set: { on in
+                viewModel.setFolderOrganization(on)
+                if on { expandOptionsIfNeeded() }
+            }))
+            .toggleStyle(.switch)
+            .fixedSize()
+            .help("On: this movie creates folders and names files from its own settings. Off: it copies as is; its settings are kept aside.")
+    }
+
+    @ViewBuilder
+    private var presetButtons: some View {
+        Button("Use Netflix Ingest folders") { confirmNetflixIngest = true }
+            .help("Replaces this movie's folder and naming settings with the Netflix Ingest ones.")
+        Button("Export Settings\u{2026}") { exportMovieSettings() }
+            .help("Saves this movie's settings to a file another movie can start from.")
     }
 
     private func exportMovieSettings() {
