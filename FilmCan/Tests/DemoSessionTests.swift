@@ -201,7 +201,7 @@ final class DemoSessionTests: XCTestCase {
         XCTAssertTrue(muted.notifyOnError)
     }
 
-    /// The made-up cards go through the real engine, with the full check, to both drives.
+    /// The made-up cards go through the real engine, with Paranoid, to both drives.
     func test_theDemoCopyIsARealVerifiedCopy() async throws {
         let config = try start()
         let layout = DemoSession.Layout(root: root)

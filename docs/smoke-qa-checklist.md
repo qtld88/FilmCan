@@ -206,7 +206,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | L8 | Narrow the window to its minimum with the panel open. | The panel takes the whole window (close button top right); closing it shows the cards again. | ☐ |
 | L9 | Run the quick tour. | The former "Options Tabs" step highlights the gear. | ☐ |
 | L10 | Open Settings (Cmd+,). | A sidebar with Appearance, Notifications, Phone & webhooks, History, Drives, Recognition, Shortcuts, About; each page shows what its tab showed. Reopen Settings: the last page is selected. | ☐ |
-| L11 | Read the labels in Basic and Destinations. | "Full check (re-reads every file)", "If a file already exists", "Checksum list format", "Folder layout", "Rename files", "Custom date in names". | ☐ |
+| L11 | Read the labels in Basic and Destinations. | "Paranoid (re-reads card and drives)", "If a file already exists", "Checksum list format", "Folder layout", "Rename files", "Custom date in names". | ☐ |
 | L12 | Run a backup; open its log and history entry. | Same wording as before in logs and history (only the settings labels changed). | ☐ |
 
 ### Folder layout gate (run when the folder editor or the folder preview changed)

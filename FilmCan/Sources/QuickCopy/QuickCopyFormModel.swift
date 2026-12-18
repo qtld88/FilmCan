@@ -527,7 +527,7 @@ extension QuickCopyFormModel {
     var presetChips: [String]? {
         guard let p = selectedPreset else { return nil }
         let verify = effectiveVerification == .off
-            ? "No verification" : "\(effectiveVerification.displayName) check"
+            ? "No verification" : effectiveVerification.displayName
         let policy = duplicatePolicyWasMapped ? OrganizationPreset.DuplicatePolicy.skip : p.duplicatePolicy
         let existing: String
         switch policy {

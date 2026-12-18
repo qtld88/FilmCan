@@ -270,7 +270,7 @@ enum FolderLayoutSource {
             switch self {
             case .editable: return nil
             case .switchedOff: return "The folder layout is switched off. Switch it on to edit it here."
-            case .setAside: return "This movie's own settings are set aside. Choose them again in the Preset menu to edit the folder layout here."
+            case .setAside: return "This movie's own settings are set aside. Quit and reopen FilmCan to bring them back."
             case .notShowable: return "This layout uses names the visual editor cannot show. Edit it as text below."
             }
         }

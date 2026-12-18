@@ -15,21 +15,21 @@ struct BasicOptionsView: View {
                 description: "How thoroughly FilmCan confirms each file landed correctly.",
                 options: [
                     .init(SettingsWording.verification(.paranoid),
-                          good: ["Re-reads every file from disk and compares",
-                                 "Catches write errors and in-memory corruption"],
-                          bad: ["Roughly doubles disk I/O (the re-read pass)"]),
+                          good: ["Re-reads the card and every drive from disk, and compares",
+                                 "Also catches corruption in memory during the copy"],
+                          bad: ["Slower: the card is read a second time"]),
                     .init(SettingsWording.verification(.fast),
-                          good: ["Verifies against the hash computed during the copy",
-                                 "No re-read: about twice as fast as the full check"],
-                          bad: ["Doesn't catch a bad write that the OS reported as OK",
-                                "Trusts the data already in memory wasn't corrupted"]),
+                          good: ["Re-reads every file on the drives and compares it with the copy",
+                                 "Catches a bad write, even one the drive reported as OK",
+                                 "About twice as fast as Paranoid"],
+                          bad: ["Doesn't re-read the card: misses corruption in memory during the copy"]),
                     .init("Off",
                           good: ["Fastest — no hashing or checking"],
                           bad: ["A write error or corruption goes undetected",
                                 "No hash list — the transfer log can't list individual files (status + counts only)"])
                 ],
-                notes: ["The full check is recommended for safety-critical backups.",
-                        "The transfer log's per-file list comes from the checksum list, so it needs the fast or the full check."]
+                notes: ["Paranoid is recommended for safety-critical backups.",
+                        "The transfer log's per-file list comes from the checksum list, so it needs Fast check or Paranoid."]
             )
 
             HStack(spacing: OptionsLayout.spacing) {

@@ -248,20 +248,66 @@ final class FilmPresetOwnershipTests: XCTestCase {
                        OrganizationPreset.netflixIngest().folderTemplate)
         XCTAssertEqual(storage.organizationPresets.first { $0.id == idB }, copyBBefore)
 
-        // Off keeps the film's settings aside; switching back finds them.
-        presets = editorA.organizationPresets
-        let indexA = try XCTUnwrap(presets.firstIndex { $0.id == idA })
-        presets[indexA].soundFolderTemplate = "TAILORED/Sound"
-        editorA.organizationPresets = presets
-        editorA.setFolderOrganization(false)
-        XCTAssertFalse(editorA.folderOrganizationIsOn)
-        XCTAssertNil(editorA.config.selectedOrganizationPresetId)
-        XCTAssertEqual(editorA.parkedOwnCopy?.id, idA)
-        editorA.setFolderOrganization(true)
-        XCTAssertEqual(editorA.config.selectedOrganizationPresetId, idA)
-        XCTAssertNil(editorA.parkedOwnCopy)
-        XCTAssertEqual(storage.organizationPresets.first { $0.id == idA }?.soundFolderTemplate, "TAILORED/Sound")
         XCTAssertTrue(FilmPresetOwnership.shared(storage.organizationPresets).isEmpty)
+    }
+}
+
+/// The "Organize folders" switch is gone: a movie left on "Off" runs the same after load.
+final class SetAsideSettingsMigrationTests: XCTestCase {
+    private func offFilm() -> BackupConfiguration {
+        var film = BackupConfiguration()
+        film.selectedOrganizationPresetId = nil
+        film.offOrganizationUseFolderTemplate = false
+        film.offOrganizationFolderTemplate = "OFF/{date}"
+        film.offOrganizationUseRenameTemplate = false
+        film.offOrganizationIncludePatterns = ["*.mov"]
+        film.copyFolderContents = true
+        return film
+    }
+
+    func test_offWithSetAsideRecord_pointsAtItAgain_andRunsAsOff() {
+        let film = offFilm()
+        var aside = FilmPresetOwnership.ownCopy(of: OrganizationPreset.netflixIngest(), for: film.id)
+        aside.soundFolderTemplate = "TAILORED/Sound"
+        let result = FilmPresetOwnership.migrateToFilmsOnly(configurations: [film], presets: [aside])
+
+        XCTAssertTrue(result.changed)
+        let migrated = result.configurations[0]
+        XCTAssertEqual(migrated.selectedOrganizationPresetId, aside.id)
+        XCTAssertEqual(result.presets.count, 1)
+        let record = result.presets[0]
+        XCTAssertEqual(record.ownerFilmId, film.id)
+        XCTAssertNotEqual(record.name, OrganizationPreset.netflixIngestName)
+        // Runs as "Off" did: no folders, no renaming, same filters, same copy setting.
+        XCTAssertFalse(record.useFolderTemplate)
+        XCTAssertFalse(record.useRenameTemplate)
+        XCTAssertEqual(record.includePatterns, ["*.mov"])
+        XCTAssertTrue(record.copyFolderContents)
+        XCTAssertFalse(migrated.organizationUseFolderTemplate)
+        // The unused layout keeps the set-aside text, ready to switch on.
+        XCTAssertEqual(record.folderTemplate, aside.folderTemplate)
+        XCTAssertEqual(record.soundFolderTemplate, "TAILORED/Sound")
+
+        let again = FilmPresetOwnership.migrateToFilmsOnly(
+            configurations: result.configurations, presets: result.presets)
+        XCTAssertFalse(again.changed)
+    }
+
+    func test_offWithLayoutOn_keepsTheOffLayout() {
+        var film = offFilm()
+        film.offOrganizationUseFolderTemplate = true
+        let aside = FilmPresetOwnership.ownCopy(of: OrganizationPreset.netflixIngest(), for: film.id)
+        let record = FilmPresetOwnership.migrateToFilmsOnly(configurations: [film], presets: [aside]).presets[0]
+        XCTAssertTrue(record.useFolderTemplate)
+        XCTAssertEqual(record.folderTemplate, "OFF/{date}")
+        XCTAssertEqual(record.soundFolderTemplate, OrganizationPreset().soundFolderTemplate)
+    }
+
+    func test_offWithoutRecord_isLeftAlone() {
+        let film = offFilm()
+        let result = FilmPresetOwnership.migrateToFilmsOnly(configurations: [film], presets: [])
+        XCTAssertFalse(result.changed)
+        XCTAssertNil(result.configurations[0].selectedOrganizationPresetId)
     }
 }
 
