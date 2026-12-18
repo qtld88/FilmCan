@@ -61,7 +61,7 @@ struct LogsOptionsView: View {
                 set: { viewModel.config.reportEnabled = $0; viewModel.save() }
             ))
             .labelsHidden()
-            .toggleStyle(.switch)
+            .toggleStyle(.checkbox)
             .controlSize(.small)
             .scaleEffect(0.8)
             .tint(FilmCanTheme.toggleTint)

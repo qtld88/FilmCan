@@ -28,7 +28,7 @@ struct TransferHistoryView: View {
                             .font(FCType.meta)
                             .foregroundColor(FilmCanTheme.textSecondary)
                     }
-                    .toggleStyle(.switch)
+                    .toggleStyle(.checkbox)
                     .controlSize(.mini)
                 }
 

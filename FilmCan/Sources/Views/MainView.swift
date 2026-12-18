@@ -414,7 +414,7 @@ struct MainView: View {
     private var movieSettingsButton: some View {
         let active = isMovieSettingsOpen
         return Button(action: toggleMovieSettings) {
-            Image(systemName: "gearshape")
+            Image(systemName: "slider.horizontal.3")
                 .symbolVariant(active ? .fill : .none)
                 .foregroundColor(active ? FilmCanTheme.textPrimary : FilmCanTheme.textSecondary)
                 .font(.system(size: 13, weight: .semibold))

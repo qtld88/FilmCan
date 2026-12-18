@@ -52,7 +52,7 @@ struct TotalTransfersEditMode: View {
                         }
                         .pickerStyle(.segmented)
                         Toggle("F_FULLFSYNC", isOn: $item.requiresFullFsync)
-                            .toggleStyle(.switch)
+                            .toggleStyle(.checkbox)
                             .font(.caption)
                     }
                 }
