@@ -60,9 +60,13 @@ enum FileEnumerator {
                 guard fm.fileExists(atPath: source, isDirectory: &isDir) else { continue }
 
                 if isDir.boolValue {
-                    let sourceURL = URL(fileURLWithPath: source)
+                    // Walk the canonical folder: the enumerator reports resolved paths
+                    // (`/private/var/…`) and refuses a root that is itself a symlink.
+                    // Every path handed out stays in the form the user gave (`source`).
+                    let walkRoot = canonicalPath(source) ?? source
+                    let walkURL = URL(fileURLWithPath: walkRoot, isDirectory: true)
                     if let enumerator = fm.enumerator(
-                        at: sourceURL,
+                        at: walkURL,
                         includingPropertiesForKeys: Array(keys),
                         options: [],
                         errorHandler: { url, _ in
@@ -88,8 +92,12 @@ enum FileEnumerator {
                             }
                             guard values?.isRegularFile == true else { continue }
 
-                            let relative = relativePath(from: sourceURL, fileURL: fileURL)
-                            guard !relative.isEmpty else { continue }
+                            guard let relative = relativePath(roots: [walkRoot, source], fileURL: fileURL),
+                                  !relative.isEmpty else {
+                                // Never flatten a file to its bare name: that loses its folder.
+                                unreadable.append(path)
+                                continue
+                            }
 
                             if shouldInclude(
                                 relativePath: relative,
@@ -102,7 +110,7 @@ enum FileEnumerator {
                                 let allocatedSize = Int64(values?.totalFileAllocatedSize ?? values?.fileAllocatedSize ?? 0)
                                 entries.append(
                                     SourceFileEntry(
-                                        sourcePath: path,
+                                        sourcePath: joined(source, relative),
                                         sourceRoot: source,
                                         relativePath: relative,
                                         logicalSize: logicalSize,
@@ -146,12 +154,32 @@ enum FileEnumerator {
         }.value
     }
 
-    private static func relativePath(from root: URL, fileURL: URL) -> String {
-        let rootPath = root.path.hasSuffix("/") ? root.path : root.path + "/"
+    /// The file's path below the first root it lies under; the file's own canonical
+    /// path is tried last. Nil when it lies under none (never guessed from its name).
+    static func relativePath(roots: [String], fileURL: URL) -> String? {
+        func below(_ candidate: String) -> String? {
+            for root in roots {
+                let prefix = root.hasSuffix("/") ? root : root + "/"
+                if candidate.hasPrefix(prefix) { return String(candidate.dropFirst(prefix.count)) }
+            }
+            return nil
+        }
         let filePath = fileURL.path
-        guard filePath.hasPrefix(rootPath) else { return fileURL.lastPathComponent }
-        let rel = String(filePath.dropFirst(rootPath.count))
-        return rel
+        if let rel = below(filePath) { return rel }
+        guard let real = canonicalPath(filePath), real != filePath else { return nil }
+        return below(real)
+    }
+
+    /// `realpath(3)`: every symlink resolved, `/var` → `/private/var`. Unlike
+    /// `URL.resolvingSymlinksInPath`, it never strips `/private` back off.
+    static func canonicalPath(_ path: String) -> String? {
+        guard let p = realpath(path, nil) else { return nil }
+        defer { free(p) }
+        return String(cString: p)
+    }
+
+    private static func joined(_ root: String, _ relative: String) -> String {
+        root.hasSuffix("/") ? root + relative : root + "/" + relative
     }
 
     private static func normalizedPatterns(_ patterns: [String]) -> [String] {

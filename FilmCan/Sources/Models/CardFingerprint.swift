@@ -38,7 +38,9 @@ enum CardFingerprint {
         guard isDir.boolValue else {
             return clipKey(for: root, props: props, minimumBytes: shortTakeMinimumBytes).map { [$0.key] } ?? []
         }
-        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: props,
+        // The enumerator refuses a root that is itself a symlink: walk the real folder.
+        let walkRoot = FileEnumerator.canonicalPath(path).map { URL(fileURLWithPath: $0) } ?? root
+        guard let enumerator = fm.enumerator(at: walkRoot, includingPropertiesForKeys: props,
                                              options: [.skipsHiddenFiles, .skipsPackageDescendants])
         else { return [] }
         var found: [(key: String, size: Int64)] = []
