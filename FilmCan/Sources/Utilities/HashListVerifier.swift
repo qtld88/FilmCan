@@ -33,6 +33,12 @@ enum HashListVerifier {
         guard let entries = readEntries(url: url), !entries.isEmpty else { return nil }
 
         let base = rollFolder(forManifestPath: hashListPath, rootsFallback: rootsFallback)
+        return verify(entries: entries, base: base)
+    }
+
+    /// Verify entries whose paths are relative to `base`. Nil when there are none.
+    static func verify(entries: [MHLEntry], base: String) -> Report? {
+        guard !entries.isEmpty else { return nil }
         var missing = 0, mismatched = 0
         for e in entries {
             let filePath = e.relPath.hasPrefix("/")
@@ -48,7 +54,7 @@ enum HashListVerifier {
     }
 
     /// ASC MHL first (the default style); fall back to the simple hidden format.
-    private static func readEntries(url: URL) -> [MHLEntry]? {
+    static func readEntries(url: URL) -> [MHLEntry]? {
         if let asc = try? ASCMHLReader.read(url: url), !asc.isEmpty {
             return asc.map { MHLEntry(relPath: $0.relPath, size: $0.size ?? 0,
                                       hash: $0.hash, mtime: $0.mtime) }

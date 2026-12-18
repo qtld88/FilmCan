@@ -119,11 +119,12 @@ final class QuickCopyIntegrationTests: XCTestCase {
         XCTAssertEqual(ASCMHLChain.read(ascmhlDir: asc).count, 1)
     }
 
-    /// Documents WHY `QuickCopyFormModel.Blocker.multipleFiles` exists (plan D3):
-    /// two loose files in one folder share `<parent>/ascmhl/`, both take sequence 1,
-    /// and the chain index keeps only one generation. If this test FAILS because the
-    /// chain has 2 refs, the engine handles it — delete the blocker + its test.
-    func test_twoLooseFiles_shareAscmhlFolder_chainKeepsOneGeneration() async throws {
+    /// Two loose files in one folder share `<parent>/ascmhl/`. Since the engine gives
+    /// every roll that resolves to the same folder one shared writer, they make ONE
+    /// generation that lists both (it used to be two sequence-1 manifests and a chain
+    /// that kept one). `QuickCopyFormModel.Blocker.multipleFiles` was added for the old
+    /// behaviour; lifting it is a separate product decision.
+    func test_twoLooseFiles_shareAscmhlFolder_oneGenerationListsBoth() async throws {
         let a = try write("src/a.mov")
         let b = try write("src/b.mov")
         let dest = try makeDir("dest")
@@ -133,8 +134,11 @@ final class QuickCopyIntegrationTests: XCTestCase {
         let result = try await runEngine(config: config, preset: nil)
         XCTAssertTrue(result.destinationResults.allSatisfy { $0.success })
         let asc = dest.appendingPathComponent("ascmhl")
-        XCTAssertEqual(ASCMHLChain.manifestFilesOnDisk(ascmhlDir: asc).count, 2)
+        let manifests = ASCMHLChain.manifestFilesOnDisk(ascmhlDir: asc)
+        XCTAssertEqual(manifests.count, 1)
         XCTAssertEqual(ASCMHLChain.read(ascmhlDir: asc).count, 1)
+        let listed = try manifests.first.map { try ASCMHLReader.read(url: $0.url).map(\.relPath) } ?? []
+        XCTAssertEqual(Set(listed), ["a.mov", "b.mov"])
     }
 
     func test_rerun_isIdempotent_nothingRecopied() async throws {
@@ -151,14 +155,14 @@ final class QuickCopyIntegrationTests: XCTestCase {
         XCTAssertEqual(second.destinationResults.map(\.filesSkipped), [1])
     }
 
-    /// Observed engine behaviour for copyFolderContents = true + .dateOnly (a record, not a spec):
-    /// the files land FLAT in the camera folder, but the roll folder `A001/` is still
-    /// created next to them and holds the roll's bookkeeping only:
+    /// copyFolderContents = true + .dateOnly: the files land FLAT in the camera folder and
+    /// the roll's bookkeeping sits WITH them (ASC MHL paths are relative to the folder
+    /// that holds ascmhl/), not in a roll folder the files never went into:
     ///
     ///     20261014/Camera_Media/clip1.mov
-    ///     20261014/Camera_Media/A001/.filmcan/roll.json
-    ///     20261014/Camera_Media/A001/ascmhl/0001_A001_<timestamp>.mhl
-    ///     20261014/Camera_Media/A001/ascmhl/ascmhl_chain.xml
+    ///     20261014/Camera_Media/.filmcan/roll.json
+    ///     20261014/Camera_Media/ascmhl/0001_A001_<timestamp>.mhl
+    ///     20261014/Camera_Media/ascmhl/ascmhl_chain.xml
     func test_copyFolderContents_layout() async throws {
         let src = try makeDir("src/A001")
         try write("src/A001/clip1.mov")
@@ -173,13 +177,9 @@ final class QuickCopyIntegrationTests: XCTestCase {
 
         let camera = dest.appendingPathComponent("20261014/Camera_Media")
         XCTAssertTrue(fm.fileExists(atPath: camera.appendingPathComponent("clip1.mov").path))
-        XCTAssertFalse(fm.fileExists(atPath: camera.appendingPathComponent("A001/clip1.mov").path))
-
-        let roll = camera.appendingPathComponent("A001")
-        var isDir: ObjCBool = false
-        XCTAssertTrue(fm.fileExists(atPath: roll.path, isDirectory: &isDir) && isDir.boolValue)
-        XCTAssertTrue(fm.fileExists(atPath: roll.appendingPathComponent(".filmcan/roll.json").path))
-        let asc = roll.appendingPathComponent("ascmhl")
+        XCTAssertFalse(fm.fileExists(atPath: camera.appendingPathComponent("A001").path))
+        XCTAssertTrue(fm.fileExists(atPath: camera.appendingPathComponent(".filmcan/roll.json").path))
+        let asc = camera.appendingPathComponent("ascmhl")
         XCTAssertEqual(ASCMHLChain.manifestFilesOnDisk(ascmhlDir: asc).count, 1)
         XCTAssertEqual(ASCMHLChain.read(ascmhlDir: asc).count, 1)
 
@@ -190,12 +190,11 @@ final class QuickCopyIntegrationTests: XCTestCase {
         XCTAssertEqual(names, [
             "20261014",
             "20261014/Camera_Media",
-            "20261014/Camera_Media/A001",
-            "20261014/Camera_Media/A001/.filmcan",
-            "20261014/Camera_Media/A001/.filmcan/roll.json",
-            "20261014/Camera_Media/A001/ascmhl",
-            "20261014/Camera_Media/A001/ascmhl/0001_A001_<ts>.mhl",
-            "20261014/Camera_Media/A001/ascmhl/ascmhl_chain.xml",
+            "20261014/Camera_Media/.filmcan",
+            "20261014/Camera_Media/.filmcan/roll.json",
+            "20261014/Camera_Media/ascmhl",
+            "20261014/Camera_Media/ascmhl/0001_A001_<ts>.mhl",
+            "20261014/Camera_Media/ascmhl/ascmhl_chain.xml",
             "20261014/Camera_Media/clip1.mov",
         ])
     }

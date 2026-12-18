@@ -142,7 +142,8 @@ struct BackupReport: Equatable {
                 Roll(name: (rootPath as NSString).lastPathComponent,
                      folderPath: folder,
                      mediaKind: config.sourceMediaKinds[rootPath] ?? .camera,
-                     clips: clips(inRollFolder: folder, copiedThisRun: copiedThisRun, checked: checked))
+                     clips: clips(inRollFolder: folder, only: dest?.flatRollFiles[rootPath],
+                                  copiedThisRun: copiedThisRun, checked: checked))
             }
         let allClips = rolls.flatMap(\.clips)
         let everyFileProved = !allClips.isEmpty && allClips.allSatisfy {
@@ -183,8 +184,10 @@ struct BackupReport: Equatable {
         return detail.isEmpty ? lead : "\(lead) — \(detail)"
     }
 
-    private static func clips(inRollFolder folder: String, copiedThisRun: Set<String>,
-                              checked: Bool) -> [Clip] {
+    /// `only`: the card's own paths when its roll folder is shared (flat roll); the
+    /// folder is then not walked.
+    private static func clips(inRollFolder folder: String, only: [String]? = nil,
+                              copiedThisRun: Set<String>, checked: Bool) -> [Clip] {
         let root = URL(fileURLWithPath: folder)
         let fm = FileManager.default
         let rootPrefix = root.standardizedFileURL.path + "/"
@@ -195,16 +198,25 @@ struct BackupReport: Equatable {
         // Entries written by a Verification-Off run were never checked.
         let unverified = UnverifiedLedger.load(rollFolder: folder)
 
-        guard let en = fm.enumerator(at: root,
-                                     includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-                                     options: [.skipsHiddenFiles]) else { return [] }
+        let en: FileManager.DirectoryEnumerator?
+        let urls: AnySequence<URL>
+        if let only {
+            en = nil
+            urls = AnySequence(only.sorted().map { root.appendingPathComponent($0) })
+        } else {
+            guard let walker = fm.enumerator(at: root,
+                                             includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                                             options: [.skipsHiddenFiles]) else { return [] }
+            en = walker
+            urls = AnySequence(walker.lazy.compactMap { $0 as? URL })
+        }
         var out: [Clip] = []
-        for case let url as URL in en {
+        for url in urls {
             let std = url.standardizedFileURL.path
             guard std.hasPrefix(rootPrefix) else { continue }
             let rel = String(std.dropFirst(rootPrefix.count))
             if rel == "ascmhl" || rel.hasPrefix("ascmhl/") {
-                if rel == "ascmhl" { en.skipDescendants() }
+                if rel == "ascmhl" { en?.skipDescendants() }
                 continue
             }
             let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])

@@ -144,4 +144,172 @@ final class CopyFolderContentsManifestTests: XCTestCase {
                            try? Data(contentsOf: sibling.appendingPathComponent(rel)), rel)
         }
     }
+
+    // MARK: - Several flat cards in one folder
+
+    private func makeCard(_ name: String, files: [String: Data], modified: Date? = nil) throws -> URL {
+        let card = try makeDir(name)
+        for (rel, data) in files {
+            let url = card.appendingPathComponent(rel)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+            if let modified { try fm.setAttributes([.modificationDate: modified], ofItemAtPath: url.path) }
+        }
+        return card
+    }
+
+    private func runMany(sources: [URL], dest: URL) async throws -> DestResult {
+        var cfg = FanOutCopier.Configuration(
+            sources: sources.map(\.path),
+            destinations: [DestWriter.Config(destPath: dest.path, displayName: dest.lastPathComponent,
+                                             verifyMode: .fast, requiresFullFsync: false, chunkSize: 32 * 1024)],
+            verifyMode: .fast, mhlBasePath: nil, dryRun: false, progressHandler: nil)
+        cfg.copyFolderContents = true
+        let results = try await FanOutCopier(config: cfg).run()
+        return try XCTUnwrap(results.first)
+    }
+
+    /// Two different cards in one run land in the same folder: one ascmhl/, one
+    /// generation that lists both cards' files, and both cards stay flat.
+    func test_twoCardsOneRun_shareOneGeneration() async throws {
+        let a = try makeCard("CARD_A", files: ["DCIM/A1.MOV": randomData(40_000)])
+        let b = try makeCard("CARD_B", files: ["DCIM/B1.MOV": randomData(40_000)])
+        let dest = try makeDir("dest-two")
+        let result = try await runMany(sources: [a, b], dest: dest)
+        XCTAssertTrue(result.success)
+
+        let asc = dest.appendingPathComponent("ascmhl")
+        XCTAssertEqual(ASCMHLChain.manifestFilesOnDisk(ascmhlDir: asc).count, 1)
+        XCTAssertEqual(ASCMHLChain.read(ascmhlDir: asc).count, 1)
+        let listed = try manifests(of: result)
+        XCTAssertEqual(listed.count, 1, "both cards report the same manifest once")
+        XCTAssertEqual(Set(listed[0].entries.map(\.relPath)), ["DCIM/A1.MOV", "DCIM/B1.MOV"])
+        XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("CARD_A").path))
+        XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("CARD_B").path))
+    }
+
+    /// Two different cards, two runs, into the same folder: the second card also lands
+    /// flat (no "-2" roll folder), and the new generation keeps the first card's entries.
+    func test_twoCardsTwoRuns_bothFlat_manifestKeepsBoth() async throws {
+        let a = try makeCard("CARD_A", files: ["DCIM/A1.MOV": randomData(40_000)])
+        let b = try makeCard("CARD_B", files: ["DCIM/B1.MOV": randomData(40_000)])
+        let dest = try makeDir("dest-runs")
+        let first_ = try await runMany(sources: [a], dest: dest); XCTAssertTrue(first_.success)
+        let second = try await runMany(sources: [b], dest: dest)
+        XCTAssertTrue(second.success)
+
+        XCTAssertTrue(fm.fileExists(atPath: dest.appendingPathComponent("DCIM/A1.MOV").path))
+        XCTAssertTrue(fm.fileExists(atPath: dest.appendingPathComponent("DCIM/B1.MOV").path))
+        XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("CARD_B-2").path))
+        let newest = try XCTUnwrap(ASCMHLChain.manifestFilesNewestFirst(
+            ascmhlDir: dest.appendingPathComponent("ascmhl")).first)
+        XCTAssertEqual(Set(try ASCMHLReader.read(url: newest).map(\.relPath)), ["DCIM/A1.MOV", "DCIM/B1.MOV"])
+    }
+
+    /// A different card whose file has the same path and size as one already in the
+    /// folder is NOT "already backed up": it must never be skipped and proved on the
+    /// first card's entry.
+    func test_otherCardSamePathSameSize_isNotSkipped() async throws {
+        let bytesA = randomData(40_000), bytesB = randomData(40_000)
+        let a = try makeCard("CARD_A", files: ["DCIM/C0001.MOV": bytesA],
+                             modified: Date(timeIntervalSince1970: 1_700_000_000))
+        let b = try makeCard("CARD_B", files: ["DCIM/C0001.MOV": bytesB],
+                             modified: Date(timeIntervalSince1970: 1_750_000_000))
+        let dest = try makeDir("dest-homonym")
+        let first_ = try await runMany(sources: [a], dest: dest); XCTAssertTrue(first_.success)
+        let second = try await runMany(sources: [b], dest: dest)
+
+        let bFile = PlannedSourceFile.proofKey(b.appendingPathComponent("DCIM/C0001.MOV").path)
+        XCTAssertEqual(second.filesSkipped, 0, "card B's clip skipped on card A's entry")
+        let onDisk = try Data(contentsOf: dest.appendingPathComponent("DCIM/C0001.MOV"))
+        if second.verifiedSourcePaths.contains(bFile) {
+            XCTAssertEqual(onDisk, bytesB, "card B proved by a file holding card A's bytes")
+        }
+    }
+
+    /// Re-running the same card resumes: nothing is copied again.
+    func test_sameCardRerun_resumes() async throws {
+        let (card, rels) = try makeCard()
+        let dest = try makeDir("dest-rerun")
+        let first_ = try await run(source: card, dest: dest); XCTAssertTrue(first_.success)
+        let second = try await run(source: card, dest: dest)
+        XCTAssertTrue(second.success)
+        XCTAssertEqual(second.filesSkipped, rels.count)
+        XCTAssertEqual(second.filesTransferred, 0)
+    }
+
+    /// A roll written before the fix keeps its ascmhl/ one folder too deep
+    /// (`<dest>/<card>/ascmhl/`). It is read for resume, never moved or rewritten.
+    func test_legacyFlatRoll_resumesFromOldAscmhl() async throws {
+        let (card, rels) = try makeCard()
+        let dest = try makeDir("dest-legacy")
+        let first_ = try await run(source: card, dest: dest); XCTAssertTrue(first_.success)
+        // Recreate the pre-fix layout: move ascmhl/ into <dest>/<card>/.
+        let legacyRoll = dest.appendingPathComponent(card.lastPathComponent)
+        try fm.createDirectory(at: legacyRoll, withIntermediateDirectories: true)
+        try fm.moveItem(at: dest.appendingPathComponent("ascmhl"),
+                        to: legacyRoll.appendingPathComponent("ascmhl"))
+        let legacyFiles = try fm.contentsOfDirectory(atPath: legacyRoll.appendingPathComponent("ascmhl").path)
+
+        let second = try await run(source: card, dest: dest)
+        XCTAssertTrue(second.success)
+        XCTAssertEqual(second.filesSkipped, rels.count, "old manifest not used for resume")
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: legacyRoll.appendingPathComponent("ascmhl").path).sorted(),
+                       legacyFiles.sorted(), "the old ascmhl/ must stay untouched")
+    }
+
+    /// The report and the catalog list the card's own files, never everything else that
+    /// sits in the shared folder (often the whole drive).
+    func test_reportAndCatalog_listOnlyTheCardsFiles() async throws {
+        let (card, rels) = try makeCard()
+        let dest = try makeDir("dest-shared")
+        let other = dest.appendingPathComponent("OTHER/old.mov")
+        try fm.createDirectory(at: other.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try randomData(1000).write(to: other)
+
+        let result = try await run(source: card, dest: dest)
+        XCTAssertTrue(result.success)
+        XCTAssertEqual(result.flatRollFiles[card.path].map(Set.init), Set(rels))
+        let folder = try XCTUnwrap(result.rollFolders[card.path])
+        XCTAssertEqual(folder, dest.path)
+
+        let listed = MediaCatalogStore.listFiles(inRollFolder: folder, only: result.flatRollFiles[card.path])
+        XCTAssertEqual(listed.map(\.relPath), rels.sorted())
+
+        var transfer = TransferResult(configurationName: "t", destination: dest.path,
+                                      startTime: Date(), endTime: Date(), success: true)
+        transfer.destinationResults = [result]
+        let report = BackupReport.build(result: transfer, config: BackupConfiguration(), appVersion: "test")
+        let clips = report.rolls.flatMap(\.clips).map(\.relPath)
+        XCTAssertEqual(clips, rels.sorted())
+        XCTAssertTrue(report.rolls.flatMap(\.clips).allSatisfy { $0.checksum != nil })
+    }
+
+    /// Verify data reads the flat folder's manifest once, and a pre-fix roll's old
+    /// per-card ascmhl/, with paths resolved from the files' folder.
+    func test_verifyData_flatRolls_countsEachFileOnce_andReadsLegacy() async throws {
+        let a = try makeCard("CARD_A", files: ["DCIM/A1.MOV": randomData(40_000)])
+        let b = try makeCard("CARD_B", files: ["DCIM/B1.MOV": randomData(40_000)])
+        let dest = try makeDir("dest-verify")
+        let r = try await runMany(sources: [a, b], dest: dest)
+        XCTAssertTrue(r.success)
+        let info = AlreadyBackedUpInfo(sources: [a.path, b.path], destinations: [dest.path],
+                                       fileCount: 2, date: Date(), copyFolderContents: true)
+        let both = TransferViewModel.verifyBackedUp(info)
+        XCTAssertEqual(both.total, 2)
+        XCTAssertEqual(both.missing, 0)
+        XCTAssertEqual(both.mismatched, 0)
+
+        // Pre-fix layout for card A alone: its ascmhl/ one folder too deep.
+        let legacyDest = try makeDir("dest-verify-legacy")
+        let first_ = try await runMany(sources: [a], dest: legacyDest); XCTAssertTrue(first_.success)
+        let legacyRoll = legacyDest.appendingPathComponent("CARD_A")
+        try fm.createDirectory(at: legacyRoll, withIntermediateDirectories: true)
+        try fm.moveItem(at: legacyDest.appendingPathComponent("ascmhl"), to: legacyRoll.appendingPathComponent("ascmhl"))
+        let legacy = TransferViewModel.verifyBackedUp(AlreadyBackedUpInfo(
+            sources: [a.path], destinations: [legacyDest.path], fileCount: 1, date: Date(),
+            copyFolderContents: true))
+        XCTAssertEqual(legacy.total, 1)
+        XCTAssertEqual(legacy.missing, 0)
+    }
 }

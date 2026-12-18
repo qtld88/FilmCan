@@ -11,6 +11,9 @@ struct CatalogCopy: Codable, Equatable {
     var rollFolderPath: String    // absolute path at the time of the copy
     var verified: Bool            // paranoid verify passed
     var date: Date
+    /// The card's own paths when it was copied with "Copy folder contents only": its
+    /// roll folder is shared with other content, so only these are listed. Nil otherwise.
+    var flatRollFiles: [String]? = nil
 
     /// Two copies are the same drive when their UUIDs match; without UUIDs fall back to
     /// the volume root of the path. Never compare by volume name ("Untitled" × 2).

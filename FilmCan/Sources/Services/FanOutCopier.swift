@@ -64,6 +64,7 @@ struct DestResultBuilder {
     /// Names of files actually copied this run (for a truthful transferred-items list).
     var transferredNames: [String] = []
     var rollFolders: [String: String] = [:]
+    var flatRollFiles: [String: [String]] = [:]
     /// Source files whose bytes at this destination were compared by hash this run.
     var verifiedSourcePaths: Set<String> = []
 
@@ -121,6 +122,7 @@ struct DestResultBuilder {
             verifyMode: verifyMode,
             transferredFileNames: transferredNames,
             rollFolders: rollFolders,
+            flatRollFiles: flatRollFiles,
             verifiedSourcePaths: verifiedSourcePaths
         )
     }
@@ -540,6 +542,15 @@ actor FanOutCopier {
             let curUUID = Self.sourceVolumeUUID(src)
             let curPath = (src as NSString).standardizingPath
             var candidate = inRunNames[src] ?? base
+            // A flat roll has no folder of its own to collide with: same-named files are
+            // handled per file (manifest conflicts, duplicate policy), never by a "-N" roll.
+            if Self.isFlatRoll(rootName: candidate, rootPath: src,
+                               copyFolderContents: config.copyFolderContents,
+                               rollNameIsAssigned: isAssignedRoll(src)) {
+                assigned[src] = candidate
+                takenInRun.insert(candidate)
+                continue
+            }
             while let existing = firstExistingRoll(name: candidate, src: src, date: jobStartTime) {
                 let reco = RollIdentityResolver.recommend(
                     recorded: existing.recorded, currentUUID: curUUID, currentPath: curPath)
@@ -581,6 +592,9 @@ actor FanOutCopier {
         // disambiguated, so a flat-file root's renamed file name is never affected.
         let sourceBase = (rootPath as NSString).lastPathComponent
         let isDisambiguated = rootName != sourceBase
+        let isFlat = isFlatRoll(rootName: rootName, rootPath: rootPath,
+                                copyFolderContents: copyFolderContents,
+                                rollNameIsAssigned: rollNameIsAssigned)
         let disambiguationSuffix = (isDisambiguated && rootName.hasPrefix(sourceBase))
             ? String(rootName.dropFirst(sourceBase.count)) : ""
         if let preset {
@@ -607,7 +621,7 @@ actor FanOutCopier {
             }
             if relPath.isEmpty {
                 return (folderBase as NSString).appendingPathComponent(rollSegment)
-            } else if copyFolderContents && !(isDisambiguated || rollNameIsAssigned) {
+            } else if isFlat {
                 return (folderBase as NSString).appendingPathComponent(relPath)
             } else {
                 // copyFolderContents normally dumps contents flat (no roll folder), but a
@@ -618,7 +632,7 @@ actor FanOutCopier {
             }
         } else if relPath.isEmpty {
             return (destRoot as NSString).appendingPathComponent(rootName)
-        } else if copyFolderContents && !(isDisambiguated || rollNameIsAssigned) {
+        } else if isFlat {
             return (destRoot as NSString).appendingPathComponent(relPath)
         } else {
             let named = (destRoot as NSString).appendingPathComponent(rootName)
@@ -626,11 +640,23 @@ actor FanOutCopier {
         }
     }
 
+    /// True when a directory root's contents are dumped straight into the destination
+    /// (or preset) folder with no folder of its own: "Copy folder contents only", unless
+    /// the roll name was assigned or disambiguated (those keep their own folder).
+    nonisolated static func isFlatRoll(
+        rootName: String, rootPath: String, copyFolderContents: Bool, rollNameIsAssigned: Bool
+    ) -> Bool {
+        let isDisambiguated = rootName != (rootPath as NSString).lastPathComponent
+        return copyFolderContents && !(isDisambiguated || rollNameIsAssigned)
+    }
+
     /// The destination folder that holds one source root's files (the "roll folder").
     /// The roll's ASC MHL lives at <rollFolder>/ascmhl/0001_<rootName>.mhl, so the roll
     /// folder is the directory directly above ascmhl/ (Netflix "reel = folder above MHL").
     /// For a directory root the resolved root path IS the folder; for a flat-file root
-    /// it's a file, so we take its parent directory.
+    /// it's a file, so we take its parent directory. A flat roll ("Copy folder contents
+    /// only") has no folder of its own: its files, and so its ascmhl/, sit in the folder
+    /// that would have held the roll folder (ASC MHL paths are relative to that folder).
     nonisolated static func resolveRollFolder(
         destRoot: String, rootName: String, rootPath: String,
         isDirectoryRoot: Bool, preset: OrganizationPreset?,
@@ -642,7 +668,10 @@ actor FanOutCopier {
             relPath: "", preset: preset, copyFolderContents: copyFolderContents,
             date: date, metadata: metadata, mediaKind: mediaKind,
             rollNameIsAssigned: rollNameIsAssigned)
-        return isDirectoryRoot ? resolvedRoot : (resolvedRoot as NSString).deletingLastPathComponent
+        let flat = isDirectoryRoot && isFlatRoll(
+            rootName: rootName, rootPath: rootPath,
+            copyFolderContents: copyFolderContents, rollNameIsAssigned: rollNameIsAssigned)
+        return isDirectoryRoot && !flat ? resolvedRoot : (resolvedRoot as NSString).deletingLastPathComponent
     }
 
     /// Camera/Sound tag for a source root (defaults to camera).
@@ -700,15 +729,29 @@ actor FanOutCopier {
     /// or partial, so a run resumes after a cancelled one); a damaged generation is
     /// skipped for the previous one rather than losing the whole resume state.
     nonisolated static func loadManifestEntries(
-        destPath: String, rootName: String, rollFolder: String
+        destPath: String, rootName: String, rollFolder: String,
+        legacyFlatRollFolder: String? = nil
     ) -> [MHLEntry] {
-        let ascDir = ascMHLDir(rollFolder: rollFolder)
-        for url in ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: ascDir) {
-            if let entries = try? ASCMHLReader.read(url: url) {
-                return entries.map(\.carried)
+        // `legacyFlatRollFolder`: where a "Copy folder contents only" roll kept its
+        // ascmhl/ before the fix. Its entry paths are relative to the files' folder
+        // (`rollFolder`), so they apply as they are. Read only when the new place has none.
+        func newestReadable(_ ascDir: URL) -> [MHLEntry]? {
+            for url in ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: ascDir) {
+                if let entries = try? ASCMHLReader.read(url: url) {
+                    return entries.map(\.carried)
+                }
+                DebugLog.error("Unreadable hash list \(url.path); falling back to the previous generation")
             }
-            DebugLog.error("Unreadable hash list \(url.path); falling back to the previous generation")
+            return nil
         }
+        let current = newestReadable(ascMHLDir(rollFolder: rollFolder))
+        // The old place is read even when the folder already has a new ascmhl/ (another
+        // card copied there since): its entries count where the new list has none.
+        if let legacyFlatRollFolder, let legacy = newestReadable(ascMHLDir(rollFolder: legacyFlatRollFolder)) {
+            let known = Set((current ?? []).map(\.relPath))
+            return (current ?? []) + legacy.filter { !known.contains($0.relPath) }
+        }
+        if let current { return current }
         let legacy = URL(fileURLWithPath: destPath)
             .appendingPathComponent(".filmcan").appendingPathComponent("hashlists")
             .appendingPathComponent("\(rootName).mhl")
@@ -731,7 +774,10 @@ actor FanOutCopier {
         var result: [String: [String: any MHLWriting]] = [:]
         for destCfg in config.destinations {
             var byRoot: [String: any MHLWriting] = [:]
-            for rootName in rootNames {
+            // Several flat rolls ("Copy folder contents only") can land in one folder:
+            // they share its ascmhl/, so they share one writer (one generation).
+            var ascWriterByFolder: [String: any MHLWriting] = [:]
+            for rootName in rootNames.sorted() {
                 let src = rootPaths[rootName] ?? rootName
                 let rollFolder = Self.resolveRollFolder(
                     destRoot: destCfg.destPath, rootName: rootName, rootPath: src,
@@ -757,8 +803,13 @@ actor FanOutCopier {
                     if isNetflix {
                         Self.scaffoldNetflixSiblings(destRoot: destCfg.destPath, rollFolder: rollFolder)
                     }
-                    let ascDir = Self.ascMHLDir(rollFolder: rollFolder)
-                    writer = try ASCMHLWriter(ascmhlDir: ascDir, rollName: rootName)
+                    if let shared = ascWriterByFolder[rollFolder] {
+                        writer = shared
+                    } else {
+                        let ascDir = Self.ascMHLDir(rollFolder: rollFolder)
+                        writer = try ASCMHLWriter(ascmhlDir: ascDir, rollName: rootName)
+                        ascWriterByFolder[rollFolder] = writer
+                    }
                 case .simpleHidden:
                     writer = try SimpleMHLWriter(destRoot: destCfg.destPath, rollName: rootName)
                 }
@@ -912,6 +963,12 @@ actor FanOutCopier {
             )
         }
 
+        var flatRollFiles: [String: [String]] = [:]
+        for f in allPlannedFiles where !f.relPath.isEmpty && Self.isFlatRoll(
+            rootName: f.rootName, rootPath: f.rootPath,
+            copyFolderContents: config.copyFolderContents, rollNameIsAssigned: isAssignedRoll(f.rootPath)) {
+            flatRollFiles[f.rootPath, default: []].append(f.relPath)
+        }
         var builders: [String: DestResultBuilder] = [:]
         for dest in config.destinations {
             builders[dest.destPath] = DestResultBuilder(
@@ -919,6 +976,7 @@ actor FanOutCopier {
                 displayName: dest.displayName,
                 verifyMode: dest.verifyMode
             )
+            builders[dest.destPath]?.flatRollFiles = flatRollFiles
         }
 
         // Resume skip: a file already recorded in EVERY destination's hash list
@@ -949,16 +1007,45 @@ actor FanOutCopier {
                     preset: config.organizationPreset, copyFolderContents: config.copyFolderContents,
                     date: jobStartTime, metadata: config.shootMetadata,
                     mediaKind: mediaKind(forRoot: rootPath(for: root)), rollNameIsAssigned: isAssignedRoll(rootPath(for: root)))
-                if directoryRoots.contains(root) {
+                let rp = rootPath(for: root)
+                let flat = directoryRoots.contains(root) && Self.isFlatRoll(
+                    rootName: root, rootPath: rp, copyFolderContents: config.copyFolderContents,
+                    rollNameIsAssigned: isAssignedRoll(rp))
+                if flat {
+                    // A flat roll's folder is the destination (or preset) folder: sweep
+                    // only the top-level folders this card writes into, not the volume.
+                    shallowFolders.insert(rf)
+                    for f in allPlannedFiles where f.rootName == root {
+                        let comps = f.relPath.split(separator: "/", maxSplits: 1)
+                        if comps.count == 2 {
+                            recursiveRollFolders.insert((rf as NSString).appendingPathComponent(String(comps[0])))
+                        }
+                    }
+                } else if directoryRoots.contains(root) {
                     recursiveRollFolders.insert(rf)
                 } else {
                     shallowFolders.insert(rf)
                 }
-                let manifest = Self.loadManifestEntries(destPath: dest.destPath, rootName: root, rollFolder: rf)
+                // Before the fix, a flat roll's ascmhl/ sat one folder too deep, in the
+                // roll folder it never had: read it (never move it) so that roll resumes.
+                let legacyFlat: String? = flat ? Self.resolveDestFilePath(
+                    destRoot: dest.destPath, rootName: root, rootPath: rp, relPath: "",
+                    preset: config.organizationPreset, copyFolderContents: config.copyFolderContents,
+                    date: jobStartTime, metadata: config.shootMetadata,
+                    mediaKind: mediaKind(forRoot: rp), rollNameIsAssigned: isAssignedRoll(rp)) : nil
+                let manifest = Self.loadManifestEntries(
+                    destPath: dest.destPath, rootName: root, rollFolder: rf, legacyFlatRollFolder: legacyFlat)
                 carriedMHLByDest[dest.destPath, default: [:]][root] = manifest
                 byRoot[root] = Self.resumeEntries(manifest)
                 rollFolderByDestRoot[dest.destPath, default: [:]][root] = rf
                 if ledgerAtStart[rf] == nil { ledgerAtStart[rf] = UnverifiedLedger.load(rollFolder: rf) }
+                if let legacyFlat {
+                    // Files a Verification-Off run wrote stay untrusted, wherever the old
+                    // roll kept its ledger (carried into the new one at the end of the run).
+                    let old = UnverifiedLedger.load(rollFolder: legacyFlat)
+                    ledgerAtStart[rf]?.names.formUnion(old.names)
+                    if old.allUnverified { ledgerAtStart[rf]?.allUnverified = true }
+                }
             }
             existingMHLByDest[dest.destPath] = byRoot
         }
@@ -989,6 +1076,18 @@ actor FanOutCopier {
         // the conflict pre-flight like an unmanifested homonym. A reused card whose
         // clips restart at C0001 lands here.
         var changedManifestedPaths = Set<String>()
+        // Flat rolls ("Copy folder contents only") of different cards share one folder
+        // and one manifest: an entry proves THIS card's file only when the source still
+        // has the recorded modification date. Otherwise another card's clip with the
+        // same path and size would be skipped and proved on the wrong bytes.
+        let sourceMtimeByPath: [String: Int64] = Dictionary(
+            entries.map { ($0.sourcePath, $0.modified) }, uniquingKeysWith: { a, _ in a })
+        func isFlat(_ f: PlannedFile) -> Bool {
+            !f.relPath.isEmpty && Self.isFlatRoll(
+                rootName: f.rootName, rootPath: f.rootPath,
+                copyFolderContents: config.copyFolderContents,
+                rollNameIsAssigned: isAssignedRoll(f.rootPath))
+        }
         func destsNeeding(_ f: PlannedFile) async -> [DestWriter.Config] {
             let name = plannedSourceName(f)
             if config.forceRecopy {
@@ -1032,6 +1131,11 @@ actor FanOutCopier {
                 // A manifest written before FilmCan recorded logical sizes holds the ALLOCATED
                 // size. Accept either so an upgrade does not trigger a full re-copy.
                 if recorded.size != 0, recorded.size != f.logicalSize, recorded.size != f.size {
+                    changedManifestedPaths.insert(path)
+                    needed.append(dest); continue
+                }
+                if isFlat(f), let recordedMtime = recorded.mtime,
+                   let sourceMtime = sourceMtimeByPath[f.absPath], recordedMtime != sourceMtime {
                     changedManifestedPaths.insert(path)
                     needed.append(dest); continue
                 }
@@ -1082,11 +1186,12 @@ actor FanOutCopier {
         // its unique name instead of dumped flat — so this only fires for genuinely
         // unresolvable merges (e.g. a preset folder template that collapses two
         // distinct-basename sources to one path). Flat-file sources are excluded.
+        // The card's own path, not its roll folder: flat rolls ("Copy folder contents
+        // only") share one roll folder by design; their files collide per path instead.
         let resolvedRootsForCollision = rollNameByRoot.map { (src, name) in
-            Self.resolveRollFolder(
+            Self.resolveDestFilePath(
                 destRoot: config.destinations.first?.destPath ?? "",
-                rootName: name, rootPath: src,
-                isDirectoryRoot: true,
+                rootName: name, rootPath: src, relPath: "",
                 preset: config.organizationPreset,
                 copyFolderContents: config.copyFolderContents,
                 date: jobStartTime, metadata: config.shootMetadata,
@@ -1511,7 +1616,7 @@ actor FanOutCopier {
         }
 
         for (destPath, destMHLs) in sharedMHLsByDest {
-            builders[destPath]?.rollManifestPaths = destMHLs.values.map { $0.manifestPath }.sorted()
+            builders[destPath]?.rollManifestPaths = Set(destMHLs.values.map { $0.manifestPath }).sorted()
         }
         persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
         let results = config.destinations.compactMap { builders[$0.destPath]?.build(skipped: skippedByDest[$0.destPath] ?? 0) }
