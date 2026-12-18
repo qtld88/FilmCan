@@ -82,7 +82,7 @@ enum DemoSession {
         config.sourcePaths = [layout.cameraCard.path, layout.soundCard.path]
         config.sourceMediaKinds = [layout.soundCard.path: .sound]
         config.destinationPaths = layout.drives.map(\.path)
-        // The full check: every file is read back from both sides, as on a real shoot.
+        // Paranoid: every file is read back from both sides, as on a real shoot.
         config.engineOptions.verificationMode = .paranoid
         return config
     }

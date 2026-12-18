@@ -12,14 +12,14 @@ enum SettingsWording {
 
     static func verification(_ mode: VerifyMode) -> String {
         switch mode {
-        case .paranoid: return "Full check (re-reads every file)"
-        case .fast: return "Fast check"
+        case .paranoid: return "Paranoid (re-reads card and drives)"
+        case .fast: return "Fast check (re-reads drives)"
         case .off: return "Off"
         }
     }
 
     /// Words a first-level label must not contain.
-    static let avoidedTerms = ["paranoid", "bearer", "token", "hash", "policy", "template"]
+    static let avoidedTerms = ["bearer", "token", "hash", "policy", "template"]
 
     static var firstLevelLabels: [String] {
         [movieSettings, ifFileExists, checksumListFormat, folderLayout, renameFiles, customDateInNames]

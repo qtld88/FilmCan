@@ -274,7 +274,7 @@ struct SpeedRunMeasure: Equatable {
     var sequential: Bool
     /// Wall-clock time of the whole run, check included.
     var wallSeconds: TimeInterval
-    /// Full check: every file read back from both sides (roughly halves the pace).
+    /// Paranoid: every file read back from both sides (roughly halves the pace).
     var rereads: Bool
     var cancelled: Bool
 }
