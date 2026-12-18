@@ -13,6 +13,7 @@ struct DestinationListView: View {
     @State private var draggingDriveId: String? = nil
     @State private var draggingPath: String? = nil
     @State private var knownDestinations: Set<String> = []
+    @State private var repairFailureDestName: String? = nil
     @State private var ejectErrorMessage: String? = nil
     var showsTitle: Bool = true
     var headerView: AnyView? = nil
@@ -663,11 +664,25 @@ struct DestinationListView: View {
             sourcePaths: transferViewModel.currentSources,
             onRepair: { failed, sibling, choice in
                 Task { @MainActor in
-                    _ = await transferViewModel.repairFailedDest(failed: failed, sibling: sibling, choice: choice)
+                    let repaired = await transferViewModel.repairFailedDest(failed: failed, sibling: sibling, choice: choice)
+                    if !repaired {
+                        repairFailureDestName = (failed.destinationPath as NSString).lastPathComponent
+                    }
                 }
             }
         )
         .padding(.top, 4)
+        .alert(
+            "Repair did not finish",
+            isPresented: Binding(
+                get: { repairFailureDestName != nil },
+                set: { if !$0 { repairFailureDestName = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { repairFailureDestName = nil }
+        } message: {
+            Text("Some files could not be copied or verified on \u{201C}\(repairFailureDestName ?? "")\u{201D}. This destination is still incomplete. Check that the drive is connected, then try again or repair from the source card.")
+        }
     }
 
     private var latestFanOutDestResults: [DestResult] {

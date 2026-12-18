@@ -1400,6 +1400,13 @@ class TransferViewModel: ObservableObject {
     /// dest, and flip that DestResult entry's `success` to true. UI re-renders via
     /// @Published `results`.
     private func patchDestResultToSuccess(destPath: String, filesTransferred: Int) {
+        if let idx = progress.perDestProgress.firstIndex(where: { $0.id == destPath }) {
+            progress.perDestProgress[idx].status = .complete
+            progress.perDestProgress[idx].failureReason = nil
+            progress.perDestProgress[idx].bytesCompleted = progress.perDestProgress[idx].bytesTotal
+            progress.perDestProgress[idx].verifyBytesCompleted = progress.perDestProgress[idx].verifyBytesTotal
+            progress.syncFromPerDest()
+        }
         for resultIndex in results.indices.reversed() {
             if let destIdx = results[resultIndex].destinationResults.firstIndex(where: { $0.destinationPath == destPath }) {
                 results[resultIndex].destinationResults[destIdx].success = true
