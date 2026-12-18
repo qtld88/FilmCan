@@ -12,8 +12,6 @@ final class CopyFolderContentsManifestTests: XCTestCase {
     let fm = FileManager.default
 
     override func setUp() async throws {
-        // Resolved: FileManager's enumerator reports /private/var/…, and a /var/… root
-        // would make every relative path fall back to the bare file name.
         let real = realpath(fm.temporaryDirectory.path, nil).map { p in defer { free(p) }; return String(cString: p) }
         tmpDir = URL(fileURLWithPath: real ?? fm.temporaryDirectory.path)
             .appendingPathComponent("cfc-mhl-\(UUID().uuidString)")
