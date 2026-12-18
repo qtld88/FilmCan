@@ -912,15 +912,43 @@ class TransferViewModel: ObservableObject {
         let names = FanOutCopier.plannedRootNames(directorySources: dirSources, rollNames: info.rollNames)
         var total = 0, missing = 0, mismatched = 0
         for dest in info.destinations {
+            // Flat rolls ("Copy folder contents only") of several cards share one folder
+            // and one manifest: verify each folder once, with the old per-card ascmhl/
+            // of rolls written before the fix merged in (newest place wins).
+            var flatEntriesByFolder: [String: [String: MHLEntry]] = [:]
+            var seenFolders = Set<String>()
             for src in info.sources {
                 let isDir = dirSources.contains(src)
+                let rootName = names[src] ?? (src as NSString).lastPathComponent
+                let assigned = isDir
+                    && info.rollNames[src].flatMap(OrganizationTemplate.rollNameAsWritten) != nil
                 let rollFolder = FanOutCopier.resolveRollFolder(
-                    destRoot: dest, rootName: names[src] ?? (src as NSString).lastPathComponent,
+                    destRoot: dest, rootName: rootName,
                     rootPath: src, isDirectoryRoot: isDir, preset: info.preset,
                     copyFolderContents: info.copyFolderContents,
                     date: info.date, metadata: info.metadata, mediaKind: info.mediaKinds[src] ?? .camera,
-                    rollNameIsAssigned: isDir
-                        && info.rollNames[src].flatMap(OrganizationTemplate.rollNameAsWritten) != nil)
+                    rollNameIsAssigned: assigned)
+                if isDir, FanOutCopier.isFlatRoll(rootName: rootName, rootPath: src,
+                                                  copyFolderContents: info.copyFolderContents,
+                                                  rollNameIsAssigned: assigned) {
+                    let legacy = FanOutCopier.resolveDestFilePath(
+                        destRoot: dest, rootName: rootName, rootPath: src, relPath: "",
+                        preset: info.preset, copyFolderContents: info.copyFolderContents,
+                        date: info.date, metadata: info.metadata,
+                        mediaKind: info.mediaKinds[src] ?? .camera, rollNameIsAssigned: assigned)
+                    var merged = flatEntriesByFolder[rollFolder] ?? [:]
+                    for dir in [rollFolder, legacy] {
+                        for manifest in ASCMHLChain.manifestFilesNewestFirst(
+                            ascmhlDir: FanOutCopier.ascMHLDir(rollFolder: dir)) {
+                            guard let entries = HashListVerifier.readEntries(url: manifest) else { continue }
+                            for e in entries where merged[e.relPath] == nil { merged[e.relPath] = e }
+                            break
+                        }
+                    }
+                    flatEntriesByFolder[rollFolder] = merged
+                    continue
+                }
+                guard seenFolders.insert(rollFolder).inserted else { continue }
                 let ascDir = FanOutCopier.ascMHLDir(rollFolder: rollFolder)
                 // A damaged newest generation falls back to the previous readable one.
                 for manifest in ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: ascDir) {
@@ -928,6 +956,11 @@ class TransferViewModel: ObservableObject {
                         total += r.total; missing += r.missing; mismatched += r.mismatched
                         break
                     }
+                }
+            }
+            for (folder, entries) in flatEntriesByFolder {
+                if let r = HashListVerifier.verify(entries: Array(entries.values), base: folder) {
+                    total += r.total; missing += r.missing; mismatched += r.mismatched
                 }
             }
         }

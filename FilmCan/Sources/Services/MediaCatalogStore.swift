@@ -111,7 +111,8 @@ final class MediaCatalogStore: ObservableObject {
                     rollFolderPath: rollFolder,
                     verified: result.success && dr.success
                         && Self.isProven(dr, sourcePath: sourcePath, plan: plan),
-                    date: runDate
+                    date: runDate,
+                    flatRollFiles: dr.flatRollFiles[sourcePath]
                 )
                 if copiesBySource[sourcePath] == nil { order.append(sourcePath) }
                 copiesBySource[sourcePath, default: []].append(copy)
@@ -129,8 +130,9 @@ final class MediaCatalogStore: ObservableObject {
         for sourcePath in order {
             guard let copies = copiesBySource[sourcePath], let first = copies.first else { continue }
             let listFolder = firstFolderBySource[sourcePath] ?? first.rollFolderPath
+            let onlyFiles = copies.first(where: { $0.rollFolderPath == listFolder })?.flatRollFiles
             let files = await Task.detached(priority: .utility) {
-                Self.listFiles(inRollFolder: listFolder)
+                Self.listFiles(inRollFolder: listFolder, only: onlyFiles)
             }.value
             let standardized = (sourcePath as NSString).standardizingPath
             let clipKeys = await Task.detached(priority: .utility) {
@@ -140,7 +142,9 @@ final class MediaCatalogStore: ObservableObject {
                 configId: config.id,
                 projectName: config.name,
                 shootDay: config.day.isEmpty ? fallbackDay : config.day,
-                rollName: (listFolder as NSString).lastPathComponent,
+                // A flat roll's folder is shared (often the drive itself): name it after the card.
+                rollName: onlyFiles == nil ? (listFolder as NSString).lastPathComponent
+                                           : (standardized as NSString).lastPathComponent,
                 mediaKind: (mediaKinds ?? config.sourceMediaKinds)[sourcePath] ?? .camera,
                 sourceVolumeUUID: Self.volumeInfo(for: standardized).uuid,
                 sourcePath: standardized,
@@ -186,8 +190,17 @@ final class MediaCatalogStore: ObservableObject {
         return (values?.volumeUUIDString, values?.volumeName)
     }
 
-    nonisolated static func listFiles(inRollFolder folder: String) -> [CatalogFile] {
+    /// `only`: a flat roll's own paths; the shared folder is then not walked.
+    nonisolated static func listFiles(inRollFolder folder: String, only: [String]? = nil) -> [CatalogFile] {
         let root = URL(fileURLWithPath: folder, isDirectory: true)
+        if let only {
+            return only.compactMap { rel -> CatalogFile? in
+                let url = root.appendingPathComponent(rel)
+                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard values?.isRegularFile == true else { return nil }
+                return CatalogFile(relPath: rel, size: Int64(values?.fileSize ?? 0))
+            }.sorted { $0.relPath < $1.relPath }
+        }
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey]
         guard let enumerator = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: keys, options: []) else { return [] }

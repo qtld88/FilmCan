@@ -366,7 +366,7 @@ enum BackupReportWriter {
         guard let rollFolder = ReportRecreation.currentRollFolder(
             copy: copy, mountedRootsByUUID: ReportRecreation.mountedRootsByUUID(),
             exists: { FileManager.default.fileExists(atPath: $0) }) else { return nil }
-        let files = MediaCatalogStore.listFiles(inRollFolder: rollFolder)
+        let files = MediaCatalogStore.listFiles(inRollFolder: rollFolder, only: copy.flatRollFiles)
         let checksums = ReportRecreation.checksums(rollFolder: rollFolder)
         let rechecked = recheck && checksums.found
             ? ReportRecreation.recheck(rollFolder: rollFolder, filesOnDisk: files, checksums: checksums)

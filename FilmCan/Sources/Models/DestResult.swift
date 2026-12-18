@@ -26,6 +26,11 @@ struct DestResult: Equatable {
     /// Source root path → roll folder written at this destination this run. Roots whose
     /// files were all skipped (resume) are absent.
     var rollFolders: [String: String] = [:]
+    /// Source root path → the card's own file paths (relative to its roll folder), for
+    /// flat rolls only ("Copy folder contents only"). Their roll folder is shared with
+    /// whatever else sits there, so the report and the catalog list these, never the
+    /// whole folder.
+    var flatRollFiles: [String: [String]] = [:]
     /// Absolute source paths whose bytes at this destination were compared by hash in
     /// this run: copied and checked (Fast/Paranoid), or already there and re-hashed
     /// (or recorded by an earlier checked run). The card seal and the catalog's
