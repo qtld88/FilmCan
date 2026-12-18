@@ -59,7 +59,7 @@ struct DuplicatePromptSheet: View {
                    ? UIStrings.DuplicatePrompt.applyToRemaining(prompt.conflictCount - prompt.position)
                    : UIStrings.DuplicatePrompt.applyToAll,
                    isOn: $applyToAll)
-                .toggleStyle(.switch)
+                .toggleStyle(.checkbox)
                 .tint(FilmCanTheme.toggleTint)
                 .controlSize(.small)
 

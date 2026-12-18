@@ -71,7 +71,7 @@ func optionsRow(
         .frame(width: resolvedTextWidth, alignment: .leading)
         Toggle("", isOn: isOn)
             .labelsHidden()
-            .toggleStyle(.switch)
+            .toggleStyle(.checkbox)
             .controlSize(.small)
             .scaleEffect(0.8)
             .tint(FilmCanTheme.toggleTint)

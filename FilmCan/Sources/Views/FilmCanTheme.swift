@@ -172,7 +172,7 @@ enum FilmCanFont {
 
     static func title(_ size: CGFloat) -> Font {
         return font(
-            named: ["SpaceGrotesk-Bold", "Space Grotesk Bold", "AvenirNext-Heavy", "Avenir Next Heavy"],
+            named: ["AvenirNext-Heavy", "Avenir Next Heavy"],
             size: size,
             weight: .bold
         )
@@ -180,7 +180,7 @@ enum FilmCanFont {
 
     static func label(_ size: CGFloat) -> Font {
         return font(
-            named: ["SpaceGrotesk-SemiBold", "Space Grotesk SemiBold", "AvenirNext-DemiBold", "Avenir Next Demi Bold"],
+            named: ["AvenirNext-DemiBold", "Avenir Next Demi Bold"],
             size: size,
             weight: .semibold
         )
@@ -188,7 +188,7 @@ enum FilmCanFont {
 
     static func body(_ size: CGFloat) -> Font {
         return font(
-            named: ["SpaceGrotesk-Regular", "Space Grotesk", "AvenirNext-Regular", "Avenir Next"],
+            named: ["AvenirNext-Regular", "Avenir Next"],
             size: size,
             weight: .regular
         )
