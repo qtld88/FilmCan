@@ -80,9 +80,17 @@ enum RepairCoordinator {
             return [((relRoll.isEmpty ? mhlURL.lastPathComponent : relRoll), false)]
         }
 
+        // A flat roll ("Copy folder contents only") shares its folder and manifest with
+        // every card dumped there: repair only the files this run's cards hold, and never
+        // replace a different file already at the failed destination.
+        let flatRoots = sibling.flatRollFiles.keys.filter { sibling.rollFolders[$0] == siblingRoll }
+        let isFlatFolder = !flatRoots.isEmpty
+        let flatAllowed = Set(flatRoots.flatMap { sibling.flatRollFiles[$0] ?? [] })
+        let rollEntries = isFlatFolder ? entries.filter { flatAllowed.contains($0.relPath) } : entries
+
         var perFile: [(fileName: String, success: Bool)] = []
         var copied: [MHLEntry] = []
-        for entry in entries {
+        for entry in rollEntries {
             let label = relRoll.isEmpty ? entry.relPath : "\(relRoll)/\(entry.relPath)"
             // Only an xxh128 checksum with a size proves the bytes we copy.
             guard entry.algorithm == nil || entry.algorithm == "xxh128" else {
@@ -91,6 +99,16 @@ enum RepairCoordinator {
             }
             let siblingFilePath = (siblingRoll as NSString).appendingPathComponent(entry.relPath)
             let failedFilePath = (failedRoll as NSString).appendingPathComponent(entry.relPath)
+            if isFlatFolder, FileManager.default.fileExists(atPath: failedFilePath) {
+                let present = Hashing.hash(for: URL(fileURLWithPath: failedFilePath), algorithm: .xxh128)
+                let same = present?.lowercased() == entry.hash.lowercased()
+                perFile.append((label, same))
+                if same {
+                    copied.append(MHLEntry(relPath: entry.relPath, size: entry.size ?? 0,
+                                           hash: entry.hash, mtime: entry.mtime))
+                }
+                continue
+            }
             do {
                 try await source.copyFromSibling(
                     fileName: entry.relPath,
@@ -112,8 +130,18 @@ enum RepairCoordinator {
         // landed and hash-verified — a partial repair must never seal a manifest.
         if !copied.isEmpty, perFile.allSatisfy({ $0.success }) {
             let ascDir = URL(fileURLWithPath: failedRoll).appendingPathComponent("ascmhl")
-            let rollName = (failedRoll as NSString).lastPathComponent
+            let rollName = isFlatFolder
+                ? (flatRoots.sorted().first.map { ($0 as NSString).lastPathComponent } ?? "roll")
+                : (failedRoll as NSString).lastPathComponent
             if let writer = try? ASCMHLWriter(ascmhlDir: ascDir, rollName: rollName) {
+                if isFlatFolder {
+                    // The folder's other cards stay listed in the new generation.
+                    let earlier = FanOutCopier.loadManifestEntries(
+                        destPath: failedRoot, rootName: rollName, rollFolder: failedRoll)
+                        .filter { FileManager.default.fileExists(
+                            atPath: (failedRoll as NSString).appendingPathComponent($0.relPath)) }
+                    await writer.seed(earlier)
+                }
                 // Each file was hash-checked by this repair: fresh entries, not carried.
                 for e in copied {
                     try? await writer.append(relPath: e.relPath, size: e.size, hash: e.hash, mtime: e.mtime)

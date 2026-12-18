@@ -1077,9 +1077,11 @@ actor FanOutCopier {
         // clips restart at C0001 lands here.
         var changedManifestedPaths = Set<String>()
         // Flat rolls ("Copy folder contents only") of different cards share one folder
-        // and one manifest: an entry proves THIS card's file only when the source still
-        // has the recorded modification date. Otherwise another card's clip with the
-        // same path and size would be skipped and proved on the wrong bytes.
+        // and one manifest, so an entry with this path and size may be another card's
+        // clip. It proves THIS card's file when the source keeps the recorded
+        // modification date; otherwise (no date, other date: other card, or the same
+        // card after a time-zone shift on FAT/exFAT) the source is hashed: same hash →
+        // skip as usual, other hash → conflict, never proved on the wrong bytes.
         let sourceMtimeByPath: [String: Int64] = Dictionary(
             entries.map { ($0.sourcePath, $0.modified) }, uniquingKeysWith: { a, _ in a })
         func isFlat(_ f: PlannedFile) -> Bool {
@@ -1134,10 +1136,19 @@ actor FanOutCopier {
                     changedManifestedPaths.insert(path)
                     needed.append(dest); continue
                 }
-                if isFlat(f), let recordedMtime = recorded.mtime,
-                   let sourceMtime = sourceMtimeByPath[f.absPath], recordedMtime != sourceMtime {
-                    changedManifestedPaths.insert(path)
-                    needed.append(dest); continue
+                if isFlat(f), recorded.mtime == nil || recorded.mtime != sourceMtimeByPath[f.absPath] {
+                    if sourceHashForReverify == nil {
+                        sourceHashForReverify = try? await Self.rereadHashDetached(
+                            url: URL(fileURLWithPath: f.absPath), chunkSz: 8 * 1024 * 1024,
+                            perfKey: "flat roll identity check")
+                    }
+                    guard let sourceHash = sourceHashForReverify else {
+                        needed.append(dest); continue  // unreadable source → recopied
+                    }
+                    if sourceHash.lowercased() != recorded.hash.lowercased() {
+                        changedManifestedPaths.insert(path)
+                        needed.append(dest); continue
+                    }
                 }
                 // The destination file must be as long as the source (also covers a
                 // simple hash list, which records no size). A truncated or padded file

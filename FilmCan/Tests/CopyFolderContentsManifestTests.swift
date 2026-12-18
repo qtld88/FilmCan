@@ -158,13 +158,15 @@ final class CopyFolderContentsManifestTests: XCTestCase {
         return card
     }
 
-    private func runMany(sources: [URL], dest: URL) async throws -> DestResult {
+    private func runMany(sources: [URL], dest: URL,
+                         policy: OrganizationPreset.DuplicatePolicy = .overwrite) async throws -> DestResult {
         var cfg = FanOutCopier.Configuration(
             sources: sources.map(\.path),
             destinations: [DestWriter.Config(destPath: dest.path, displayName: dest.lastPathComponent,
                                              verifyMode: .fast, requiresFullFsync: false, chunkSize: 32 * 1024)],
             verifyMode: .fast, mhlBasePath: nil, dryRun: false, progressHandler: nil)
         cfg.copyFolderContents = true
+        cfg.duplicatePolicy = policy
         let results = try await FanOutCopier(config: cfg).run()
         return try XCTUnwrap(results.first)
     }
@@ -183,7 +185,7 @@ final class CopyFolderContentsManifestTests: XCTestCase {
         XCTAssertEqual(ASCMHLChain.read(ascmhlDir: asc).count, 1)
         let listed = try manifests(of: result)
         XCTAssertEqual(listed.count, 1, "both cards report the same manifest once")
-        XCTAssertEqual(Set(listed[0].entries.map(\.relPath)), ["DCIM/A1.MOV", "DCIM/B1.MOV"])
+        XCTAssertEqual(listed[0].entries.map(\.relPath).sorted(), ["DCIM/A1.MOV", "DCIM/B1.MOV"])
         XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("CARD_A").path))
         XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("CARD_B").path))
     }
@@ -203,7 +205,7 @@ final class CopyFolderContentsManifestTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("CARD_B-2").path))
         let newest = try XCTUnwrap(ASCMHLChain.manifestFilesNewestFirst(
             ascmhlDir: dest.appendingPathComponent("ascmhl")).first)
-        XCTAssertEqual(Set(try ASCMHLReader.read(url: newest).map(\.relPath)), ["DCIM/A1.MOV", "DCIM/B1.MOV"])
+        XCTAssertEqual(try ASCMHLReader.read(url: newest).map(\.relPath).sorted(), ["DCIM/A1.MOV", "DCIM/B1.MOV"])
     }
 
     /// A different card whose file has the same path and size as one already in the
@@ -217,14 +219,15 @@ final class CopyFolderContentsManifestTests: XCTestCase {
                              modified: Date(timeIntervalSince1970: 1_750_000_000))
         let dest = try makeDir("dest-homonym")
         let first_ = try await runMany(sources: [a], dest: dest); XCTAssertTrue(first_.success)
-        let second = try await runMany(sources: [b], dest: dest)
+        let second = try await runMany(sources: [b], dest: dest, policy: .skip)
 
         let bFile = PlannedSourceFile.proofKey(b.appendingPathComponent("DCIM/C0001.MOV").path)
         XCTAssertEqual(second.filesSkipped, 0, "card B's clip skipped on card A's entry")
+        // It is a conflict, resolved by the duplicate policy: with "skip", card A's clip
+        // stays and card B is neither copied over it nor proved by it.
         let onDisk = try Data(contentsOf: dest.appendingPathComponent("DCIM/C0001.MOV"))
-        if second.verifiedSourcePaths.contains(bFile) {
-            XCTAssertEqual(onDisk, bytesB, "card B proved by a file holding card A's bytes")
-        }
+        XCTAssertEqual(onDisk, bytesA, "card A's backed-up clip was replaced without consent")
+        XCTAssertFalse(second.verifiedSourcePaths.contains(bFile), "card B proved by card A's bytes")
     }
 
     /// Re-running the same card resumes: nothing is copied again.
@@ -311,5 +314,83 @@ final class CopyFolderContentsManifestTests: XCTestCase {
             copyFolderContents: true))
         XCTAssertEqual(legacy.total, 1)
         XCTAssertEqual(legacy.missing, 0)
+    }
+
+    /// Same card, but every clip's date moved (time-zone shift on FAT/exFAT): the hash
+    /// still matches the manifest, so the re-run resumes instead of asking.
+    func test_sameCardShiftedDates_stillResumes() async throws {
+        let (card, rels) = try makeCard()
+        let dest = try makeDir("dest-shift")
+        let first_ = try await run(source: card, dest: dest); XCTAssertTrue(first_.success)
+        for rel in rels {
+            let path = card.appendingPathComponent(rel).path
+            let old = try XCTUnwrap(try fm.attributesOfItem(atPath: path)[.modificationDate] as? Date)
+            try fm.setAttributes([.modificationDate: old.addingTimeInterval(3600)], ofItemAtPath: path)
+        }
+        let second = try await run(source: card, dest: dest)
+        XCTAssertTrue(second.success)
+        XCTAssertEqual(second.filesSkipped, rels.count)
+        XCTAssertEqual(second.filesTransferred, 0)
+    }
+
+    /// Two flat cards copied together, then again: everything resumes and the manifest
+    /// lists each file once.
+    func test_twoCardsOneRun_rerun_resumes_noDuplicateEntries() async throws {
+        let a = try makeCard("CARD_A", files: ["DCIM/A1.MOV": randomData(40_000)])
+        let b = try makeCard("CARD_B", files: ["DCIM/B1.MOV": randomData(40_000)])
+        let dest = try makeDir("dest-two-rerun")
+        let first_ = try await runMany(sources: [a, b], dest: dest); XCTAssertTrue(first_.success)
+        let second = try await runMany(sources: [a, b], dest: dest)
+        XCTAssertTrue(second.success)
+        XCTAssertEqual(second.filesSkipped, 2)
+        XCTAssertEqual(second.filesTransferred, 0)
+        for url in ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: dest.appendingPathComponent("ascmhl")) {
+            XCTAssertEqual(try ASCMHLReader.read(url: url).map(\.relPath).sorted(), ["DCIM/A1.MOV", "DCIM/B1.MOV"])
+        }
+    }
+
+    /// Card A copied before the fix (old per-card ascmhl/), card B after it (new ascmhl/
+    /// in the shared folder): re-running A still resumes from its old list.
+    func test_legacyCardA_thenNewCardB_rerunA_resumes() async throws {
+        let a = try makeCard("CARD_A", files: ["DCIM/A1.MOV": randomData(40_000)])
+        let b = try makeCard("CARD_B", files: ["DCIM/B1.MOV": randomData(40_000)])
+        let dest = try makeDir("dest-mixed")
+        let first_ = try await runMany(sources: [a], dest: dest); XCTAssertTrue(first_.success)
+        let legacyRoll = dest.appendingPathComponent("CARD_A")
+        try fm.createDirectory(at: legacyRoll, withIntermediateDirectories: true)
+        try fm.moveItem(at: dest.appendingPathComponent("ascmhl"), to: legacyRoll.appendingPathComponent("ascmhl"))
+        let second_ = try await runMany(sources: [b], dest: dest); XCTAssertTrue(second_.success)
+
+        let rerun = try await runMany(sources: [a], dest: dest)
+        XCTAssertTrue(rerun.success)
+        XCTAssertEqual(rerun.filesSkipped, 1)
+        XCTAssertEqual(rerun.filesTransferred, 0)
+    }
+
+    /// Retry → Sibling on a shared flat folder restores this run's card only, and keeps
+    /// a different file already sitting at another card's path on the failed drive.
+    func test_repairFromSibling_sharedFolder_onlyThisRunsCard_neverReplaces() async throws {
+        let a = try makeCard("CARD_A", files: ["DCIM/A1.MOV": randomData(40_000)])
+        let b = try makeCard("CARD_B", files: ["DCIM/B1.MOV": randomData(40_000)])
+        let sibling = try makeDir("sib-shared")
+        let failedRoot = try makeDir("failed-shared")
+        let first_ = try await runMany(sources: [a], dest: sibling); XCTAssertTrue(first_.success)
+        let siblingB = try await runMany(sources: [b], dest: sibling)
+        XCTAssertTrue(siblingB.success)
+
+        let foreign = randomData(40_000)
+        let foreignURL = failedRoot.appendingPathComponent("DCIM/A1.MOV")
+        try fm.createDirectory(at: foreignURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try foreign.write(to: foreignURL)
+
+        let failed = DestResult(destinationPath: failedRoot.path, displayName: "failed",
+                                success: false, failureReason: .ioError("simulated"), verifyMode: .fast)
+        let outcome = await RepairCoordinator.repairFromSibling(failed: failed, sibling: siblingB)
+
+        XCTAssertTrue(outcome.allOK, "\(outcome.perFile)")
+        XCTAssertEqual(outcome.fileCount, 1)
+        XCTAssertEqual(try Data(contentsOf: failedRoot.appendingPathComponent("DCIM/B1.MOV")),
+                       try Data(contentsOf: sibling.appendingPathComponent("DCIM/B1.MOV")))
+        XCTAssertEqual(try Data(contentsOf: foreignURL), foreign, "a different file was replaced")
     }
 }
