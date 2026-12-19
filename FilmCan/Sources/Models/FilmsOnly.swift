@@ -16,8 +16,59 @@ extension FilmPresetOwnership {
             guard let owner = preset.ownerFilmId else { return false }
             return movieIds.contains(owner)
         }
-        return Adoption(configurations: adopted.configurations, presets: kept,
-                        changed: adopted.changed || kept.count != adopted.presets.count)
+        let back = bringBackSetAside(configurations: adopted.configurations, presets: kept)
+        return Adoption(configurations: back.configurations, presets: back.presets,
+                        changed: adopted.changed || kept.count != adopted.presets.count || back.changed)
+    }
+
+    /// The "Organize folders" switch is gone. A movie left on "Off" with its own record
+    /// set aside points at that record again, rewritten to run exactly as "Off" did:
+    /// folder layout, renaming, filters and custom date from the "Off" fields, copy,
+    /// log and duplicate settings from the movie. A template that "Off" left unused
+    /// keeps the set-aside text, so switching it on brings it back.
+    static func bringBackSetAside(configurations: [BackupConfiguration],
+                                  presets: [OrganizationPreset]) -> Adoption {
+        var configs = configurations
+        var all = presets
+        var changed = false
+        for index in configs.indices where configs[index].selectedOrganizationPresetId == nil {
+            let film = configs[index]
+            guard let recordIndex = all.firstIndex(where: { $0.ownerFilmId == film.id }) else { continue }
+            let aside = all[recordIndex]
+            var record = OrganizationPreset()
+            record.id = aside.id
+            record.ownerFilmId = film.id
+            record.name = "Custom"
+            record.useFolderTemplate = film.offOrganizationUseFolderTemplate
+            record.folderTemplate = film.offOrganizationUseFolderTemplate
+                ? film.offOrganizationFolderTemplate : aside.folderTemplate
+            if !film.offOrganizationUseFolderTemplate {
+                record.soundFolderTemplate = aside.soundFolderTemplate
+            }
+            record.useRenameTemplate = film.offOrganizationUseRenameTemplate
+            record.renameTemplate = film.offOrganizationUseRenameTemplate
+                ? film.offOrganizationRenameTemplate : aside.renameTemplate
+            record.renameOnlyPatterns = film.offOrganizationRenameOnlyPatterns
+            record.includePatterns = film.offOrganizationIncludePatterns
+            record.excludePatterns = film.offOrganizationExcludePatterns
+            record.copyOnlyPatterns = film.offOrganizationCopyOnlyPatterns
+            record.useCustomDate = film.offOrganizationUseCustomDate
+            record.customDate = film.offOrganizationCustomDate
+            record.copyFolderContents = film.copyFolderContents
+            record.runInParallel = film.runInParallel
+            record.engineOptions = film.engineOptions
+            record.logEnabled = film.logEnabled
+            record.logLocation = film.logLocation
+            record.customLogPath = film.customLogPath
+            record.logFileNameTemplate = film.logFileNameTemplate
+            record.duplicatePolicy = film.duplicatePolicy
+            record.duplicateCounterTemplate = film.duplicateCounterTemplate
+            all[recordIndex] = record
+            configs[index].mirrorOrganization(from: record)
+            configs[index].selectedOrganizationPresetId = record.id
+            changed = true
+        }
+        return Adoption(configurations: configs, presets: all, changed: changed)
     }
 }
 

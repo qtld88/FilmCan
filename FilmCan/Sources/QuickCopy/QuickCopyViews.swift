@@ -384,7 +384,7 @@ struct QuickCopySetupView: View {
                         Text("Its contents").tag(true)
                     }
                 }
-                QCSettingRow(label: "Organization") {
+                QCSettingRow(label: SettingsWording.folderLayout) {
                     Picker("", selection: $session.form.organization) {
                         ForEach(QuickCopyFormModel.OrganizationMode.allCases) {
                             Text($0.displayName).tag($0)

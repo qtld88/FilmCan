@@ -361,26 +361,6 @@ final class FolderStructureWritingTests: XCTestCase {
         XCTAssertTrue(editor.config.copyFolderContents)
     }
 
-    /// Settings kept aside while the film is on "Off" are not replaced by a tree edit.
-    func test_filmOnOff_withSettingsSetAside_treeDoesNotReplaceThem() throws {
-        let storage = ConfigurationStorage(baseDirectory: dir)
-        let film = BackupConfiguration()
-        storage.add(film)
-        let editor = BackupEditorViewModel(config: film, storage: storage)
-        editor.applyNetflixIngestPreset()
-        editor.applyOffOrganizationSettings()
-        let aside = try XCTUnwrap(editor.parkedOwnCopy)
-        let model = OrganizationEditorModel(viewModel: editor)
-        XCTAssertEqual(model.folderTreeState, .setAside)
-
-        model.setFolderStructure(FolderStructure.startingPoints[0].structure)
-        editor.ensureOwnSettingsCopy()
-
-        XCTAssertNil(editor.config.selectedOrganizationPresetId)
-        XCTAssertEqual(editor.parkedOwnCopy, aside)
-        XCTAssertEqual(storage.organizationPresets.first { $0.id == aside.id }, aside)
-    }
-
     /// A layout that is switched off keeps its text: the tree does not write over it.
     func test_switchedOffLayout_keepsItsText() throws {
         let storage = ConfigurationStorage(baseDirectory: dir)

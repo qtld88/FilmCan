@@ -898,39 +898,11 @@ class BackupEditorViewModel: ObservableObject {
         return storage.organizationPresets.first { $0.ownerFilmId == config.id }
     }
 
-    /// Back from "Off" to the film's own settings.
-    func useParkedOwnCopy() {
-        guard let parked = parkedOwnCopy else { return }
-        isSyncingFromPreset = true
-        config.mirrorOrganization(from: parked)
-        config.selectedOrganizationPresetId = parked.id
-        save()
-        isSyncingFromPreset = false
-        refreshGenericCards(recompute: true)
-    }
-
     var selectedOrganizationPresetId: UUID? {
         get { config.selectedOrganizationPresetId }
         set {
             config.selectedOrganizationPresetId = newValue
             save()
-            refreshGenericCards(recompute: true)
-        }
-    }
-
-    /// True while the movie's folder and naming settings are on (not "Off").
-    var folderOrganizationIsOn: Bool { config.selectedOrganizationPresetId != nil }
-
-    /// The on/off switch for folder organization. Off keeps the movie's settings aside;
-    /// On brings them back (or creates the movie's settings from what it runs with).
-    func setFolderOrganization(_ on: Bool) {
-        guard on != folderOrganizationIsOn else { return }
-        if !on {
-            applyOffOrganizationSettings()
-        } else if parkedOwnCopy != nil {
-            useParkedOwnCopy()
-        } else {
-            ensureOwnSettingsCopy()
             refreshGenericCards(recompute: true)
         }
     }
@@ -976,23 +948,6 @@ class BackupEditorViewModel: ObservableObject {
             }
             save()
         }
-    }
-
-    /// "Off": the film stops using its folder and file settings. Its own copy is kept
-    /// aside (see `parkedOwnCopy`); only the trash button deletes it.
-    func applyOffOrganizationSettings() {
-        config.selectedOrganizationPresetId = nil
-        config.organizationFolderTemplate = config.offOrganizationFolderTemplate
-        config.organizationRenameTemplate = config.offOrganizationRenameTemplate
-        config.organizationUseFolderTemplate = config.offOrganizationUseFolderTemplate
-        config.organizationUseRenameTemplate = config.offOrganizationUseRenameTemplate
-        config.organizationRenameOnlyPatterns = config.offOrganizationRenameOnlyPatterns
-        config.organizationIncludePatterns = config.offOrganizationIncludePatterns
-        config.organizationExcludePatterns = config.offOrganizationExcludePatterns
-        config.organizationCopyOnlyPatterns = config.offOrganizationCopyOnlyPatterns
-        config.organizationUseCustomDate = config.offOrganizationUseCustomDate
-        config.organizationCustomDate = config.offOrganizationCustomDate
-        save()
     }
 
     /// Puts the built-in Netflix Ingest folder settings into this movie's own settings
