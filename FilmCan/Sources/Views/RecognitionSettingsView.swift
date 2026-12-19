@@ -10,7 +10,7 @@ struct RecognitionSettingsView: View {
 
     var body: some View {
         Form {
-            Section("How FilmCan recognises a card") {
+            Section("How FilmCan recognizes a card") {
                 ForEach(RecognitionGuide.signals, id: \.self) { sentence in
                     Text(sentence).fixedSize(horizontal: false, vertical: true)
                 }

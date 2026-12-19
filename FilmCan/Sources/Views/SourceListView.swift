@@ -93,7 +93,7 @@ struct SourceListView: View {
                 presenting: genericCardWarning
             ) { warning in
                 Button("Copy into \"\(warning.suggested)\"") { resolveGenericCardWarning?(true) }
-                Button("Continue anyway", role: .cancel) { resolveGenericCardWarning?(false) }
+                Button("Continue Anyway", role: .cancel) { resolveGenericCardWarning?(false) }
             } message: { _ in
                 Text("Copying the contents puts every card's files in the same folder. If you copy several cards, their files will mix (C0001.MP4 exists on each card).")
             }
@@ -126,7 +126,7 @@ struct SourceListView: View {
                     .foregroundColor(FilmCanTheme.textSecondary)
             }
             
-            Button("Browse Files...") {
+            Button("Browse Files…") {
                 addSource()
             }
             .buttonStyle(.borderedProminent)

@@ -76,7 +76,7 @@ struct SourceOptionsView: View {
                 textWidth: OptionsLayout.basicTextWidth,
                 info: InfoPopoverContent(
                     title: "Auto-detect sound sources",
-                    description: "Tags a source as Sound (routed to Sound_Media under the Netflix preset) when its drive or folder name matches one of these patterns.",
+                    description: "Tags a source as Sound (filed under Sound_Media when the movie uses Netflix Ingest) when its drive or folder name matches one of these patterns.",
                     pros: ["No need to flip each sound card to Sound by hand"],
                     cons: ["A broad pattern could mis-tag a camera card as sound"]
                 ),
@@ -96,7 +96,7 @@ struct SourceOptionsView: View {
                                 notes: [
                                     "Sound recorders: `SOUND`, `MIXPRE*`, `ZOOM*`, `F8*`, `TASCAM*`.",
                                     "A plain word like `SOUND` matches any volume/folder containing it.",
-                                    "`{jour}` stands for the folder of the day: `688*/PROJECT/{jour}` or `688*/*/HAWAII/{jour}`. Recognised names: `26Y11M09`, `20261109`, `2026-11-09`, `261109`. No folder for today ⇒ the latest earlier day."
+                                    "`{jour}` stands for the folder of the day: `688*/PROJECT/{jour}` or `688*/*/HAWAII/{jour}`. Recognized names: `26Y11M09`, `20261109`, `2026-11-09`, `261109`. No folder for today ⇒ the latest earlier day."
                                 ]
                             )
                         )
@@ -353,9 +353,9 @@ private struct CardsAndRollsSection: View {
                 textWidth: OptionsLayout.basicTextWidth,
                 info: InfoPopoverContent(
                     title: "Detect cards automatically",
-                    description: "Recognises a card from the folders the camera writes (ARRI, RED, Sony, Canon, Panasonic, Blackmagic, DJI, GoPro) or a sound card holding only WAV/BWF files, and adds it to the sources. Right-click a source to correct a wrong guess; FilmCan remembers it for that drive.",
+                    description: "Recognizes a card from the folders the camera writes (ARRI, RED, Sony, Canon, Panasonic, Blackmagic, DJI, GoPro) or a sound card holding only WAV/BWF files, and adds it to the sources. Right-click a source to correct a wrong guess; FilmCan remembers it for that drive.",
                     pros: ["No patterns to maintain", "Sound cards are tagged Sound"],
-                    cons: ["A card that is still empty is not recognised"]
+                    cons: ["A card that is still empty is not recognized"]
                 ),
                 availableWidth: availableWidth
             )
@@ -369,7 +369,7 @@ private struct CardsAndRollsSection: View {
                 textWidth: OptionsLayout.basicTextWidth,
                 info: InfoPopoverContent(
                     title: "Number rolls automatically",
-                    description: "Roll folders use these names instead of the card name. The rename template no longer applies to roll folders.",
+                    description: "Roll folders use these names instead of the card name. Rename files does not apply to roll folders.",
                     pros: ["No more \"Untitled\" cards", "The same card always gets the same roll name"],
                     cons: ["A reformatted card is a new roll"]
                 ),

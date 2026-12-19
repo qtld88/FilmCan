@@ -86,7 +86,7 @@ private struct FolderTreeRow: View {
                         Image(systemName: "arrow.uturn.backward").font(.system(size: 10))
                     }
                     .buttonStyle(.plain).foregroundColor(FilmCanTheme.textTertiary)
-                    .help("Back to the preset's choice")
+                    .help("Back to the movie's choice")
                 }
             } else {
                 Text(line.name).font(mono)
@@ -102,7 +102,7 @@ private struct FolderTreeRow: View {
                             Image(systemName: "arrow.uturn.backward").font(.system(size: 10))
                         }
                         .buttonStyle(.plain).foregroundColor(FilmCanTheme.textTertiary)
-                        .help("Back to the preset's name")
+                        .help("Back to the movie's name")
                     }
                 }
             }

@@ -473,7 +473,7 @@ struct PushSettingsView: View {
             Section("Webhook") {
                 Toggle("Send webhook notifications", isOn: $webhookEnabled)
                     .tint(FilmCanTheme.toggleTint)
-                TextField("Webhook URL :", text: $webhookURL)
+                TextField("Webhook URL", text: $webhookURL)
                     .textFieldStyle(.roundedBorder)
                     .disabled(!webhookEnabled)
                 Text("Custom headers (one per line)")
@@ -597,7 +597,7 @@ struct HistorySettingsView: View {
                 HStack {
                     Text("Movies & History")
                     Spacer()
-                    Button("Export") {
+                    Button("Export…") {
                         let movies = storage.configurations
                         guard !movies.isEmpty else {
                             importErrorMessage = "No movies available to export."
@@ -606,7 +606,7 @@ struct HistorySettingsView: View {
                         historyExportSelection = Set(movies.map(\.id))
                         showHistoryExportPicker = true
                     }
-                    Button("Import") {
+                    Button("Import…") {
                         showHistoryImport = true
                     }
                 }
@@ -774,10 +774,10 @@ struct HotkeysSettingsView: View {
     var body: some View {
         Form {
             Section("Hotkeys") {
-                HotkeyRow(title: "Start backup (Run Now)", shortcut: "⌘B")
-                HotkeyRow(title: "Add a source", shortcut: "⇧⌘O")
-                HotkeyRow(title: "Add a destination", shortcut: "⌥⌘O")
-                HotkeyRow(title: "Refresh drives", shortcut: "⌘R")
+                HotkeyRow(title: "Start Backup (Run Now)", shortcut: "⌘B")
+                HotkeyRow(title: "Add Source…", shortcut: "⇧⌘O")
+                HotkeyRow(title: "Add Destination…", shortcut: "⌥⌘O")
+                HotkeyRow(title: "Refresh Drives", shortcut: "⌘R")
             }
         }
         .formStyle(.grouped)
@@ -845,9 +845,9 @@ struct AboutView: View {
                     Text("Wire transfer (EU):")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    Text("Name : Quentin Devillers")
+                    Text("Name: Quentin Devillers")
                         .font(.caption)
-                    Text("IBAN : DE35100110012624820251")
+                    Text("IBAN: DE35100110012624820251")
                         .font(.system(.caption, design: .monospaced))
                     Text("BIC : NTSBDEB1XXX")
                         .font(.system(.caption, design: .monospaced))

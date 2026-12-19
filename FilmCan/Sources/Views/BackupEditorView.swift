@@ -24,8 +24,6 @@ struct BackupEditorView: View {
     @State var optionsAvailableWidth: CGFloat = 0
     @State var showSpaceWarning = false
     @State var spaceWarningMessage = ""
-    @State var showDeleteWarning = false
-    @State var deleteWarningMessage = ""
     @State var showDuplicateNameWarning = false
     @State var duplicateNameWarningMessage = ""
     @State var showEarlierCopyWarning = false
@@ -215,14 +213,6 @@ struct BackupEditorView: View {
             }
         } message: {
             Text(spaceWarningMessage)
-        }
-        .alert(UIStrings.Alerts.deleteTitle, isPresented: $showDeleteWarning) {
-            Button(UIStrings.Alerts.deleteCancel, role: .cancel) {}
-            Button(UIStrings.Alerts.deleteConfirm, role: .destructive) {
-                startTransfer(confirmedDelete: true)
-            }
-        } message: {
-            Text(deleteWarningMessage)
         }
         .alert("Sources with the same name", isPresented: $showDuplicateNameWarning) {
             Button("Cancel", role: .cancel) {}
