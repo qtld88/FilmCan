@@ -158,7 +158,7 @@ struct DestinationListView: View {
                     .foregroundColor(FilmCanTheme.textSecondary)
             }
             
-            Button("Browse Folders...") {
+            Button("Browse Folders…") {
                 addDestination()
             }
             .buttonStyle(.borderedProminent)

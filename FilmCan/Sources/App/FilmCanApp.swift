@@ -25,7 +25,7 @@ struct FilmCanApp: App {
             }
 
             CommandGroup(replacing: .newItem) {
-                Button("New Backup") {
+                Button("New Movie…") {
                     NotificationCenter.default.post(name: .filmCanNewMovie, object: nil)
                 }
                 .keyboardShortcut("n", modifiers: .command)

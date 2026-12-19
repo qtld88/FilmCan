@@ -6,14 +6,6 @@ enum UIStrings {
         static let insufficientSpaceTitle = "Insufficient Space"
         static let insufficientSpaceCancel = "Cancel"
         static let insufficientSpaceContinue = "Continue Anyway"
-        static let deleteTitle = "Delete Files Not In Source"
-        static let deleteCancel = "Cancel"
-        static let deleteConfirm = "Delete and Run"
-        static let deleteMessage = """
-        This option removes any files in the destination that are not present in the source. It can permanently delete files if the destination contains extra data or if the wrong folder is selected.
-
-        Are you sure you want to continue?
-        """
     }
 
     enum DuplicatePrompt {
@@ -41,7 +33,7 @@ enum UIStrings {
     enum FolderPicker {
         static let title = "Select Folder"
         static let pathPlaceholder = "Path"
-        static let chooseButton = "Choose..."
+        static let chooseButton = "Choose…"
         static let cancel = "Cancel"
         static let select = "Select"
     }

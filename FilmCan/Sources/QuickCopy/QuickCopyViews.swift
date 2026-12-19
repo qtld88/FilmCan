@@ -289,7 +289,7 @@ struct QuickCopySetupView: View {
             Button("Copy into \"\(session.form.suggestedRollName(for: item))\"") {
                 session.form.acceptGenericWarning()
             }
-            Button("Continue anyway", role: .cancel) { session.form.dismissGenericWarning() }
+            Button("Continue Anyway", role: .cancel) { session.form.dismissGenericWarning() }
         } message: { _ in
             Text("Copying the contents puts every card's files in the same folder. If you copy several cards, their files will mix (C0001.MP4 exists on each card).")
         }
@@ -363,7 +363,7 @@ struct QuickCopySetupView: View {
             .help("A movie loads its folder settings and files this copy under it in history and the catalog. A change made here is for this copy only.")
             if let chips = session.form.presetChips {
                 QCChipFlow(chips: chips).help(session.form.presetChipsHelp ?? "")
-                Button("Edit in FilmCan…") { QuickCopyCoordinator.shared.showMainWindow() }
+                Button("Edit in FilmCan") { QuickCopyCoordinator.shared.showMainWindow() }
                     .buttonStyle(.link)
             } else {
                 QCSettingRow(label: "Verification") {

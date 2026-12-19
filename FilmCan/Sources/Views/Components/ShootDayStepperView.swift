@@ -15,7 +15,7 @@ struct ShootDayStepperView: View {
                 .foregroundColor(isEnabled ? FilmCanTheme.textPrimary : FilmCanTheme.textTertiary)
                 .lineLimit(1)
                 .frame(minWidth: 48)
-                .help("Shoot day used in the folder names. Type any value in Options › Source.")
+                .help("Shoot day used in the folder names. Type any value in Movie settings › Source.")
             arrow("chevron.right", delta: 1, enabled: ShootDayStepper.canStepForward(day), help: "Next shoot day")
         }
         .padding(.horizontal, 6)
