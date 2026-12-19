@@ -59,7 +59,8 @@ struct BasicOptionsView: View {
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(SettingsWording.verification(viewModel.verificationMode))
+                        Text(viewModel.verificationMode.displayName)
+                            .lineLimit(1)
                         Image(systemName: "chevron.down").font(.caption)
                     }
                     .padding(.vertical, 6)
