@@ -118,12 +118,12 @@ struct SourceOptionsView: View {
             optionsRow(
                 icon: "calendar",
                 iconColor: FilmCanTheme.textSecondary,
-                title: "Copy only today's folder from sound cards",
+                title: "Copy only today's sound folder",
                 subtitle: "",
                 isOn: $viewModel.soundDayFolderAutoDetect,
                 textWidth: OptionsLayout.basicTextWidth,
                 info: InfoPopoverContent(
-                    title: "Copy only today's folder from sound cards",
+                    title: "Copy only today's sound folder",
                     description: "Sound cards are often never wiped and keep each day in a dated folder. When a sound card or sound folder is detected, FilmCan looks up to 3 levels down for a dated folder (26Y11M09, 20261109, 2026-11-09, 261109) and adds the folder of the day instead of the whole card.",
                     pros: [
                         "Earlier days are not copied again",
@@ -347,7 +347,7 @@ private struct CardsAndRollsSection: View {
             optionsRow(
                 icon: "sdcard",
                 iconColor: FilmCanTheme.textSecondary,
-                title: "Detect camera and sound cards automatically",
+                title: "Detect cards automatically",
                 subtitle: "",
                 isOn: $viewModel.cardAutoDetectEnabled,
                 textWidth: OptionsLayout.basicTextWidth,

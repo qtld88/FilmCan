@@ -45,6 +45,8 @@ struct TransferHistoryView: View {
                                 .foregroundColor(FilmCanTheme.textSecondary)
                         }
                         .buttonStyle(.borderless)
+                        .help("Clear search")
+                        .accessibilityLabel("Clear search")
                     }
                     Menu {
                         ForEach(HistoryStatusFilter.allCases) { option in
@@ -401,7 +403,9 @@ struct TransferHistoryView: View {
         if appState.storage.transferHistory.isEmpty {
             return "No transfers yet"
         }
-        return "No matches"
+        return baseHistoryEntries.isEmpty
+            ? "No backup of this movie yet. Press Run Now to make the first one."
+            : "Nothing matches the search or filters."
     }
 
     private var canClearHistory: Bool {

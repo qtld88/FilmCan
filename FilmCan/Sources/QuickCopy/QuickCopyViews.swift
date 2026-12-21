@@ -261,6 +261,7 @@ struct QuickCopySetupView: View {
                                         onEjected: { session.removeEjectedVolume(containing: item.path) },
                                         onError: session.showEjectError)
                             Button { session.removeSource(item.path) } label: { Image(systemName: "xmark") }
+                                .accessibilityLabel("Remove source")
                                 .buttonStyle(.plain).foregroundColor(FilmCanTheme.textSecondary)
                                 .help("Remove source")
                         }
@@ -320,6 +321,7 @@ struct QuickCopySetupView: View {
                                 onEjected: { session.removeEjectedVolume(containing: path) },
                                 onError: session.showEjectError)
                     Button { session.removeDestination(path) } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("Remove destination")
                         .buttonStyle(.plain).foregroundColor(FilmCanTheme.textSecondary)
                         .help("Remove destination")
                 }

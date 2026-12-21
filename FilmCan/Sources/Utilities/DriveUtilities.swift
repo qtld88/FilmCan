@@ -41,7 +41,7 @@ enum DriveUtilities {
         let fileSystemType = values?.allValues[volumeFileSystemTypeKey] as? String
         
         let id = values?.volumeUUIDString ?? volumeRootPath(for: path) ?? values?.volumeName ?? path
-        let name = values?.volumeName ?? "Drive"
+        let name = values?.volumeName ?? unmountedVolumeName(for: path) ?? "Drive"
         let isExternal = (values?.volumeIsInternal == false) || (values?.volumeIsRemovable == true)
         let isRoot = isDriveRoot(path: path, volumeName: values?.volumeName)
         return Summary(
@@ -55,6 +55,13 @@ enum DriveUtilities {
         )
     }
     
+    /// "BACKUP1" for "/Volumes/BACKUP1/…": keeps the name of a drive that was unplugged.
+    static func unmountedVolumeName(for path: String) -> String? {
+        let parts = (path as NSString).standardizingPath.split(separator: "/", maxSplits: 2)
+        guard parts.count >= 2, parts[0] == "Volumes" else { return nil }
+        return String(parts[1])
+    }
+
     static func driveId(for path: String) -> String {
         summary(for: path).id
     }

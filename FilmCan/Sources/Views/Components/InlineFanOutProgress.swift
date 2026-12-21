@@ -134,6 +134,20 @@ struct InlineFanOutProgress: View {
                     }
                 }
             }
+            if case .failed(let reason) = progress.status, reason != .userCancel {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let nextStep = reason.nextStep {
+                        Text(nextStep)
+                            .font(FCType.metaStrong)
+                            .foregroundColor(FilmCanTheme.textPrimary)
+                    }
+                    Text(reason.displayMessage)
+                        .font(FCType.meta)
+                        .foregroundColor(FilmCanTheme.textSecondary)
+                        .textSelection(.enabled)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
             if progress.filesSkipped > 0 {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.uturn.forward")
@@ -194,7 +208,7 @@ struct InlineFanOutProgress: View {
                     .foregroundColor(FilmCanTheme.textSecondary)
             }
         case .failed(let reason):
-            badge(icon: "exclamationmark.triangle.fill", text: reason.displayMessage, color: FilmCanTheme.dangerText)
+            badge(icon: "exclamationmark.triangle.fill", text: reason == .userCancel ? "Stopped" : "Failed", color: FilmCanTheme.dangerText)
         case .active:
             EmptyView()
         }
