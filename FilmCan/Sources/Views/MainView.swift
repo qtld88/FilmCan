@@ -3,6 +3,8 @@ import AppKit
 
 extension Notification.Name {
     static let filmCanShowCatalogPane = Notification.Name("filmCanShowCatalogPane")
+    static let filmCanToggleMovieSettings = Notification.Name("filmCanToggleMovieSettings")
+    static let filmCanToggleHistory = Notification.Name("filmCanToggleHistory")
 }
 
 struct MainView: View {
@@ -96,6 +98,17 @@ struct MainView: View {
             .sheet(isPresented: $showNewMovieChoice) {
                 NewMovieChoice(appState: appState) { showNewMovieChoice = false }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .filmCanToggleMovieSettings)) { _ in
+                guard MainWindowTarget.shouldHandle(in: hostWindow), selectedConfig != nil else { return }
+                toggleMovieSettings()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .filmCanToggleHistory)) { _ in
+                guard MainWindowTarget.shouldHandle(in: hostWindow) else { return }
+                togglePane(.history)
+            }
+            .focusedSceneValue(\.mainWindowMenuState, MainWindowMenuState(
+                hasMovie: selectedConfig != nil,
+                isRunning: selectedConfig.map { transferViewModel.isTransferActive(for: $0.id) } ?? false))
             .onReceive(NotificationCenter.default.publisher(for: .filmCanShowCatalogPane)) { _ in
                 guard MainWindowTarget.shouldHandle(in: hostWindow), rightPane != .catalog else { return }
                 withAnimation(.easeInOut(duration: 0.2)) { rightPane = .catalog }
@@ -133,7 +146,7 @@ struct MainView: View {
     private var baseContent: some View {
         mainContent
             .background(FilmCanTheme.backgroundGradient)
-            .background(WindowTitleSetter(title: ""))
+            .background(WindowTitleSetter(title: windowTitle))
     }
 
     private var insetContent: some View {
@@ -474,6 +487,12 @@ struct MainView: View {
 
     private var currentTourStep: QuickTourStep {
         QuickTourStep.defaultSteps[min(max(quickTourIndex, 0), QuickTourStep.defaultSteps.count - 1)]
+    }
+
+    /// Hidden in the title bar; names the window in the Window menu and Mission Control.
+    private var windowTitle: String {
+        let name = selectedConfig?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? "FilmCan" : name
     }
 
     private var selectedConfig: BackupConfiguration? {
