@@ -207,8 +207,8 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | L9 | Run the quick tour. | The former "Options Tabs" step highlights the sliders icon. | ☐ |
 | L10 | Open Settings (Cmd+,). | A sidebar with General, Appearance, Notifications, Recognition, Shortcuts, About; the window title is the page name. Reopen Settings: the last page is selected. | ☐ |
 | L11 | Read the labels in Copy & Verify, Destinations and Logs & Reports. | "Paranoid (re-reads card and drives)", "If a file already exists", "Checksum list format", "Folder layout", "Rename files", "Custom date in names". | ☐ |
-| L13 | Start a backup, look at the Run Now button, then double-click Run Now on another run. | It becomes "Stop Backup" ("Stop Backups" with several destinations). The double-click never stops the run: Stop answers after 1.5 s. A click on it then stops cleanly and shows "Stopping…". | ☐ |
-| L12 | Run a backup; open its log and history entry. | Same wording as before in logs and history (only the settings labels changed). | ☐ |
+| L13 | Double-click Run Now. | It becomes "Stop Backup" ("Stop Backups" with several destinations). The double-click never stops the run: Stop answers after 1.5 s. A click on it then stops cleanly and shows "Stopping…". | ☐ |
+| L12 | Run a backup; open its log and history entry. | They say "backup", "checksum list" and "checksum mismatch"; the word "hash" does not appear in a message. | ☐ |
 
 ### Folder layout gate (run when the folder editor or the folder preview changed)
 

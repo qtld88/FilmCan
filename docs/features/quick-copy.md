@@ -28,7 +28,7 @@ The window is about 900 pt wide and has two columns: **Copy From** and **Setting
 - **Movie** (in **Settings**): pick one of your movies (the tabs of the main window) or **No movie**. With a movie, the copy appears in that movie's History tab and under its name in the Catalog, and the window loads the movie's own folder settings, project and day, and adds its mounted cards (its own sources and the drives its auto-detect rules match) and its destinations next to the card you opened Quick Copy on. The options of the movie show as chips (for example *Paranoid check*, *Skip existing files*, *Whole folder* or *Contents only*, *ASC MHL*; hover them for details); a movie set to *Ask each time* runs as *Skip*. A change made in this window (folder or contents, Camera/Sound folder name, date) is for this copy only and is never written to the movie. Without a movie, the Catalog files the copy under the typed project, or under *Quick Copy*. The movie's **PDF report with thumbnails** switch applies too: with it on, Quick Copy writes the PDF report next to the log; without a movie, no PDF is written. While the window is open, the list follows your drives: a card plugged in is added, an unplugged one leaves. One you remove with **x** stays out until you plug it in again. A destination that is unplugged stays listed as **Not connected**: **Run** copies to the other drives and an orange line says so. **Run** is blocked only when no destination is connected. A drive that already holds FilmCan backups is not taken for a card; add it with **Add source** if you do want to copy it.
 - With **No movie**, the basic options are:
   - **Verification**: Fast (default), Paranoid or Off.
-  - **If file exists**: Skip (default), Overwrite, Add counter or Verify using hash list.
+  - **If file exists**: Skip (default), Overwrite, Add counter or Ask each time.
   - **Copy**: the folder (default) or its contents only.
   - **Organization**: None, Date only, or Project + day.
 - **Organization** section (when organized): **Project** and **Day** (Day is optional), then a live preview of the folders that will be created, always fully expanded, new ones highlighted. One **Folders on every drive** tree is shown when all destinations get the same folders, otherwise one tree per drive. The top folder and the Camera/Sound folder (`Camera_Media`, `Sound_Media`) have a pencil: click it to rename that folder in place for this copy; the arrow restores the movie's name.
@@ -122,7 +122,7 @@ La fenêtre fait environ 900 pt de large sur deux colonnes : **Copy From** et **
 - Les présets n'existent plus : choisissez un film (ses réglages de dossiers se chargent) ou **No movie** (options de base). Un changement fait ici ne vaut que pour cette copie.
 - Avec **None**, les options de base sont :
   - **Verification** : Fast (par défaut), Paranoid ou Off.
-  - **If file exists** : Skip (par défaut), Overwrite, Add counter ou Verify using hash list.
+  - **If file exists** : Skip (par défaut), Overwrite, Add counter ou Ask each time.
   - **Copy** : le dossier (par défaut) ou son contenu seulement.
   - **Organization** : None, Date only ou Project + day.
 - Section **Organization** (si les dossiers sont organisés) : **Project** et **Day** (Day est facultatif), puis un aperçu en direct des dossiers qui seront créés, toujours entièrement dépliés, les nouveaux étant mis en évidence. Un seul arbre **Folders on every drive** s'affiche quand toutes les destinations reçoivent les mêmes dossiers, sinon un arbre par disque. Le dossier du haut et le dossier Camera/Sound (`Camera_Media`, `Sound_Media`) ont un crayon : cliquez dessus pour renommer ce dossier sur place pour cette copie ; la flèche rétablit le nom du preset.
@@ -216,7 +216,7 @@ Das Fenster ist etwa 900 pt breit und hat zwei Spalten: **Copy From** und **Sett
 - Voreinstellungen gibt es nicht mehr: Wählen Sie einen Film (seine Ordnereinstellungen werden geladen) oder **No movie** (Basisoptionen). Eine Änderung hier gilt nur für diese Kopie.
 - Mit **None** gelten die Grundoptionen:
   - **Verification**: Fast (Standard), Paranoid oder Off.
-  - **If file exists**: Skip (Standard), Overwrite, Add counter oder Verify using hash list.
+  - **If file exists**: Skip (Standard), Overwrite, Add counter oder Ask each time.
   - **Copy**: der Ordner (Standard) oder nur sein Inhalt.
   - **Organization**: None, Date only oder Project + day.
 - Abschnitt **Organization** (bei organisierten Ordnern): **Project** und **Day** (Day ist optional), dann eine Live-Vorschau der Ordner, die angelegt werden, immer vollständig aufgeklappt, neue hervorgehoben. Ein einziger Baum **Folders on every drive** erscheint, wenn alle Ziele dieselben Ordner erhalten, sonst ein Baum pro Laufwerk. Der oberste Ordner und der Camera/Sound-Ordner (`Camera_Media`, `Sound_Media`) haben einen Stift: Ein Klick benennt den Ordner direkt für diese Kopie um; der Pfeil stellt den Namen des Presets wieder her.
@@ -310,7 +310,7 @@ La ventana mide unos 900 pt de ancho y tiene dos columnas: **Copy From** y **Set
 - Los preajustes ya no existen: elija una película (se cargan sus ajustes de carpetas) o **No movie** (opciones básicas). Un cambio hecho aquí solo vale para esta copia.
 - Con **None**, las opciones básicas son:
   - **Verification**: Fast (por defecto), Paranoid u Off.
-  - **If file exists**: Skip (por defecto), Overwrite, Add counter o Verify using hash list.
+  - **If file exists**: Skip (por defecto), Overwrite, Add counter o Ask each time.
   - **Copy**: la carpeta (por defecto) o solo su contenido.
   - **Organization**: None, Date only o Project + day.
 - Sección **Organization** (cuando se organiza): **Project** y **Day** (Day es opcional), luego una vista previa en directo de las carpetas que se crearán, siempre desplegadas por completo, con las nuevas resaltadas. Se muestra un solo árbol **Folders on every drive** cuando todos los destinos reciben las mismas carpetas; si no, un árbol por unidad. La carpeta superior y la carpeta Camera/Sound (`Camera_Media`, `Sound_Media`) tienen un lápiz: haga clic para renombrarla en el sitio para esta copia; la flecha restaura el nombre del preset.

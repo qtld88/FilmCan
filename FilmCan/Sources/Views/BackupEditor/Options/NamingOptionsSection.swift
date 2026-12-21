@@ -20,7 +20,7 @@ struct NamingOptionsSection: View {
         }
     }
 
-    // MARK: Shoot metadata
+    // MARK: Naming fields
 
     private func shows(_ token: String) -> Bool {
         model.isNetflixPresetSelected || model.activeTemplatesContain(token)
