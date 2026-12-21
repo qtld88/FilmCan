@@ -31,6 +31,12 @@ extension DestProgress {
         return Swift.min(1, Swift.max(0, Double(done) / Double(total)))
     }
 
+    /// The finished run put exactly this selection on the drive. The size must match, so
+    /// adding or swapping a card brings back "to copy" and the free-space check.
+    func holdsBackup(of requiredBytes: Int64) -> Bool {
+        status == .complete && requiredBytes > 0 && bytesTotal == requiredBytes
+    }
+
     var isVerifyOnly: Bool {
         bytesTotal > 0
             && bytesCompleted >= bytesTotal

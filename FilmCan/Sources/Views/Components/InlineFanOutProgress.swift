@@ -85,18 +85,24 @@ struct InlineFanOutProgress: View {
     }
 
     /// This destination already has every file (nothing to copy this run).
-    private var isFullyUpToDate: Bool {
+    private var isFullyUpToDate: Bool { Self.isFullyUpToDate(progress) }
+
+    private static func isFullyUpToDate(_ progress: DestProgress) -> Bool {
         progress.filesSkipped > 0 && progress.filesTotal > 0
             && progress.filesSkipped >= progress.filesTotal
     }
 
     /// Resume indication. A fully-up-to-date destination has nothing to copy;
     /// otherwise some files are skipped and the rest are copying.
-    private var skipText: String {
+    static func skipText(for progress: DestProgress, multiDestination: Bool) -> String {
         let n = progress.filesSkipped
         let unit = n == 1 ? "file" : "files"
-        if isFullyUpToDate {
+        if isFullyUpToDate(progress) {
             return "Already backed up — \(n) \(unit) here, nothing to copy"
+        }
+        switch progress.status {
+        case .complete, .failed: return "\(n) \(unit) already here before this run"
+        case .pending, .preparing, .active: break
         }
         // While this destination is still waiting for its first needed file (no
         // current file yet), explain why; once it's actively copying, drop the note.
@@ -153,7 +159,7 @@ struct InlineFanOutProgress: View {
                     Image(systemName: "arrow.uturn.forward")
                         .font(FCType.metaStrong)
                         .foregroundColor(FilmCanTheme.textTertiary)
-                    Text(skipText)
+                    Text(Self.skipText(for: progress, multiDestination: multiDestination))
                         .font(FCType.metaStrong)
                         .foregroundColor(FilmCanTheme.textTertiary)
                 }
