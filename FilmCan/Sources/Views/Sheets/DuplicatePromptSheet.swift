@@ -37,6 +37,7 @@ struct DuplicatePromptSheet: View {
                 Text(prompt.sourcePath)
                     .font(FCType.meta)
                     .foregroundColor(FilmCanTheme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -49,6 +50,7 @@ struct DuplicatePromptSheet: View {
                 Text(prompt.destinationPath)
                     .font(FCType.meta)
                     .foregroundColor(FilmCanTheme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if prompt.conflictCount > 1 {
@@ -124,6 +126,7 @@ struct DuplicatePromptSheet: View {
         }
     }
 
+    /// No choice is highlighted: which one is safe depends on the files, so the user decides.
     private var duplicateActionButtonsPrefix: some View {
         Group {
             Button(UIStrings.DuplicatePrompt.skip) { onDecision(.skip, applyToAll, nil) }
@@ -138,7 +141,7 @@ struct DuplicatePromptSheet: View {
             .fixedSize(horizontal: true, vertical: false)
             .disabled(!prompt.canVerifyWithHashList)
             Button(UIStrings.DuplicatePrompt.overwrite) { onDecision(.overwrite, applyToAll, nil) }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
                 .fixedSize(horizontal: true, vertical: false)
         }
     }
