@@ -200,6 +200,8 @@ struct DestinationListView: View {
                                 .font(FCType.itemTitle)
                                 .foregroundColor(FilmCanTheme.textPrimary)
                                 .lineLimit(1)
+                                .truncationMode(.middle)
+                                .help(summary.name)
                             Spacer()
                             if summary.isConnected, let first = summary.paths.first?.path {
                                 EjectButton(path: first, onError: { ejectErrorMessage = $0 })

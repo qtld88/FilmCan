@@ -40,5 +40,6 @@ struct ShootDayStepperView: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .help(help)
+        .accessibilityLabel(help)
     }
 }

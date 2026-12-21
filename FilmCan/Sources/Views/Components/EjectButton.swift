@@ -34,6 +34,7 @@ struct EjectButton: View {
             .disabled(busy || isEjecting)
             .opacity(busy ? 0.35 : 1)
             .help(busy ? "Can't eject while a copy is using this drive" : "Eject drive")
+            .accessibilityLabel("Eject drive")
         }
     }
 }

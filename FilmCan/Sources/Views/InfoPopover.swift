@@ -44,6 +44,7 @@ struct InfoPopoverButton: View {
                 .foregroundColor(FilmCanTheme.textSecondary)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("About \(content.title)")
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             InfoPopoverBody(content: content)
                 .padding(12)

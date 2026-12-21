@@ -4,6 +4,7 @@ import AppKit
 extension Notification.Name {
     static let filmCanShowCatalogPane = Notification.Name("filmCanShowCatalogPane")
     static let filmCanToggleMovieSettings = Notification.Name("filmCanToggleMovieSettings")
+    static let filmCanStepMovie = Notification.Name("filmCanStepMovie")
     static let filmCanToggleHistory = Notification.Name("filmCanToggleHistory")
 }
 
@@ -102,13 +103,22 @@ struct MainView: View {
                 guard MainWindowTarget.shouldHandle(in: hostWindow), selectedConfig != nil else { return }
                 toggleMovieSettings()
             }
+            .onReceive(NotificationCenter.default.publisher(for: .filmCanStepMovie)) { note in
+                guard MainWindowTarget.shouldHandle(in: hostWindow), let delta = note.object as? Int,
+                      let id = MovieTabStep.target(from: appState.selectedConfigId,
+                                                   in: listViewModel.filteredConfigurations.map(\.id), by: delta),
+                      let config = listViewModel.filteredConfigurations.first(where: { $0.id == id }) else { return }
+                NSApp.keyWindow?.makeFirstResponder(nil)
+                appState.selectConfig(config)
+            }
             .onReceive(NotificationCenter.default.publisher(for: .filmCanToggleHistory)) { _ in
                 guard MainWindowTarget.shouldHandle(in: hostWindow) else { return }
                 togglePane(.history)
             }
             .focusedSceneValue(\.mainWindowMenuState, MainWindowMenuState(
                 hasMovie: selectedConfig != nil,
-                isRunning: selectedConfig.map { transferViewModel.isTransferActive(for: $0.id) } ?? false))
+                isRunning: selectedConfig.map { transferViewModel.isTransferActive(for: $0.id) } ?? false,
+                movieCount: listViewModel.filteredConfigurations.count))
             .onReceive(NotificationCenter.default.publisher(for: .filmCanShowCatalogPane)) { _ in
                 guard MainWindowTarget.shouldHandle(in: hostWindow), rightPane != .catalog else { return }
                 withAnimation(.easeInOut(duration: 0.2)) { rightPane = .catalog }

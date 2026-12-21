@@ -114,6 +114,18 @@ private struct SidePaneMenuItems: View {
 
     var body: some View {
         Divider()
+        Button("Show Previous Movie") {
+            NotificationCenter.default.post(name: .filmCanStepMovie, object: -1)
+        }
+        .keyboardShortcut("[", modifiers: [.command, .shift])
+        .disabled(!(state?.canStepMovie ?? false))
+
+        Button("Show Next Movie") {
+            NotificationCenter.default.post(name: .filmCanStepMovie, object: 1)
+        }
+        .keyboardShortcut("]", modifiers: [.command, .shift])
+        .disabled(!(state?.canStepMovie ?? false))
+
         Button("Movie Settings") {
             NotificationCenter.default.post(name: .filmCanToggleMovieSettings, object: nil)
         }
@@ -233,10 +245,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let alert = NSAlert()
         alert.messageText = "Quit FilmCan?"
-        alert.informativeText = "A transfer or verification is in progress. Quitting now will cancel it."
+        alert.informativeText = "A copy or verification is in progress. Quitting now stops it. Running the backup again picks up where it stopped."
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Quit and Cancel")
+        alert.addButton(withTitle: "Keep Copying")
+        alert.addButton(withTitle: "Stop and Quit")
 
         let response = alert.runModal()
         if response == .alertSecondButtonReturn {

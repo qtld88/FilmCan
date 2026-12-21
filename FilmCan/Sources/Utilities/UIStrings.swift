@@ -2,7 +2,7 @@ import Foundation
 
 enum UIStrings {
     enum Alerts {
-        static let validationTitle = "Validation Error"
+        static let validationTitle = "This backup can\u{2019}t start yet"
         static let insufficientSpaceTitle = "Insufficient Space"
         static let insufficientSpaceCancel = "Cancel"
         static let insufficientSpaceContinue = "Continue Anyway"
