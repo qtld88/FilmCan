@@ -11,8 +11,8 @@ struct CameraSoundSwitch: View {
         ZStack(alignment: .leading) {
             Capsule()
                 .fill(FilmCanTheme.textPrimary)
-                .frame(width: 22, height: 15)
-                .offset(x: kind == .camera ? 0 : 22)
+                .frame(width: 26, height: 20)
+                .offset(x: kind == .camera ? 0 : 26)
             HStack(spacing: 0) {
                 segment(.camera, icon: "video.fill")
                 segment(.sound, icon: "speaker.wave.2.fill")
@@ -32,7 +32,7 @@ struct CameraSoundSwitch: View {
             Image(systemName: icon)
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundColor(isOn ? FilmCanTheme.background : FilmCanTheme.textTertiary)
-                .frame(width: 22, height: 15)
+                .frame(width: 26, height: 20)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)

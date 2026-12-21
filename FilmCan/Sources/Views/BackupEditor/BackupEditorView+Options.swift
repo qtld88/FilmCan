@@ -335,13 +335,13 @@ extension BackupEditorView {
                     // A bare TextField takes all the free width and pushes the day
                     // stepper to the far right. Size it to its text instead, using a
                     // hidden copy of the name, so the stepper stays next to the title.
-                    Text(viewModel.name.isEmpty ? "Backup name" : viewModel.name)
+                    Text(viewModel.name.isEmpty ? "Movie name" : viewModel.name)
                         .font(FilmCanFont.title(24))
                         .lineLimit(1)
                         .padding(.trailing, 12)
                         .hidden()
                         .overlay(alignment: .leading) {
-                            TextField("Backup name", text: $viewModel.name)
+                            TextField("Movie name", text: $viewModel.name)
                                 .textFieldStyle(.plain)
                                 .focused($isNameFocused)
                                 .font(FilmCanFont.title(24))
@@ -353,7 +353,7 @@ extension BackupEditorView {
                                 }
                         }
                 } else {
-                    Text(viewModel.name.isEmpty ? "Untitled Backup" : viewModel.name)
+                    Text(viewModel.name.isEmpty ? "Untitled Movie" : viewModel.name)
                         .font(FilmCanFont.title(24))
                         .foregroundColor(viewModel.name.isEmpty ? FilmCanTheme.textTertiary : FilmCanTheme.textPrimary)
                         .textSelection(.disabled)
@@ -403,10 +403,13 @@ extension BackupEditorView {
                     Text(runSubtitle)
                         .font(FilmCanFont.body(10))
                         .opacity(0.75)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .buttonStyle(FCPrimaryButtonStyle())
+            .help(runSubtitle)
             .disabled(transferViewModel.isTransferActive(for: viewModel.config.id))
         }
         .frame(maxWidth: .infinity)

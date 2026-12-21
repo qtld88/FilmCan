@@ -12,9 +12,11 @@ struct BackupListView: View {
     @State private var draggingConfigId: UUID? = nil
     @State private var showNewMovieChoice = false
     @State private var deleteCandidate: BackupConfiguration? = nil
+    @State private var tabsWidth: CGFloat = .infinity
     
     var body: some View {
         HStack(spacing: 0) {
+            ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(viewModel.filteredConfigurations) { config in
@@ -72,29 +74,34 @@ struct BackupListView: View {
                                 draggingConfigId: $draggingConfigId
                             )
                         )
-                    }
-
-                    Button(action: {
-                        showNewMovieChoice = true
-                    }) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 11, weight: .bold))
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundColor(.black)
-                    .padding(4)
-                    .background(FilmCanTheme.brandYellow)
-                    .clipShape(Circle())
-                    .help("New movie")
-                    .tourAnchor("addBackup")
-                    .popover(isPresented: $showNewMovieChoice, arrowEdge: .bottom) {
-                        NewMovieChoice(appState: appState) { showNewMovieChoice = false }
+                        .id(config.id)
                     }
                 }
                 .padding(.vertical, 6)
-                .padding(.horizontal, 10)
-                .padding(.trailing, trailingInset)
+                .padding(.leading, 10)
+                .padding(.trailing, 6)
+                .background(GeometryReader { geo in
+                    Color.clear
+                        .onAppear { tabsWidth = geo.size.width }
+                        .onChange(of: geo.size.width) { tabsWidth = $0 }
+                })
             }
+            // Only as wide as the tabs, so "+" sits right after the last one, and
+            // stays in view when the tabs scroll.
+            .frame(maxWidth: tabsWidth)
+            .onAppear { if let id = appState.selectedConfigId { proxy.scrollTo(id) } }
+            .onChange(of: appState.selectedConfigId) { id in
+                guard let id else { return }
+                // Next runloop: a movie created just now has no tab to scroll to yet.
+                DispatchQueue.main.async {
+                    withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(id) }
+                }
+            }
+            }
+
+            newMovieButton
+                .padding(.leading, 4)
+                .padding(.trailing, 10 + trailingInset)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(FilmCanTheme.sidebar)
@@ -118,6 +125,26 @@ struct BackupListView: View {
             Button("Cancel", role: .cancel) { deleteCandidate = nil }
         } message: {
             Text("Its settings, folder layout and drive rules are removed. This cannot be undone. Files already copied stay on the drives.")
+        }
+    }
+
+    private var newMovieButton: some View {
+        Button(action: {
+            showNewMovieChoice = true
+        }) {
+            Image(systemName: "plus")
+                .font(.system(size: 11, weight: .bold))
+        }
+        .buttonStyle(.borderless)
+        .foregroundColor(.black)
+        .padding(4)
+        .background(FilmCanTheme.brandYellow)
+        .clipShape(Circle())
+        .help("New movie")
+        .accessibilityLabel("New movie")
+        .tourAnchor("addBackup")
+        .popover(isPresented: $showNewMovieChoice, arrowEdge: .bottom) {
+            NewMovieChoice(appState: appState) { showNewMovieChoice = false }
         }
     }
 
@@ -174,10 +201,11 @@ private struct MovieTabButton: View {
                     .frame(maxWidth: 160, alignment: .leading)
             }
 
-            if let statusColor {
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 6, height: 6)
+            if let status {
+                Image(systemName: status.icon)
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(status.color)
+                    .help(status.label)
             }
         }
         .padding(.horizontal, 10)
@@ -193,8 +221,11 @@ private struct MovieTabButton: View {
         .onTapGesture {
             onSelect()
         }
-        .accessibilityAddTraits(.isButton)
+        .accessibilityElement(children: isEditingTitle ? .contain : .ignore)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel(displayName)
+        .accessibilityValue(status?.label ?? "")
+        .accessibilityAction { onSelect() }
         .contextMenu {
             Button("Rename") { beginEditingTitle() }
             Button("Run Now") { onRun() }
@@ -262,12 +293,15 @@ private struct MovieTabButton: View {
         isSelected ? FilmCanTheme.textPrimary : FilmCanTheme.textSecondary
     }
 
-    private var statusColor: Color? {
+    /// Last run, told by a shape and a tooltip as well as a color.
+    private var status: (icon: String, color: Color, label: String)? {
         if isActiveTransfer {
-            return FilmCanTheme.brandGreen
+            return ("arrow.down.circle.fill", FilmCanTheme.brandGreen, "Copying")
         }
         guard let lastEntry else { return nil }
-        return lastEntry.success ? FilmCanTheme.brandGreen.opacity(0.8) : FilmCanTheme.brandRed
+        return lastEntry.success
+            ? ("checkmark", FilmCanTheme.brandGreen.opacity(0.8), "Last backup succeeded")
+            : ("exclamationmark.triangle.fill", FilmCanTheme.brandRed, "Last backup did not finish")
     }
 
     private var activeTransferProgress: Double {

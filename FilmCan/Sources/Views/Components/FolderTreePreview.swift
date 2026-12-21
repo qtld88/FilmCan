@@ -81,12 +81,14 @@ private struct FolderTreeRow: View {
                 }
                 .buttonStyle(.plain).foregroundColor(FilmCanTheme.textTertiary)
                 .help(editing.copyContents ? "Copy the whole folder instead" : "Copy only its contents instead")
+                .accessibilityLabel(editing.copyContents ? "Copy the whole folder instead" : "Copy only its contents instead")
                 if editing.copyModeEdited {
                     Button(action: editing.onResetCopyMode) {
                         Image(systemName: "arrow.uturn.backward").font(.system(size: 10))
                     }
                     .buttonStyle(.plain).foregroundColor(FilmCanTheme.textTertiary)
-                    .help("Back to the preset's choice")
+                    .help("Back to the movie's choice")
+                    .accessibilityLabel("Back to the movie's choice")
                 }
             } else {
                 Text(line.name).font(mono)
@@ -97,12 +99,14 @@ private struct FolderTreeRow: View {
                     }
                     .buttonStyle(.plain).foregroundColor(FilmCanTheme.textTertiary)
                     .help("Rename this folder")
+                    .accessibilityLabel("Rename this folder")
                     if editing.isEdited(line) {
                         Button { editing.onReset(line) } label: {
                             Image(systemName: "arrow.uturn.backward").font(.system(size: 10))
                         }
                         .buttonStyle(.plain).foregroundColor(FilmCanTheme.textTertiary)
-                        .help("Back to the preset's name")
+                        .help("Back to the movie's name")
+                        .accessibilityLabel("Back to the movie's name")
                     }
                 }
             }

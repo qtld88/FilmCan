@@ -16,7 +16,7 @@ extension BackupEditorView {
         startTransfer(skipNetflixValidation: true)
     }
 
-    func startTransfer(confirmedDelete: Bool = false, skipNetflixValidation: Bool = false,
+    func startTransfer(skipNetflixValidation: Bool = false,
                        skipDuplicateNameWarning: Bool = false,
                        skipEarlierCopyWarning: Bool = false) {
         // A pre-run check is still reading the cards: a second click must not start twice.

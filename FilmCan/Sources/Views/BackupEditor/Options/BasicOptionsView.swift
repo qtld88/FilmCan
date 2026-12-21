@@ -298,7 +298,7 @@ struct BasicOptionsView: View {
                             "Not a Netflix-conformant deliverable"])
             ],
             notes: ["Resume-skip and verification work the same either way.",
-                    "The Netflix Ingest preset always uses ASC MHL (this picker is locked)."]
+                    "Netflix Ingest always uses ASC MHL (this picker is locked)."]
         )
         HStack(spacing: OptionsLayout.spacing) {
             Image(systemName: "list.bullet.rectangle")

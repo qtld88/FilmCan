@@ -56,7 +56,7 @@ struct DestResultRow: View {
             }
 
             if !result.success, let onRetry {
-                Button("Retry", action: onRetry)
+                Button("Retry…", action: onRetry)
                     .buttonStyle(.bordered)
                     .controlSize(.small)
             }

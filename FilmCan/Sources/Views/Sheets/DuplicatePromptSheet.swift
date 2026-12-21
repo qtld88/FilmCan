@@ -173,7 +173,7 @@ struct DuplicatePromptSheet: View {
                 .foregroundColor(FilmCanTheme.textSecondary)
             HStack(spacing: 12) {
                 Spacer()
-                Button(UIStrings.Alerts.deleteCancel) { showCounterSheet = false }
+                Button("Cancel") { showCounterSheet = false }
                     .buttonStyle(.bordered)
                 Button(UIStrings.DuplicatePrompt.addCounter) {
                     let trimmed = counterTemplate.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -39,7 +39,7 @@ struct LogSettingsView: View {
                     "Use \"/\" to create subfolders.",
                     "Example folder: `Logs/{date}/{destinationDriveName}`.",
                     "Example file: `logs/transfer_{datetime}`.",
-                    "Netflix-approved layout: per-roll reports go in a Reports/ folder at the shoot-day root (YYYYMMDD_EP###_Day##_Unit/Reports/). The Netflix Ingest preset pre-fills this."
+                    "Netflix-approved layout: per-roll reports go in a Reports/ folder at the shoot-day root (YYYYMMDD_EP###_Day##_Unit/Reports/). Netflix Ingest pre-fills this."
                 ]
             )
 
@@ -112,12 +112,12 @@ struct LogSettingsView: View {
                             .frame(width: iconWidth + 12, height: 1)
                         Color.clear
                             .frame(width: 140, height: 1)
-                        TextField("Select log folder...", text: $customLogPath)
+                        TextField("Select log folder…", text: $customLogPath)
                             .textFieldStyle(.roundedBorder)
                             .onDrop(of: [.text], isTargeted: nil) { providers in
                                 handleTokenDrop(providers: providers, into: $customLogPath)
                             }
-                        Button("Browse...") {
+                        Button("Browse…") {
                             selectLogFolder()
                         }
                     }

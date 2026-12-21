@@ -319,7 +319,7 @@ struct DestinationsOptionsView: View {
                 }
                 .padding(.bottom, 16)
             } else {
-                Text("Select a preset to edit destination organization settings.")
+                Text("This movie has no folder settings yet.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
