@@ -100,6 +100,7 @@ struct BackupListView: View {
             }
 
             newMovieButton
+                .padding(.leading, 4)
                 .padding(.trailing, 10 + trailingInset)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
