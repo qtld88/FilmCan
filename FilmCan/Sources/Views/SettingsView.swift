@@ -473,7 +473,7 @@ struct PushSettingsView: View {
             Section("Webhook") {
                 Toggle("Send webhook notifications", isOn: $webhookEnabled)
                     .tint(FilmCanTheme.toggleTint)
-                TextField("Webhook URL :", text: $webhookURL)
+                TextField("Webhook URL", text: $webhookURL)
                     .textFieldStyle(.roundedBorder)
                     .disabled(!webhookEnabled)
                 Text("Custom headers (one per line)")
@@ -513,7 +513,7 @@ struct PushSettingsView: View {
 
     private var tokenList: [(token: String, description: String)] {
         [
-            ("{movie}", "Backup name."),
+            ("{movie}", "Movie name."),
             ("{source}", "First source name."),
             ("{destination}", "First destination name."),
             ("{sources}", "Quoted list of sources."),
@@ -597,7 +597,7 @@ struct HistorySettingsView: View {
                 HStack {
                     Text("Movies & History")
                     Spacer()
-                    Button("Export") {
+                    Button("Export…") {
                         let movies = storage.configurations
                         guard !movies.isEmpty else {
                             importErrorMessage = "No movies available to export."
@@ -606,7 +606,7 @@ struct HistorySettingsView: View {
                         historyExportSelection = Set(movies.map(\.id))
                         showHistoryExportPicker = true
                     }
-                    Button("Import") {
+                    Button("Import…") {
                         showHistoryImport = true
                     }
                 }
@@ -766,7 +766,7 @@ private struct MovieSelectionSheet: View {
 
     private func movieDisplayName(_ movie: BackupConfiguration) -> String {
         let name = movie.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "Untitled Backup" : name
+        return name.isEmpty ? "Untitled Movie" : name
     }
 }
 
@@ -774,10 +774,14 @@ struct HotkeysSettingsView: View {
     var body: some View {
         Form {
             Section("Hotkeys") {
-                HotkeyRow(title: "Start backup (Run Now)", shortcut: "⌘B")
-                HotkeyRow(title: "Add a source", shortcut: "⇧⌘O")
-                HotkeyRow(title: "Add a destination", shortcut: "⌥⌘O")
-                HotkeyRow(title: "Refresh drives", shortcut: "⌘R")
+                HotkeyRow(title: "Start Backup (Run Now)", shortcut: "⌘B")
+                HotkeyRow(title: "Add Source…", shortcut: "⇧⌘O")
+                HotkeyRow(title: "Add Destination…", shortcut: "⌥⌘O")
+                HotkeyRow(title: "Refresh Drives", shortcut: "⌘R")
+                HotkeyRow(title: "Movie Settings", shortcut: "⇧⌘M")
+                HotkeyRow(title: "History", shortcut: "⌘Y")
+                HotkeyRow(title: "Show Previous Movie", shortcut: "⇧⌘[")
+                HotkeyRow(title: "Show Next Movie", shortcut: "⇧⌘]")
             }
         }
         .formStyle(.grouped)
@@ -845,13 +849,13 @@ struct AboutView: View {
                     Text("Wire transfer (EU):")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    Text("Name : Quentin Devillers")
+                    Text("Name: Quentin Devillers")
                         .font(.caption)
-                    Text("IBAN : DE35100110012624820251")
+                    Text("IBAN: DE35100110012624820251")
                         .font(.system(.caption, design: .monospaced))
-                    Text("BIC : NTSBDEB1XXX")
+                    Text("BIC: NTSBDEB1XXX")
                         .font(.system(.caption, design: .monospaced))
-                    Text("Communication : FilmCan tips")
+                    Text("Communication: FilmCan tips")
                         .font(.caption)
                 }
                 .frame(maxWidth: 360, alignment: .center)
@@ -860,16 +864,17 @@ struct AboutView: View {
                 .background(Color(nsColor: .textBackgroundColor))
                 .cornerRadius(8)
 
-                ScrollView(.horizontal, showsIndicators: false) {
+                VStack(spacing: 8) {
                     HStack(spacing: 8) {
                         donationButton(title: "Liberapay", url: "https://liberapay.com/FilmCan")
                         donationButton(title: "PayPal", url: "https://www.paypal.com/donate/?hosted_button_id=W5LXAQ8ENHUQN")
                         donationButton(title: "Buy Me a Coffee", url: "https://buymeacoffee.com/filmcan")
+                    }
+                    HStack(spacing: 8) {
                         donationButton(title: "Ko-fi", url: "https://ko-fi.com/filmcan")
                         donationButton(title: "Tipeee", url: "https://en.tipeee.com/filmcan")
                         donationButton(title: "GitHub Sponsors", url: "https://github.com/sponsors/qtld88")
                     }
-                    .padding(.bottom, 2)
                 }
             }
             .padding(.top, 30)

@@ -157,7 +157,7 @@ struct CatalogView: View {
                         .foregroundColor(FilmCanTheme.textPrimary)
                     Text(roll.files.isEmpty
                          ? "Files not indexed · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))"
-                         : "\(roll.files.count) files · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))")
+                         : "\(roll.files.count) file\(roll.files.count == 1 ? "" : "s") · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))")
                         .font(FCType.metaStrong)
                         .foregroundColor(FilmCanTheme.textTertiary)
                 }
@@ -181,7 +181,7 @@ struct CatalogView: View {
     }
 
     private func chipsAndBadge(_ copies: [CatalogCopy], coverage: CatalogCoverage?, onReveal: @escaping (CatalogCopy) -> Void) -> some View {
-        HStack(spacing: 6) {
+        TokenFlowLayout(spacing: 6) {
             driveChips(copies, onReveal: onReveal)
             if let coverage { coverageBadge(coverage) }
         }
@@ -258,8 +258,7 @@ struct CatalogView: View {
 
     /// One chip per distinct drive; a connected chip reveals the item on that drive.
     private func driveChips(_ copies: [CatalogCopy], onReveal: @escaping (CatalogCopy) -> Void) -> some View {
-        HStack(spacing: 6) {
-            ForEach(distinctDrives(copies), id: \.driveKey) { copy in
+        ForEach(distinctDrives(copies), id: \.driveKey) { copy in
                 let connected = isMounted(copy)
                 Button { onReveal(copy) } label: {
                 HStack(spacing: 4) {
@@ -269,6 +268,8 @@ struct CatalogView: View {
                         .frame(width: 7, height: 7)
                     Text(copy.destVolumeName)
                         .font(FCType.metaStrong)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                         .foregroundColor(FilmCanTheme.textPrimary)
                 }
                 .padding(.horizontal, 7)
@@ -281,7 +282,6 @@ struct CatalogView: View {
                 .disabled(!connected)
                 .help(connected ? "Reveal on \(copy.destVolumeName)" : "\(copy.destVolumeName) not connected")
                 .accessibilityLabel(connected ? "Reveal on \(copy.destVolumeName)" : "\(copy.destVolumeName), not connected")
-            }
         }
     }
 
@@ -295,6 +295,7 @@ struct CatalogView: View {
         }()
         return Text(text)
             .font(FCType.metaStrong)
+            .lineLimit(1)
             .foregroundColor(color)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)

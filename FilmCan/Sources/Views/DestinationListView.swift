@@ -158,7 +158,7 @@ struct DestinationListView: View {
                     .foregroundColor(FilmCanTheme.textSecondary)
             }
             
-            Button("Browse Folders...") {
+            Button("Browse Folders…") {
                 addDestination()
             }
             .buttonStyle(.borderedProminent)
@@ -200,6 +200,8 @@ struct DestinationListView: View {
                                 .font(FCType.itemTitle)
                                 .foregroundColor(FilmCanTheme.textPrimary)
                                 .lineLimit(1)
+                                .truncationMode(.middle)
+                                .help(summary.name)
                             Spacer()
                             if summary.isConnected, let first = summary.paths.first?.path {
                                 EjectButton(path: first, onError: { ejectErrorMessage = $0 })
@@ -766,7 +768,14 @@ struct DestinationListView: View {
 
     private func fulfilledDestinationsForCurrentConfig() -> Set<String> {
         var fulfilled = fulfilledDestinations
-        guard isActiveTransfer else { return fulfilled }
+        guard isActiveTransfer else {
+            if transferViewModel.activeConfigId == configId {
+                for row in progress.perDestProgress where row.holdsBackup(of: requiredBytes) {
+                    fulfilled.insert(row.id)
+                }
+            }
+            return fulfilled
+        }
         for result in transferViewModel.results where result.success {
             fulfilled.insert(result.destination)
         }

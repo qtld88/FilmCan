@@ -38,7 +38,7 @@ struct NetflixValidationSheet: View {
             HStack {
                 Button("Cancel", role: .cancel, action: onCancel)
                 Spacer()
-                Button("Run anyway", action: onRunAnyway)
+                Button("Run Anyway", action: onRunAnyway)
                 Button("Auto-fix & run", action: onAutoFix)
                     .keyboardShortcut(.defaultAction)
             }

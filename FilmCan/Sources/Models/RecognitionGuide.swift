@@ -10,7 +10,7 @@ enum RecognitionGuide {
         "FilmCan reads the names of the folders and files a camera writes on its card. It never opens the clips.",
         "It looks at external drives only, in the first folder levels of each drive, and skips hidden files.",
         "A drive with WAV files and no video is taken for a sound recorder.",
-        "When card detection is on for a movie, a recognised card is added to its Copy From. Nothing is copied until you start the backup.",
+        "When card detection is on for a movie, a recognized card is added to its Copy From. Nothing is copied until you start the backup.",
         "When you correct a card (right-click it in Copy From), FilmCan remembers your answer for that drive.",
         "Backup drives are never guessed: you choose them, or the movie's drive-name rules do."
     ]

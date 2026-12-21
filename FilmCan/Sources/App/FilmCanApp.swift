@@ -25,7 +25,7 @@ struct FilmCanApp: App {
             }
 
             CommandGroup(replacing: .newItem) {
-                Button("New Backup") {
+                Button("New Movie…") {
                     NotificationCenter.default.post(name: .filmCanNewMovie, object: nil)
                 }
                 .keyboardShortcut("n", modifiers: .command)
@@ -34,28 +34,12 @@ struct FilmCanApp: App {
             }
             
             CommandGroup(after: .newItem) {
-                Button("Start Backup (Run Now)") {
-                    NotificationCenter.default.post(name: .filmCanHotkeyRunNow, object: nil)
-                }
-                .keyboardShortcut("b", modifiers: .command)
-                
-                Button("Add Source…") {
-                    NotificationCenter.default.post(name: .filmCanHotkeyAddSource, object: nil)
-                }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
-                
-                Button("Add Destination…") {
-                    NotificationCenter.default.post(name: .filmCanHotkeyAddDestination, object: nil)
-                }
-                .keyboardShortcut("o", modifiers: [.command, .option])
-                
-                Button("Refresh Drives") {
-                    NotificationCenter.default.post(name: .filmCanHotkeyRefreshDrives, object: nil)
-                }
-                .keyboardShortcut("r", modifiers: .command)
+                BackupMenuItems()
             }
 
             CommandGroup(after: .windowArrangement) {
+                SidePaneMenuItems()
+
                 Button("Catalog") {
                     NotificationCenter.default.post(name: .filmCanShowCatalogPane, object: nil)
                 }
@@ -89,6 +73,70 @@ struct FilmCanApp: App {
             SettingsView()
                 .environmentObject(appState)
         }
+    }
+}
+
+/// File › Start Backup, Add Source…, Add Destination…, Refresh Drives: greyed out
+/// when the frontmost main window has no movie or that movie is copying.
+private struct BackupMenuItems: View {
+    @FocusedValue(\.mainWindowMenuState) private var state
+
+    var body: some View {
+        Button("Start Backup (Run Now)") {
+            NotificationCenter.default.post(name: .filmCanHotkeyRunNow, object: nil)
+        }
+        .keyboardShortcut("b", modifiers: .command)
+        .disabled(!(state?.canStartBackup ?? false))
+
+        Button("Add Source…") {
+            NotificationCenter.default.post(name: .filmCanHotkeyAddSource, object: nil)
+        }
+        .keyboardShortcut("o", modifiers: [.command, .shift])
+        .disabled(!(state?.canAddDrives ?? false))
+
+        Button("Add Destination…") {
+            NotificationCenter.default.post(name: .filmCanHotkeyAddDestination, object: nil)
+        }
+        .keyboardShortcut("o", modifiers: [.command, .option])
+        .disabled(!(state?.canAddDrives ?? false))
+
+        Button("Refresh Drives") {
+            NotificationCenter.default.post(name: .filmCanHotkeyRefreshDrives, object: nil)
+        }
+        .keyboardShortcut("r", modifiers: .command)
+        .disabled(state == nil)
+    }
+}
+
+/// Window › Movie Settings / History: the same panels as the buttons at the top right.
+private struct SidePaneMenuItems: View {
+    @FocusedValue(\.mainWindowMenuState) private var state
+
+    var body: some View {
+        Divider()
+        Button("Show Previous Movie") {
+            NotificationCenter.default.post(name: .filmCanStepMovie, object: -1)
+        }
+        .keyboardShortcut("[", modifiers: [.command, .shift])
+        .disabled(!(state?.canStepMovie ?? false))
+
+        Button("Show Next Movie") {
+            NotificationCenter.default.post(name: .filmCanStepMovie, object: 1)
+        }
+        .keyboardShortcut("]", modifiers: [.command, .shift])
+        .disabled(!(state?.canStepMovie ?? false))
+
+        Button("Movie Settings") {
+            NotificationCenter.default.post(name: .filmCanToggleMovieSettings, object: nil)
+        }
+        .keyboardShortcut("m", modifiers: [.command, .shift])
+        .disabled(!(state?.canShowMovieSettings ?? false))
+
+        Button("History") {
+            NotificationCenter.default.post(name: .filmCanToggleHistory, object: nil)
+        }
+        .keyboardShortcut("y", modifiers: .command)
+        .disabled(state == nil)
     }
 }
 
@@ -197,10 +245,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let alert = NSAlert()
         alert.messageText = "Quit FilmCan?"
-        alert.informativeText = "A transfer or verification is in progress. Quitting now will cancel it."
+        alert.informativeText = "A copy or verification is in progress. Quitting now stops it. Running the backup again picks up where it stopped."
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Quit and Cancel")
+        alert.addButton(withTitle: "Keep Copying")
+        alert.addButton(withTitle: "Stop and Quit")
 
         let response = alert.runModal()
         if response == .alertSecondButtonReturn {

@@ -32,4 +32,15 @@ enum DestFailureReason: Equatable {
         case .conflict: return "A different file with the same name is already there"
         }
     }
+
+    /// What to do next, shown under the failure on a drive card.
+    var nextStep: String? {
+        switch self {
+        case .timeout, .ioError: return "Check that the card and the drive are connected, then run again."
+        case .full: return "Free some space or pick another drive, then run again."
+        case .verify: return "Run again to copy the files that did not match."
+        case .sourceUnavailable: return "Reconnect the card, then run again."
+        case .conflict, .userCancel: return nil
+        }
+    }
 }

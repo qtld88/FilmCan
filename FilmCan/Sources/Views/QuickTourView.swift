@@ -278,7 +278,7 @@ extension QuickTourStep {
     static let defaultSteps: [QuickTourStep] = [
         QuickTourStep(
             title: "Create a Movie Tab",
-            message: "Click the plus button to add a new movie tab. Think of each can as one shooting or movie.",
+            message: "Click the plus button to add a new movie tab. Each tab is one movie, with its own settings.",
             targetId: "addBackup",
             placement: .bottom,
             requirement: .createdBackup,
@@ -294,7 +294,7 @@ extension QuickTourStep {
         ),
         QuickTourStep(
             title: "Copy From",
-            message: "Drop drives, folders, or files here. Drag to reorder the copy order.",
+            message: "Drop drives, folders, or files here. Drag to reorder them.",
             targetId: "sourcePanel",
             placement: .bottom,
             requirement: .hasSource
