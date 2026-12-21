@@ -65,20 +65,7 @@ struct DuplicatePromptSheet: View {
                 .tint(FilmCanTheme.toggleTint)
                 .controlSize(.small)
 
-            ViewThatFits {
-                HStack(spacing: 12) {
-                    duplicateActionButtons
-                }
-                VStack(alignment: .trailing, spacing: 8) {
-                    HStack(spacing: 12) {
-                        duplicateActionButtonsPrefix
-                    }
-                    HStack(spacing: 12) {
-                        duplicateActionButtonsSuffix
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
+            actionButtons
 
             if !prompt.canVerifyWithHashList && prompt.hashListMissing {
                 Text(UIStrings.DuplicatePrompt.noHashList)
@@ -87,7 +74,7 @@ struct DuplicatePromptSheet: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 420)
+        .frame(width: 600)
         .background(FilmCanTheme.background)
         .interactiveDismissDisabled(true)
         .sheet(isPresented: $showCounterSheet) {
@@ -119,46 +106,24 @@ struct DuplicatePromptSheet: View {
         }
     }
 
-    private var duplicateActionButtons: some View {
-        Group {
-            duplicateActionButtonsPrefix
-            duplicateActionButtonsSuffix
-        }
-    }
-
     /// No choice is highlighted: which one is safe depends on the files, so the user decides.
-    private var duplicateActionButtonsPrefix: some View {
-        Group {
+    /// Cancel Run stops the whole run, so it stands apart from the choices for this file.
+    private var actionButtons: some View {
+        HStack(spacing: 12) {
+            Button(UIStrings.DuplicatePrompt.cancelRun) { onCancel() }
+            Spacer(minLength: 24)
             Button(UIStrings.DuplicatePrompt.skip) { onDecision(.skip, applyToAll, nil) }
-                .buttonStyle(.bordered)
-                .fixedSize(horizontal: true, vertical: false)
-            Button {
-                onDecision(.verify, applyToAll, nil)
-            } label: {
-                Text(UIStrings.DuplicatePrompt.verifyHashList)
-            }
-            .buttonStyle(.bordered)
-            .fixedSize(horizontal: true, vertical: false)
-            .disabled(!prompt.canVerifyWithHashList)
-            Button(UIStrings.DuplicatePrompt.overwrite) { onDecision(.overwrite, applyToAll, nil) }
-                .buttonStyle(.bordered)
-                .fixedSize(horizontal: true, vertical: false)
-        }
-    }
-
-    private var duplicateActionButtonsSuffix: some View {
-        Group {
+            Button(UIStrings.DuplicatePrompt.verifyHashList) { onDecision(.verify, applyToAll, nil) }
+                .disabled(!prompt.canVerifyWithHashList)
             Button(UIStrings.DuplicatePrompt.addCounter) {
                 showCounterSheet = true
                 showCounterStyle = true
                 isCounterFocused = true
             }
-            .buttonStyle(.bordered)
-            .fixedSize(horizontal: true, vertical: false)
-            Button(UIStrings.DuplicatePrompt.cancelRun) { onCancel() }
-                .buttonStyle(.bordered)
-                .fixedSize(horizontal: true, vertical: false)
+            Button(UIStrings.DuplicatePrompt.overwrite) { onDecision(.overwrite, applyToAll, nil) }
         }
+        .buttonStyle(.bordered)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var counterStyleSheet: some View {
