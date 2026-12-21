@@ -14,7 +14,7 @@ Hash files for later verification. Hash lists are generated for successful trans
 
 ## Style: ASC MHL vs Simple
 
-**Options › Basic › Hash list style** picks the manifest format:
+**Movie settings › Logs & Reports › Checksum list format** picks the manifest format:
 
 | Style | What it writes | For |
 |-------|----------------|-----|
@@ -108,7 +108,7 @@ Fichiers de hash pour vérification ultérieure. Les listes de hash sont génér
 
 ## Style: ASC MHL vs Simple
 
-**Options › Basic › Hash list style** choisit le format du manifeste:
+**Movie settings › Logs & Reports › Checksum list format** choisit le format du manifeste:
 
 | Style | Ce qu'il écrit | Pour |
 |-------|----------------|-----|
@@ -202,7 +202,7 @@ Hash-Dateien zur späteren Verifizierung. Hash-Listen werden für erfolgreiche �
 
 ## Style: ASC MHL vs Simple
 
-**Options › Basic › Hash list style** wählt das Manifestformat:
+**Movie settings › Logs & Reports › Checksum list format** wählt das Manifestformat:
 
 | Style | Was es schreibt | Für |
 |-------|----------------|-----|
@@ -296,7 +296,7 @@ Archivos hash para verificación posterior. Las listas de hash se generan para t
 
 ## Estilo: ASC MHL vs Simple
 
-**Options › Basic › Hash list style** elige el formato del manifiesto:
+**Movie settings › Logs & Reports › Checksum list format** elige el formato del manifiesto:
 
 | Estilo | Lo que escribe | Para |
 |--------|----------------|-----|

@@ -15,7 +15,7 @@ Control which date is used in folder/file templates.
 
 ## Set the Shoot Day
 
-In **Destinations**, set **Custom date for tokens** to the desired day and time.
+In **Destinations**, set **Custom date in names** to the desired day and time.
 
 Example:
 - Shooting starts March 14 at 8pm
@@ -46,7 +46,7 @@ Contrôlez la date utilisée dans les modèles de dossier/fichier.
 
 ## Définir le jour de tournage
 
-Dans **Destinations**, définissez **Custom date for tokens** sur le jour et l'heure souhaités.
+Dans **Destinations**, définissez **Custom date in names** sur le jour et l'heure souhaités.
 
 Exemple :
 - Le tournage commence le 14 mars à 20h
@@ -77,7 +77,7 @@ Steuern Sie, welches Datum in Ordner-/Dateivorlagen verwendet wird.
 
 ## Drehtag festlegen
 
-Stellen Sie in **Destinations** das **Custom date for tokens** auf den gewünschten Tag und die Uhrzeit ein.
+Stellen Sie in **Destinations** das **Custom date in names** auf den gewünschten Tag und die Uhrzeit ein.
 
 Beispiel:
 - Der Dreh beginnt am 14. März um 20 Uhr
@@ -108,7 +108,7 @@ Controle qué fecha se usa en las plantillas de carpeta/archivo.
 
 ## Establecer el día de rodaje
 
-En **Destinations**, establezca **Custom date for tokens** en el día y la hora deseados.
+En **Destinations**, establezca **Custom date in names** en el día y la hora deseados.
 
 Ejemplo:
 - El rodaje comienza el 14 de marzo a las 20h

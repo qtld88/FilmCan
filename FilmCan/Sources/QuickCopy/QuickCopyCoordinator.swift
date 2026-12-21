@@ -90,7 +90,7 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.appearance = NSAppearance(named: .darkAqua)
-        window.minSize = NSSize(width: 820, height: 420)
+        window.minSize = NSSize(width: 820, height: 560)
         window.delegate = self
         window.contentView = NSHostingView(rootView: QuickCopyWindowView(session: session))
         if let point = nextCascadePoint, sessions.count > 1 {

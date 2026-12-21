@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Settings › History: where the Mac keeps a copy of every backup report.
+/// Settings › General: where the Mac keeps a copy of every backup report.
 struct ReportArchiveSettingsSection: View {
     @AppStorage(ReportArchive.DefaultsKey.enabled) private var enabled: Bool = true
     @AppStorage(ReportArchive.DefaultsKey.folder) private var folder: String = ""
@@ -9,7 +9,7 @@ struct ReportArchiveSettingsSection: View {
     private var baseURL: URL { ReportArchive.baseURL() }
 
     var body: some View {
-        Section("Reports") {
+        Section("PDF reports") {
             Toggle("Keep a copy of every report on this Mac", isOn: $enabled)
                 .tint(FilmCanTheme.toggleTint)
             HStack {

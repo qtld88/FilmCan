@@ -13,10 +13,6 @@ final class OrganizationEditorModel: ObservableObject {
         get { viewModel.episode }
         set { objectWillChange.send(); viewModel.episode = newValue }
     }
-    var day: String {
-        get { viewModel.day }
-        set { objectWillChange.send(); viewModel.day = newValue }
-    }
     var unit: String {
         get { viewModel.unit }
         set { objectWillChange.send(); viewModel.unit = newValue }
@@ -24,14 +20,6 @@ final class OrganizationEditorModel: ObservableObject {
     var cameraFormat: String {
         get { viewModel.cameraFormat }
         set { objectWillChange.send(); viewModel.cameraFormat = newValue }
-    }
-    var cameraFolderTemplate: String {
-        get { viewModel.cameraFolderTemplate }
-        set { objectWillChange.send(); viewModel.cameraFolderTemplate = newValue }
-    }
-    var soundFolderTemplate: String {
-        get { viewModel.soundFolderTemplate }
-        set { objectWillChange.send(); viewModel.soundFolderTemplate = newValue }
     }
     var copyFolderContents: Bool {
         get { viewModel.copyFolderContents }
@@ -68,9 +56,7 @@ final class OrganizationEditorModel: ObservableObject {
     /// text field stays the only editor. Nothing is written by reading it.
     var folderTreeState: FolderLayoutSource.TreeState {
         guard let preset = editingOrganizationPresetBinding?.wrappedValue else { return .notShowable }
-        let layout = FolderLayoutSource.templates(
-            preset: preset, isNetflix: isNetflixPresetSelected,
-            cameraOverride: cameraFolderTemplate, soundOverride: soundFolderTemplate)
+        let layout = layoutTexts
         return FolderLayoutSource.treeState(
             useFolderTemplate: preset.useFolderTemplate, camera: layout.camera, sound: layout.sound,
             hasSettingsSetAside: viewModel.parkedOwnCopy != nil)
@@ -82,23 +68,84 @@ final class OrganizationEditorModel: ObservableObject {
     func setFolderStructure(_ structure: FolderStructure) {
         // Never over a layout the tree is not showing (switched off, set aside, not showable).
         guard folderTreeState.structure != nil else { return }
+        writeLayout(camera: structure.cameraTemplate, sound: structure.soundTemplate,
+                    isOn: !structure.cameraTemplate.isEmpty)
+    }
+
+    /// The two texts the run reads, whichever fields hold them.
+    private var layoutTexts: (camera: String, sound: String) {
+        guard let preset = editingOrganizationPresetBinding?.wrappedValue else { return ("", "") }
+        return FolderLayoutSource.templates(
+            preset: preset, isNetflix: isNetflixPresetSelected,
+            cameraOverride: viewModel.cameraFolderTemplate, soundOverride: viewModel.soundFolderTemplate)
+    }
+
+    var cardsFolderText: String {
+        get { layoutTexts.camera }
+        set { writeLayout(camera: newValue, sound: layoutTexts.sound, isOn: nil) }
+    }
+
+    /// Empty: sound goes with the cards.
+    var soundFolderText: String {
+        get { layoutTexts.sound }
+        set { writeLayout(camera: layoutTexts.camera, sound: newValue, isOn: nil) }
+    }
+
+    /// `isOn` nil leaves the Folder layout checkbox as it is.
+    private func writeLayout(camera: String, sound: String, isOn: Bool?) {
         objectWillChange.send()
         // A separate sound folder needs the film's own settings record.
         viewModel.ensureOwnSettingsCopy()
         guard let binding = editingOrganizationPresetBinding else { return }
         var preset = binding.wrappedValue
-        preset.folderTemplate = structure.cameraTemplate
-        preset.soundFolderTemplate = structure.soundTemplate
-        preset.useFolderTemplate = !structure.cameraTemplate.isEmpty
+        preset.folderTemplate = camera
+        preset.soundFolderTemplate = sound
+        if let isOn { preset.useFolderTemplate = isOn }
         binding.wrappedValue = preset
         // Align the film's working copy at once, so its next save cannot write the
         // previous layout back.
         viewModel.syncFromSelectedPresetIfNeeded()
         if isNetflixPresetSelected {
             // The Netflix preset reads the film's two editable fields first.
-            viewModel.cameraFolderTemplate = structure.cameraTemplate
-            viewModel.soundFolderTemplate = structure.soundTemplate
+            viewModel.cameraFolderTemplate = camera
+            viewModel.soundFolderTemplate = sound
         }
+    }
+
+    // MARK: Start from
+
+    /// Name shown in the "Start from" menu. Netflix Ingest is more than its folders
+    /// (name checks, checksum list, reports), so other movies using the same folders
+    /// read "Custom" and a Netflix movie keeps its name once its folders are edited.
+    var startFromTitle: String {
+        let structure = folderTreeState.structure
+        if isNetflixPresetSelected {
+            let model = FolderStructure.startingPoints.first { $0.id == FolderStructure.netflixStartingPointId }
+            return structure == model?.structure ? "Netflix Ingest" : "Netflix Ingest (edited)"
+        }
+        return FolderStructure.startingPoints.first {
+            $0.id != FolderStructure.netflixStartingPointId && $0.structure == structure
+        }?.title ?? "Custom"
+    }
+
+    var canStartFrom: Bool { folderTreeState != .setAside }
+
+    /// Netflix Ingest replaces far more than folders, so it always asks.
+    func startingAsksFirst(_ point: FolderStructure.StartingPoint) -> Bool {
+        point.id == FolderStructure.netflixStartingPointId || isNetflixPresetSelected
+            || folderTreeState.structure != FolderStructure()
+    }
+
+    func start(from point: FolderStructure.StartingPoint) {
+        guard canStartFrom else { return }
+        objectWillChange.send()
+        if point.id == FolderStructure.netflixStartingPointId {
+            viewModel.applyNetflixIngestPreset()
+            return
+        }
+        viewModel.leaveNetflixIngest()
+        writeLayout(camera: point.structure.cameraTemplate, sound: point.structure.soundTemplate,
+                    isOn: !point.structure.cameraTemplate.isEmpty)
     }
 
     func binding<Value>(_ keyPath: ReferenceWritableKeyPath<OrganizationEditorModel, Value>) -> Binding<Value> {
@@ -138,10 +185,10 @@ final class OrganizationEditorModel: ObservableObject {
             ("{destination}", "Destination folder name."),
             ("{date}", "Today's date (YYYYMMDD)."),
             ("{movie}", "This movie's name."),
-            ("{episode}", "Project / episode, from Shoot metadata."),
-            ("{day}", "Shoot day, from Shoot metadata."),
-            ("{unit}", "Unit, from Shoot metadata."),
-            ("{cameraFormat}", "Camera format, from Shoot metadata."),
+            ("{episode}", "Project / episode, from Naming."),
+            ("{day}", "Shoot day, from Naming."),
+            ("{unit}", "Unit, from Naming."),
+            ("{cameraFormat}", "Camera format, from Naming."),
             ("{time}", "Current time (HHmmss)."),
             ("{datetime}", "Date and time (YYYYMMDD-HHmmss)."),
             ("{counter}", "Incrementing counter (001, 002, 003…)."),

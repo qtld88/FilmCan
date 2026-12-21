@@ -160,6 +160,11 @@ struct FCPrimaryButtonStyle: ButtonStyle {
     }
 }
 
+enum FCDrive {
+    /// A drive left out of the copy: dimmed, still readable.
+    static let notIncludedOpacity: Double = 0.65
+}
+
 enum FilmCanFont {
     private static func font(named names: [String], size: CGFloat, weight: Font.Weight) -> Font {
         for name in names {

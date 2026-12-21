@@ -12,7 +12,7 @@ enum UIStrings {
         static let title = "Duplicate found"
         static let sourceLabel = "Source"
         static let destinationLabel = "Destination"
-        static let applyToAll = "Apply to all duplicates in this transfer"
+        static let applyToAll = "Apply to all duplicates in this backup"
         static func applyToRemaining(_ n: Int) -> String {
             n == 1 ? "Apply to this file only" : "Apply to this file and the \(n - 1) after it"
         }
@@ -20,11 +20,9 @@ enum UIStrings {
             "\(n) files are already at the destination — file \(current) of \(n):"
         }
         static let skip = "Skip"
-        static let verifyHashList = "Verify using hash list"
         static let overwrite = "Overwrite"
         static let addCounter = "Add counter"
         static let cancelRun = "Cancel Run"
-        static let noHashList = "No hash list found"
         static let counterStyleTitle = "Counter style"
         static let counterStylePlaceholder = "_001"
         static let counterStyleHint = "Used when you choose \"Add counter\"."

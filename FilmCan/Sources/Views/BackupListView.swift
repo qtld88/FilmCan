@@ -231,9 +231,9 @@ private struct MovieTabButton: View {
             Button("Run Now") { onRun() }
             Button("Duplicate") { onDuplicate() }
             Button("Export Settings\u{2026}") { onExportSettings() }
-            Button("Show Source") { onShowSource() }
-            Button("Show Destination") { onShowDestination() }
-            Button("Show Logs") { onShowLogs() }
+            Button("Show Sources in Finder") { onShowSource() }
+            Button("Show Destinations in Finder") { onShowDestination() }
+            Button("Show Logs in Finder") { onShowLogs() }
             Divider()
             Button("Delete\u{2026}", role: .destructive) { onDelete() }
                 .disabled(isActiveTransfer)

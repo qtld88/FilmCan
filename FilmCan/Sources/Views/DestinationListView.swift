@@ -63,7 +63,7 @@ struct DestinationListView: View {
                 }
 
                 if isActiveTransfer {
-                    transferControls
+                    ExFATBanner(activeDests: progress.perDestProgress)
                 } else if showsFailedDestRetryPanel {
                     failedDestRetryPanel
                 }
@@ -196,7 +196,7 @@ struct DestinationListView: View {
                             Image(systemName: DriveUtilities.driveIconName(isExternal: summary.isExternal, style: .filled))
                                 .foregroundColor(FilmCanTheme.textSecondary)
                                 .frame(width: 18)
-                            Text(driveIncluded ? summary.name : "\(summary.name) · Skipped")
+                            Text(driveIncluded ? summary.name : "\(summary.name) · Not included")
                                 .font(FCType.itemTitle)
                                 .foregroundColor(FilmCanTheme.textPrimary)
                                 .lineLimit(1)
@@ -210,10 +210,10 @@ struct DestinationListView: View {
                         sharedDriveNote(paths: paths)
                         .contentShape(Rectangle())
                         .contextMenu {
-                            Button("Remove drive from this backup") {
+                            Button("Remove drive from this movie") {
                                 removeDriveGroup(summary.id)
                             }
-                            Button("Remove and eject drive from this backup") {
+                            Button("Remove and eject drive from this movie") {
                                 removeAndEjectDriveGroup(summary.id, paths: summary.paths)
                             }
                             Button("Eject drive") {
@@ -249,7 +249,7 @@ struct DestinationListView: View {
                             .padding(.leading, 26)
                         }
                     }
-                    .opacity(driveIncluded ? 1 : 0.4)
+                    .opacity(driveIncluded ? 1 : FCDrive.notIncludedOpacity)
                 }
                 .padding(10)
                 .background(
@@ -418,7 +418,7 @@ struct DestinationListView: View {
                     .padding(.leading, 28)
             }
         }
-        .opacity(sharesDrive && !pathIncluded ? 0.45 : 1)
+        .opacity(sharesDrive && !pathIncluded ? FCDrive.notIncludedOpacity : 1)
         .contentShape(Rectangle())
         .contextMenu {
             Button("Choose a Folder on This Drive…") {
@@ -426,10 +426,10 @@ struct DestinationListView: View {
             }
             .disabled(isActiveTransfer)
             Divider()
-            Button("Remove destination from this backup") {
+            Button("Remove destination from this movie") {
                 removeDestination(destination.path)
             }
-            Button("Remove and eject destination from this backup") {
+            Button("Remove and eject destination from this movie") {
                 removeAndEjectDestination(destination.path)
             }
         }
@@ -509,8 +509,8 @@ struct DestinationListView: View {
                 .labelsHidden()
                 .disabled(isActiveTransfer)
                 .help(included
-                      ? "Copied here — uncheck to skip only this place on the drive"
-                      : "Skipped — check to also copy here")
+                      ? "Copied here — uncheck to skip only this folder on the drive"
+                      : "Not included — check to also copy here")
         }
     }
 
@@ -523,7 +523,7 @@ struct DestinationListView: View {
             ? (sharesDrive ? "Top of the drive" : nil)
             : (destination.path as NSString).lastPathComponent
         if let name {
-            Text(skipped ? "\(name) · Skipped" : name)
+            Text(skipped ? "\(name) · Not included" : name)
                 .font(FCType.bodyStrong)
                 .foregroundColor(FilmCanTheme.textPrimary)
                 .lineLimit(1)
@@ -543,16 +543,16 @@ struct DestinationListView: View {
         }
     }
 
-    /// Note on a drive card that holds several destinations, e.g. "Copies to 2 places
-    /// on this drive". Each place gets the whole backup, so it also needs the space.
+    /// Note on a drive card that holds several destinations, e.g. "Copies to 2 folders
+    /// on this drive". Each folder gets the whole backup, so it also needs the space.
     static func placesOnDriveText(included: Int, total: Int) -> String {
         if included == total {
-            return "Copies to \(total) places on this drive — each gets the full backup"
+            return "Copies to \(total) folders on this drive — each gets the full backup"
         }
         if included == 0 {
-            return "\(total) places on this drive, none checked"
+            return "\(total) folders on this drive, none checked"
         }
-        return "Copies to \(included) of \(total) places on this drive"
+        return "Copies to \(included) of \(total) folders on this drive"
     }
 
     private func destinationRootLabel(_ path: String) -> String {
@@ -623,33 +623,6 @@ struct DestinationListView: View {
             return destinationRoot
         }
         return (destinationRoot as NSString).appendingPathComponent(name)
-    }
-
-    private var transferControls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ExFATBanner(activeDests: progress.perDestProgress)
-            HStack(spacing: 12) {
-                Button(destinations.count > 1 ? "Stop Backups" : "Stop Backup") {
-                    transferViewModel.cancelAll(for: configId)
-                }
-                .buttonStyle(.bordered)
-                .tint(FilmCanTheme.dangerText)
-                .disabled(transferViewModel.isCancellingAll)
-                if transferViewModel.isCancellingAll, isActiveTransfer {
-                    HStack(spacing: 6) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text(destinations.count > 1
-                             ? "Stopping the backups properly…"
-                             : "Stopping the backup properly…")
-                            .font(FCType.metaStrong)
-                            .foregroundColor(FilmCanTheme.textSecondary)
-                    }
-                }
-                Spacer()
-            }
-        }
-        .padding(.top, 4)
     }
 
     /// Most-recent per-destination results from the fan-out engine.

@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// QR code + server and channel name for phone notifications (Settings › Push, simple mode).
+/// QR code + server and channel name for phone notifications (Settings › Notifications, simple mode).
 /// Thin view: everything it shows comes from `PhonePush`.
 struct PhonePushQRBlock: View {
     let topic: String
@@ -42,12 +42,12 @@ struct PhonePushQRBlock: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
-                    Button(copied ? "Copied" : "Copy name") {
+                    Button(copied ? "Copied" : "Copy Channel") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(topic, forType: .string)
                         copied = true
                     }
-                    Button("New code…") { confirmNewCode = true }
+                    Button("New Channel…") { confirmNewCode = true }
                 }
                 Text("No scanner? Install the ntfy app and subscribe to this channel on this server by hand.")
                     .font(.caption)
@@ -57,11 +57,11 @@ struct PhonePushQRBlock: View {
             .font(FCType.body)
         }
         .onChange(of: topic) { _ in copied = false }
-        .alert("Make a new code?", isPresented: $confirmNewCode) {
-            Button("New code", role: .destructive) { onNewCode() }
+        .alert("Make a new channel?", isPresented: $confirmNewCode) {
+            Button("New Channel", role: .destructive) { onNewCode() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Phones that scanned the current code stop receiving notifications until they scan the new one.")
+            Text("Phones that scanned the current code stop receiving notifications until they scan the new code.")
         }
     }
 }

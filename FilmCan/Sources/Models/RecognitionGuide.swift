@@ -49,7 +49,8 @@ enum RecognitionMemory {
 
         var id: String { volumeUUID }
 
-        var title: String { driveName ?? "Drive not connected (\(volumeUUID.prefix(8)))" }
+        /// Never the volume ID: it means nothing to the user (the page has it in a tooltip).
+        var title: String { driveName ?? "Unnamed drive" }
 
         var roleLabel: String {
             switch role {
@@ -86,10 +87,11 @@ enum RecognitionMemory {
     /// Connected drives first, then by name.
     static func corrections(overrides: [String: CardRole],
                             details: [String: CardRoleOverrides.Detail],
-                            mountedNames: [String: String]) -> [Correction] {
+                            mountedNames: [String: String],
+                            catalogNames: [String: String] = [:]) -> [Correction] {
         overrides.map { uuid, role in
             Correction(volumeUUID: uuid, role: role,
-                       driveName: mountedNames[uuid] ?? details[uuid]?.name,
+                       driveName: mountedNames[uuid] ?? details[uuid]?.name ?? catalogNames[uuid],
                        date: details[uuid]?.date,
                        isConnected: mountedNames[uuid] != nil)
         }
@@ -130,6 +132,22 @@ enum RecognitionMemory {
         }
         for id in states.keys.sorted() where !seen.contains(id) {
             if let item = group(id, name: nil) { out.append(item) }
+        }
+        return out
+    }
+
+    /// Drive names by volume UUID, from every backup in the catalog: names the drives of
+    /// corrections made before FilmCan stored the name. The latest backup wins.
+    static func driveNames(in catalog: [CatalogRoll]) -> [String: String] {
+        var out: [String: String] = [:]
+        for roll in catalog.sorted(by: { $0.firstBackedUp < $1.firstBackedUp }) {
+            for copy in roll.copies {
+                if let uuid = copy.destVolumeUUID { out[uuid] = copy.destVolumeName }
+            }
+            let root = CatalogCopy.volumeRoot(of: roll.sourcePath)
+            if let uuid = roll.sourceVolumeUUID, root != "/" {
+                out[uuid] = (root as NSString).lastPathComponent
+            }
         }
         return out
     }

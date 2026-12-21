@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Copy & Verify: how files are copied, checked, and what happens to files already there.
 struct BasicOptionsView: View {
     @ObservedObject var viewModel: BackupEditorViewModel
     let availableWidth: CGFloat
@@ -26,10 +27,10 @@ struct BasicOptionsView: View {
                     .init("Off",
                           good: ["Fastest — no hashing or checking"],
                           bad: ["A write error or corruption goes undetected",
-                                "No hash list — the transfer log can't list individual files (status + counts only)"])
+                                "No checksum list: the log can't list individual files (status and counts only)"])
                 ],
                 notes: ["Paranoid is recommended for safety-critical backups.",
-                        "The transfer log's per-file list comes from the checksum list, so it needs Fast check or Paranoid."]
+                        "The log's per-file list comes from the checksum list, so it needs Fast check or Paranoid."]
             )
 
             HStack(spacing: OptionsLayout.spacing) {
@@ -70,140 +71,6 @@ struct BasicOptionsView: View {
                     .frame(width: optionsResolvedMenuWidth(OptionsLayout.menuWidth + 60, textWidth: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth), availableWidth: availableWidth), alignment: .leading)
                 }
                 .buttonStyle(.plain)
-            }
-
-            hashListStyleRow
-
-            optionsRow(
-                icon: "checkmark.shield",
-                iconColor: FilmCanTheme.textSecondary,
-                title: "Re-verify on resume",
-                subtitle: "",
-                isOn: $viewModel.reVerifyExistingOnResume,
-                textWidth: OptionsLayout.basicTextWidth,
-                info: InfoPopoverContent(
-                    title: "Re-verify existing files on resume",
-                    description: "When resuming a backup, re-read and hash each already-copied source file to confirm it hasn't changed since the last run.",
-                    options: [
-                        .init("Off (trust size)",
-                              good: ["Fast resume — skips based on file size match"],
-                              bad: ["Won't catch same-size content changes"]),
-                        .init("On (re-hash source)",
-                              good: ["Detects same-size file replacements cryptographically"],
-                              bad: ["Slower — re-reads every already-backed-up file"])
-                    ],
-                    notes: ["Use when card contents may have been silently corrupted or replaced with same-size data."]
-                ),
-                availableWidth: availableWidth
-            )
-
-            optionsRow(
-                icon: "arrow.triangle.2.circlepath",
-                iconColor: FilmCanTheme.textSecondary,
-                title: "Force re-copy",
-                subtitle: "",
-                isOn: $viewModel.forceRecopy,
-                textWidth: OptionsLayout.basicTextWidth,
-                info: InfoPopoverContent(
-                    title: "Force re-copy",
-                    description: "Whether a re-run copies files that are already backed up.",
-                    options: [
-                        .init("Off (resume skip)",
-                              good: ["Skips files already in every destination's hash list and still present",
-                                     "Fast re-runs — only new/changed files are copied"],
-                              bad: ["A file deleted from a destination is re-copied (presence is checked)"]),
-                        .init("On (force re-copy)",
-                              good: ["Re-copies every file — guarantees a fresh copy"],
-                              bad: ["Slower — ignores the hash list entirely"])
-                    ],
-                    notes: ["With a {date} folder template, resuming on a different day re-copies into that day's folder (earlier files aren't matched)."]
-                ),
-                availableWidth: availableWidth
-            )
-
-            HStack(spacing: OptionsLayout.spacing) {
-                Image(systemName: "doc.on.doc")
-                    .font(.title3)
-                    .foregroundColor(FilmCanTheme.textSecondary)
-                    .frame(width: OptionsLayout.iconWidth)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(SettingsWording.ifFileExists)
-                            .font(FCType.itemTitle)
-                            .foregroundColor(FilmCanTheme.textPrimary)
-                        InfoPopoverButton(
-                            content: InfoPopoverContent(
-                                title: SettingsWording.ifFileExists,
-                                description: "What FilmCan does with a file or folder that already exists at the destination.",
-                                options: [
-                                    .init("Skip",
-                                          good: ["Keeps existing destination files untouched"],
-                                          bad: ["An out-of-date file at the destination stays out of date"]),
-                                    .init("Overwrite",
-                                          good: ["Destination ends up matching the source"],
-                                          bad: ["Can destroy a destination-only version of the file"]),
-                                    .init("Increment",
-                                          good: ["Preserves both versions (adds a counter suffix)"],
-                                          bad: ["Can create many duplicates over time"]),
-                                    .init("Ask",
-                                          good: ["You decide per conflict"],
-                                          bad: ["Interrupts unattended runs"])
-                                ]
-                            )
-                        )
-                    }
-                }
-                .frame(width: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth), alignment: .leading)
-                Menu {
-                    ForEach(OrganizationPreset.DuplicatePolicy.allCases) { policy in
-                        Button(policy.displayName) { viewModel.duplicatePolicy = policy }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(viewModel.duplicatePolicy.displayName)
-                        Image(systemName: "chevron.down")
-                            .font(.caption)
-                    }
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 10)
-                    .background(FilmCanTheme.card)
-                    .cornerRadius(6)
-                    .frame(width: optionsResolvedMenuWidth(OptionsLayout.menuWidth + 100, textWidth: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth), availableWidth: availableWidth), alignment: .leading)
-                }
-                .buttonStyle(.plain)
-            }
-
-            if viewModel.duplicatePolicy == .increment {
-                HStack(spacing: OptionsLayout.spacing) {
-                    Color.clear
-                        .frame(width: OptionsLayout.iconWidth, height: 1)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text("Counter style")
-                                .font(FCType.itemTitle)
-                                .foregroundColor(FilmCanTheme.textPrimary)
-                            InfoPopoverButton(
-                                content: InfoPopoverContent(
-                                    title: "Counter style",
-                                    description: "Defines the suffix format when using Increment. Example: `_001` produces file_001, file_002, etc.",
-                                    pros: [
-                                        "Keeps duplicates organized and predictable",
-                                        "Supports zero-padded counters"
-                                    ],
-                                    cons: [
-                                        "Only used when Increment is selected",
-                                        "Inconsistent styles can clutter naming"
-                                    ]
-                                )
-                            )
-                        }
-                    }
-                    .frame(width: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth), alignment: .leading)
-                    TextField("_001", text: $viewModel.duplicateCounterTemplate)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(.body, design: .monospaced))
-                        .frame(width: optionsResolvedMenuWidth(OptionsLayout.menuWidth, textWidth: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth), availableWidth: availableWidth), alignment: .leading)
-                }
             }
 
             let copyModeInfo = InfoPopoverContent(
@@ -265,80 +132,136 @@ struct BasicOptionsView: View {
                 }
                 .buttonStyle(.plain)
             }
-        }
-    }
 
-    private var selectedOrganizationPresetName: String {
-        let presets = viewModel.organizationPresets
-        if let id = viewModel.selectedOrganizationPresetId,
-           let preset = presets.first(where: { $0.id == id }) {
-            return preset.name
-        }
-        return "Off"
-    }
+            OptionsSectionTitle("When files already exist")
 
-    private var hashListStyleLocked: Bool {
-        selectedOrganizationPresetName == OrganizationPreset.netflixIngestName
-    }
-
-    @ViewBuilder
-    private var hashListStyleRow: some View {
-        let info = InfoPopoverContent(
-            title: SettingsWording.checksumListFormat,
-            description: "Which checksum manifest FilmCan writes next to each backed-up roll.",
-            options: [
-                .init("ASC MHL (Netflix-ready)",
-                      good: ["Visible ascmhl/ folder + chain of custody",
-                             "Validated by the reference ascmhl tool; accepted for delivery"],
-                      bad: ["More files on the destination (manifest + chain per generation)"]),
-                .init("Simple (hidden)",
-                      good: ["One lightweight hidden .filmcan hash list per roll",
-                             "Cleaner destination for users who don't deliver an MHL"],
-                      bad: ["No chain of custody / generations",
-                            "Not a Netflix-conformant deliverable"])
-            ],
-            notes: ["Resume-skip and verification work the same either way.",
-                    "Netflix Ingest always uses ASC MHL (this picker is locked)."]
-        )
-        HStack(spacing: OptionsLayout.spacing) {
-            Image(systemName: "list.bullet.rectangle")
-                .font(.title3)
-                .foregroundColor(FilmCanTheme.textSecondary)
-                .frame(width: OptionsLayout.iconWidth)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(SettingsWording.checksumListFormat)
-                        .font(FCType.itemTitle)
-                        .foregroundColor(FilmCanTheme.textPrimary)
-                    InfoPopoverButton(content: info)
-                }
-            }
-            .frame(width: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth), alignment: .leading)
-            Menu {
-                ForEach(HashListStyle.allCases) { style in
-                    Button(action: { viewModel.hashListStyle = style }) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(style.displayName)
-                            Text(style.description)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
+            HStack(spacing: OptionsLayout.spacing) {
+                Image(systemName: "doc.on.doc")
+                    .font(.title3)
+                    .foregroundColor(FilmCanTheme.textSecondary)
+                    .frame(width: OptionsLayout.iconWidth)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(SettingsWording.ifFileExists)
+                            .font(FCType.itemTitle)
+                            .foregroundColor(FilmCanTheme.textPrimary)
+                        InfoPopoverButton(
+                            content: InfoPopoverContent(
+                                title: SettingsWording.ifFileExists,
+                                description: "What FilmCan does with a file or folder that already exists at the destination.",
+                                options: [
+                                    .init("Skip",
+                                          good: ["Keeps existing destination files untouched"],
+                                          bad: ["An out-of-date file at the destination stays out of date"]),
+                                    .init("Overwrite",
+                                          good: ["Destination ends up matching the source"],
+                                          bad: ["Can destroy a destination-only version of the file"]),
+                                    .init(OrganizationPreset.DuplicatePolicy.increment.displayName,
+                                          good: ["Preserves both versions (adds a counter suffix)"],
+                                          bad: ["Can create many duplicates over time"]),
+                                    .init(OrganizationPreset.DuplicatePolicy.ask.displayName,
+                                          good: ["You decide per file"],
+                                          bad: ["Interrupts unattended runs"])
+                                ]
+                            )
+                        )
                     }
                 }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(hashListStyleLocked ? HashListStyle.ascMHL.shortName : viewModel.hashListStyle.shortName)
-                    Image(systemName: "chevron.down").font(.caption)
+                .frame(width: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth), alignment: .leading)
+                Menu {
+                    ForEach(OrganizationPreset.DuplicatePolicy.choices) { policy in
+                        Button(policy.displayName) { viewModel.duplicatePolicy = policy }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(viewModel.duplicatePolicy.displayName)
+                        Image(systemName: "chevron.down")
+                            .font(.caption)
+                    }
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 10)
+                    .background(FilmCanTheme.card)
+                    .cornerRadius(6)
+                    .frame(width: optionsResolvedMenuWidth(OptionsLayout.menuWidth + 100, textWidth: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth), availableWidth: availableWidth), alignment: .leading)
                 }
-                .padding(.vertical, 6)
-                .padding(.horizontal, 10)
-                .background(FilmCanTheme.card)
-                .cornerRadius(6)
-                .frame(width: optionsResolvedMenuWidth(OptionsLayout.menuWidth + 60, textWidth: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth), availableWidth: availableWidth), alignment: .leading)
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
-            .disabled(hashListStyleLocked)
-            .opacity(hashListStyleLocked ? 0.5 : 1)
+
+            if viewModel.duplicatePolicy == .increment {
+                HStack(spacing: OptionsLayout.spacing) {
+                    Color.clear
+                        .frame(width: OptionsLayout.iconWidth, height: 1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text("Counter style")
+                                .font(FCType.itemTitle)
+                                .foregroundColor(FilmCanTheme.textPrimary)
+                            InfoPopoverButton(
+                                content: InfoPopoverContent(
+                                    title: "Counter style",
+                                    description: "Defines the suffix format when using Add counter. Example: `_001` produces file_001, file_002, etc.",
+                                    pros: [
+                                        "Keeps duplicates organized and predictable",
+                                        "Supports zero-padded counters"
+                                    ],
+                                    cons: [
+                                        "Only used when Add counter is selected",
+                                        "Inconsistent styles can clutter naming"
+                                    ]
+                                )
+                            )
+                        }
+                    }
+                    .frame(width: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth), alignment: .leading)
+                    TextField("_001", text: $viewModel.duplicateCounterTemplate)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(.body, design: .monospaced))
+                        .frame(width: optionsResolvedMenuWidth(OptionsLayout.menuWidth, textWidth: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth), availableWidth: availableWidth), alignment: .leading)
+                }
+            }
+
+            OptionsToggleRow(
+                icon: "checkmark.shield",
+                title: "Re-verify on resume",
+                subtitle: "Re-reads files already backed up before skipping them",
+                isOn: $viewModel.reVerifyExistingOnResume,
+                info: InfoPopoverContent(
+                    title: "Re-verify existing files on resume",
+                    description: "When resuming a backup, re-read each already-copied source file to confirm it hasn't changed since the last run.",
+                    options: [
+                        .init("Off (trust size)",
+                              good: ["Fast resume — skips based on file size match"],
+                              bad: ["Won't catch same-size content changes"]),
+                        .init("On (re-read source)",
+                              good: ["Detects same-size file replacements cryptographically"],
+                              bad: ["Slower — re-reads every already-backed-up file"])
+                    ],
+                    notes: ["Use when card contents may have been silently corrupted or replaced with same-size data."]
+                ),
+                availableWidth: availableWidth
+            )
+
+            OptionsToggleRow(
+                icon: "arrow.triangle.2.circlepath",
+                title: "Force re-copy",
+                subtitle: "Copies every file again, even those already there",
+                isOn: $viewModel.forceRecopy,
+                info: InfoPopoverContent(
+                    title: "Force re-copy",
+                    description: "Whether a re-run copies files that are already backed up.",
+                    options: [
+                        .init("Off (resume skip)",
+                              good: ["Skips files already in every destination's checksum list and still present",
+                                     "Fast re-runs — only new/changed files are copied"],
+                              bad: ["A file deleted from a destination is re-copied (presence is checked)"]),
+                        .init("On (force re-copy)",
+                              good: ["Re-copies every file — guarantees a fresh copy"],
+                              bad: ["Slower — ignores the checksum list entirely"])
+                    ],
+                    notes: ["With a {date} folder template, resuming on a different day re-copies into that day's folder (earlier files aren't matched)."]
+                ),
+                availableWidth: availableWidth
+            )
         }
     }
 }

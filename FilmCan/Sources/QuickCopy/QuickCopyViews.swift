@@ -107,7 +107,6 @@ private struct QCChipFlow: View {
                     .foregroundColor(FilmCanTheme.textPrimary)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Capsule().fill(FilmCanTheme.background.opacity(0.7)))
-                    .overlay(Capsule().stroke(FilmCanTheme.cardStroke, lineWidth: 1))
             }
         }
     }
@@ -195,24 +194,35 @@ struct QuickCopySetupView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        sourcesPanel
-                        settingsPanel
-                    }
-                    .frame(minWidth: 300, idealWidth: 340, maxWidth: 380)
-                    flowArrow
-                    destinationsPanel
-                        .frame(minWidth: 340, maxWidth: .infinity)
+            // Each side scrolls on its own: a long list of cards never hides the settings
+            // or Save To.
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 10) {
+                    scrollingIfNeeded { sourcesPanel }
+                    settingsPanel
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
                 }
-                .padding(16)
+                .frame(minWidth: 300, idealWidth: 340, maxWidth: 380)
+                flowArrow
+                scrollingIfNeeded { destinationsPanel }
+                    .frame(minWidth: 340, maxWidth: .infinity)
             }
+            .padding(16)
+            .frame(maxHeight: .infinity, alignment: .top)
             Divider()
             footer
         }
         .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in
             session.refreshCapacities()
+        }
+    }
+
+    private func scrollingIfNeeded<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let view = content()
+        return ViewThatFits(in: .vertical) {
+            view
+            ScrollView { view }
         }
     }
 
@@ -402,13 +412,13 @@ struct QuickCopySetupView: View {
             }
             if session.form.organizationActive {
                 if session.form.showsProjectField {
-                    QCSettingRow(label: "Project") {
-                        TextField("Project", text: $session.form.project).textFieldStyle(.roundedBorder)
+                    QCSettingRow(label: SettingsWording.episode) {
+                        TextField(SettingsWording.episode, text: $session.form.project).textFieldStyle(.roundedBorder)
                     }
                 }
                 if session.form.showsDayField {
-                    QCSettingRow(label: "Day (optional)") {
-                        TextField("Day", text: $session.form.day).textFieldStyle(.roundedBorder)
+                    QCSettingRow(label: "Shoot day (optional)") {
+                        TextField(SettingsWording.shootDay, text: $session.form.day).textFieldStyle(.roundedBorder)
                     }
                 }
             }
@@ -440,7 +450,8 @@ struct QuickCopySetupView: View {
         let blocker = session.form.blocker
         return HStack {
             if let message = blocker?.message {
-                Text(message).font(FCType.meta).foregroundColor(FilmCanTheme.dangerText)
+                Text(message).font(FCType.meta)
+                    .foregroundColor(blocker?.isNextStep == true ? FilmCanTheme.textPrimary : FilmCanTheme.dangerText)
                     .lineLimit(2)
             } else if let warning = session.form.missingDestinationWarning {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
@@ -450,7 +461,7 @@ struct QuickCopySetupView: View {
             Spacer()
             Button("Cancel") { session.window?.performClose(nil) }
                 .keyboardShortcut(.cancelAction)
-            Button("Run") { session.run() }
+            Button("Run Now") { session.run() }
                 .buttonStyle(FCPrimaryButtonStyle())
                 .keyboardShortcut(.defaultAction)
                 .disabled(blocker != nil)
@@ -632,7 +643,7 @@ struct QuickCopyProgressView: View {
                       systemImage: "checkmark.circle.fill")
                     .foregroundColor(FilmCanTheme.successText)
                 Text("\(result.filesTransferred) file\(result.filesTransferred == 1 ? "" : "s") copied"
-                     + (result.filesSkipped > 0 ? ", \(result.filesSkipped) already present" : ""))
+                     + (result.filesSkipped > 0 ? ", \(result.filesSkipped) already there" : ""))
                     .font(FCType.meta).foregroundColor(FilmCanTheme.textSecondary)
                 if let warning = result.warningMessage {
                     Text(warning).font(FCType.meta).foregroundColor(FilmCanTheme.brandOrange)

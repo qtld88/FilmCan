@@ -39,7 +39,7 @@ struct DonationPromptView: View {
     private var introCopy: some View {
         VStack(alignment: .leading, spacing: 8) {
             if transferCount > 0 {
-                Text("You have completed \(transferCount) transfers.")
+                Text("You have completed \(transferCount) backups.")
                     .font(FCType.cardTitle)
                     .foregroundColor(FilmCanTheme.textPrimary)
             }

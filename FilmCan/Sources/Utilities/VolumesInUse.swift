@@ -122,7 +122,7 @@ enum VolumeEjectFlow {
             if state != .sealed {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
-                alert.messageText = "This card isn't sealed as backed-up"
+                alert.messageText = "This card isn't backed up and verified"
                 alert.informativeText = "FilmCan hasn't verified a complete backup of this card, or its contents changed since the last backup. Eject anyway?"
                 alert.addButton(withTitle: "Eject Anyway")
                 alert.addButton(withTitle: "Cancel")

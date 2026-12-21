@@ -1,11 +1,12 @@
 import SwiftUI
 
+/// Destinations: which drives are added on their own, the folders on them, and the names.
 struct DestinationsOptionsView: View {
     @ObservedObject var model: OrganizationEditorModel
-    // Plain (UNobserved) reference — passed down to the auto-detect child only.
-    // The heavy org body must NOT subscribe to viewModel, so a viewModel publish
-    // (e.g. the 6s drive refresh) skips this view; the nested
-    // DestinationAutoDetectSection observes viewModel and updates on its own.
+    // Plain (UNobserved) reference — passed down to the small sections only.
+    // The folder editor must NOT subscribe to viewModel, so a viewModel publish
+    // (e.g. the 6s drive refresh) skips it; the nested sections observe viewModel
+    // and update on their own.
     let viewModel: BackupEditorViewModel
     let availableWidth: CGFloat
     /// Destination count for the Netflix readiness hint, passed as a value so an
@@ -13,317 +14,204 @@ struct DestinationsOptionsView: View {
     let destinationCount: Int
 
     @State private var showRenameOnlyPatterns = false
-    @State private var isFolderDropTargeted = false
-    @State private var isRenameDropTargeted = false
+    @State private var pendingStart: FolderStructure.StartingPoint?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            netflixMetadataSection
+        VStack(alignment: .leading, spacing: 12) {
             DestinationAutoDetectSection(viewModel: viewModel, availableWidth: availableWidth)
-            organizationOptionsContent
+            if let preset = model.editingOrganizationPresetBinding {
+                OptionsSectionTitle("Folders and files")
+                startFromRow
+                folderLayoutRows(preset)
+                renameRows(preset)
+            }
+            NamingOptionsSection(viewModel: viewModel, model: model, availableWidth: availableWidth)
+            if model.isNetflixPresetSelected { netflixReadinessHint }
+        }
+        .padding(.bottom, 4)
+    }
+
+    // MARK: Start from
+
+    private var startFromRow: some View {
+        OptionsControlRow(
+            icon: "square.grid.2x2",
+            title: SettingsWording.startFrom,
+            info: InfoPopoverContent(
+                title: SettingsWording.startFrom,
+                description: "Ready-made folders for this movie. You can change them afterwards.",
+                options: FolderStructure.startingPoints.map { .init($0.title, good: [$0.detail]) },
+                notes: ["Netflix Ingest also turns on the name checks, the ASC MHL checksum list and the Reports folder."]
+            ),
+            availableWidth: availableWidth
+        ) {
+            Menu {
+                ForEach(FolderStructure.startingPoints) { point in
+                    Button(point.title) { choose(point) }
+                }
+            } label: {
+                OptionsMenuLabel(text: model.startFromTitle, availableWidth: availableWidth)
+            }
+            .buttonStyle(.plain)
+            .disabled(!model.canStartFrom)
+            .accessibilityLabel(SettingsWording.startFrom)
+            .accessibilityValue(model.startFromTitle)
+        }
+        .alert(
+            pendingStart.map { "Use \u{201C}\($0.title)\u{201D}?" } ?? "",
+            isPresented: Binding(get: { pendingStart != nil }, set: { if !$0 { pendingStart = nil } }),
+            presenting: pendingStart
+        ) { point in
+            Button("Replace", role: .destructive) { model.start(from: point) }
+            Button("Cancel", role: .cancel) {}
+        } message: { point in
+            Text(Self.replacing(point, isNetflix: model.isNetflixPresetSelected))
         }
     }
 
-    // MARK: - Netflix Metadata
+    private func choose(_ point: FolderStructure.StartingPoint) {
+        guard point.title != model.startFromTitle else { return }
+        if model.startingAsksFirst(point) { pendingStart = point } else { model.start(from: point) }
+    }
+
+    static func replacing(_ point: FolderStructure.StartingPoint, isNetflix: Bool) -> String {
+        let kept = "Backups already made stay where they are."
+        if point.id == FolderStructure.netflixStartingPointId {
+            return "Replaces this movie's folders, names, file filters, copy and verification choices, and log settings with the Netflix Ingest ones. " + kept
+        }
+        if isNetflix {
+            return "Replaces this movie's folders and turns off the Netflix name checks. " + kept
+        }
+        return "Replaces the folders you set up for this movie. " + kept
+    }
+
+    // MARK: Folder layout
 
     @ViewBuilder
-    private var netflixMetadataSection: some View {
-        let netflix = model.isNetflixPresetSelected
-        let showEpisode = netflix || model.activeTemplatesContain("{episode}")
-        let showDay = netflix || model.activeTemplatesContain("{day}")
-        let showUnit = netflix || model.activeTemplatesContain("{unit}")
-        let showFormat = netflix || model.activeTemplatesContain("{cameraFormat}")
-        if showEpisode || showDay || showUnit || showFormat {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Shoot metadata")
-                    .font(FCType.itemTitle)
-                    .foregroundColor(FilmCanTheme.textPrimary)
-                if showEpisode {
-                    netflixMetaField(netflix ? "Episode / Block" : "Project", placeholder: "EP103 / B01",
-                                     text: model.binding(\.episode))
-                }
-                if showDay {
-                    netflixMetaField("Day", placeholder: "Day05 / D05",
-                                     text: model.binding(\.day))
-                }
-                if showUnit {
-                    netflixMetaField("Unit", placeholder: "MU / 2U",
-                                     text: model.binding(\.unit))
-                }
-                if showFormat {
-                    netflixMetaField("Camera format", placeholder: "ARRI / RED (optional)",
-                                     text: model.binding(\.cameraFormat))
-                }
+    private func folderLayoutRows(_ preset: Binding<OrganizationPreset>) -> some View {
+        OptionsToggleRow(
+            icon: "folder",
+            title: SettingsWording.folderLayout,
+            isOn: preset.useFolderTemplate,
+            info: InfoPopoverContent(
+                title: SettingsWording.folderLayout,
+                description: "The folders created on each destination. Each card then gets its own folder inside.",
+                notes: [
+                    "Use \"/\" for subfolders.",
+                    "Example: `ARRI/{sourceDriveName}/DAY_{date}/CARD_{source}`."
+                ]
+            ),
+            availableWidth: availableWidth
+        )
 
-                if netflix {
-                    folderTemplatesSection
-                    netflixReadinessHint
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            let treeState = model.folderTreeState
+            if let structure = treeState.structure {
+                FolderStructureEditor(structure: structure) { model.setFolderStructure($0) }
+            } else {
+                Text(treeState.explanation ?? "")
+                    .font(FCType.meta)
+                    .foregroundColor(FilmCanTheme.textSecondary)
             }
-            .padding(.bottom, 8)
-        }
-    }
-
-    private func netflixMetaField(_ label: String, placeholder: String, text: Binding<String>) -> some View {
-        HStack(spacing: OptionsLayout.spacing) {
-            Text(label)
-                .font(FCType.body)
-                .foregroundColor(FilmCanTheme.textSecondary)
-                .frame(width: 130, alignment: .leading)
-            TextField(placeholder, text: text)
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 260)
-        }
-    }
-
-    /// Editable Camera and Sound destination sub-paths for the Netflix preset. The
-    /// roll folder is appended automatically; tokens {date} {episode} {day} {unit}
-    /// {cameraFormat} are supported.
-    private var folderTemplatesSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text(SettingsWording.folderLayout)
-                    .font(FCType.itemTitle)
-                    .foregroundColor(FilmCanTheme.textPrimary)
-                InfoPopoverButton(content: InfoPopoverContent(
-                    title: SettingsWording.folderLayout,
-                    description: "Where each source lands at the destination, by media type. The roll folder is appended automatically.",
-                    notes: ["Camera sources use the Camera folder; Sound-tagged sources use the Sound folder.",
-                            "Tokens: {date} {episode} {day} {unit} {cameraFormat}.",
-                            "Netflix defaults: Camera_Media/{cameraFormat} and Sound_Media."]
-                ))
+            if preset.useFolderTemplate.wrappedValue {
+                FolderTextFields(viewModel: viewModel, model: model)
             }
-            .padding(.top, 4)
-            netflixMetaField("Camera folder", placeholder: "{date}_{episode}_{day}_{unit}/Camera_Media/{cameraFormat}",
-                             text: model.binding(\.cameraFolderTemplate))
-            netflixMetaField("Sound folder", placeholder: "{date}_{episode}_{day}_{unit}/Sound_Media",
-                             text: model.binding(\.soundFolderTemplate))
         }
+        .optionsIndented()
     }
+
+    // MARK: Rename files
 
     @ViewBuilder
+    private func renameRows(_ preset: Binding<OrganizationPreset>) -> some View {
+        OptionsToggleRow(
+            icon: "doc.text",
+            title: SettingsWording.renameFiles,
+            isOn: preset.useRenameTemplate,
+            info: InfoPopoverContent(
+                title: SettingsWording.renameFiles,
+                description: "Gives another name to what you add to Copy From: the folder of a card, or a file added on its own.",
+                notes: [
+                    "Clips inside a card always keep their names.",
+                    "Use tokens like `{filename}` and `{date}`."
+                ]
+            ),
+            availableWidth: availableWidth
+        )
+
+        if preset.useRenameTemplate.wrappedValue {
+            VStack(alignment: .leading, spacing: 10) {
+                RenameTextField(viewModel: viewModel, text: preset.renameTemplate, tokens: model.tokenList)
+                DisclosureGroup(isExpanded: $showRenameOnlyPatterns) {
+                    PatternEditor(
+                        title: "",
+                        placeholder: "A*",
+                        patterns: preset.renameOnlyPatterns,
+                        showsTitle: false
+                    )
+                } label: {
+                    HStack {
+                        Text("Rename only patterns (optional)")
+                            .font(FCType.itemTitle)
+                            .foregroundColor(FilmCanTheme.textPrimary)
+                        InfoPopoverButton(
+                            content: InfoPopoverContent(
+                                title: "Rename only patterns",
+                                description: "Only rename the cards, folders or loose files whose name matches one of these patterns.",
+                                notes: ["Example: `A*` renames cards A001 and A002, not B001."]
+                            )
+                        )
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { showRenameOnlyPatterns.toggle() }
+                }
+            }
+            .optionsIndented()
+        }
+    }
+
+    // MARK: Netflix
+
     private var netflixReadinessHint: some View {
         let count = destinationCount
-        HStack(spacing: 6) {
+        return HStack(spacing: 6) {
             Image(systemName: count < 3 ? "exclamationmark.triangle.fill" : "info.circle")
                 .foregroundColor(count < 3 ? .orange : FilmCanTheme.textTertiary)
-            Text("Netflix recommends ≥3 copies on ≥2 media types, with ≥1 off-site. You have \(count) destination\(count == 1 ? "" : "s").")
+            Text("Netflix recommends \u{2265}3 copies on \u{2265}2 media types, with \u{2265}1 off-site. You have \(count) destination\(count == 1 ? "" : "s").")
                 .font(FCType.meta)
                 .foregroundColor(FilmCanTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.top, 2)
     }
+}
 
-    // MARK: - Organization options
+/// The folder layout as text, one line for cards and one for sound, with the real result.
+private struct FolderTextFields: View {
+    @ObservedObject var viewModel: BackupEditorViewModel
+    @ObservedObject var model: OrganizationEditorModel
 
-    private var organizationOptionsContent: some View {
-        Group {
-            if let presetBinding = model.editingOrganizationPresetBinding {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: OptionsLayout.spacing) {
-                        Image(systemName: "folder")
-                            .font(.title3)
-                            .foregroundColor(FilmCanTheme.textSecondary)
-                            .frame(width: OptionsLayout.iconWidth)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(SettingsWording.folderLayout)
-                                    .font(FCType.itemTitle)
-                                    .foregroundColor(FilmCanTheme.textPrimary)
-                                InfoPopoverButton(
-                                    content: InfoPopoverContent(
-                                        title: SettingsWording.folderLayout,
-                                        description: "Creates the folder structure inside the destination.",
-                                        notes: [
-                                            "Use \"/\" for subfolders.",
-                                            "Example: `ARRI/{sourceDriveName}/DAY_{date}/CARD_{source}`."
-                                        ]
-                                    )
-                                )
-                            }
-                        }
-                        .frame(width: optionsResolvedTextWidth(OptionsLayout.textWidth, availableWidth: availableWidth), alignment: .leading)
-                        Toggle("", isOn: presetBinding.useFolderTemplate)
-                            .labelsHidden()
-                            .toggleStyle(.checkbox)
-                            .controlSize(.small)
-                            .scaleEffect(0.8)
-                            .tint(FilmCanTheme.toggleTint)
-                            .frame(width: OptionsLayout.toggleWidth, alignment: .leading)
-                    }
+    var body: some View {
+        TokenFields(
+            fields: [
+                .init(title: "Folders for cards, as text", placeholder: "{movie}/{day}/Camera",
+                      text: model.binding(\.cardsFolderText), preview: viewModel.folderPreview(.camera)),
+                .init(title: "Folders for sound (empty: with the cards)", placeholder: "{movie}/{day}/Sound",
+                      text: model.binding(\.soundFolderText), preview: viewModel.folderPreview(.sound))
+            ],
+            tokens: model.tokenList)
+    }
+}
 
-                    Group {
-                        let treeState = model.folderTreeState
-                        if let structure = treeState.structure {
-                            FolderStructureEditor(structure: structure) { model.setFolderStructure($0) }
-                        } else {
-                            Text(treeState.explanation ?? "")
-                                .font(FCType.meta)
-                                .foregroundColor(FilmCanTheme.textSecondary)
-                        }
-                    }
-                    .padding(.leading, OptionsLayout.iconWidth + OptionsLayout.spacing)
+private struct RenameTextField: View {
+    @ObservedObject var viewModel: BackupEditorViewModel
+    @Binding var text: String
+    let tokens: [(token: String, description: String)]
 
-                    if presetBinding.useFolderTemplate.wrappedValue {
-                        Text("The same layout as text")
-                            .font(FCType.meta)
-                            .foregroundColor(FilmCanTheme.textSecondary)
-                            .padding(.leading, OptionsLayout.iconWidth + OptionsLayout.spacing)
-                        TextField("RUSHES/DAY_{counter}_{date}/CARD_{source}", text: presetBinding.folderTemplate)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(.body, design: .monospaced))
-                            .onDrop(of: [.text], isTargeted: $isFolderDropTargeted) { providers in
-                                model.handleTokenDrop(providers: providers, into: presetBinding.folderTemplate)
-                            }
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(isFolderDropTargeted ? Color.accentColor : Color.clear, lineWidth: 1)
-                            )
-                            .padding(.leading, OptionsLayout.iconWidth + OptionsLayout.spacing)
-                        TokenFlowLayout(spacing: 10) {
-                            ForEach(model.tokenList, id: \.token) { entry in
-                                TokenChip(text: entry.token)
-                                    .help(entry.description)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, OptionsLayout.iconWidth + OptionsLayout.spacing)
-                    }
-
-                    HStack(spacing: OptionsLayout.spacing) {
-                        Image(systemName: "doc.text")
-                            .font(.title3)
-                            .foregroundColor(FilmCanTheme.textSecondary)
-                            .frame(width: OptionsLayout.iconWidth)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(SettingsWording.renameFiles)
-                                    .font(FCType.itemTitle)
-                                    .foregroundColor(FilmCanTheme.textPrimary)
-                                InfoPopoverButton(
-                                    content: InfoPopoverContent(
-                                        title: SettingsWording.renameFiles,
-                                        description: "Renames each copied item before it is placed in the destination.",
-                                        notes: [
-                                            "Use tokens like `{filename}` and `{counter}`.",
-                                            "Combine with Rename only patterns to target specific files."
-                                        ]
-                                    )
-                                )
-                            }
-                        }
-                        .frame(width: optionsResolvedTextWidth(OptionsLayout.textWidth, availableWidth: availableWidth), alignment: .leading)
-                        Toggle("", isOn: presetBinding.useRenameTemplate)
-                            .labelsHidden()
-                            .toggleStyle(.checkbox)
-                            .controlSize(.small)
-                            .scaleEffect(0.8)
-                            .tint(FilmCanTheme.toggleTint)
-                            .frame(width: OptionsLayout.toggleWidth, alignment: .leading)
-                    }
-
-                    if presetBinding.useRenameTemplate.wrappedValue {
-                        TextField("{filename}{ext}", text: presetBinding.renameTemplate)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(.body, design: .monospaced))
-                            .onDrop(of: [.text], isTargeted: $isRenameDropTargeted) { providers in
-                                model.handleTokenDrop(providers: providers, into: presetBinding.renameTemplate)
-                            }
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(isRenameDropTargeted ? Color.accentColor : Color.clear, lineWidth: 1)
-                            )
-                            .padding(.leading, OptionsLayout.iconWidth + OptionsLayout.spacing)
-                        TokenFlowLayout(spacing: 10) {
-                            ForEach(model.tokenList, id: \.token) { entry in
-                                TokenChip(text: entry.token)
-                                    .help(entry.description)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, OptionsLayout.iconWidth + OptionsLayout.spacing)
-
-                        DisclosureGroup(isExpanded: $showRenameOnlyPatterns) {
-                            PatternEditor(
-                                title: "",
-                                placeholder: "*.mp4",
-                                patterns: presetBinding.renameOnlyPatterns,
-                                showsTitle: false
-                            )
-                        } label: {
-                            HStack {
-                                Text("Rename only patterns (optional)")
-                                InfoPopoverButton(
-                                    content: InfoPopoverContent(
-                                        title: "Rename only patterns",
-                                        description: "Only rename files that match these patterns.",
-                                        notes: [
-                                            "Example: `*.mp4` to rename only proxies.",
-                                            "ARRI filename example: `A001C001_240101_0010.MOV`."
-                                        ]
-                                    )
-                                )
-                                Spacer()
-                            }
-                            .contentShape(Rectangle())
-                            .onTapGesture { showRenameOnlyPatterns.toggle() }
-                        }
-                        .padding(.leading, OptionsLayout.iconWidth + OptionsLayout.spacing)
-                    }
-
-                    HStack(spacing: OptionsLayout.spacing) {
-                        Image(systemName: "calendar")
-                            .font(.title3)
-                            .foregroundColor(FilmCanTheme.textSecondary)
-                            .frame(width: OptionsLayout.iconWidth)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(SettingsWording.customDateInNames)
-                                    .font(FCType.itemTitle)
-                                    .foregroundColor(FilmCanTheme.textPrimary)
-                                InfoPopoverButton(
-                                    content: InfoPopoverContent(
-                                        title: SettingsWording.customDateInNames,
-                                        description: "Use a specific date for {date}, {time}, and {datetime}.",
-                                        pros: [
-                                            "Keeps folder names aligned with shoot day",
-                                            "Helps re-ingests match previous structure"
-                                        ],
-                                        cons: [
-                                            "Easy to forget to turn off"
-                                        ]
-                                    )
-                                )
-                            }
-                        }
-                        .frame(width: optionsResolvedTextWidth(OptionsLayout.textWidth, availableWidth: availableWidth), alignment: .leading)
-                        Toggle("", isOn: presetBinding.useCustomDate)
-                            .labelsHidden()
-                            .toggleStyle(.checkbox)
-                            .controlSize(.small)
-                            .scaleEffect(0.8)
-                            .tint(FilmCanTheme.toggleTint)
-                            .frame(width: OptionsLayout.toggleWidth, alignment: .leading)
-                    }
-
-            if presetBinding.useCustomDate.wrappedValue {
-                DatePicker(
-                    "Date",
-                    selection: presetBinding.customDate,
-                    displayedComponents: [.date, .hourAndMinute]
-                )
-                .datePickerStyle(.field)
-                .padding(.leading, OptionsLayout.iconWidth + OptionsLayout.spacing)
-            }
-
-                }
-                .padding(.bottom, 16)
-            } else {
-                Text("This movie has no folder settings yet.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
+    var body: some View {
+        TokenFields(fields: [.init(title: nil, placeholder: "{filename}{ext}", text: $text,
+                                   preview: viewModel.renamePreview())],
+                    tokens: tokens)
     }
 }
 
@@ -351,13 +239,10 @@ struct DestinationAutoDetectSection: View {
                 ]
             )
 
-            optionsRow(
+            OptionsToggleRow(
                 icon: "externaldrive",
-                iconColor: FilmCanTheme.textSecondary,
                 title: "Auto-detect destinations",
-                subtitle: "",
                 isOn: $viewModel.destinationAutoDetectEnabled,
-                textWidth: OptionsLayout.basicTextWidth,
                 info: destinationAutoDetectInfo,
                 availableWidth: availableWidth
             )
@@ -390,7 +275,7 @@ struct DestinationAutoDetectSection: View {
                         showsTitle: false
                     )
                 }
-                .padding(.leading, OptionsLayout.iconWidth + OptionsLayout.spacing)
+                .optionsIndented()
                 .padding(.top, 4)
             }
         }

@@ -10,61 +10,8 @@ struct FolderStructureEditor: View {
     @State private var renamingRowId: String?
     @State private var draftName = ""
     @FocusState private var nameFocused: Bool
-    @State private var pendingStart: FolderStructure.StartingPoint?
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            startingPoints
-            tree
-        }
-        .confirmationDialog(
-            "Replace the current folder layout?",
-            isPresented: Binding(get: { pendingStart != nil }, set: { if !$0 { pendingStart = nil } }),
-            presenting: pendingStart
-        ) { point in
-            Button("Use \u{201C}\(point.title)\u{201D}") { onChange(point.structure) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("The folders you set up for this movie are replaced. Backups already made stay where they are.")
-        }
-    }
-
-    // MARK: Starting points
-
-    private var startingPoints: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Start from")
-                .font(FCType.meta)
-                .foregroundColor(FilmCanTheme.textSecondary)
-            TokenFlowLayout(spacing: 8) {
-                ForEach(FolderStructure.startingPoints) { point in
-                    Button {
-                        if structure == point.structure { return }
-                        if structure == FolderStructure() { onChange(point.structure) } else { pendingStart = point }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(point.title)
-                                .font(FCType.bodyStrong)
-                                .foregroundColor(FilmCanTheme.textPrimary)
-                            Text(point.detail)
-                                .font(FCType.meta)
-                                .foregroundColor(FilmCanTheme.textSecondary)
-                                .lineLimit(2)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .frame(width: 190, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(FilmCanTheme.card))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(
-                            structure == point.structure ? FilmCanTheme.brandYellow : FilmCanTheme.cardStroke,
-                            lineWidth: 1))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-    }
+    var body: some View { tree }
 
     // MARK: Tree
 

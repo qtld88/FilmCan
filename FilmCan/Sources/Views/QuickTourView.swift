@@ -322,7 +322,7 @@ extension QuickTourStep {
         ),
         QuickTourStep(
             title: "History",
-            message: "The history panel keeps every run, lets you resume stopped transfers, re-verify data, open logs, or reuse settings.",
+            message: "The history panel keeps every run, lets you resume stopped backups, check data again, open logs, or start a movie from the same settings.",
             targetId: "historyPanel",
             placement: .leading,
             requirement: .none

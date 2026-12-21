@@ -2,7 +2,7 @@ import Foundation
 
 enum TransferPhase: String {
     case idle      = "Idle"
-    case checksumming = "Checksumming"
+    case checksumming = "Computing checksums"
     case copying   = "Copying"
     case verifying = "Verifying"
     case finished  = "Finished"
@@ -12,7 +12,7 @@ enum VerificationPhase: String {
     case idle = "Idle"
     case preparingFileList = "Preparing file list"
     case verifying = "Verifying"
-    case generatingHashList = "Generating hash list"
+    case generatingHashList = "Writing checksum list"
     case complete = "Complete"
 }
 

@@ -82,7 +82,7 @@ private struct BackupMenuItems: View {
     @FocusedValue(\.mainWindowMenuState) private var state
 
     var body: some View {
-        Button("Start Backup (Run Now)") {
+        Button("Run Now") {
             NotificationCenter.default.post(name: .filmCanHotkeyRunNow, object: nil)
         }
         .keyboardShortcut("b", modifiers: .command)

@@ -8,6 +8,15 @@ struct NewMovieChoice: View {
     @ObservedObject var appState: AppState
     /// Closes the popover or sheet.
     var onDone: () -> Void
+    @State private var search = ""
+
+    /// A short list needs no search field.
+    static let searchFrom = 7
+
+    static func matching(_ films: [BackupConfiguration], _ search: String) -> [BackupConfiguration] {
+        let text = search.trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? films : films.filter { $0.name.localizedCaseInsensitiveContains(text) }
+    }
 
     var body: some View {
         let films = appState.filmsToStartFrom
@@ -25,10 +34,13 @@ struct NewMovieChoice: View {
                 Divider().padding(.vertical, 2)
                 Text("Same settings as")
                     .font(FCType.meta).foregroundColor(FilmCanTheme.textSecondary)
+                if films.count >= Self.searchFrom {
+                    TextField("Search movies", text: $search).textFieldStyle(.roundedBorder)
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
-                        ForEach(films) { film in
-                            choice("Like \(film.name)", icon: "doc.on.doc",
+                        ForEach(Self.matching(films, search)) { film in
+                            choice(film.name, icon: "doc.on.doc",
                                    help: "Copies this movie's settings only: no drives, cards, day or episode.") {
                                 appState.createNewConfig(like: film)
                             }
@@ -50,6 +62,7 @@ struct NewMovieChoice: View {
         }
         .padding(14)
         .frame(width: 280)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func choice(_ title: String, icon: String, help: String,

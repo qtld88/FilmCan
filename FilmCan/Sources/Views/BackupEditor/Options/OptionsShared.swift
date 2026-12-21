@@ -34,52 +34,135 @@ func optionsResolvedMenuWidth(_ base: CGFloat, textWidth: CGFloat, availableWidt
     return min(base, maxForMenu)
 }
 
-/// A shared options row with icon, title, subtitle, toggle, and optional help text/info popover.
-@ViewBuilder
-func optionsRow(
-    icon: String,
-    iconColor: Color,
-    title: String,
-    subtitle: String,
-    isOn: Binding<Bool>,
-    textWidth: CGFloat? = nil,
-    helpText: String? = nil,
-    info: InfoPopoverContent? = nil,
-    availableWidth: CGFloat
-) -> some View {
-    let resolvedTextWidth = optionsResolvedTextWidth(textWidth ?? OptionsLayout.textWidth, availableWidth: availableWidth)
-    let row = HStack(spacing: OptionsLayout.spacing) {
-        Image(systemName: icon)
-            .font(.title3)
-            .foregroundColor(iconColor)
-            .frame(width: OptionsLayout.iconWidth)
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(FCType.itemTitle)
-                    .foregroundColor(FilmCanTheme.textPrimary)
-                if let info {
-                    InfoPopoverButton(content: info)
+/// One settings row: icon, title with its help, then the control. Every group of the
+/// movie settings uses it, so the controls line up in one column.
+struct OptionsControlRow<Control: View>: View {
+    let icon: String
+    let title: String
+    var subtitle: String = ""
+    var info: InfoPopoverContent?
+    let availableWidth: CGFloat
+    @ViewBuilder let control: () -> Control
+
+    var body: some View {
+        HStack(spacing: OptionsLayout.spacing) {
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundColor(FilmCanTheme.textSecondary)
+                .frame(width: OptionsLayout.iconWidth)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(FCType.itemTitle)
+                        .foregroundColor(FilmCanTheme.textPrimary)
+                    if let info { InfoPopoverButton(content: info) }
+                }
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(FCType.meta)
+                        .foregroundColor(FilmCanTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if !subtitle.isEmpty {
-                Text(subtitle)
-                    .font(FCType.meta)
-                    .foregroundColor(FilmCanTheme.textSecondary)
-            }
+            .frame(width: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth),
+                   alignment: .leading)
+            control()
         }
-        .frame(width: resolvedTextWidth, alignment: .leading)
-        Toggle("", isOn: isOn)
+    }
+}
+
+/// A settings row whose control is a checkbox (or a switch).
+struct OptionsToggleRow: View {
+    let icon: String
+    let title: String
+    var subtitle: String = ""
+    @Binding var isOn: Bool
+    var isSwitch = false
+    var info: InfoPopoverContent?
+    let availableWidth: CGFloat
+
+    var body: some View {
+        OptionsControlRow(icon: icon, title: title, subtitle: subtitle, info: info, availableWidth: availableWidth) {
+            Group {
+                if isSwitch {
+                    Toggle(title, isOn: $isOn).toggleStyle(.switch)
+                } else {
+                    Toggle(title, isOn: $isOn).toggleStyle(.checkbox)
+                }
+            }
             .labelsHidden()
-            .toggleStyle(.checkbox)
             .controlSize(.small)
             .scaleEffect(0.8)
             .tint(FilmCanTheme.toggleTint)
             .frame(width: OptionsLayout.toggleWidth, alignment: .leading)
+        }
     }
-    if let helpText {
-        AnyView(row.help(helpText))
-    } else {
-        AnyView(row)
+}
+
+/// Title of a set of rows inside a group.
+struct OptionsSectionTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(FCType.metaStrong)
+            .foregroundColor(FilmCanTheme.textTertiary)
+            .padding(.top, 6)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension View {
+    /// Lines a detail up under the title of the row it belongs to.
+    func optionsIndented() -> some View {
+        padding(.leading, OptionsLayout.iconWidth + OptionsLayout.spacing)
+    }
+}
+
+/// The face of a menu in a settings row.
+struct OptionsMenuLabel: View {
+    let text: String
+    var width: CGFloat = OptionsLayout.menuWidth + 60
+    let availableWidth: CGFloat
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(text).lineLimit(1)
+            Image(systemName: "chevron.down").font(.caption)
+        }
+        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
+        .background(FilmCanTheme.card)
+        .cornerRadius(6)
+        .frame(width: optionsResolvedMenuWidth(
+            width,
+            textWidth: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth),
+            availableWidth: availableWidth), alignment: .leading)
+    }
+}
+
+/// A whole number that can be typed as well as stepped.
+struct OptionsNumberField: View {
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+
+    private var clamped: Binding<Int> {
+        Binding(get: { value }, set: { value = min(range.upperBound, max(range.lowerBound, $0)) })
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).foregroundColor(FilmCanTheme.textSecondary).frame(width: 84, alignment: .leading)
+            TextField(title, value: clamped, format: .number.grouping(.never))
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .labelsHidden()
+                .frame(width: 52)
+            Stepper(title, value: clamped, in: range).labelsHidden()
+        }
+        .fixedSize()
     }
 }

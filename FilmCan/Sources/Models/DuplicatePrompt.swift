@@ -6,8 +6,6 @@ struct DuplicatePrompt: Identifiable {
     let destinationPath: String
     let isDirectory: Bool
     let counterTemplate: String
-    let canVerifyWithHashList: Bool
-    let hashListMissing: Bool
     /// How many files are in conflict in this run, and their destination paths, so
     /// the user sees the whole list before choosing.
     var conflictCount: Int = 1

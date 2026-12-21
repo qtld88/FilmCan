@@ -246,7 +246,7 @@ enum BackupLogWriter {
             try content.write(toFile: logFile, atomically: true, encoding: .utf8)
             return nil
         } catch {
-            return "Log file could not be written at \(logFile). Transfer completed without a log file."
+            return "Log file could not be written at \(logFile). Backup completed without a log file."
         }
     }
 

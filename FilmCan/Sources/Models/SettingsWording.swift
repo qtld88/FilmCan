@@ -9,6 +9,9 @@ enum SettingsWording {
     static let folderLayout = "Folder layout"
     static let renameFiles = "Rename files"
     static let customDateInNames = "Custom date in names"
+    static let startFrom = "Start from"
+    static let episode = "Episode / Project"
+    static let shootDay = "Shoot day"
 
     static func verification(_ mode: VerifyMode) -> String {
         switch mode {
@@ -22,7 +25,9 @@ enum SettingsWording {
     static let avoidedTerms = ["bearer", "token", "hash", "policy", "template"]
 
     static var firstLevelLabels: [String] {
-        [movieSettings, ifFileExists, checksumListFormat, folderLayout, renameFiles, customDateInNames]
+        [movieSettings, ifFileExists, checksumListFormat, folderLayout, renameFiles, customDateInNames,
+         startFrom, episode, shootDay]
+            + MovieSettingsSections.order.map(MovieSettingsSections.title)
             + VerifyMode.allCases.map(verification)
             + SettingsPage.allCases.map(\.title)
     }
@@ -30,17 +35,15 @@ enum SettingsWording {
 
 /// Pages of the Settings window, listed in its sidebar.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case appearance, notifications, push, history, drives, recognition, hotkeys, about
+    case general, appearance, notifications, recognition, hotkeys, about
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .general: return "General"
         case .appearance: return "Appearance"
         case .notifications: return "Notifications"
-        case .push: return "Phone & webhooks"
-        case .history: return "History"
-        case .drives: return "Drives"
         case .recognition: return "Recognition"
         case .hotkeys: return "Shortcuts"
         case .about: return "About"
@@ -49,20 +52,23 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
+        case .general: return "gearshape"
         case .appearance: return "paintpalette"
         case .notifications: return "bell"
-        case .push: return "paperplane"
-        case .history: return "clock"
-        case .drives: return "externaldrive"
         case .recognition: return "sdcard"
         case .hotkeys: return "keyboard"
         case .about: return "info.circle"
         }
     }
 
-    /// The page to show for a stored value; an unknown value opens the first page.
+    /// The page to show for a stored value. Pages merged in December 2026 open the page
+    /// that took them over; an unknown value opens the first page.
     static func page(for stored: String) -> SettingsPage {
-        SettingsPage(rawValue: stored) ?? .appearance
+        switch stored {
+        case "push": return .notifications
+        case "history", "drives": return .general
+        default: return SettingsPage(rawValue: stored) ?? .general
+        }
     }
 }
 
@@ -97,6 +103,18 @@ enum MovieSettingsPanel {
 enum MovieSettingsSections {
     /// Keys in the order the groups are stacked.
     static let order = ["basic", "source", "destinations", "logs"]
+
+    /// Title of a group. The keys are older than the titles and stay as they are: they
+    /// are what an install remembers.
+    static func title(_ key: String) -> String {
+        switch key {
+        case "basic": return "Copy & Verify"
+        case "source": return "Source"
+        case "destinations": return "Destinations"
+        case "logs": return "Logs & Reports"
+        default: return key
+        }
+    }
 
     /// What a fresh install shows: the first group open.
     static let defaultStored = "basic"

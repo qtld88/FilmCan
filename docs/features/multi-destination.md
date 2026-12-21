@@ -9,7 +9,7 @@ option chooses how those writes are scheduled.
 
 ## Copy mode
 
-Set in **Backup Editor → Options → Copy mode**.
+Set in **Movie settings → Copy & Verify → Copy mode**.
 
 ### Automatic *(default)*
 
@@ -88,7 +88,7 @@ source **une seule fois** et écrit vers toutes les destinations ensemble ; l'op
 
 ## Copy mode
 
-Défini dans **Backup Editor → Options → Copy mode**.
+Défini dans **Movie settings → Copy & Verify → Copy mode**.
 
 ### Automatique *(par défaut)*
 
@@ -167,7 +167,7 @@ bestimmt, wie diese Schreibvorgänge geplant werden.
 
 ## Copy mode
 
-Eingestellt in **Backup Editor → Options → Copy mode**.
+Eingestellt in **Movie settings → Copy & Verify → Copy mode**.
 
 ### Automatisch *(Standard)*
 
@@ -246,7 +246,7 @@ elige cómo se programan esas escrituras.
 
 ## Copy mode
 
-Establecido en **Backup Editor → Options → Copy mode**.
+Establecido en **Movie settings → Copy & Verify → Copy mode**.
 
 ### Automático *(predeterminado)*
 

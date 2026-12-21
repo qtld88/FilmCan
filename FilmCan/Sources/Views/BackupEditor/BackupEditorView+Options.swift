@@ -136,18 +136,18 @@ extension BackupEditorView {
         .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
     }
 
-    /// The movie settings, stacked: the preset menu, then one folding group per area
-    /// (Basic, Source, Destinations, Logs), each opened or closed on its title.
+    /// The movie settings, stacked: one folding group per area (Copy & Verify, Source,
+    /// Destinations, Logs & Reports), each opened or closed on its title.
     func optionsSection() -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            presetSelector
-                .padding(.horizontal, MovieSettingsSections.contentInset)
-                .padding(.bottom, 12)
             Divider().background(FilmCanTheme.cardStroke)
             ForEach(OptionsTab.allCases) { tab in
                 settingsGroup(tab)
                 Divider().background(FilmCanTheme.cardStroke)
             }
+            exportButton
+                .padding(.horizontal, MovieSettingsSections.contentInset)
+                .padding(.vertical, 12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { if isGroupOpen(.destinations) { scheduleDestinationsLoad() } }
@@ -228,47 +228,20 @@ extension BackupEditorView {
         }
     }
 
-    /// The Netflix Ingest model and the settings export.
-    private var presetSelector: some View {
-        // One line when the panel is wide enough, else one button per line:
-        // a single line wider than the panel pushed the whole panel over the editor.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                presetButtons
-                Spacer(minLength: 0)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                presetButtons
-            }
-        }
-        .alert("Use Netflix Ingest folders?", isPresented: $confirmNetflixIngest) {
-            Button("Replace", role: .destructive) {
-                viewModel.applyNetflixIngestPreset()
-                expandOptionsIfNeeded()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Replaces this movie's folder and naming settings.")
-        }
-        .fileExporter(
-            isPresented: $showSettingsExport,
-            document: settingsExportDocument,
-            contentType: MovieSettingsFile.contentType,
-            defaultFilename: viewModel.config.name
-        ) { result in
-            if case .failure(let error) = result {
-                viewModel.validationMessage = "Failed to export settings: \(error.localizedDescription)"
-                viewModel.showValidationError = true
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var presetButtons: some View {
-        Button("Use Netflix Ingest folders") { confirmNetflixIngest = true }
-            .help("Replaces this movie's folder and naming settings with the Netflix Ingest ones.")
-        Button("Export Settings\u{2026}") { exportMovieSettings() }
+    private var exportButton: some View {
+        Button("Export Movie Settings\u{2026}") { exportMovieSettings() }
             .help("Saves this movie's settings to a file another movie can start from.")
+            .fileExporter(
+                isPresented: $showSettingsExport,
+                document: settingsExportDocument,
+                contentType: MovieSettingsFile.contentType,
+                defaultFilename: viewModel.config.name
+            ) { result in
+                if case .failure(let error) = result {
+                    viewModel.validationMessage = "Failed to export settings: \(error.localizedDescription)"
+                    viewModel.showValidationError = true
+                }
+            }
     }
 
     private func exportMovieSettings() {
@@ -280,10 +253,6 @@ extension BackupEditorView {
             viewModel.validationMessage = "Failed to export settings: \(error.localizedDescription)"
             viewModel.showValidationError = true
         }
-    }
-
-    private func expandOptionsIfNeeded() {
-        if !isMovieSettingsShown { openMovieSettings() }
     }
 
     private var destinationsLoadingPlaceholder: some View {
@@ -366,7 +335,7 @@ extension BackupEditorView {
 
             if ShootDayStepper.usesShootDay(previewOrganizationPreset) {
                 ShootDayStepperView(day: viewModel.effectiveShootDay()) { newDay in
-                    viewModel.setShootDayFromHeader(newDay)
+                    viewModel.setShootDay(newDay)
                 }
                 .disabled(transferViewModel.isTransferActive(for: viewModel.config.id))
             }
@@ -383,7 +352,7 @@ extension BackupEditorView {
                 refreshAllDriveData(force: true)
             }) {
                 HStack(spacing: 6) {
-                    Text("Refresh drives")
+                    Text("Refresh Drives")
                         .font(FCType.bodyStrong)
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12, weight: .semibold))
@@ -395,22 +364,28 @@ extension BackupEditorView {
             .buttonStyle(.plain)
             .background(FilmCanTheme.card)
             .cornerRadius(8)
-            .help("Refresh drives")
+            .help("Refresh Drives")
 
-            Button(action: { startTransfer() }) {
-                VStack(spacing: 1) {
-                    Text("Run Now")
-                    Text(runSubtitle)
-                        .font(FilmCanFont.body(10))
-                        .opacity(0.75)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
+            if transferViewModel.isTransferActive(for: viewModel.config.id) {
+                StopRunButton(isStopping: transferViewModel.isCancellingAll,
+                              severalDestinations: viewModel.destinations.count > 1) {
+                    transferViewModel.cancelAll(for: viewModel.config.id)
                 }
+            } else {
+                Button(action: { startTransfer() }) {
+                    VStack(spacing: 1) {
+                        Text("Run Now")
+                        Text(runSubtitle)
+                            .font(FilmCanFont.body(10))
+                            .opacity(0.75)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .buttonStyle(FCPrimaryButtonStyle())
+                .help(runSubtitle)
             }
-            .buttonStyle(FCPrimaryButtonStyle())
-            .help(runSubtitle)
-            .disabled(transferViewModel.isTransferActive(for: viewModel.config.id))
         }
         .frame(maxWidth: .infinity)
     }

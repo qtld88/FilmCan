@@ -347,7 +347,7 @@ enum DestinationCopyMode: String, Codable, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .automatic:  return "Automatic (by drive type)"
+        case .automatic:  return "Automatic"
         case .parallel:   return "All destinations at once"
         case .sequential: return "One destination at a time"
         }

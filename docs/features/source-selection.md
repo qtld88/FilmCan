@@ -42,7 +42,7 @@ and sound folders (e.g. **Netflix Ingest**).
 
 ## Card recognition
 
-Options › Source › **Detect camera and sound cards automatically** (on for a new movie; movies you already had keep their setting).
+Movie settings › Source › **Recognize cards by content** (on for a new movie; movies you already had keep their setting).
 FilmCan recognises a card from the folders the camera writes: ARRI, RED, Sony, Canon,
 Panasonic, Blackmagic, DJI, GoPro. A drive holding only WAV/BWF files is a sound card and is
 tagged Sound. Recognised cards get a badge ("Sony card") on their source row and are added to
@@ -56,9 +56,9 @@ A wrong guess is corrected with a right-click on the source: **Camera card**, **
 **Not a camera card** or **Reset recognition**. The correction is remembered per drive
 (volume UUID).
 
-Settings › **Recognition** says in plain sentences what FilmCan looks at, lists every card
-family it knows, and shows what it has remembered: your corrections (per drive) and the roll
-names given to cards (per movie). **Forget** removes one entry: a forgotten correction lets
+Settings › **Recognition** shows what FilmCan has remembered: your corrections (per drive) and
+the roll names given to cards (per movie). At the bottom, **Good to know** says in plain
+sentences what it looks at and lists every card family it knows. **Forget** removes one entry: a forgotten correction lets
 FilmCan guess again, a forgotten roll name gives the card a new one the next time.
 
 See [Roll numbering](./roll-numbering.md) for automatic roll names.
@@ -151,7 +151,7 @@ caméra et son séparés (par exemple **Netflix Ingest**).
 
 ## Reconnaissance des cartes
 
-Options › Source › **Detect camera and sound cards automatically** (activé sur un nouveau film ; les films déjà créés gardent leur réglage).
+Movie settings › Source › **Recognize cards by content** (activé sur un nouveau film ; les films déjà créés gardent leur réglage).
 FilmCan reconnaît une carte d'après les dossiers écrits par la caméra : ARRI, RED, Sony, Canon,
 Panasonic, Blackmagic, DJI, GoPro. Un disque ne contenant que des fichiers WAV/BWF est une carte son et est
 marqué Sound. Les cartes reconnues reçoivent un badge (« Sony card ») sur leur ligne de source et sont ajoutées aux
@@ -255,7 +255,7 @@ und Sound-Ordnern (z. B. **Netflix Ingest**).
 
 ## Kartenerkennung
 
-Options › Source › **Detect camera and sound cards automatically** (bei einem neuen Film an; bereits vorhandene Filme behalten ihre Einstellung).
+Movie settings › Source › **Recognize cards by content** (bei einem neuen Film an; bereits vorhandene Filme behalten ihre Einstellung).
 FilmCan erkennt eine Karte an den Ordnern, die die Kamera schreibt: ARRI, RED, Sony, Canon,
 Panasonic, Blackmagic, DJI, GoPro. Ein Laufwerk mit nur WAV/BWF-Dateien ist eine Soundkarte und wird
 als Sound markiert. Erkannte Karten erhalten ein Badge („Sony card“) in ihrer Quellzeile und werden den
@@ -359,7 +359,7 @@ y carpetas de sonido (por ejemplo, **Netflix Ingest**).
 
 ## Reconocimiento de tarjetas
 
-Options › Source › **Detect camera and sound cards automatically** (activado en una película nueva; las películas que ya tenía conservan su ajuste).
+Movie settings › Source › **Recognize cards by content** (activado en una película nueva; las películas que ya tenía conservan su ajuste).
 FilmCan reconoce una tarjeta por las carpetas que escribe la cámara: ARRI, RED, Sony, Canon,
 Panasonic, Blackmagic, DJI, GoPro. Una unidad que solo contiene archivos WAV/BWF es una tarjeta de sonido y se
 marca como Sound. Las tarjetas reconocidas reciben una insignia («Sony card») en su fila de origen y se añaden a los

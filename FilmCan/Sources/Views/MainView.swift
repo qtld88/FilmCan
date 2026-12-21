@@ -490,7 +490,7 @@ struct MainView: View {
         }
         .frame(width: 28, height: 28)
         .buttonStyle(.plain)
-        .help("Transfer history")
+        .help("History")
         .accessibilityLabel(active ? "Hide history" : "Show history")
         .tourAnchor("historyButton")
     }

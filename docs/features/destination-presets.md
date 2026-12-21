@@ -18,11 +18,11 @@ Closing the window creates nothing.
 
 ## Settings files
 
-**Export Settings…** (right-click a movie tab, or the top of the movie settings) saves `‹Movie name›.filmcan-movie`. Importing it always creates a new movie (a name already taken becomes "‹name› 2"), never overwrites one. A file from a newer FilmCan version that this one cannot read is refused with a message. Old preset files are no longer opened: *Presets no longer exist. Create a movie and export its settings instead.*
+**Export Settings…** (right-click a movie tab) saves `‹Movie name›.filmcan-movie`. Importing it always creates a new movie (a name already taken becomes "‹name› 2"), never overwrites one. A file from a newer FilmCan version that this one cannot read is refused with a message. Old preset files are no longer opened: *Presets no longer exist. Create a movie and export its settings instead.*
 
 ## Netflix Ingest on an existing movie
 
-In **Options › Destinations**, **Use Netflix Ingest folders** replaces the movie's folder and naming settings after a confirmation. The switch next to it turns folder organization off (the settings are kept aside) and back on.
+In **Movie settings › Destinations**, **Start from › Netflix Ingest** replaces the movie's folder and naming settings after a confirmation.
 
 ---
 
@@ -119,11 +119,11 @@ Fermer la fenêtre ne crée rien.
 
 ## Fichiers de réglages
 
-**Export Settings…** (clic droit sur l'onglet d'un film, ou en haut des réglages du film) enregistre `‹Nom du film›.filmcan-movie`. L'import crée toujours un nouveau film (« ‹nom› 2 » si le nom est pris), sans jamais écraser. Les anciens fichiers de présets ne s'ouvrent plus : *Presets no longer exist. Create a movie and export its settings instead.*
+**Export Settings…** (clic droit sur l'onglet d'un film) enregistre `‹Nom du film›.filmcan-movie`. L'import crée toujours un nouveau film (« ‹nom› 2 » si le nom est pris), sans jamais écraser. Les anciens fichiers de présets ne s'ouvrent plus : *Presets no longer exist. Create a movie and export its settings instead.*
 
 ## Netflix Ingest sur un film existant
 
-Dans **Options › Destinations**, **Use Netflix Ingest folders** remplace les réglages de dossiers et de noms du film après confirmation. L'interrupteur voisin désactive l'organisation des dossiers (les réglages sont gardés de côté) et la réactive.
+Dans **Movie settings › Destinations**, **Start from › Netflix Ingest** remplace les réglages de dossiers et de noms du film après confirmation.
 
 ---
 
@@ -220,11 +220,11 @@ Schließen des Fensters legt nichts an.
 
 ## Einstellungsdateien
 
-**Export Settings…** (Rechtsklick auf den Film-Tab oder oben in den Filmeinstellungen) speichert `‹Filmname›.filmcan-movie`. Der Import legt immer einen neuen Film an („‹Name› 2", wenn der Name vergeben ist) und überschreibt nie. Alte Preset-Dateien werden nicht mehr geöffnet: *Presets no longer exist. Create a movie and export its settings instead.*
+**Export Settings…** (Rechtsklick auf den Film-Tab) speichert `‹Filmname›.filmcan-movie`. Der Import legt immer einen neuen Film an („‹Name› 2", wenn der Name vergeben ist) und überschreibt nie. Alte Preset-Dateien werden nicht mehr geöffnet: *Presets no longer exist. Create a movie and export its settings instead.*
 
 ## Netflix Ingest für einen vorhandenen Film
 
-In **Options › Destinations** ersetzt **Use Netflix Ingest folders** nach einer Bestätigung die Ordner- und Namenseinstellungen des Films. Der Schalter daneben schaltet die Ordnerorganisation aus (die Einstellungen bleiben erhalten) und wieder ein.
+In **Movie settings › Destinations** ersetzt **Start from › Netflix Ingest** nach einer Bestätigung die Ordner- und Namenseinstellungen des Films.
 
 ---
 
@@ -321,11 +321,11 @@ Cerrar la ventana no crea nada.
 
 ## Archivos de ajustes
 
-**Export Settings…** (clic derecho en la pestaña de una película, o arriba en sus ajustes) guarda `‹Nombre›.filmcan-movie`. Importarlo siempre crea una película nueva («‹nombre› 2» si el nombre está tomado) y nunca sobrescribe. Los archivos de presets antiguos ya no se abren: *Presets no longer exist. Create a movie and export its settings instead.*
+**Export Settings…** (clic derecho en la pestaña de una película) guarda `‹Nombre›.filmcan-movie`. Importarlo siempre crea una película nueva («‹nombre› 2» si el nombre está tomado) y nunca sobrescribe. Los archivos de presets antiguos ya no se abren: *Presets no longer exist. Create a movie and export its settings instead.*
 
 ## Netflix Ingest en una película existente
 
-En **Options › Destinations**, **Use Netflix Ingest folders** reemplaza los ajustes de carpetas y nombres de la película tras una confirmación. El interruptor contiguo desactiva la organización de carpetas (los ajustes se guardan aparte) y la reactiva.
+En **Movie settings › Destinations**, **Start from › Netflix Ingest** reemplaza los ajustes de carpetas y nombres de la película tras una confirmación.
 
 ---
 

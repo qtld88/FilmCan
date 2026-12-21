@@ -30,7 +30,6 @@ struct BackupEditorView: View {
     @State var earlierCopyWarningMessage = ""
     /// True while the Run checks read the cards off the main thread.
     @State var isPreparingRun = false
-    @State var confirmNetflixIngest = false
     @State var showSettingsExport = false
     @State var settingsExportDocument = JSONExportDocument(data: Data())
     /// Which groups of the movie settings panel are open (see `MovieSettingsSections`).
@@ -54,10 +53,7 @@ struct BackupEditorView: View {
     let historyPanelWidth: CGFloat
 
     enum OptionsTab: String, CaseIterable, Identifiable {
-        case basic = "Basic options"
-        case source = "Source"
-        case destinations = "Destinations"
-        case logs = "Logs"
+        case basic, source, destinations, logs
 
         var id: String { rawValue }
 
@@ -71,14 +67,7 @@ struct BackupEditorView: View {
             }
         }
 
-        var shortTitle: String {
-            switch self {
-            case .basic: return "Basic"
-            case .source: return "Source"
-            case .destinations: return "Destinations"
-            case .logs: return "Logs"
-            }
-        }
+        var shortTitle: String { MovieSettingsSections.title(sectionKey) }
     }
     
     enum FolderPickerMode {

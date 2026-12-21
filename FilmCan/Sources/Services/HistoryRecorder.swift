@@ -111,9 +111,9 @@ final class HistoryRecorder {
     /// safe and points at the fix (re-run regenerates the manifest only).
     static func manifestUnsealedWarning(_ reason: String?) -> String? {
         guard let reason, !reason.isEmpty else { return nil }
-        return "Files copied and verified, but the ASC MHL manifest couldn't be written "
-            + "(\(reason)). Your footage is safe and hash-verified — only the "
-            + "chain-of-custody manifest is incomplete. Re-run the backup for this "
+        return "Files copied and verified, but the checksum list couldn't be written "
+            + "(\(reason)). Your footage is safe and verified — only the "
+            + "checksum list is incomplete. Re-run the backup for this "
             + "destination to regenerate it."
     }
 

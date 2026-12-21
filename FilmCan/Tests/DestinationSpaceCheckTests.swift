@@ -89,10 +89,10 @@ final class DestinationSpaceCheckTests: XCTestCase {
 
     func test_placesOnDriveText() {
         XCTAssertEqual(DestinationListView.placesOnDriveText(included: 2, total: 2),
-                       "Copies to 2 places on this drive — each gets the full backup")
+                       "Copies to 2 folders on this drive — each gets the full backup")
         XCTAssertEqual(DestinationListView.placesOnDriveText(included: 1, total: 2),
-                       "Copies to 1 of 2 places on this drive")
+                       "Copies to 1 of 2 folders on this drive")
         XCTAssertEqual(DestinationListView.placesOnDriveText(included: 0, total: 2),
-                       "2 places on this drive, none checked")
+                       "2 folders on this drive, none checked")
     }
 }
