@@ -205,6 +205,7 @@
 		ACC26B4EE93658AA4877B554 /* IOPerfProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5EBACAD4FF12342BB0D8F56 /* IOPerfProbeTests.swift */; };
 		ADD84C805512EEC84CD93FFA /* RepairFailedDestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F772B2D53DF92EE1BA0929C9 /* RepairFailedDestTests.swift */; };
 		ADE31DDEE0B65D6199D89613 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93EB91D5AC324DFAEC3E376F /* SettingsView.swift */; };
+		AF33C7F5D7376BE02F327188 /* DuplicatePromptSheetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AB3300D6A029515254C415B /* DuplicatePromptSheetTests.swift */; };
 		AF672F347B5894B7DDBD2A01 /* ConfigurationStorageRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ECD3AC73587B66B00B0CE81 /* ConfigurationStorageRecoveryTests.swift */; };
 		AF683945DDE046A3AB1C236F /* LogsOptionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6794CD2A43286C823FE41E30 /* LogsOptionsView.swift */; };
 		B035B6E1740489B7A9505621 /* SpeedAdviceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 461C5B2FF45D415A0D871F16 /* SpeedAdviceTests.swift */; };
@@ -370,6 +371,7 @@
 		295924EFB3FC11BAA67AB4CC /* SpeedAdviceBand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedAdviceBand.swift; sourceTree = "<group>"; };
 		297A6705D2E34EA8E454FB3B /* TransferProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferProgress.swift; sourceTree = "<group>"; };
 		2A6DC9FACD5035B47A5E3C96 /* DataIntegrityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataIntegrityTests.swift; sourceTree = "<group>"; };
+		2AB3300D6A029515254C415B /* DuplicatePromptSheetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicatePromptSheetTests.swift; sourceTree = "<group>"; };
 		2B33A220856E45174C55401F /* FolderStructure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderStructure.swift; sourceTree = "<group>"; };
 		2B78BF76A9F7B4E4F7F4216C /* QuickCopyCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCopyCoordinator.swift; sourceTree = "<group>"; };
 		2BA6B506F47125B4D6B78BBC /* EarlierCopyWarning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EarlierCopyWarning.swift; sourceTree = "<group>"; };
@@ -831,6 +833,7 @@
 				9001459881AA68F2CACD3AC2 /* DriveInfoCacheTests.swift */,
 				948AC189C9ABDB32220135E9 /* DriveNotConnectedTests.swift */,
 				7C99BAF59C858C9B554B612E /* DriveSpeedClassifierTests.swift */,
+				2AB3300D6A029515254C415B /* DuplicatePromptSheetTests.swift */,
 				244ADA509455AE3EBC04AC4D /* ExplodeFanOutResultTests.swift */,
 				28B96018630A1BE87D3AE467 /* FanOutCopierIntegrationTests.swift */,
 				CD7C2E3902B536D63BC8DB18 /* FanOutCopierReadFailureTests.swift */,
@@ -1244,6 +1247,7 @@
 				052DF82138FD4F686AFAF62B /* DriveInfoCacheTests.swift in Sources */,
 				674AE49C84847850AF5D5754 /* DriveNotConnectedTests.swift in Sources */,
 				F2E0833957D8398B94F490D7 /* DriveSpeedClassifierTests.swift in Sources */,
+				AF33C7F5D7376BE02F327188 /* DuplicatePromptSheetTests.swift in Sources */,
 				3D35F63A0736E54799B7FC99 /* ExplodeFanOutResultTests.swift in Sources */,
 				0E5C6DCD8EF03EDC8D4A1CC8 /* FanOutCopierIntegrationTests.swift in Sources */,
 				368E1A7EC3C8BE2244446554 /* FanOutCopierReadFailureTests.swift in Sources */,
