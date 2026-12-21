@@ -142,7 +142,6 @@
 		7BFAF0F4EF075DCCCA8D569C /* HashListIntegrityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A65E8B1C7E420FAE1D73B43A /* HashListIntegrityTests.swift */; };
 		7C3CDD596BF27D0F8E5BD12A /* PhonePushTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22A6B08036287BC241E9D841 /* PhonePushTests.swift */; };
 		7DF3EDBDDCB817761303EF4B /* DemoSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECEF0E2F5A845FC69378A2AA /* DemoSessionTests.swift */; };
-		7E0BCE6EA9ADCC0AA0BC33A5 /* DriveSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA00DEC86FD446A9F34B5B32 /* DriveSettingsView.swift */; };
 		7E135086E0399B9B614CF679 /* BackupLogWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA669B461FC0CEFB345CB023 /* BackupLogWriter.swift */; };
 		7E5E9C9E6B5F1281952031C8 /* DestinationSpaceCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 030D636C37D274E57E70EF55 /* DestinationSpaceCheckTests.swift */; };
 		7E7F9A215F183FD32052AF27 /* AppIcon.png in Resources */ = {isa = PBXBuildFile; fileRef = E25E2599CEF3906032A4D5A9 /* AppIcon.png */; };
@@ -597,7 +596,6 @@
 		E92942B1079C0E1E3FE6545A /* OptionsShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OptionsShared.swift; sourceTree = "<group>"; };
 		E9934568CF5D9C8F58EDDA63 /* RunPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunPlan.swift; sourceTree = "<group>"; };
 		E9A73897359B4F5FA86E798C /* DestinationSpaceCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DestinationSpaceCheck.swift; sourceTree = "<group>"; };
-		EA00DEC86FD446A9F34B5B32 /* DriveSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveSettingsView.swift; sourceTree = "<group>"; };
 		EA53CF49EB871FCF6D6CBE16 /* RetryRepairSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetryRepairSheet.swift; sourceTree = "<group>"; };
 		EA563679AEE01B0FF5D12CB7 /* TransferService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferService.swift; sourceTree = "<group>"; };
 		EB00E8D2C9910A149C1BDAC6 /* MainWindowTarget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowTarget.swift; sourceTree = "<group>"; };
@@ -1037,7 +1035,6 @@
 				DBAF7A0A4796303A8E24EE4B /* DestResultRow.swift */,
 				D93FFA7594374B35EFD1117A /* DonationPromptView.swift */,
 				01136E3DBB8977E8B301ACEB /* DriveAnchorPreferences.swift */,
-				EA00DEC86FD446A9F34B5B32 /* DriveSettingsView.swift */,
 				5CB447055BB58FF19A4C7992 /* FailedDestRetryPanel.swift */,
 				4614DA736DD0AF7010D27E51 /* FilmCanTheme.swift */,
 				1BD11CFCCF27B1DEB5D65053 /* FlowLinkView.swift */,
@@ -1375,7 +1372,6 @@
 				D97A2288C4AAE29B53CB4294 /* DriveIncludeColumn.swift in Sources */,
 				8CFA818BB15A1431BD7D0411 /* DriveInfoCache.swift in Sources */,
 				6EC92C5DDF9101A699D3374F /* DriveListTicker.swift in Sources */,
-				7E0BCE6EA9ADCC0AA0BC33A5 /* DriveSettingsView.swift in Sources */,
 				A630CD6871F678915F92AC17 /* DriveSpeedClassifier.swift in Sources */,
 				9A1054E723849EB87CABFE7E /* DriveUtilities.swift in Sources */,
 				8E3A60028B4927FA5CD1C2A2 /* DryRunPlanner.swift in Sources */,

@@ -63,22 +63,22 @@ If any Gate row fails, the release is blocked — fix and re-run, do not ship.
 | F7 | Finder › right-click a folder › Services › FilmCan Copy. Run it once with Movie = a movie whose « PDF report with thumbnails » is on, once with Movie = None. | With the movie: a PDF report is written next to the log, as in the main window. With None: no PDF. | ☐ |
 | F8 | Back up a card named « Untitled » (roll folder proposed: `Untitled_01`). Eject it, plug in another card also named « Untitled ». | The new card sits in the same source slot and its Roll folder reads `Untitled_02`, not empty. Plug the first card back: it shows `Untitled_01` again. | ☐ |
 
-### Phone notifications gate (run when Settings › Push or the `/phone/` site page changed)
+### Phone notifications gate (run when Settings › Notifications or the `/phone/` site page changed)
 
 The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once `website/phone/index.html` has reached `main`.
 
 | # | Check (real .app, one iPhone, one Android phone if available) | Expected | Pass? |
 |---|-------------------|----------|-------|
-| P1 | Fresh preferences (`defaults delete com.filmcan.app ntfyURL; defaults delete com.filmcan.app ntfyUseCustomServer; defaults delete com.filmcan.app phonePushTopic`). Settings › Push. | One switch "Send notifications to my phone", off. "Advanced" is folded. No QR code yet. | ☐ |
+| P1 | Fresh preferences (`defaults delete com.filmcan.app ntfyURL; defaults delete com.filmcan.app ntfyUseCustomServer; defaults delete com.filmcan.app phonePushTopic`). Settings › Notifications. | One switch "Send notifications to my phone", off. "Advanced" is folded. No QR code yet. | ☐ |
 | P2 | Turn the switch on. | A QR code appears, with the server (`https://ntfy.sh`) above a channel name starting with `filmcan-`. | ☐ |
 | P3 | Scan the code with a phone that does not have ntfy. | The FilmCan page opens in the phone's language, shows the same channel name, and offers the right store. | ☐ |
-| P4 | Install ntfy, subscribe (button "Open in ntfy", else copy and paste the name). Click "Send a test" in FilmCan. | The phone receives "FilmCan test". From P2 to here: under 2 minutes. Note whether "Open in ntfy" worked on iPhone and on Android. | ☐ |
+| P4 | Install ntfy, subscribe (button "Open in ntfy", else copy and paste the name). Click "Send a Test" in FilmCan. | The phone receives "FilmCan test". From P2 to here: under 2 minutes. Note whether "Open in ntfy" worked on iPhone and on Android. | ☐ |
 | P5 | Run a small backup. | The phone receives the end-of-backup message. | ☐ |
-| P6 | Click "New code…", confirm. Send a test. | The code and the name change; the phone no longer receives until it scans again. | ☐ |
+| P6 | Click "New Channel…", confirm. Send a test. | The code and the name change; the phone no longer receives until it scans again. | ☐ |
 | P7 | Quit and relaunch FilmCan (and, when possible, install an update over it). | Same code, notifications still arrive, nothing to redo. | ☐ |
-| P8 | A Mac where a Topic URL (and token) was already configured before this build. Open Settings › Push. | "Advanced" is open, "Use my own ntfy server or topic" is on, the URL and token are intact, no QR code. A backup notifies the same topic as before. | ☐ |
-| P9 | In Advanced, switch "Use my own ntfy server or topic" off, then on again. | Off: the QR code appears. On: the own URL is used again, still filled in. | ☐ |
-| P10 | `defaults write com.filmcan.app ntfyEnabled -bool true` with no Topic URL and no `phonePushTopic`. Open Settings › Push. | No QR code yet, a "Create my QR code" button instead; nothing was sent anywhere. Clicking it shows the code. | ☐ |
+| P8 | A Mac where a Topic URL (and token) was already configured before this build. Open Settings › Notifications. | "Own ntfy server" is open, "Use my own ntfy server or topic" is on, the URL and token are intact, no QR code. A backup notifies the same topic as before. | ☐ |
+| P9 | In "Own ntfy server", switch "Use my own ntfy server or topic" off, then on again. | Off: the QR code appears. On: the own URL is used again, still filled in. | ☐ |
+| P10 | `defaults write com.filmcan.app ntfyEnabled -bool true` with no Topic URL and no `phonePushTopic`. Open Settings › Notifications. | No QR code yet, a "Create my QR code" button instead; nothing was sent anywhere. Clicking it shows the code. | ☐ |
 | P11 | Open `https://www.filmcan.eu/phone/` without anything after `#`. | The page asks to scan the code again; no error. | ☐ |
 
 ### Card families gate (run when `CameraCardDetector` changed; needs real cards or copies of their folder layout)
@@ -97,7 +97,7 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 
 | # | Check (real .app) | Expected | Pass? |
 |---|-------------------|----------|-------|
-| R1 | Settings › History. | A "Reports" section: switch on, path `~/Documents/FilmCan Reports`. | ☐ |
+| R1 | Settings › General. | A "PDF reports" section: switch on, path `~/Documents/FilmCan Reports`. | ☐ |
 | R2 | A movie with "PDF report with thumbnails" on, shoot day set (e.g. Day02), two drives. Run a backup. Wait for the report (a few seconds after the end). | `~/Documents/FilmCan Reports/<movie>/Day02/<drive A>/` and `/<drive B>/` each hold the PDF and one `.mhl` per roll. macOS may ask once for access to Documents. | ☐ |
 | R3 | Eject both drives. Open the PDF from that folder. | It opens, with thumbnails. | ☐ |
 | R4 | A movie with no shoot day. Run a backup. | The day folder is today's date (`2026-11-11`). | ☐ |
@@ -205,7 +205,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | L6 | Panel open, switch movie tab; quit and relaunch. | The panel stays open and shows the current movie's settings. | ☐ |
 | L8 | Narrow the window to its minimum with the panel open. | The panel takes the whole window (close button top right); closing it shows the cards again. | ☐ |
 | L9 | Run the quick tour. | The former "Options Tabs" step highlights the gear. | ☐ |
-| L10 | Open Settings (Cmd+,). | A sidebar with Appearance, Notifications, Phone & webhooks, History, Drives, Recognition, Shortcuts, About; each page shows what its tab showed. Reopen Settings: the last page is selected. | ☐ |
+| L10 | Open Settings (Cmd+,). | A sidebar with General, Appearance, Notifications, Recognition, Shortcuts, About; the window title is the page name. Reopen Settings: the last page is selected. | ☐ |
 | L11 | Read the labels in Basic and Destinations. | "Paranoid (re-reads card and drives)", "If a file already exists", "Checksum list format", "Folder layout", "Rename files", "Custom date in names". | ☐ |
 | L12 | Run a backup; open its log and history entry. | Same wording as before in logs and history (only the settings labels changed). | ☐ |
 
@@ -232,7 +232,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 
 | # | Check (real .app) | Expected | Pass? |
 |---|-------------------|----------|-------|
-| R1 | Open Settings (Cmd+,), click Recognition. | Four groups: how a card is recognised, cards it knows, your corrections, roll names. Nothing clipped, sentences wrap. | ☐ |
+| R1 | Open Settings (Cmd+,), click Recognition. | Three groups: your corrections, roll names, then "Good to know" (how a card is recognized, cards it knows), both closed. Nothing clipped, sentences wrap once opened. | ☐ |
 | R2 | Read "Cards it knows". | One line per family (ARRI … Sound recorder), each with a short reason. | ☐ |
 | R3 | Plug a card, right-click it in Copy From › "Not a camera card". Go back to Settings › Recognition. | The drive is listed by name with "Not a card" and today's date. | ☐ |
 | R4 | Click Forget on that line. Go back to the main window. | The line is gone; the card is proposed again in Copy From (detection on). | ☐ |

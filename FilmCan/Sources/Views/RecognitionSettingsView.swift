@@ -1,8 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// Settings › Recognition: how cards are recognised, the families FilmCan knows, and
-/// what it has remembered, with "Forget". Reads `RecognitionGuide` / `RecognitionMemory`.
+/// Settings › Recognition: what FilmCan has remembered about cards, with "Forget", then
+/// how cards are recognised and the families it knows. Reads `RecognitionGuide` / `RecognitionMemory`.
 struct RecognitionSettingsView: View {
     @ObservedObject private var storage = ConfigurationStorage.shared
     @State private var corrections: [RecognitionMemory.Correction] = []
@@ -10,29 +10,6 @@ struct RecognitionSettingsView: View {
 
     var body: some View {
         Form {
-            Section("How FilmCan recognizes a card") {
-                ForEach(RecognitionGuide.signals, id: \.self) { sentence in
-                    Text(sentence).fixedSize(horizontal: false, vertical: true)
-                }
-                Text(RecognitionGuide.whereToSwitch)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            Section("Cards it knows") {
-                ForEach(RecognitionGuide.families) { family in
-                    HStack(alignment: .firstTextBaseline) {
-                        Image(systemName: family.isSound ? "waveform" : "video")
-                            .frame(width: 20)
-                            .foregroundColor(.secondary)
-                        Text(family.name).frame(width: 130, alignment: .leading)
-                        Text(family.recognisedBy)
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-
             Section("Your corrections") {
                 if corrections.isEmpty {
                     Text("None yet. Right-click a card in Copy From to say what it is.")
@@ -49,6 +26,7 @@ struct RecognitionSettingsView: View {
                             Text(item.title)
                             Text(detail(for: item)).font(.caption).foregroundColor(.secondary)
                         }
+                        .help("Volume ID: \(item.volumeUUID)")
                         Spacer()
                         Button("Forget") {
                             CardRoleOverrides.set(nil, forVolumeUUID: item.volumeUUID)
@@ -90,10 +68,34 @@ struct RecognitionSettingsView: View {
                     }
                 }
             }
+
+            // Reading matter, not settings: at the bottom, closed until asked for.
+            Section("Good to know") {
+                DisclosureGroup("How FilmCan recognizes a card") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(RecognitionGuide.signals, id: \.self) { sentence in
+                            Text(sentence).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Text(RecognitionGuide.whereToSwitch)
+                            .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                DisclosureGroup("Cards it knows") {
+                    ForEach(RecognitionGuide.families) { family in
+                        HStack(alignment: .firstTextBaseline) {
+                            Image(systemName: family.isSound ? "waveform" : "video")
+                                .frame(width: 20)
+                                .foregroundColor(.secondary)
+                            Text(family.name).frame(width: 130, alignment: .leading)
+                            Text(family.recognisedBy)
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
         }
-        .formStyle(.grouped)
-        .padding()
-        .padding(.top, 30)
         .onAppear(perform: reload)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in reload() }
     }
@@ -111,7 +113,8 @@ struct RecognitionSettingsView: View {
             }
         }
         corrections = RecognitionMemory.corrections(
-            overrides: CardRoleOverrides.all(), details: CardRoleOverrides.details(), mountedNames: mounted)
+            overrides: CardRoleOverrides.all(), details: CardRoleOverrides.details(), mountedNames: mounted,
+            catalogNames: RecognitionMemory.driveNames(in: MediaCatalogStore.shared.rolls))
         movieRolls = RecognitionMemory.rolls(
             states: RollNumberingStore.shared.allStates,
             movies: storage.configurations.map { (id: $0.id, name: $0.name) },
@@ -121,7 +124,7 @@ struct RecognitionSettingsView: View {
     private func detail(for item: RecognitionMemory.Correction) -> String {
         var parts = [item.roleLabel]
         if let date = item.date { parts.append("corrected " + Self.dateFormatter.string(from: date)) }
-        if !item.isConnected, item.driveName != nil { parts.append("not connected") }
+        if !item.isConnected { parts.append("not connected") }
         return parts.joined(separator: " · ")
     }
 

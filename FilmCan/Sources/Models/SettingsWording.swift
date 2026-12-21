@@ -30,17 +30,15 @@ enum SettingsWording {
 
 /// Pages of the Settings window, listed in its sidebar.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case appearance, notifications, push, history, drives, recognition, hotkeys, about
+    case general, appearance, notifications, recognition, hotkeys, about
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .general: return "General"
         case .appearance: return "Appearance"
         case .notifications: return "Notifications"
-        case .push: return "Phone & webhooks"
-        case .history: return "History"
-        case .drives: return "Drives"
         case .recognition: return "Recognition"
         case .hotkeys: return "Shortcuts"
         case .about: return "About"
@@ -49,20 +47,23 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
+        case .general: return "gearshape"
         case .appearance: return "paintpalette"
         case .notifications: return "bell"
-        case .push: return "paperplane"
-        case .history: return "clock"
-        case .drives: return "externaldrive"
         case .recognition: return "sdcard"
         case .hotkeys: return "keyboard"
         case .about: return "info.circle"
         }
     }
 
-    /// The page to show for a stored value; an unknown value opens the first page.
+    /// The page to show for a stored value. Pages merged in December 2026 open the page
+    /// that took them over; an unknown value opens the first page.
     static func page(for stored: String) -> SettingsPage {
-        SettingsPage(rawValue: stored) ?? .appearance
+        switch stored {
+        case "push": return .notifications
+        case "history", "drives": return .general
+        default: return SettingsPage(rawValue: stored) ?? .general
+        }
     }
 }
 

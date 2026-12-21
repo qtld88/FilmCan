@@ -83,11 +83,33 @@ final class CardRoleOverridesTests: XCTestCase {
         XCTAssertEqual(listed.count, 1)
         XCTAssertNil(listed[0].driveName)
         XCTAssertNil(listed[0].date)
-        XCTAssertTrue(listed[0].title.contains("OLD"))
+        // The raw volume ID never stands in for a name.
+        XCTAssertFalse(listed[0].title.contains("OLD"))
+
+        // The catalog knows the drive: its name is shown.
+        let named = RecognitionMemory.corrections(overrides: CardRoleOverrides.all(defaults: defaults),
+                                                  details: [:], mountedNames: [:], catalogNames: ["OLD": "SHUTTLE"])
+        XCTAssertEqual(named[0].title, "SHUTTLE")
+        XCTAssertFalse(named[0].isConnected)
     }
 }
 
 final class RecognitionMemoryTests: XCTestCase {
+
+    func test_driveNames_fromCatalog_cardsAndDestinations_latestWins() {
+        func roll(_ source: String, _ sourceUUID: String?, _ destName: String, at time: Double) -> CatalogRoll {
+            CatalogRoll(projectName: "P", shootDay: "D", rollName: "A001", mediaKind: .camera,
+                        sourceVolumeUUID: sourceUUID, sourcePath: source,
+                        firstBackedUp: Date(timeIntervalSince1970: time), files: [],
+                        copies: [CatalogCopy(destVolumeUUID: "D1", destVolumeName: destName,
+                                             rollFolderPath: "/Volumes/\(destName)/A001", verified: true,
+                                             date: Date(timeIntervalSince1970: time))])
+        }
+        let names = RecognitionMemory.driveNames(in: [
+            roll("/Volumes/CARD_A/DCIM", "C1", "NEW_NAME", at: 20),
+            roll("/Users/me/folder", "BOOT", "OLD_NAME", at: 10)])
+        XCTAssertEqual(names, ["C1": "CARD_A", "D1": "NEW_NAME"])
+    }
 
     func test_corrections_connectedFirst_thenByName_mountedNameWins() {
         let listed = RecognitionMemory.corrections(

@@ -17,15 +17,18 @@ final class SettingsWordingTests: XCTestCase {
         XCTAssertEqual(Set(labels).count, VerifyMode.allCases.count)
     }
 
-    func test_settingsPages_keepEveryFormerTab() {
+    func test_settingsPages_order_andOwnTitles() {
         XCTAssertEqual(SettingsPage.allCases.map(\.rawValue),
-                       ["appearance", "notifications", "push", "history", "drives", "recognition", "hotkeys", "about"])
+                       ["general", "appearance", "notifications", "recognition", "hotkeys", "about"])
         XCTAssertEqual(Set(SettingsPage.allCases.map(\.title)).count, SettingsPage.allCases.count)
     }
 
-    func test_unknownStoredPage_opensTheFirstPage() {
-        XCTAssertEqual(SettingsPage.page(for: "gone"), .appearance)
-        XCTAssertEqual(SettingsPage.page(for: "drives"), .drives)
+    func test_storedPage_mergedPagesOpenTheirNewHome_unknownOpensTheFirst() {
+        XCTAssertEqual(SettingsPage.page(for: "gone"), .general)
+        XCTAssertEqual(SettingsPage.page(for: "appearance"), .appearance)
+        XCTAssertEqual(SettingsPage.page(for: "push"), .notifications)
+        XCTAssertEqual(SettingsPage.page(for: "history"), .general)
+        XCTAssertEqual(SettingsPage.page(for: "drives"), .general)
     }
 
     func test_onePaneAtATime() {

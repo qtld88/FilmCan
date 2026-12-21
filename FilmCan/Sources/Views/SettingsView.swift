@@ -25,7 +25,7 @@ struct SettingsView: View {
     @AppStorage("appearancePanelHex") private var appearancePanelHex: String = AppearanceDefaults.panelHex
     @AppStorage("appearanceTextHex") private var appearanceTextHex: String = AppearanceDefaults.textHex
 
-    @AppStorage("settingsPage") private var settingsPageRaw: String = SettingsPage.appearance.rawValue
+    @AppStorage("settingsPage") private var settingsPageRaw: String = SettingsPage.general.rawValue
 
     private var selectedPage: Binding<SettingsPage?> {
         Binding(get: { SettingsPage.page(for: settingsPageRaw) },
@@ -36,6 +36,11 @@ struct SettingsView: View {
     @ViewBuilder
     private func pageContent(_ page: SettingsPage) -> some View {
         switch page {
+        case .general:
+                GeneralSettingsView(
+                    historyRetentionLimit: $historyRetentionLimit,
+                    disableSpotlightIndexing: $disableSpotlightIndexing
+                )
         case .appearance:
                 AppearanceSettingsView(
                     accentHex: $appearanceAccentHex,
@@ -49,10 +54,7 @@ struct SettingsView: View {
         case .notifications:
                 NotificationsSettingsView(
                     notifyOnComplete: $notifyOnComplete,
-                    notifyOnError: $notifyOnError
-                )
-        case .push:
-                PushSettingsView(
+                    notifyOnError: $notifyOnError,
                     ntfyEnabled: $ntfyEnabled,
                     ntfyURL: $ntfyURL,
                     ntfyBearerToken: $ntfyBearerToken,
@@ -62,14 +64,6 @@ struct SettingsView: View {
                     webhookURL: $webhookURL,
                     webhookHeaders: $webhookHeaders,
                     webhookIncludeFullPaths: $webhookIncludeFullPaths
-                )
-        case .history:
-                HistorySettingsView(
-                    historyRetentionLimit: $historyRetentionLimit
-                )
-        case .drives:
-                DriveSettingsView(
-                    disableSpotlightIndexing: $disableSpotlightIndexing
                 )
         case .recognition:
                 RecognitionSettingsView()
@@ -91,9 +85,11 @@ struct SettingsView: View {
             .frame(width: 180)
             Divider()
             pageContent(SettingsPage.page(for: settingsPageRaw))
+                .formStyle(.grouped)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .frame(minWidth: 740, idealWidth: 740, minHeight: 660, idealHeight: 660)
+        .navigationTitle(SettingsPage.page(for: settingsPageRaw).title)
         .modifier(SettingsWindowSizer())
         .onAppear {
             let store = KeychainStore()
@@ -147,8 +143,8 @@ struct AppearanceSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Appearance") {
-                Picker("Accent preset", selection: $accentMode) {
+            Section("Accent") {
+                Picker("Color scheme", selection: $accentMode) {
                     Text("Kodak").tag("kodak")
                     Text("Fuji").tag("fuji")
                     Text("Sony").tag("sony")
@@ -165,35 +161,34 @@ struct AppearanceSettingsView: View {
                     isDisabled: accentMode == "system"
                 )
                 colorRow(
-                    title: "Progress green",
+                    title: "Verified progress",
                     binding: $successHex,
                     defaultHex: AppearanceDefaults.successHex
                 )
+            }
+            Section("Window") {
                 colorRow(
                     title: "Main background",
                     binding: $backgroundHex,
                     defaultHex: AppearanceDefaults.backgroundHex
                 )
                 colorRow(
-                    title: "Left panel background",
+                    title: "Tab bar and side pane",
                     binding: $sidebarHex,
                     defaultHex: AppearanceDefaults.sidebarHex
                 )
                 colorRow(
-                    title: "Right panel background",
+                    title: "Cards",
                     binding: $panelHex,
                     defaultHex: AppearanceDefaults.panelHex
                 )
                 colorRow(
-                    title: "Font color",
+                    title: "Text",
                     binding: $textHex,
                     defaultHex: AppearanceDefaults.textHex
                 )
             }
         }
-        .formStyle(.grouped)
-        .padding()
-        .padding(.top, 30)
         .onAppear {
             if accentHex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 accentHex = accentDefaultHex(for: accentMode)
@@ -226,15 +221,26 @@ struct AppearanceSettingsView: View {
     ) -> some View {
         let showReset = shouldShowReset(binding.wrappedValue, defaultHex: defaultHex)
         return HStack {
-            ColorPicker(title, selection: colorBinding(binding, fallback: defaultHex))
-                .disabled(isDisabled)
+            Text(title)
+            Spacer()
             if showReset && !isDisabled {
-                Button(action: { binding.wrappedValue = defaultHex }) {
-                    Image(systemName: "arrow.counterclockwise")
-                }
-                .buttonStyle(.plain)
-                .help("Reset to default")
+                Button("Reset") { binding.wrappedValue = defaultHex }
+                    .controlSize(.small)
+                    .help("Back to the default color")
             }
+            // The dark backgrounds are nearly the color of the page: the code and the
+            // outline make the current value readable.
+            Text((binding.wrappedValue.isEmpty ? defaultHex : binding.wrappedValue).uppercased())
+                .font(.system(.caption, design: .monospaced))
+                .foregroundColor(.secondary)
+            ColorPicker(title, selection: colorBinding(binding, fallback: defaultHex))
+                .labelsHidden()
+                .disabled(isDisabled)
+                .overlay(
+                    Capsule()
+                        .strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
+                        .allowsHitTesting(false)
+                )
         }
     }
 
@@ -274,30 +280,6 @@ struct AppearanceSettingsView: View {
 struct NotificationsSettingsView: View {
     @Binding var notifyOnComplete: Bool
     @Binding var notifyOnError: Bool
-
-    var body: some View {
-        Form {
-            Section("Notifications") {
-                Toggle("Notify on backup complete", isOn: $notifyOnComplete)
-                    .tint(FilmCanTheme.toggleTint)
-                Toggle("Notify on backup error", isOn: $notifyOnError)
-                    .tint(FilmCanTheme.toggleTint)
-
-                Button("Send test notification") {
-                    NotificationService.shared.notify(
-                        title: "FilmCan Test",
-                        body: "If you can read this, banners are working."
-                    )
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .padding()
-        .padding(.top, 30)
-    }
-}
-
-struct PushSettingsView: View {
     @Binding var ntfyEnabled: Bool
     @Binding var ntfyURL: String
     @Binding var ntfyBearerToken: String
@@ -354,6 +336,23 @@ struct PushSettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Show a banner when a backup completes", isOn: $notifyOnComplete)
+                    .tint(FilmCanTheme.toggleTint)
+                Toggle("Show a banner when a backup fails", isOn: $notifyOnError)
+                    .tint(FilmCanTheme.toggleTint)
+                Button("Send a Test") {
+                    NotificationService.shared.notify(
+                        title: "FilmCan Test",
+                        body: "If you can read this, banners are working."
+                    )
+                }
+            } header: {
+                Text("This Mac")
+            } footer: {
+                footnote("These two switches are for banners on this Mac. The phone and the webhook below always get both.")
+            }
+
             Section("Phone") {
                 Toggle("Send notifications to my phone", isOn: $ntfyEnabled)
                     .tint(FilmCanTheme.toggleTint)
@@ -374,7 +373,7 @@ struct PushSettingsView: View {
                     Button("Create my QR code") { PhonePush.ensureTopic() }
                 }
                 HStack(spacing: 10) {
-                    Button(ntfyTesting ? "Sending…" : "Send a test") { sendNtfyTest() }
+                    Button(ntfyTesting ? "Sending…" : "Send a Test") { sendNtfyTest() }
                         .disabled(!ntfyEnabled || ntfyTesting || ntfyTarget == nil)
                     if let outcome = ntfyTestResult {
                         Label(
@@ -387,7 +386,7 @@ struct PushSettingsView: View {
                     }
                 }
                 Text(useCustomServer
-                     ? "FilmCan sends a message to your own ntfy address (see Advanced) when a backup finishes or fails."
+                     ? "FilmCan sends a message to your own ntfy address (see Own ntfy server) when a backup finishes or fails."
                      : "FilmCan sends a message to your phone when a backup finishes or fails. No account needed: it uses the free ntfy app and a private channel name that only this Mac and your phone know.")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -395,7 +394,7 @@ struct PushSettingsView: View {
             }
 
             Section {
-              DisclosureGroup("Advanced", isExpanded: $advancedOpen) {
+              DisclosureGroup("Own ntfy server", isExpanded: $advancedOpen) {
                 Toggle("Use my own ntfy server or topic", isOn: useCustomServerBinding)
                     .tint(FilmCanTheme.toggleTint)
                 TextField("Topic URL", text: $ntfyURL)
@@ -415,48 +414,6 @@ struct PushSettingsView: View {
                     .font(FCType.meta)
                     .foregroundColor(.orange)
                 }
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Custom notification title")
-                        .font(FCType.body)
-                        .foregroundColor(FilmCanTheme.textPrimary)
-                    TextEditor(text: $ntfyTitleTemplate)
-                        .font(FCType.body)
-                        .frame(minHeight: 44)
-                        .padding(6)
-                        .background(Color(nsColor: .textBackgroundColor))
-                        .cornerRadius(6)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6)
-                                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
-                        )
-                        .disabled(!ntfyEnabled)
-                        .onDrop(of: [.text], isTargeted: nil) { providers in
-                            handleTokenDrop(providers: providers, into: $ntfyTitleTemplate)
-                        }
-                    Text("Custom message")
-                        .font(FCType.body)
-                        .foregroundColor(FilmCanTheme.textPrimary)
-                    TextEditor(text: $ntfyMessageTemplate)
-                        .font(FCType.body)
-                        .frame(minHeight: 80)
-                        .padding(6)
-                        .background(Color(nsColor: .textBackgroundColor))
-                        .cornerRadius(6)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6)
-                                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
-                        )
-                        .disabled(!ntfyEnabled)
-                        .onDrop(of: [.text], isTargeted: nil) { providers in
-                            handleTokenDrop(providers: providers, into: $ntfyMessageTemplate)
-                        }
-                    TokenFlowLayout(spacing: 4) {
-                        ForEach(tokenList, id: \.token) { entry in
-                            NotificationTokenChip(text: entry.token)
-                                .help(entry.description)
-                        }
-                    }
-                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("To use your own topic or a self-hosted server:")
                     Text("• Create a free account at https://ntfy.sh (or self-hosted version).")
@@ -470,45 +427,102 @@ struct PushSettingsView: View {
               }
             }
 
-            Section("Webhook") {
+            Section {
                 Toggle("Send webhook notifications", isOn: $webhookEnabled)
                     .tint(FilmCanTheme.toggleTint)
-                TextField("Webhook URL", text: $webhookURL)
+                TextField("Webhook URL", text: $webhookURL, prompt: Text("https://example.com/hook"))
                     .textFieldStyle(.roundedBorder)
                     .disabled(!webhookEnabled)
-                Text("Custom headers (one per line)")
-                    .font(FCType.body)
-                    .foregroundColor(FilmCanTheme.textPrimary)
-                TextEditor(text: $webhookHeaders)
-                    .font(FCType.body)
-                    .frame(minHeight: 80)
-                    .padding(6)
-                    .background(Color(nsColor: .textBackgroundColor))
-                    .cornerRadius(6)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
-                    )
-                    .disabled(!webhookEnabled)
-                Toggle("Include full file paths in notifications", isOn: $webhookIncludeFullPaths)
-                    .tint(FilmCanTheme.toggleTint)
-                    .disabled(!webhookEnabled)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Sends a JSON payload using the same title and message templates as ntfy.")
-                    Text("Example: Authorization: Bearer <token>")
-                    Text("Off: notifications show file names only, not full paths.")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Custom headers")
+                    Text("One per line, for example: Authorization: Bearer <token>")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    TextEditor(text: $webhookHeaders)
+                        .font(FCType.body)
+                        .frame(minHeight: 60)
+                        .padding(6)
+                        .background(Color(nsColor: .textBackgroundColor))
+                        .cornerRadius(6)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                        )
+                        .disabled(!webhookEnabled)
                 }
-                .font(.caption)
-                .foregroundColor(.secondary)
+                Toggle(isOn: $webhookIncludeFullPaths) {
+                    Text("Include full file paths")
+                    Text("Off: file names only.")
+                }
+                .tint(FilmCanTheme.toggleTint)
+                .disabled(!webhookEnabled)
+            } header: {
+                Text("Webhook")
+            } footer: {
+                footnote("For your own server or automation tool: FilmCan sends it a JSON message when a backup finishes or fails.")
+            }
+
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Title")
+                        .font(FCType.body)
+                        .foregroundColor(FilmCanTheme.textPrimary)
+                    TextEditor(text: $ntfyTitleTemplate)
+                        .font(FCType.body)
+                        .frame(minHeight: 44)
+                        .padding(6)
+                        .background(Color(nsColor: .textBackgroundColor))
+                        .cornerRadius(6)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                        )
+                        .disabled(!ntfyEnabled && !webhookEnabled)
+                        .onDrop(of: [.text], isTargeted: nil) { providers in
+                            handleTokenDrop(providers: providers, into: $ntfyTitleTemplate)
+                        }
+                    Text("Text")
+                        .font(FCType.body)
+                        .foregroundColor(FilmCanTheme.textPrimary)
+                    TextEditor(text: $ntfyMessageTemplate)
+                        .font(FCType.body)
+                        .frame(minHeight: 80)
+                        .padding(6)
+                        .background(Color(nsColor: .textBackgroundColor))
+                        .cornerRadius(6)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                        )
+                        .disabled(!ntfyEnabled && !webhookEnabled)
+                        .onDrop(of: [.text], isTargeted: nil) { providers in
+                            handleTokenDrop(providers: providers, into: $ntfyMessageTemplate)
+                        }
+                    TokenFlowLayout(spacing: 4) {
+                        ForEach(tokenList, id: \.token) { entry in
+                            NotificationTokenChip(text: entry.token)
+                                .help(entry.description)
+                        }
+                    }
+                }
+            } header: {
+                Text("Message")
+            } footer: {
+                footnote("Used by the phone and by the webhook. Drag a tag into a field to insert it.")
             }
         }
-        .formStyle(.grouped)
-        .padding()
-        .padding(.top, 30)
         .onAppear {
             useCustomServer = PhonePush.mode() == .custom
             advancedOpen = useCustomServer
         }
+    }
+
+    private func footnote(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var tokenList: [(token: String, description: String)] {
@@ -569,8 +583,9 @@ private struct NotificationTokenChip: View {
     }
 }
 
-struct HistorySettingsView: View {
+struct GeneralSettingsView: View {
     @Binding var historyRetentionLimit: Int
+    @Binding var disableSpotlightIndexing: Bool
     @ObservedObject private var storage = ConfigurationStorage.shared
     @State private var showHistoryExport = false
     @State private var showHistoryImport = false
@@ -583,19 +598,44 @@ struct HistorySettingsView: View {
     @State private var historyImportConfigurations: [BackupConfiguration] = []
     @State private var importErrorMessage: String? = nil
 
+    private static let retentionRange = 10...1000
+
+    /// The field accepts any number; what is stored stays inside the range.
+    private var retentionBinding: Binding<Int> {
+        Binding(
+            get: { historyRetentionLimit },
+            set: { historyRetentionLimit = min(max($0, Self.retentionRange.lowerBound), Self.retentionRange.upperBound) })
+    }
+
     var body: some View {
         Form {
             Section("History") {
-                Stepper(value: $historyRetentionLimit, in: 10...1000, step: 10) {
-                    Text("Keep last \(historyRetentionLimit) transfers")
+                HStack(spacing: 6) {
+                    Text("Backups to keep in History")
+                    Spacer()
+                    TextField("Backups to keep", value: retentionBinding, format: .number)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 64)
+                    Stepper("Backups to keep", value: retentionBinding, in: Self.retentionRange, step: 10)
+                        .labelsHidden()
                 }
+            }
+
+            Section("Backup drives") {
+                Toggle(isOn: $disableSpotlightIndexing) {
+                    Text("Disable Spotlight indexing on backup drives")
+                    Text("At the start of a backup, FilmCan leaves a `.metadata_never_index` file on each external card and drive, so macOS does not index them during the copy. The file stays there. Your internal disk is never touched.")
+                }
+                .tint(FilmCanTheme.toggleTint)
             }
 
             ReportArchiveSettingsSection()
 
-            Section("Import & Export") {
+            Section("Import and export") {
                 HStack {
-                    Text("Movies & History")
+                    Text("All movies and their history")
                     Spacer()
                     Button("Export…") {
                         let movies = storage.configurations
@@ -612,9 +652,6 @@ struct HistorySettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
-        .padding()
-        .padding(.top, 30)
         .fileExporter(
             isPresented: $showHistoryExport,
             document: historyExportDocument,
@@ -773,7 +810,7 @@ private struct MovieSelectionSheet: View {
 struct HotkeysSettingsView: View {
     var body: some View {
         Form {
-            Section("Hotkeys") {
+            Section("Shortcuts") {
                 HotkeyRow(title: "Start Backup (Run Now)", shortcut: "⌘B")
                 HotkeyRow(title: "Add Source…", shortcut: "⇧⌘O")
                 HotkeyRow(title: "Add Destination…", shortcut: "⌥⌘O")
@@ -784,9 +821,6 @@ struct HotkeysSettingsView: View {
                 HotkeyRow(title: "Show Next Movie", shortcut: "⇧⌘]")
             }
         }
-        .formStyle(.grouped)
-        .padding()
-        .padding(.top, 30)
     }
 }
 
@@ -802,7 +836,6 @@ struct HotkeyRow: View {
                 .font(.system(.body, design: .monospaced))
                 .foregroundColor(FilmCanTheme.textSecondary)
         }
-        .padding(.vertical, 4)
     }
 }
 
