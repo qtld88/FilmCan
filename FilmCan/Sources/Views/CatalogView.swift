@@ -157,7 +157,7 @@ struct CatalogView: View {
                         .foregroundColor(FilmCanTheme.textPrimary)
                     Text(roll.files.isEmpty
                          ? "Files not indexed · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))"
-                         : "\(roll.files.count) files · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))")
+                         : "\(roll.files.count) file\(roll.files.count == 1 ? "" : "s") · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))")
                         .font(FCType.metaStrong)
                         .foregroundColor(FilmCanTheme.textTertiary)
                 }

@@ -403,6 +403,9 @@ struct TransferHistoryView: View {
         if appState.storage.transferHistory.isEmpty {
             return "No transfers yet"
         }
+        if appState.selectedConfigId == nil {
+            return "Select a movie to see its history."
+        }
         return baseHistoryEntries.isEmpty
             ? "No backup of this movie yet. Press Run Now to make the first one."
             : "Nothing matches the search or filters."
