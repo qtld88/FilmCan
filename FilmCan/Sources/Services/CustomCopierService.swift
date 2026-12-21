@@ -167,8 +167,6 @@ extension CustomCopierService {
                 destinationPath: c.resolvedPath,
                 isDirectory: false,
                 counterTemplate: counterTemplate,
-                canVerifyWithHashList: false,
-                hashListMissing: false,
                 conflictCount: conflicts.count,
                 conflictNames: names,
                 position: index)

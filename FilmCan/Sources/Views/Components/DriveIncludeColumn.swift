@@ -15,8 +15,8 @@ struct DriveIncludeColumn: View {
                     .toggleStyle(.checkbox)
                     .labelsHidden()
                     .disabled(isLocked)
-                    .help(isIncluded ? "Included in this backup — uncheck to skip this drive"
-                                     : "Skipped — check to include this drive in the backup")
+                    .help(isIncluded ? "Included in this movie — uncheck to skip this drive"
+                                     : "Not included — check to copy with this drive")
             }
             Text(number.map(String.init) ?? "")
                 .font(FCType.metaStrong)

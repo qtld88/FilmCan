@@ -9,6 +9,9 @@ enum SettingsWording {
     static let folderLayout = "Folder layout"
     static let renameFiles = "Rename files"
     static let customDateInNames = "Custom date in names"
+    static let startFrom = "Start from"
+    static let episode = "Episode / Project"
+    static let shootDay = "Shoot day"
 
     static func verification(_ mode: VerifyMode) -> String {
         switch mode {
@@ -22,7 +25,9 @@ enum SettingsWording {
     static let avoidedTerms = ["bearer", "token", "hash", "policy", "template"]
 
     static var firstLevelLabels: [String] {
-        [movieSettings, ifFileExists, checksumListFormat, folderLayout, renameFiles, customDateInNames]
+        [movieSettings, ifFileExists, checksumListFormat, folderLayout, renameFiles, customDateInNames,
+         startFrom, episode, shootDay]
+            + MovieSettingsSections.order.map(MovieSettingsSections.title)
             + VerifyMode.allCases.map(verification)
             + SettingsPage.allCases.map(\.title)
     }
@@ -98,6 +103,18 @@ enum MovieSettingsPanel {
 enum MovieSettingsSections {
     /// Keys in the order the groups are stacked.
     static let order = ["basic", "source", "destinations", "logs"]
+
+    /// Title of a group. The keys are older than the titles and stay as they are: they
+    /// are what an install remembers.
+    static func title(_ key: String) -> String {
+        switch key {
+        case "basic": return "Copy & Verify"
+        case "source": return "Source"
+        case "destinations": return "Destinations"
+        case "logs": return "Logs & Reports"
+        default: return key
+        }
+    }
 
     /// What a fresh install shows: the first group open.
     static let defaultStored = "basic"

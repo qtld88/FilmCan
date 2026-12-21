@@ -535,7 +535,7 @@ struct NotificationsSettingsView: View {
             ("{backupAction}", "backed up / failed to back up / already in place."),
             ("{bytes}", "Total bytes copied (formatted)."),
             ("{files}", "Total file count."),
-            ("{duration}", "Total transfer time."),
+            ("{duration}", "Total backup time."),
             ("{backupStatus}", "Status line."),
             ("{backupDetails}", "Details line.")
         ]
@@ -811,7 +811,7 @@ struct HotkeysSettingsView: View {
     var body: some View {
         Form {
             Section("Shortcuts") {
-                HotkeyRow(title: "Start Backup (Run Now)", shortcut: "⌘B")
+                HotkeyRow(title: "Run Now", shortcut: "⌘B")
                 HotkeyRow(title: "Add Source…", shortcut: "⇧⌘O")
                 HotkeyRow(title: "Add Destination…", shortcut: "⌥⌘O")
                 HotkeyRow(title: "Refresh Drives", shortcut: "⌘R")

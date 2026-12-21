@@ -26,7 +26,7 @@ enum HashListStyle: String, Codable, CaseIterable, Identifiable, Sendable {
     var description: String {
         switch self {
         case .ascMHL: return "Visible ascmhl/ folder + chain of custody"
-        case .simpleHidden: return "Hidden .filmcan hash list, no chain"
+        case .simpleHidden: return "Hidden .filmcan checksum list, no chain"
         }
     }
 }

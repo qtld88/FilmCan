@@ -14,7 +14,7 @@ actor SiblingDestSource {
             case .siblingVerifyFailed(let s): return "Sibling verification failed: \(s)"
             case .readFailed(let s): return "Read from sibling failed: \(s)"
             case .hashMismatch(let f, let e, let a):
-                return "Hash mismatch on \(f): expected \(e), actual \(a)"
+                return "Checksum mismatch on \(f): expected \(e), actual \(a)"
             }
         }
     }

@@ -534,12 +534,20 @@ extension QuickCopyFormModel {
         case multipleFiles
         case missingMediaFolder(SourceMediaKind)
 
+        /// Something still to fill in, not a mistake.
+        var isNextStep: Bool {
+            switch self {
+            case .noSources, .noDestination, .missingProject, .missingMediaFolder: return true
+            case .noConnectedDestination, .invalidRollName, .multipleFiles: return false
+            }
+        }
+
         var message: String {
             switch self {
             case .noSources: return "Nothing to copy."
             case .noDestination: return "Add a destination to continue."
             case .noConnectedDestination: return "No destination is connected."
-            case .missingProject: return "Enter a project name."
+            case .missingProject: return "Fill in Episode / Project to continue."
             case .invalidRollName(let name):
                 let chars = String(Array(Set(name.filter { NetflixNameValidator.prohibited.contains($0) })))
                 return "\u{201C}\(name)\u{201D} contains characters Netflix prohibits (\(chars)). Rename the folder first."
@@ -580,7 +588,7 @@ extension QuickCopyFormModel {
         case .skip, .ask: existing = "Skip existing files"
         case .overwrite: existing = "Overwrite existing files"
         case .increment: existing = "Add counter if exists"
-        case .verify: existing = "Verify existing files"
+        case .verify: existing = "Ask if files exist"
         }
         return [verify, existing, effectiveCopyFolderContents ? "Contents only" : "Whole folder",
                 effectiveHashListStyle.shortName]

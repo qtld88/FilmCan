@@ -163,7 +163,7 @@ struct SourceListView: View {
                                 .font(FCType.meta)
                                 .foregroundColor(FilmCanTheme.textSecondary)
                             if !driveIncluded {
-                                Text("Skipped")
+                                Text("Not included")
                                     .font(FCType.meta)
                                     .foregroundColor(FilmCanTheme.textTertiary)
                             }
@@ -175,10 +175,10 @@ struct SourceListView: View {
                         }
                         .contentShape(Rectangle())
                         .contextMenu {
-                            Button("Remove drive from this backup") {
+                            Button("Remove drive from this movie") {
                                 removeDriveGroup(summary.id)
                             }
-                            Button("Remove and eject drive from this backup") {
+                            Button("Remove and eject drive from this movie") {
                                 removeAndEjectDriveGroup(summary.id, paths: summary.paths)
                             }
                             Button("Eject drive") {
@@ -208,7 +208,7 @@ struct SourceListView: View {
                             .padding(.leading, 26)
                         }
                     }
-                    .opacity(driveIncluded ? 1 : 0.4)
+                    .opacity(driveIncluded ? 1 : FCDrive.notIncludedOpacity)
                 }
                 .padding(10)
                 .background(
@@ -359,7 +359,7 @@ struct SourceListView: View {
             if let setCardRole {
                 Button("Camera card") { setCardRole(source.path, .camera) }
                 Button("Sound card") { setCardRole(source.path, .sound) }
-                Button("Not a camera card") { setCardRole(source.path, .notACard) }
+                Button("Not a card") { setCardRole(source.path, .notACard) }
                 Button("Reset recognition") { setCardRole(source.path, nil) }
                 Divider()
             }
@@ -368,10 +368,10 @@ struct SourceListView: View {
             }
             .disabled(isSelectionLocked)
             Divider()
-            Button("Remove source from this backup") {
+            Button("Remove source from this movie") {
                 removeSource(source.path)
             }
-            Button("Remove and eject source from this backup") {
+            Button("Remove and eject source from this movie") {
                 removeAndEjectSource(source.path)
             }
         }

@@ -56,7 +56,7 @@ struct AlreadyBackedUpSheet: View {
                     if ok {
                         Text("Verified \(r.total) file\(r.total == 1 ? "" : "s") — all match.")
                     } else if r.total == 0 {
-                        Text("No hash list found for this backup — nothing could be checked.")
+                        Text("No checksum list found for this backup — nothing could be checked.")
                             .foregroundColor(FilmCanTheme.brandRed)
                     } else {
                         Text("\(r.total) checked · \(r.missing) missing · \(r.mismatched) mismatched.")

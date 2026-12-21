@@ -14,7 +14,7 @@ Manual test procedure for FilmCan. This validates core flows and checks for doc/
 
 ## Core Flow
 
-1. In **Options > Basic**, set **Verification** to `Off`. Click **Run Now**. Expected: copy completes; destination card shows 100% and Complete; no hash list written.
+1. In **Movie settings > Copy & Verify**, set **Verification** to `Off`. Click **Run Now**. Expected: copy completes; destination card shows 100% and Complete; no hash list written.
 2. Set **Verification** to `Fast` and run to a fresh destination. Expected: yellow copy bar fills, green verify overlay; success; MHL written per source root.
 3. Set **Verification** to `Paranoid` and run to a fresh destination. Expected: same, plus the "Verifying…" tail on the last file; verification of a file overlaps the next file's copy.
 4. Open **Transfer History** (clock icon). Expected: one history card with correct date/time.
@@ -60,8 +60,8 @@ were reported missing.
 
 ## Netflix Ingest preset
 
-1. In **Options**, pick **Preset > Netflix Ingest (built-in)**. Expected: the **Shoot
-   metadata** fields appear (Destinations tab); the log location defaults to `Reports/`.
+1. In **Movie settings > Destinations**, pick **Start from > Netflix Ingest**. Expected: the **Naming**
+   fields appear below; the log location defaults to `Reports/`.
 2. Set Episode `EP103`, Day `Day05`, Unit `MU`, Camera format `ARRI`. Add a card folder
    `A001` and a destination. Run.
 3. Expected dest tree: `20260615_EP103_Day05_MU/Camera_Media/ARRI/A001/…`, plus sibling
@@ -99,11 +99,11 @@ were reported missing.
 
 ## Logs + Hash Lists
 
-1. Enable **Create log file** in **Options > Logs**.
+1. Enable **Create log file** in **Movie settings > Logs & Reports**.
 2. Run a backup.
 3. Verify a log file exists at the configured location.
-4. Verify a hash list exists (unless **Verification** is `Off`). With **Options › Basic ›
-   Hash list style** = **ASC MHL**, expect `<destination>/<roll>/ascmhl/`; with **Simple**,
+4. Verify a hash list exists (unless **Verification** is `Off`). With **Movie settings › Logs & Reports ›
+   Checksum list format** = **ASC MHL**, expect `<destination>/<roll>/ascmhl/`; with **Simple**,
    expect a hidden `<destination>/.filmcan/hashlists/<roll>.mhl`.
 5. Switch the style and re-run: the manifest lands in the matching location; resume-skip
    still detects already-copied files.
@@ -113,7 +113,7 @@ were reported missing.
 
 ## Organization Presets
 
-1. Create a preset and enable **Folder template** and **File name template**.
+1. In **Movie settings > Destinations**, enable **Folder layout** and **Rename files**.
 2. Use tokens like `{date}`, `{source}`, `{filename}`, `{counter}`.
 3. Run a backup. Expected: folders and filenames match the templates.
 

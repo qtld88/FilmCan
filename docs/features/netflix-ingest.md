@@ -8,10 +8,10 @@ required folder structure plus a conformant **ASC MHL** manifest per roll.
 
 ## Quick start
 
-1. Create a movie with **+ › Netflix Ingest**, or, in an existing movie's **Options › Destinations**, press **Use Netflix Ingest folders** (it asks before replacing the movie's folder and naming settings).
-2. The **Shoot metadata** fields appear (in the Destinations tab). Fill in:
-   - **Episode / Block**, e.g. `EP103`, `Block01`, `B01`, `BK1`
-   - **Day**, e.g. `Day05`, `D05`
+1. Create a movie with **+ › Netflix Ingest**, or, in an existing movie's **Movie settings › Destinations**, choose **Start from › Netflix Ingest** (it asks before replacing the movie's folder and naming settings).
+2. The **Naming** fields appear (in the Destinations tab). Fill in:
+   - **Episode / Project**, e.g. `EP103`, `Block01`, `B01`, `BK1`
+   - **Shoot day**, e.g. `Day05`, `D05`
    - **Unit**, e.g. `MU` (main), `2U` (second), `SP`, `PU`, `DU` (drone)…
    - **Camera format**, e.g. `ARRI`, `RED` (optional; the segment is omitted if blank)
 3. Add your camera-card sources and destinations, then **Run Now**.
@@ -68,10 +68,10 @@ hashes, and ASC MHL, it just lands under `Sound_Media/` instead of `Camera_Media
 - The **Save To** card's folder tree (**Folders on every drive**) updates as you toggle, so you can confirm a
   sound card resolves to `…/Sound_Media/<SoundRoll>/` (with its own `ascmhl/`, verify
   and resume), a sibling of the camera media in the same shoot-day root.
-- **Options › Source › Auto-detect sound sources**: drive/folder name patterns (e.g.
+- **Movie settings › Source › Add sound drives by name**: drive/folder name patterns (e.g.
   `SOUND`, `MIXPRE*`, `ZOOM*`) auto-add matching drives and tag them Sound.
-- **Options › Destinations › Folder templates**: both the **Camera folder** and **Sound
-  folder** sub-paths are editable (defaults `…/Camera_Media/{cameraFormat}` and
+- **Movie settings › Destinations › Folder layout**: both **Folders for cards, as text** and **Folders for
+  sound** are editable (defaults `…/Camera_Media/{cameraFormat}` and
   `…/Sound_Media`).
 
 Camera and sound can be backed up in the **same run**, the source is read once and
@@ -106,7 +106,7 @@ more destinations (fan-out is one pass) to make extra copies.
 ## Notes
 
 - Logs: starting a movie from Netflix Ingest (or using its folders) pre-fills the log location to `Reports/` (changeable in
-  **Options › Logs**).
+  **Movie settings › Logs & Reports**).
 - exFAT destinations trigger the existing "DO NOT UNPLUG" banner; Netflix prefers APFS.
 
 ## Related
@@ -124,10 +124,10 @@ structure de dossier requise plus un manifeste **ASC MHL** conforme par roll.
 
 ## Démarrage rapide
 
-1. Créez un film avec **+ › Netflix Ingest**, ou, dans **Options › Destinations** d'un film existant, appuyez sur **Use Netflix Ingest folders** (une confirmation précède le remplacement des réglages de dossiers et de noms).
-2. Les champs **Shoot metadata** apparaissent (dans l'onglet Destinations). Remplissez :
-   - **Episode / Block**, par ex. `EP103`, `Block01`, `B01`, `BK1`
-   - **Day**, par ex. `Day05`, `D05`
+1. Créez un film avec **+ › Netflix Ingest**, ou, dans **Movie settings › Destinations** d'un film existant, choisissez **Start from › Netflix Ingest** (une confirmation précède le remplacement des réglages de dossiers et de noms).
+2. Les champs **Naming** apparaissent (dans l'onglet Destinations). Remplissez :
+   - **Episode / Project**, par ex. `EP103`, `Block01`, `B01`, `BK1`
+   - **Shoot day**, par ex. `Day05`, `D05`
    - **Unit**, par ex. `MU` (main), `2U` (second), `SP`, `PU`, `DU` (drone)…
    - **Camera format**, par ex. `ARRI`, `RED` (optionnel; le segment est omis s'il est vide)
 3. Ajoutez vos sources et destinations de carte, puis cliquez sur **Run Now**.
@@ -184,10 +184,10 @@ hachages et ASC MHL, il se retrouve juste sous `Sound_Media/` au lieu de `Camera
 - L'arborescence de la carte **Save To** (**Folders on every drive**) se met à jour lorsque vous basculez, vous pouvez donc confirmer qu'une
   carte son se résout en `…/Sound_Media/<SoundRoll>/` (avec son propre `ascmhl/`, vérification
   et reprise), un frère des médias caméra dans la même racine jour de tournage.
-- **Options › Source › Auto-detect sound sources** : les modèles de noms de disque/dossier (par ex.
+- **Movie settings › Source › Add sound drives by name** : les modèles de noms de disque/dossier (par ex.
   `SOUND`, `MIXPRE*`, `ZOOM*`) ajoutent automatiquement les disques correspondants et les marquent comme Son.
-- **Options › Destinations › Folder templates** : les chemins de sous-dossiers **Camera folder** et **Sound
-  folder** sont tous deux modifiables (par défaut `…/Camera_Media/{cameraFormat}` et
+- **Movie settings › Destinations › Folder layout** : **Folders for cards, as text** et **Folders for
+  sound** sont tous deux modifiables (par défaut `…/Camera_Media/{cameraFormat}` et
   `…/Sound_Media`).
 
 Les caméras et les sons peuvent être sauvegardés dans la **même exécution**, la source est lue une fois et
@@ -222,7 +222,7 @@ plus de destinations (le fan-out est une seule transmission) pour faire des copi
 ## Notes
 
 - Journaux : la sélection du préréglage pré-remplit l'emplacement du journal à `Reports/` (modifiable dans
-  **Options › Logs**).
+  **Movie settings › Logs & Reports**).
 - Les destinations exFAT déclenchent la bannière « DO NOT UNPLUG » existante; Netflix préfère APFS.
 
 ## Liens
@@ -240,10 +240,10 @@ erforderliche Ordnerstruktur plus ein konformes **ASC MHL**-Manifest pro Roll.
 
 ## Schnelleinstieg
 
-1. Legen Sie einen Film mit **+ › Netflix Ingest** an oder drücken Sie in **Options › Destinations** eines vorhandenen Films **Use Netflix Ingest folders** (vor dem Ersetzen der Ordner- und Namenseinstellungen wird nachgefragt).
-2. Die Felder **Shoot metadata** erscheinen (auf der Registerkarte Destinations). Füllen Sie aus:
-   - **Episode / Block**, z. B. `EP103`, `Block01`, `B01`, `BK1`
-   - **Day**, z. B. `Day05`, `D05`
+1. Legen Sie einen Film mit **+ › Netflix Ingest** an oder wählen Sie in **Movie settings › Destinations** eines vorhandenen Films **Start from › Netflix Ingest** (vor dem Ersetzen der Ordner- und Namenseinstellungen wird nachgefragt).
+2. Die Felder **Naming** erscheinen (auf der Registerkarte Destinations). Füllen Sie aus:
+   - **Episode / Project**, z. B. `EP103`, `Block01`, `B01`, `BK1`
+   - **Shoot day**, z. B. `Day05`, `D05`
    - **Unit**, z. B. `MU` (main), `2U` (second), `SP`, `PU`, `DU` (drone)…
    - **Camera format**, z. B. `ARRI`, `RED` (optional; das Segment wird weggelassen, wenn es leer ist)
 3. Fügen Sie Ihre Kartequellen und Ziele hinzu und klicken Sie dann auf **Run Now**.
@@ -299,10 +299,10 @@ Hashes und ASC MHL, es landet nur unter `Sound_Media/` statt `Camera_Media/`.
 - Der Ordnerbaum der **Save To**-Karte (**Folders on every drive**) wird aktualisiert, wenn Sie umschalten, damit Sie bestätigen können, dass eine
   Sound-Karte in `…/Sound_Media/<SoundRoll>/` aufgelöst wird (mit seinem eigenen `ascmhl/`, Verifizierung
   und Fortsetzen), ein Nebeneinander der Kameramedia in der gleichen Drehtags-Wurzel.
-- **Options › Source › Auto-detect sound sources** : Muster für Laufwerk-/Ordnernamen (z. B.
+- **Movie settings › Source › Add sound drives by name** : Muster für Laufwerk-/Ordnernamen (z. B.
   `SOUND`, `MIXPRE*`, `ZOOM*`) fügen automatisch entsprechende Laufwerke hinzu und kennzeichnen sie als Sound.
-- **Options › Destinations › Folder templates** : Beide **Camera folder** und **Sound
-  folder** Unterpfade sind bearbeitbar (Standard `…/Camera_Media/{cameraFormat}` und
+- **Movie settings › Destinations › Folder layout** : Beide **Folders for cards, as text** und **Folders for
+  sound** sind bearbeitbar (Standard `…/Camera_Media/{cameraFormat}` und
   `…/Sound_Media`).
 
 Kamera und Sound können im **gleichen Durchlauf** gesichert werden, die Quelle wird einmal gelesen und
@@ -337,7 +337,7 @@ mehr Ziele hinzu (Fan-out ist ein Durchgang) für zusätzliche Kopien.
 ## Hinweise
 
 - Protokolle: Das Auswählen der Voreinstellung füllt den Protokollspeicherort vorab auf `Reports/` aus (modifizierbar in
-  **Options › Logs**).
+  **Movie settings › Logs & Reports**).
 - exFAT-Ziele lösen das vorhandene Banner « DO NOT UNPLUG » aus; Netflix bevorzugt APFS.
 
 ## Links
@@ -355,10 +355,10 @@ estructura de carpeta requerida más un manifiesto **ASC MHL** conforme por roll
 
 ## Inicio rápido
 
-1. Cree una película con **+ › Netflix Ingest** o, en **Options › Destinations** de una existente, pulse **Use Netflix Ingest folders** (pide confirmación antes de reemplazar los ajustes de carpetas y nombres).
-2. Aparecen los campos **Shoot metadata** (en la pestaña Destinations). Rellene:
-   - **Episode / Block**, por ejemplo, `EP103`, `Block01`, `B01`, `BK1`
-   - **Day**, por ejemplo, `Day05`, `D05`
+1. Cree una película con **+ › Netflix Ingest** o, en **Movie settings › Destinations** de una existente, elija **Start from › Netflix Ingest** (pide confirmación antes de reemplazar los ajustes de carpetas y nombres).
+2. Aparecen los campos **Naming** (en la pestaña Destinations). Rellene:
+   - **Episode / Project**, por ejemplo, `EP103`, `Block01`, `B01`, `BK1`
+   - **Shoot day**, por ejemplo, `Day05`, `D05`
    - **Unit**, por ejemplo, `MU` (main), `2U` (second), `SP`, `PU`, `DU` (drone)…
    - **Camera format**, por ejemplo, `ARRI`, `RED` (opcional; el segmento se omite si está en blanco)
 3. Agregue sus orígenes y destinos de tarjeta, luego haga clic en **Run Now**.
@@ -415,10 +415,10 @@ hashes y ASC MHL, solo se guardan bajo `Sound_Media/` en lugar de `Camera_Media/
 - El árbol de carpetas de la tarjeta **Save To** (**Folders on every drive**) se actualiza al alternar, para que pueda confirmar que una
   tarjeta de sonido se resuelve en `…/Sound_Media/<SoundRoll>/` (con su propio `ascmhl/`, verificación
   y reanudación), un hermano de los medios de cámara en la misma raíz de día de rodaje.
-- **Options › Source › Auto-detect sound sources** : patrones de nombres de unidad/carpeta (por ejemplo,
+- **Movie settings › Source › Add sound drives by name** : patrones de nombres de unidad/carpeta (por ejemplo,
   `SOUND`, `MIXPRE*`, `ZOOM*`) añaden automáticamente unidades coincidentes y las etiquetan como Sonido.
-- **Options › Destinations › Folder templates** : tanto la **Camera folder** como **Sound
-  folder** rutas secundarias son editables (por defecto `…/Camera_Media/{cameraFormat}` y
+- **Movie settings › Destinations › Folder layout** : tanto **Folders for cards, as text** como **Folders for
+  sound** son editables (por defecto `…/Camera_Media/{cameraFormat}` y
   `…/Sound_Media`).
 
 La cámara y el sonido se pueden respaldar en la **misma ejecución**, el origen se lee una vez y
@@ -453,7 +453,7 @@ más destinos (el fan-out es un solo paso) para realizar copias adicionales.
 ## Notas
 
 - Registros: seleccionar el preset completa previamente la ubicación del registro en `Reports/` (modificable en
-  **Options › Logs**).
+  **Movie settings › Logs & Reports**).
 - Los destinos exFAT activan la bandera existente « DO NOT UNPLUG »; Netflix prefiere APFS.
 
 ## Relacionado

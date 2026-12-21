@@ -19,11 +19,11 @@ enum ASCMHLChain {
         var errorDescription: String? {
             switch self {
             case .unreadable(let url):
-                return "The hash list chain \(url.lastPathComponent) in \(url.deletingLastPathComponent().path) cannot be read."
+                return "The checksum list history \(url.lastPathComponent) in \(url.deletingLastPathComponent().path) cannot be read."
             case .unreadableSetAside(let original, let keptAs):
-                return "The hash list chain \(original.lastPathComponent) in \(original.deletingLastPathComponent().path) "
+                return "The checksum list history \(original.lastPathComponent) in \(original.deletingLastPathComponent().path) "
                     + "could not be read. It was kept, unchanged, as \(keptAs.lastPathComponent), "
-                    + "and this run's manifest was not added to any chain."
+                    + "and this backup's checksum list was not added to any history."
             }
         }
     }

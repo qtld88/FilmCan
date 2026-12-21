@@ -1,5 +1,98 @@
 import SwiftUI
 
+/// Text fields sharing one row of name parts. A part goes in with a click (at the
+/// cursor, or at the end of the last field used) or by dragging it onto a field.
+struct TokenFields: View {
+    struct Field {
+        var title: String?
+        let placeholder: String
+        let text: Binding<String>
+        /// What the text gives for this movie now, or what is missing to know it.
+        var preview: String?
+    }
+
+    let fields: [Field]
+    let tokens: [(token: String, description: String)]
+
+    @FocusState private var focused: Int?
+    @State private var lastUsed = 0
+    @State private var dropTarget: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(fields.indices, id: \.self) { index in
+                fieldView(index)
+            }
+            TokenFlowLayout(spacing: 6) {
+                ForEach(tokens, id: \.token) { entry in
+                    Button { insert(entry.token) } label: { TokenChip(text: entry.token) }
+                        .buttonStyle(.plain)
+                        .help("\(entry.description) Click to insert, or drag it onto the field.")
+                        .accessibilityLabel("Insert \(entry.token)")
+                        .accessibilityHint(entry.description)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .onChange(of: focused) { if let index = $0 { lastUsed = index } }
+    }
+
+    @ViewBuilder
+    private func fieldView(_ index: Int) -> some View {
+        let field = fields[index]
+        VStack(alignment: .leading, spacing: 3) {
+            if let title = field.title {
+                Text(title)
+                    .font(FCType.meta)
+                    .foregroundColor(FilmCanTheme.textSecondary)
+            }
+            TextField(field.placeholder, text: field.text)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 12, design: .monospaced))
+                .focused($focused, equals: index)
+                .accessibilityLabel(field.title ?? "Name")
+                .onDrop(of: [.text], isTargeted: Binding(
+                    get: { dropTarget == index },
+                    set: { dropTarget = $0 ? index : (dropTarget == index ? nil : dropTarget) }
+                )) { providers in drop(providers, into: index) }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(dropTarget == index ? Color.accentColor : Color.clear, lineWidth: 1)
+                )
+            if let preview = field.preview {
+                Text(preview)
+                    .font(FCType.meta)
+                    .foregroundColor(FilmCanTheme.textSecondary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .help(preview)
+            }
+        }
+    }
+
+    private func insert(_ token: String) {
+        // A field being edited takes the part at its cursor.
+        if focused != nil, let editor = NSApp.keyWindow?.firstResponder as? NSTextView {
+            editor.insertText(token, replacementRange: editor.selectedRange())
+        } else if fields.indices.contains(lastUsed) {
+            fields[lastUsed].text.wrappedValue += token
+        }
+    }
+
+    private func drop(_ providers: [NSItemProvider], into index: Int) -> Bool {
+        guard let provider = providers.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else { return false }
+        _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+            guard let token = object as? String else { return }
+            DispatchQueue.main.async {
+                guard fields.indices.contains(index) else { return }
+                fields[index].text.wrappedValue += token
+                lastUsed = index
+            }
+        }
+        return true
+    }
+}
+
 struct TokenChip: View {
     let text: String
 

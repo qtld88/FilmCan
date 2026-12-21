@@ -32,7 +32,7 @@ struct ExFATBanner: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundColor(.orange)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("DO NOT UNPLUG — drive cache flush active")
+                    Text("Keep this drive connected until the backup ends")
                         .font(.callout)
                         .fontWeight(.semibold)
                     Text(affectedNames)

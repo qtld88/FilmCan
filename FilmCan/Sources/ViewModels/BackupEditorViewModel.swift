@@ -528,7 +528,15 @@ class BackupEditorViewModel: ObservableObject {
 
     var dayAutoAdvance: Bool {
         get { config.dayAutoAdvance }
-        set { config.dayAutoAdvance = newValue; save() }
+        set {
+            guard newValue != config.dayAutoAdvance else { return }
+            // The day shown must not jump when the counter is switched: turning it off
+            // keeps today's day, turning it on goes on from the day shown.
+            let shown = effectiveShootDay()
+            config.dayAutoAdvance = newValue
+            setShootDay(shown)
+            save()
+        }
     }
 
     var cardAutoDetectEnabled: Bool {
@@ -586,31 +594,32 @@ class BackupEditorViewModel: ObservableObject {
             now: now, calendar: .current)
     }
 
-    /// Day change made from the film header. With the day counter on it is today's
-    /// override (tomorrow's first run advances from it); otherwise it is the film's day.
-    func setShootDayFromHeader(_ value: String) {
+    /// The one way to change the shoot day (movie header and Destinations › Naming).
+    /// With the day counter running, it is today's day and tomorrow's first backup goes
+    /// up by one from it. Before the counter's first backup it is the day that backup
+    /// will use, whenever it runs: a movie prepared days ahead still starts on Day01.
+    func setShootDay(_ value: String) {
         let trimmed = value.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, trimmed != effectiveShootDay() else { return }
-        if config.dayAutoAdvance {
-            shootDayToday = trimmed
-        } else {
+        guard trimmed != effectiveShootDay() else { return }
+        guard config.dayAutoAdvance else {
             day = trimmed
+            return
         }
-    }
-
-    /// Today's shoot day when auto-advance is on. Setting it overrides the counter for
-    /// today; tomorrow's first run advances from the edited value.
-    var shootDayToday: String {
-        get { effectiveShootDay() }
-        set {
-            let trimmed = newValue.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { return }
-            var state = RollNumberingStore.shared.state(for: config.id)
-            state.currentDay = trimmed
-            state.lastRunDate = Date()
-            RollNumberingStore.shared.update(state, for: config.id)
-            objectWillChange.send()
+        guard !trimmed.isEmpty else { return }
+        var state = RollNumberingStore.shared.state(for: config.id)
+        guard state.lastRunDate != nil else {
+            // A day kept without a backup would win over the movie's own.
+            if state.currentDay != nil {
+                state.currentDay = nil
+                RollNumberingStore.shared.update(state, for: config.id)
+            }
+            day = trimmed
+            return
         }
+        state.currentDay = trimmed
+        state.lastRunDate = Date()
+        RollNumberingStore.shared.update(state, for: config.id)
+        objectWillChange.send()
     }
 
     func resetRollNumbering() {
@@ -948,6 +957,9 @@ class BackupEditorViewModel: ObservableObject {
         objectWillChange.send()
         let model = OrganizationPreset.netflixIngest()
         config.takeSettings(from: model)
+        // Folders edited in an earlier Netflix layout would win over the new ones.
+        config.cameraFolderTemplate = ""
+        config.soundFolderTemplate = ""
         config.selectedOrganizationPresetId = replaceOwnCopy(with: model)
         // Same log folder in the record as in the movie (Netflix pre-fills "Reports").
         if let id = config.selectedOrganizationPresetId,
@@ -958,6 +970,37 @@ class BackupEditorViewModel: ObservableObject {
         storage.save()
         save()
         refreshGenericCards(recompute: true)
+    }
+
+    /// The movie stops being a Netflix Ingest one: no more name checks, no imposed
+    /// checksum list, logs back next to the backup unless the user chose a folder.
+    func leaveNetflixIngest() {
+        guard let id = config.selectedOrganizationPresetId,
+              let index = storage.organizationPresets.firstIndex(where: { $0.id == id }),
+              storage.organizationPresets[index].name == OrganizationPreset.netflixIngestName else { return }
+        objectWillChange.send()
+        storage.organizationPresets[index].name = "Custom"
+        config.cameraFolderTemplate = ""
+        config.soundFolderTemplate = ""
+        if config.logLocation == .custom, config.customLogPath == OrganizationPreset.netflixReportsFolder {
+            config.logLocation = .sameAsDestination
+            config.customLogPath = ""
+        }
+        storage.organizationPresets[index].logLocation = config.logLocation
+        storage.organizationPresets[index].customLogPath = config.customLogPath
+        storage.save()
+        save()
+        refreshGenericCards(recompute: true)
+    }
+
+    /// The movie's folder and naming settings as a run would use them (shown in previews).
+    var runPreset: OrganizationPreset? { effectiveRunPreset() }
+
+    /// The movie as a run started now would copy it, for previews: today's shoot day.
+    var previewConfig: BackupConfiguration {
+        var copy = config
+        copy.day = effectiveShootDay()
+        return copy
     }
 
     func syncFromSelectedPresetIfNeeded() {

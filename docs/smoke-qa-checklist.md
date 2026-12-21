@@ -15,7 +15,7 @@ structurally cannot catch these. The smoke run is the only thing that can.
 
 | # | Gate check (run the actual .app) | Expected | Pass? |
 |---|---|---|---|
-| G1 | **New-tab default verify mode.** Create a brand-new backup tab, open Options → Verification. | Mode reads **Fast** by default (never Paranoid). | ☐ |
+| G1 | **New-tab default verify mode.** Create a brand-new backup tab, open Movie settings › Copy & Verify › Verification. | Mode reads **Fast** by default (never Paranoid). | ☐ |
 | G2 | **Space preflight vs Finder (internal drive).** Pick a destination on the internal APFS drive. Note Finder's "Available". Start a copy whose size is comfortably under Finder-free but possibly over strict statfs (e.g. 15 GB when Finder shows >40 GB free). | No false "Not enough space"; the number FilmCan shows is within a few % of Finder's Available, not tens of GB lower. Job runs. | ☐ |
 | G3 | **Live progress movement.** Start a ≥10 GB copy to a real EXTERNAL drive (ideally a slow/HDD one). Watch the destination card for the first 30 s. | The copy bar, byte counter, speed, and ETA all visibly advance within a few seconds and keep moving — never frozen at 0 while bytes are clearly being written. | ☐ |
 | G4 | **Throughput sanity.** During G3, compare observed MB/s to the drive's known write speed. | Within ~2× of the drive's real speed; not pathologically stalled by backpressure. | ☐ |
@@ -57,7 +57,7 @@ If any Gate row fails, the release is blocked — fix and re-run, do not ship.
 | F1 | In Terminal: `tccutil reset All com.filmcan.app`. Launch FilmCan, add a camera card as a source. | The macOS dialog "FilmCan would like to access files on a removable volume" shows a sentence explaining why. | ☐ |
 | F2 | Same reset, then pick a folder inside Documents, then Desktop, then Downloads. | Each macOS dialog shows its own explaining sentence. | ☐ |
 | F3 | Plug a camera card. Click "+" to create a new movie. | The card appears in Copy From by itself, tagged Camera (a sound recorder card: Sound). | ☐ |
-| F4 | In the new movie: Options › Source and Options › Logs. | "Detect camera and sound cards automatically" is on; "PDF report with thumbnails" is on. | ☐ |
+| F4 | In the new movie: Movie settings › Source and › Logs & Reports. | "Recognize cards by content" is on; "PDF report with thumbnails" is on. | ☐ |
 | F5 | Open a movie that existed before this build. | Both switches are as you left them. | ☐ |
 | F6 | New movie, one real card, one drive, run the backup. Time it. Switch the PDF report off, wipe the destination folder, run again, time it. | A `_report.pdf` sits next to the log after the first run. Note the time difference (thumbnail extraction). | ☐ |
 | F7 | Finder › right-click a folder › Services › FilmCan Copy. Run it once with Movie = a movie whose « PDF report with thumbnails » is on, once with Movie = None. | With the movie: a PDF report is written next to the log, as in the main window. With None: no PDF. | ☐ |
@@ -83,7 +83,7 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 
 ### Card families gate (run when `CameraCardDetector` changed; needs real cards or copies of their folder layout)
 
-| # | Check (real .app, "Detect camera and sound cards automatically" on) | Expected | Pass? |
+| # | Check (real .app, "Recognize cards by content" on) | Expected | Pass? |
 |---|-------------------|----------|-------|
 | C1 | Plug a photo camera, drone or phone card with a `DCIM` folder holding video. | Added to Copy From, badge "Camera card", tagged Camera. | ☐ |
 | C2 | Plug a `DCIM` card holding photos only. | Not added, no badge. | ☐ |
@@ -111,9 +111,9 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 | # | Check (real .app, window at 1280 × 800) | Expected | Pass? |
 |---|-------------------|----------|-------|
 | M1 | A movie whose folder template uses `{day}` (e.g. Netflix Ingest). | `‹ Day02 ›` next to the title. A movie without `{day}`: no stepper at all. Double-click the title to rename it: the stepper stays next to the title while you type. | ☐ |
-| M2 | Click `›`, then `‹`. | The day changes in the stepper and in the Save To folder preview, in one click. Options › Source shows the same day. | ☐ |
-| M3 | Turn on the automatic day counter, click `›`. | The "Today:" field in Options › Source › Cards & rolls changes at once; the next calendar day's first backup advances from it. | ☐ |
-| M4 | Type a text-only day ("Pickups") in Options › Source. | The stepper shows it with both arrows greyed. | ☐ |
+| M2 | Click `›`, then `‹`. | The day changes in the stepper and in the Save To folder preview, in one click. Movie settings › Destinations › Naming › Shoot day shows the same day. | ☐ |
+| M3 | Turn on the automatic day counter, click `›`. | The "Shoot day" field in Movie settings › Destinations › Naming changes at once; the next calendar day's first backup advances from it. | ☐ |
+| M4 | Type a text-only day ("Pickups") in Movie settings › Destinations › Naming › Shoot day. | The stepper shows it with both arrows greyed. | ☐ |
 | M5 | 1 card, 2 drives, ready to copy. | No summary line above the columns: the header row is followed directly by Copy From / Save To. | ☐ |
 | M6 | 3 cards, 2 drives. | Everything fits without scrolling at 1280 × 800; the flow links between the columns are where they were. | ☐ |
 | M7 | Look under "Run Now" with no card, then no drive, then both, then after a completed backup. | "Add a card or a folder to copy", "Add a drive to save to", "N folders will be created" (one drive) or "N folders per drive will be created" (several drives getting the same folders), "Folders already exist: only missing files are copied". The button is not clipped. | ☐ |
@@ -181,7 +181,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | S1 | Launch on existing data where two movies used the same preset. | Both movies show the same folder preview as before; each now has its own settings. No preset anywhere. | ☐ |
 | S2 | Run a backup of an existing movie with an existing card. | Same folders and files as with the previous build (resume finds everything). | ☐ |
 | S3 | In movie A, change the folder template. Open movie B. | B's template and folder preview are unchanged. | ☐ |
-| S4 | Look for a Preset menu in a movie's settings (Destinations) and anywhere else. | No Preset menu anywhere. Destinations has the folder organization switch and a "Use Netflix Ingest folders" button (it asks before replacing the movie's folder and naming settings). | ☐ |
+| S4 | Look for a Preset menu in a movie's settings (Destinations) and anywhere else. | No Preset menu anywhere. Destinations › "Start from" has Netflix Ingest, the only place that offers it (it asks before replacing the movie's folder and naming settings). | ☐ |
 | S4b | Click "+" in the tab bar (and File › New Backup, ⌘N). | It asks what to start from: Blank movie, Netflix Ingest, Like <movie> (newest first), From a settings file…. Each creates and selects a movie; closing the popover creates nothing. With no movie yet ("Create First Movie") the same choice shows, without the "Like" list. | ☐ |
 | S4c | Export Settings… (right-click on a tab, or the movie settings), then "+" › From a settings file… on a test copy. | A new movie (never an overwrite) with the same folder settings, no drives, no day, no episode carried over; a name already taken gets " 2". An old presets file shows "Presets no longer exist. Create a movie and export its settings instead." | ☐ |
 | S4d | Update with your current settings (keep a copy of `configs.json` and `presets.json` first), then back up with each movie. | Each movie copies to the same folders and files as before the update. | ☐ |
@@ -197,23 +197,24 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 
 | # | Check (real .app, window at 1280 × 800) | Expected | Pass? |
 |---|-------------------|----------|-------|
-| L1 | Look under Copy From / Save To, then at the top right. | Nothing under the columns (no line, no Options card). A gear sits left of the History and Catalog icons. | ☐ |
-| L2 | Click the gear. | A panel opens on the right: the Preset menu, then Basic, Source, Destinations and Logs stacked as titles with a chevron. Click a title: its group opens or closes; several can be open. Copy From and Save To are still visible and readable. | ☐ |
+| L1 | Look under Copy From / Save To, then at the top right. | Nothing under the columns (no line, no Options card). A sliders icon sits left of the History and Catalog icons. | ☐ |
+| L2 | Click the sliders icon. | A panel opens on the right: Copy & Verify, Source, Destinations and Logs & Reports stacked as titles with a chevron. Click a title: its group opens or closes; several can be open. Copy From and Save To are still visible and readable. | ☐ |
 | L3 | In the panel, change the folder layout. | The folder preview in Save To follows at once. | ☐ |
 | L4 | Open all four groups, at 1280 × 800 and in a full-screen window. | Every setting that was in the Options card is there; every switch and menu on the right of a row stays inside the panel, nothing clipped or past the edge. Quit and relaunch: the same groups are open. | ☐ |
-| L5 | With the panel open, open History, then Catalog. Then click the gear again. | The panel closes when History or Catalog opens; clicking the gear closes that pane and opens the panel. | ☐ |
+| L5 | With the panel open, open History, then Catalog. Then click the sliders icon again. | The panel closes when History or Catalog opens; clicking the sliders icon closes that pane and opens the panel. | ☐ |
 | L6 | Panel open, switch movie tab; quit and relaunch. | The panel stays open and shows the current movie's settings. | ☐ |
 | L8 | Narrow the window to its minimum with the panel open. | The panel takes the whole window (close button top right); closing it shows the cards again. | ☐ |
-| L9 | Run the quick tour. | The former "Options Tabs" step highlights the gear. | ☐ |
+| L9 | Run the quick tour. | The former "Options Tabs" step highlights the sliders icon. | ☐ |
 | L10 | Open Settings (Cmd+,). | A sidebar with General, Appearance, Notifications, Recognition, Shortcuts, About; the window title is the page name. Reopen Settings: the last page is selected. | ☐ |
-| L11 | Read the labels in Basic and Destinations. | "Paranoid (re-reads card and drives)", "If a file already exists", "Checksum list format", "Folder layout", "Rename files", "Custom date in names". | ☐ |
+| L11 | Read the labels in Copy & Verify, Destinations and Logs & Reports. | "Paranoid (re-reads card and drives)", "If a file already exists", "Checksum list format", "Folder layout", "Rename files", "Custom date in names". | ☐ |
+| L13 | Start a backup, look at the Run Now button, then double-click Run Now on another run. | It becomes "Stop Backup" ("Stop Backups" with several destinations). The double-click never stops the run: Stop answers after 1.5 s. A click on it then stops cleanly and shows "Stopping…". | ☐ |
 | L12 | Run a backup; open its log and history entry. | Same wording as before in logs and history (only the settings labels changed). | ☐ |
 
 ### Folder layout gate (run when the folder editor or the folder preview changed)
 
 | # | Check (real .app) | Expected | Pass? |
 |---|-------------------|----------|-------|
-| T1 | Movie settings › Destinations, a new movie. | "Start from" with four choices (One day, Several days, Netflix Ingest, Free), then a small tree starting at "Drive". | ☐ |
+| T1 | Movie settings › Destinations, a new movie. | "Start from", a one-line menu with four choices (One day, Several days, Netflix Ingest, Free), then a small tree starting at "Drive". | ☐ |
 | T2 | Click "Several days". | Tree: Movie name › Shoot day › Camera ("Cards go here") and Sound ("Sound goes here"). The folder preview in Save To shows the movie's name and the day. The text field below shows `{movie}/{day}/Camera`. | ☐ |
 | T3 | "…" on "Camera" › Rename, type RUSHES, Return. | The tree, the text field and the preview all show RUSHES. | ☐ |
 | T4 | "…" on a folder › Add a folder inside › Date; then Move up / Move down; then Remove. | Each action shows at once in the tree and the preview; Move is greyed when it cannot apply. | ☐ |
@@ -274,7 +275,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | # | Check (real .app) | Expected | Pass? |
 |---|-------------------|----------|-------|
 | V1 | A movie with a USB 3 SSD and a USB 3 spinning hard drive as destinations, copy mode Automatic, a card loaded. | A band under the columns: "‘<hard drive>’ sets the pace for every drive", with "Copy to ‘<SSD>’ first" and "Dismiss". | ☐ |
-| V2 | Click "Copy to ‘<SSD>’ first". | The SSD moves to the top of Save To; Options › copy mode shows "One destination at a time"; the band is gone. | ☐ |
+| V2 | Click "Copy to ‘<SSD>’ first". | The SSD moves to the top of Save To; Movie settings › Copy & Verify › Copy mode shows "One destination at a time"; the band is gone. | ☐ |
 | V3 | Put the hard drive back on top (drag). | A band "‘<SSD>’ waits behind ‘<hard drive>’" appears. | ☐ |
 | V4 | Click "Dismiss", unplug and replug both drives. | The band does not come back for these two drives. | ☐ |
 | V5 | Plug a card reader or drive into a USB 2 port or through a USB 2 cable. | A band "‘<name>’ is connected over USB 2". | ☐ |

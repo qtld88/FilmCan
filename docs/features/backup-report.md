@@ -17,7 +17,7 @@ The report lists everything in the roll folder on the drive, including files ski
 
 ## Enable it
 
-Options › Logs › **PDF report with thumbnails**. It works with or without **Create log file**. It is on for a new movie; movies you already had keep their setting.
+Movie settings › Logs & Reports › **PDF report with thumbnails**. It works with or without **Create log file**. It is on for a new movie; movies you already had keep their setting.
 
 ---
 
@@ -76,7 +76,7 @@ Le rapport liste tout ce qui se trouve dans le dossier du roll sur le disque, y 
 
 ## L'activer
 
-Options › Logs › **PDF report with thumbnails**. Il fonctionne avec ou sans **Create log file**. Il est activé sur un nouveau film ; les films déjà créés gardent leur réglage.
+Movie settings › Logs & Reports › **PDF report with thumbnails**. Il fonctionne avec ou sans **Create log file**. Il est activé sur un nouveau film ; les films déjà créés gardent leur réglage.
 
 ---
 
@@ -123,7 +123,7 @@ Der Bericht listet alles im Roll-Ordner auf dem Laufwerk auf, auch Dateien, die 
 
 ## Aktivieren
 
-Options › Logs › **PDF report with thumbnails**. Er funktioniert mit oder ohne **Create log file**. Bei einem neuen Film ist er an; bereits vorhandene Filme behalten ihre Einstellung.
+Movie settings › Logs & Reports › **PDF report with thumbnails**. Er funktioniert mit oder ohne **Create log file**. Bei einem neuen Film ist er an; bereits vorhandene Filme behalten ihre Einstellung.
 
 ---
 
@@ -170,7 +170,7 @@ El informe lista todo lo que hay en la carpeta del roll en la unidad, incluidos 
 
 ## Activarlo
 
-Options › Logs › **PDF report with thumbnails**. Funciona con o sin **Create log file**. Está activado en una película nueva; las películas que ya tenía conservan su ajuste.
+Movie settings › Logs & Reports › **PDF report with thumbnails**. Funciona con o sin **Create log file**. Está activado en una película nueva; las películas que ya tenía conservan su ajuste.
 
 ---
 

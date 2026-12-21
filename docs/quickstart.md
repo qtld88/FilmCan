@@ -44,12 +44,12 @@ Results appear in **Transfer History** (click the **clock** icon)
 
 ---
 
-## Optional: Basic options
+## Optional: Copy & Verify
 
-Want a bit more control before you run? Open **Options → Basic** and set:
+Want a bit more control before you run? Open **Movie settings → Copy & Verify** and set:
 
 - **Verification**: Fast (default) or Paranoid, a full re-read after copy
-- **Duplicate policy**: what happens when a file already exists at the destination
+- **If a file already exists**: what happens when a file already exists at the destination
 - **Copy mode**: all destinations at once, or one at a time
 
 [Learn more →](./features/options.md)
@@ -58,7 +58,7 @@ Want a bit more control before you run? Open **Options → Basic** and set:
 
 ## Optional: Organization
 
-Want files organized by date or card? Open **Options → Destinations** and set a **Folder template** for that destination, e.g. `{date}/{source}/`. No preset needed, just fill in the template.
+Want files organized by date or card? Open **Movie settings → Destinations** and set a **Folder layout** for that destination, e.g. `{date}/{source}/`. No preset needed, just fill in the template.
 
 [Learn more →](./features/destination-presets.md)
 
@@ -133,10 +133,10 @@ Les résultats apparaissent dans **Transfer History** (cliquez sur l'icône **cl
 
 ## Optionnel : Options de base
 
-Vous voulez un peu plus de contrôle avant de lancer ? Ouvrez **Options → Basic** et définissez :
+Vous voulez un peu plus de contrôle avant de lancer ? Ouvrez **Movie settings → Copy & Verify** et définissez :
 
 - **Verification** : Fast (par défaut) ou Paranoid, une relecture complète après la copie
-- **Duplicate policy** : ce qui se passe quand un fichier existe déjà à la destination
+- **If a file already exists** : ce qui se passe quand un fichier existe déjà à la destination
 - **Copy mode** : toutes les destinations à la fois, ou une à la fois
 
 [En savoir plus →](./features/options.md)
@@ -145,7 +145,7 @@ Vous voulez un peu plus de contrôle avant de lancer ? Ouvrez **Options → Basi
 
 ## Optionnel : Organisation
 
-Vous voulez que les fichiers soient organisés par date ou par carte ? Ouvrez **Options → Destinations** et définissez un **Folder template** pour cette destination, par exemple `{date}/{source}/`. Aucun préset nécessaire, remplissez simplement le modèle.
+Vous voulez que les fichiers soient organisés par date ou par carte ? Ouvrez **Movie settings → Destinations** et définissez un **Folder layout** pour cette destination, par exemple `{date}/{source}/`. Aucun préset nécessaire, remplissez simplement le modèle.
 
 [En savoir plus →](./features/destination-presets.md)
 
@@ -220,10 +220,10 @@ Ergebnisse erscheinen in **Transfer History** (klicken Sie auf das **clock**-Sym
 
 ## Optional: Grundlegende Optionen
 
-Möchten Sie vor der Ausführung etwas mehr Kontrolle? Öffnen Sie **Options → Basic** und stellen Sie ein:
+Möchten Sie vor der Ausführung etwas mehr Kontrolle? Öffnen Sie **Movie settings → Copy & Verify** und stellen Sie ein:
 
 - **Verification**: Fast (Standard) oder Paranoid, ein vollständiges Neulesen nach dem Kopieren
-- **Duplicate policy**: Was passiert, wenn eine Datei bereits am Ziel vorhanden ist
+- **If a file already exists**: Was passiert, wenn eine Datei bereits am Ziel vorhanden ist
 - **Copy mode**: Alle Ziele auf einmal oder nacheinander
 
 [Mehr erfahren →](./features/options.md)
@@ -232,7 +232,7 @@ Möchten Sie vor der Ausführung etwas mehr Kontrolle? Öffnen Sie **Options →
 
 ## Optional: Organisation
 
-Möchten Sie, dass Dateien nach Datum oder Karte organisiert werden? Öffnen Sie **Options → Destinations** und legen Sie eine **Folder template** für dieses Ziel fest, z. B. `{date}/{source}/`. Keine Vorgaben erforderlich, füllen Sie einfach die Vorlage aus.
+Möchten Sie, dass Dateien nach Datum oder Karte organisiert werden? Öffnen Sie **Movie settings → Destinations** und legen Sie eine **Folder layout** für dieses Ziel fest, z. B. `{date}/{source}/`. Keine Vorgaben erforderlich, füllen Sie einfach die Vorlage aus.
 
 [Mehr erfahren →](./features/destination-presets.md)
 
@@ -307,10 +307,10 @@ Los resultados aparecen en **Transfer History** (haga clic en el icono **clock**
 
 ## Opcional: Opciones básicas
 
-¿Desea un poco más de control antes de ejecutar? Abra **Options → Basic** y configure:
+¿Desea un poco más de control antes de ejecutar? Abra **Movie settings → Copy & Verify** y configure:
 
 - **Verification**: Fast (predeterminado) o Paranoid, una relectura completa después de la copia
-- **Duplicate policy**: Qué sucede cuando un archivo ya existe en el destino
+- **If a file already exists**: Qué sucede cuando un archivo ya existe en el destino
 - **Copy mode**: Todos los destinos a la vez o uno a la vez
 
 [Más información →](./features/options.md)
@@ -319,7 +319,7 @@ Los resultados aparecen en **Transfer History** (haga clic en el icono **clock**
 
 ## Opcional: Organización
 
-¿Desea que los archivos se organicen por fecha o tarjeta? Abra **Options → Destinations** y configure una **Folder template** para ese destino, p. ej. `{date}/{source}/`. Sin preajustes necesarios, simplemente complete la plantilla.
+¿Desea que los archivos se organicen por fecha o tarjeta? Abra **Movie settings → Destinations** y configure una **Folder layout** para ese destino, p. ej. `{date}/{source}/`. Sin preajustes necesarios, simplemente complete la plantilla.
 
 [Más información →](./features/destination-presets.md)
 

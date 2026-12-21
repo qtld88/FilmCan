@@ -143,40 +143,59 @@ final class MainScreenSummaryTests: XCTestCase {
 
 @MainActor
 final class ShootDayHeaderTests: XCTestCase {
-    /// Counter off: the header edits the film's own day, like the field in Options.
-    func testHeaderSetsTheFilmDayWhenTheCounterIsOff() {
+    private func movie(day: String, counter: Bool) -> BackupEditorViewModel {
         var config = BackupConfiguration()
-        config.day = "Day02"
-        let vm = BackupEditorViewModel(config: config)
-        vm.setShootDayFromHeader(ShootDayStepper.step(vm.effectiveShootDay(), by: 1))
+        config.day = day
+        config.dayAutoAdvance = counter
+        addTeardownBlock { @MainActor in RollNumberingStore.shared.remove(for: config.id) }
+        return BackupEditorViewModel(config: config)
+    }
+
+    private func markBackedUp(_ vm: BackupEditorViewModel, day: String, on date: Date) {
+        var state = RollNumberingStore.shared.state(for: vm.config.id)
+        state.currentDay = day
+        state.lastRunDate = date
+        RollNumberingStore.shared.update(state, for: vm.config.id)
+    }
+
+    func testCounterOffSetsTheMovieDay() {
+        let vm = movie(day: "Day02", counter: false)
+        vm.setShootDay(ShootDayStepper.step(vm.effectiveShootDay(), by: 1))
         XCTAssertEqual(vm.config.day, "Day03")
         XCTAssertEqual(vm.effectiveShootDay(), "Day03")
     }
 
-    /// Counter on: the header sets today's day, the value the Options "Today" field
-    /// shows (M3), and leaves the film's starting day alone.
-    func testHeaderSetsTodayWhenTheCounterIsOn() {
-        var config = BackupConfiguration()
-        config.day = "Day01"
-        config.dayAutoAdvance = true
-        defer { RollNumberingStore.shared.remove(for: config.id) }
-        let vm = BackupEditorViewModel(config: config)
-        let before = vm.shootDayToday
-        let next = ShootDayStepper.step(before, by: 1)
-        vm.setShootDayFromHeader(next)
-        XCTAssertEqual(vm.shootDayToday, next)
-        XCTAssertEqual(vm.effectiveShootDay(), next)
-        XCTAssertEqual(vm.config.day, "Day01")
-        vm.setShootDayFromHeader(ShootDayStepper.step(next, by: -1))
-        XCTAssertEqual(vm.shootDayToday, before)
+    /// Prepared days before the shoot: the first backup still uses the day as typed.
+    func testCounterOnBeforeTheFirstBackupDoesNotAdvanceOnItsOwn() {
+        let vm = movie(day: "Day01", counter: true)
+        vm.setShootDay("Day05")
+        XCTAssertEqual(vm.effectiveShootDay(), "Day05")
+        XCTAssertEqual(vm.effectiveShootDay(now: Date().addingTimeInterval(5 * 86_400)), "Day05")
     }
 
-    func testHeaderIgnoresBlankAndUnchangedValues() {
-        var config = BackupConfiguration()
-        config.day = "Day02"
-        let vm = BackupEditorViewModel(config: config)
-        vm.setShootDayFromHeader("  ")
-        vm.setShootDayFromHeader("Day02")
-        XCTAssertEqual(vm.config.day, "Day02")
+    func testCounterOnAfterABackupSetsTodayAndGoesOnTomorrow() {
+        let vm = movie(day: "Day01", counter: true)
+        markBackedUp(vm, day: "Day01", on: Date())
+        vm.setShootDay("Day04")
+        XCTAssertEqual(vm.effectiveShootDay(), "Day04")
+        XCTAssertEqual(vm.config.day, "Day01")
+        XCTAssertEqual(vm.effectiveShootDay(now: Date().addingTimeInterval(86_400)), "Day05")
+    }
+
+    func testSwitchingTheCounterKeepsTheDayShown() {
+        let vm = movie(day: "Day01", counter: true)
+        markBackedUp(vm, day: "Day03", on: Date().addingTimeInterval(-86_400))
+        XCTAssertEqual(vm.effectiveShootDay(), "Day04")
+        vm.dayAutoAdvance = false
+        XCTAssertEqual(vm.effectiveShootDay(), "Day04")
+        vm.setShootDay("Day07")
+        vm.dayAutoAdvance = true
+        XCTAssertEqual(vm.effectiveShootDay(), "Day07")
+    }
+
+    func testCounterIgnoresABlankDay() {
+        let vm = movie(day: "Day02", counter: true)
+        vm.setShootDay("  ")
+        XCTAssertEqual(vm.effectiveShootDay(), "Day02")
     }
 }

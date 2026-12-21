@@ -9,7 +9,7 @@ final class PromptRoutingTests: XCTestCase {
 
     private func makeDuplicatePrompt() -> DuplicatePrompt {
         DuplicatePrompt(sourcePath: "/src/A001", destinationPath: "/dst/A001", isDirectory: true,
-                        counterTemplate: "_{n}", canVerifyWithHashList: false, hashListMissing: false)
+                        counterTemplate: "_{n}")
     }
 
     private func makeRollPrompt(_ recommendation: RollIdentityRecommendation) -> RollIdentityPrompt {

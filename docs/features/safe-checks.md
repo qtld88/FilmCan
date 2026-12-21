@@ -23,14 +23,14 @@ Warnings for:
 - Log file could not be created (FilmCan continues without a log)
 - Hash list could not be created (FilmCan continues without a hash list)
 
-Duplicate handling happens during transfer based on your **Duplicate policy**.
+Duplicate handling happens during transfer based on your **If a file already exists**.
 
 ---
 
 ## Settings
 
 Source and destination validation always runs.  
-Duplicate behavior is set in **Options** under **Duplicate policy**.
+Duplicate behavior is set in **Options** under **If a file already exists**.
 
 ---
 
@@ -64,14 +64,14 @@ Avertissements pour:
 - Le fichier journal n’a pas pu être créé (FilmCan continue sans journal)
 - La liste de hash n’a pas pu être créée (FilmCan continue sans liste de hash)
 
-La gestion des doublons se fait pendant le transfert en fonction de votre **Duplicate policy**.
+La gestion des doublons se fait pendant le transfert en fonction de votre **If a file already exists**.
 
 ---
 
 ## Paramètres
 
 La validation de la source et de la destination s’exécute toujours.  
-Le comportement des doublons est défini dans **Options** sous **Duplicate policy**.
+Le comportement des doublons est défini dans **Options** sous **If a file already exists**.
 
 ---
 
@@ -105,14 +105,14 @@ Warnungen für:
 - Protokolldatei konnte nicht erstellt werden (FilmCan läuft ohne Protokoll weiter)
 - Hash-Liste konnte nicht erstellt werden (FilmCan läuft ohne Hash-Liste weiter)
 
-Duplikatbehandlung erfolgt während der Übertragung basierend auf Ihrer **Duplicate policy**.
+Duplikatbehandlung erfolgt während der Übertragung basierend auf Ihrer **If a file already exists**.
 
 ---
 
 ## Einstellungen
 
 Die Validierung von Quelle und Ziel wird immer ausgeführt.  
-Das Duplikatverhalten wird in **Options** unter **Duplicate policy** eingestellt.
+Das Duplikatverhalten wird in **Options** unter **If a file already exists** eingestellt.
 
 ---
 
@@ -146,14 +146,14 @@ Advertencias para:
 - El archivo de registro no se pudo crear (FilmCan continúa sin registro)
 - No se pudo crear la lista de hash (FilmCan continúa sin lista de hash)
 
-El manejo de duplicados ocurre durante la transferencia según su **Duplicate policy**.
+El manejo de duplicados ocurre durante la transferencia según su **If a file already exists**.
 
 ---
 
 ## Configuración
 
 La validación de origen y destino siempre se ejecuta.  
-El comportamiento de duplicados se establece en **Options** bajo **Duplicate policy**.
+El comportamiento de duplicados se establece en **Options** bajo **If a file already exists**.
 
 ---
 

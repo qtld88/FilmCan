@@ -225,6 +225,8 @@ struct FolderStructure: Equatable {
         let structure: FolderStructure
     }
 
+    static let netflixStartingPointId = "netflix"
+
     static let startingPoints: [StartingPoint] = [
         StartingPoint(id: "oneDay", title: "One day",
                       detail: "Movie › Camera and Sound",
@@ -233,7 +235,7 @@ struct FolderStructure: Equatable {
                       detail: "Movie › Shoot day › Camera and Sound",
                       structure: FolderStructure(camera: ["{movie}", "{day}", "Camera"],
                                                  sound: ["{movie}", "{day}", "Sound"])),
-        StartingPoint(id: "netflix", title: "Netflix Ingest",
+        StartingPoint(id: netflixStartingPointId, title: "Netflix Ingest",
                       detail: "Date_Episode_Day_Unit › Camera_Media, Sound_Media",
                       structure: FolderStructure(
                         camera: ["{date}_{episode}_{day}_{unit}", "Camera_Media", "{cameraFormat}"],

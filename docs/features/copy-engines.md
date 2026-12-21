@@ -39,7 +39,7 @@ the copy. Only the last file's verify tail runs alone (shown as "Verifying…").
 
 ## Verification modes
 
-Pick in **Backup Editor → Options → Verification**.
+Pick in **Movie settings → Copy & Verify → Verification**.
 
 | Mode | Catches | Cost |
 |---|---|---|
@@ -157,7 +157,7 @@ la copie. Seule la queue de vérification du dernier fichier s'exécute seule (a
 
 ## Modes de vérification
 
-Choisissez dans **Backup Editor → Options → Verification**.
+Choisissez dans **Movie settings → Copy & Verify → Verification**.
 
 | Mode | Détecte | Coût |
 |---|---|---|
@@ -274,7 +274,7 @@ die Kopie. Nur der Verifizierungsschwanz der letzten Datei wird alleine ausgefü
 
 ## Verifizierungsmodi
 
-Wählen Sie in **Backup Editor → Options → Verification**.
+Wählen Sie in **Movie settings → Copy & Verify → Verification**.
 
 | Modus | Erfasst | Kosten |
 |---|---|---|
@@ -392,7 +392,7 @@ la copia. Solo la cola de verificación del último archivo se ejecuta sola (se 
 
 ## Modos de verificación
 
-Elija en **Backup Editor → Options → Verification**.
+Elija en **Movie settings → Copy & Verify → Verification**.
 
 | Modo | Detecta | Costo |
 |---|---|---|

@@ -281,7 +281,7 @@ struct TransferHistoryView: View {
         }
         .frame(width: 200, height: 200)
         .contextMenu {
-            Button("Use it again") { recallSettings(from: entry) }
+            Button("New Movie from These Settings") { recallSettings(from: entry) }
             reportButtons(for: entry.results)
             if !entry.results.isEmpty {
                 Divider()
@@ -301,7 +301,7 @@ struct TransferHistoryView: View {
                 )
             }
             Divider()
-            Button("Delete history card", role: .destructive) { deleteCandidate = entry }
+            Button("Delete Entry\u{2026}", role: .destructive) { deleteCandidate = entry }
         }
         .task(id: entry.id) {
             await loadHistoryCounts(entry: entry)
@@ -401,7 +401,7 @@ struct TransferHistoryView: View {
 
     private var emptyHistoryMessage: String {
         if appState.storage.transferHistory.isEmpty {
-            return "No transfers yet"
+            return "No backups yet"
         }
         if appState.selectedConfigId == nil {
             return "Select a movie to see its history."
@@ -416,15 +416,15 @@ struct TransferHistoryView: View {
     }
 
     private var clearHistoryLabel: String {
-        "Clear this history"
+        "Clear This Movie\u{2019}s History"
     }
 
     private var clearHistoryConfirmLabel: String {
-        "Clear this history"
+        "Clear This Movie\u{2019}s History"
     }
 
     private var clearHistoryHelp: String {
-        return "Remove history entries for the selected backup."
+        return "Remove history entries for the selected movie."
     }
 
     private var clearHistoryWarning: String {
@@ -554,7 +554,7 @@ struct TransferHistoryView: View {
         }
         .frame(width: 200, height: 200)
         .contextMenu {
-            Button("Use it again") { recallSettings(from: item.entry) }
+            Button("New Movie from These Settings") { recallSettings(from: item.entry) }
             reportButtons(for: [result])
             let destName = (result.destination as NSString).lastPathComponent
             let label = "Check data for \(destName)"
@@ -577,7 +577,7 @@ struct TransferHistoryView: View {
                     .disabled(true)
             }
             Divider()
-            Button("Delete history card", role: .destructive) { deleteCandidate = item.entry }
+            Button("Delete Entry\u{2026}", role: .destructive) { deleteCandidate = item.entry }
         }
         .task(id: item.entry.id) {
             await loadHistoryCounts(entry: item.entry)
@@ -621,7 +621,7 @@ struct TransferHistoryView: View {
                 }
                 if report == nil {
                     verificationSheet = VerificationAlert(
-                        message: "Failed to read hash list.",
+                        message: "The checksum list could not be read.",
                         details: nil
                     )
                     return
@@ -804,8 +804,9 @@ struct TransferHistoryView: View {
     private func presetLabel(for entry: TransferHistoryEntry) -> String? {
         let name = entry.options.organizationPresetName?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if let name, !name.isEmpty {
-            return "Preset \(name)"
+        // Names every movie gets on its own say nothing about the run.
+        if let name, !name.isEmpty, name != "Custom", name != entry.configName, !name.hasPrefix("Preset ") {
+            return name
         }
         return nil
     }
@@ -862,10 +863,10 @@ struct TransferHistoryView: View {
             return "Verification already running"
         }
         guard let target else {
-            return "Hash list missing for this backup"
+            return "No checksum list for this backup"
         }
         if !canVerifyHashPath(target.path) {
-            return "Hash list not found on disk"
+            return "The checksum list is no longer on the drive"
         }
         return nil
     }
@@ -1154,7 +1155,7 @@ struct TransferHistoryView: View {
                     .foregroundColor(.secondary)
 
                 if details.summary.failedLists > 0 {
-                    Text("\(details.summary.failedLists) hash list(s) could not be read.")
+                    Text(details.summary.failedLists == 1 ? "1 checksum list could not be read." : "\(details.summary.failedLists) checksum lists could not be read.")
                         .foregroundColor(.secondary)
                 }
             }

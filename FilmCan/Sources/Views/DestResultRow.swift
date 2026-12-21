@@ -19,7 +19,7 @@ struct DestResultRow: View {
                     Text("\(result.filesTransferred) files")
                     if result.filesSkipped > 0 {
                         Text("•")
-                        Text("\(result.filesSkipped) skipped")
+                        Text("\(result.filesSkipped) already there")
                             .foregroundColor(.secondary)
                     }
                     if result.filesFailedAfterCopy > 0 {
@@ -38,7 +38,7 @@ struct DestResultRow: View {
                 }
 
                 if let mhl = result.mhlPath {
-                    Text("MHL: \(mhl)")
+                    Text("Checksum list: \(mhl)")
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }

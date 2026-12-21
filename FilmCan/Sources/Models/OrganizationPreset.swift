@@ -15,10 +15,14 @@ struct OrganizationPreset: Codable, Identifiable, Equatable {
             case .skip: return "Skip"
             case .overwrite: return "Overwrite"
             case .increment: return "Add counter"
-            case .verify: return "Verify using hash list"
-            case .ask: return "Ask each time"
+            // An earlier choice that always asked, exactly like `ask`: still readable in
+            // saved movies, no longer offered.
+            case .verify, .ask: return "Ask each time"
             }
         }
+
+        /// The choices offered in menus.
+        static let choices: [DuplicatePolicy] = [.skip, .overwrite, .increment, .ask]
     }
 
     
@@ -137,6 +141,8 @@ extension OrganizationPreset {
     /// folder (source root) is appended automatically, so the template ends at the
     /// camera-format segment (which collapses when {cameraFormat} is empty).
     static let netflixIngestName = "Netflix Ingest"
+    /// Log folder pre-filled for a Netflix Ingest movie.
+    static let netflixReportsFolder = "Reports"
 
     static func netflixIngest() -> OrganizationPreset {
         var p = OrganizationPreset()

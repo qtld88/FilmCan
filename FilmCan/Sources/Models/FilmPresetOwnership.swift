@@ -113,7 +113,7 @@ extension BackupConfiguration {
         // the user already chose).
         if preset.name == OrganizationPreset.netflixIngestName, customLogPath.isEmpty {
             logLocation = .custom
-            customLogPath = "Reports"
+            customLogPath = OrganizationPreset.netflixReportsFolder
         }
     }
 }

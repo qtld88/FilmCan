@@ -6,7 +6,6 @@ struct DuplicatePromptSheet: View {
     let onCancel: () -> Void
     @State private var applyToAll: Bool = false
     @State private var counterTemplate: String
-    @State private var showCounterStyle: Bool = false
     @State private var showCounterSheet: Bool = false
     @FocusState private var isCounterFocused: Bool
 
@@ -66,20 +65,11 @@ struct DuplicatePromptSheet: View {
                 .controlSize(.small)
 
             actionButtons
-
-            if !prompt.canVerifyWithHashList && prompt.hashListMissing {
-                Text(UIStrings.DuplicatePrompt.noHashList)
-                    .font(FCType.meta)
-                    .foregroundColor(FilmCanTheme.textSecondary)
-            }
         }
         .padding(20)
         .frame(width: 600)
         .background(FilmCanTheme.background)
         .interactiveDismissDisabled(true)
-        .sheet(isPresented: $showCounterSheet) {
-            counterStyleSheet
-        }
     }
 
     /// Every file in conflict, so the user knows what "apply to all" covers.
@@ -113,13 +103,11 @@ struct DuplicatePromptSheet: View {
             Button(UIStrings.DuplicatePrompt.cancelRun) { onCancel() }
             Spacer(minLength: 24)
             Button(UIStrings.DuplicatePrompt.skip) { onDecision(.skip, applyToAll, nil) }
-            Button(UIStrings.DuplicatePrompt.verifyHashList) { onDecision(.verify, applyToAll, nil) }
-                .disabled(!prompt.canVerifyWithHashList)
             Button(UIStrings.DuplicatePrompt.addCounter) {
                 showCounterSheet = true
-                showCounterStyle = true
                 isCounterFocused = true
             }
+            .popover(isPresented: $showCounterSheet, arrowEdge: .bottom) { counterStyleSheet }
             Button(UIStrings.DuplicatePrompt.overwrite) { onDecision(.overwrite, applyToAll, nil) }
         }
         .buttonStyle(.bordered)
