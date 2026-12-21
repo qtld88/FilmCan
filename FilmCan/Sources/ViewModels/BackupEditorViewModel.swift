@@ -645,26 +645,17 @@ class BackupEditorViewModel: ObservableObject {
     /// Adds recognised camera/sound cards among the mounted external drives to the
     /// sources (sound cards are tagged Sound). Drives the user marked "not a card" are
     /// skipped; destinations are never added.
-    func refreshAutoDetectedCards() {
+    func refreshAutoDetectedCards(volumes: [URL]? = nil) {
         cardCache.removeAll()
         guard config.cardAutoDetectEnabled else { return }
         var sources = config.sourcePaths
         var kinds = config.sourceMediaKinds
         var changed = false
-        for volumeURL in mountedExternalVolumes() {
+        for volumeURL in volumes ?? mountedExternalVolumes() {
             let path = volumeURL.path
             if config.destinationPaths.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) { continue }
             if sources.contains(path) && !config.soundDayFolderAutoDetect { continue }
-            let override = FanOutCopier.sourceVolumeUUID(path).flatMap { CardRoleOverrides.role(forVolumeUUID: $0) }
-            if override == .notACard { continue }
-            let role: CardRole
-            if let override {
-                role = override
-            } else if let signature = CameraCardDetector.detect(rootPath: path) {
-                role = signature.brand.isSound ? .sound : .camera
-            } else {
-                continue
-            }
+            guard let role = FilmDriveDetector.detectedCardRole(path), role != .notACard else { continue }
             if role != .sound && FolderPick.hasDeeperPick(under: path, in: sources) { continue }
             let added = role == .sound ? soundDayPaths(path) : [path]
             let updated = keepingOnlyToday(sources + added.filter { !sources.contains($0) },
