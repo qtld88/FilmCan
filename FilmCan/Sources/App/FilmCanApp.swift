@@ -34,28 +34,12 @@ struct FilmCanApp: App {
             }
             
             CommandGroup(after: .newItem) {
-                Button("Start Backup (Run Now)") {
-                    NotificationCenter.default.post(name: .filmCanHotkeyRunNow, object: nil)
-                }
-                .keyboardShortcut("b", modifiers: .command)
-                
-                Button("Add Source…") {
-                    NotificationCenter.default.post(name: .filmCanHotkeyAddSource, object: nil)
-                }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
-                
-                Button("Add Destination…") {
-                    NotificationCenter.default.post(name: .filmCanHotkeyAddDestination, object: nil)
-                }
-                .keyboardShortcut("o", modifiers: [.command, .option])
-                
-                Button("Refresh Drives") {
-                    NotificationCenter.default.post(name: .filmCanHotkeyRefreshDrives, object: nil)
-                }
-                .keyboardShortcut("r", modifiers: .command)
+                BackupMenuItems()
             }
 
             CommandGroup(after: .windowArrangement) {
+                SidePaneMenuItems()
+
                 Button("Catalog") {
                     NotificationCenter.default.post(name: .filmCanShowCatalogPane, object: nil)
                 }
@@ -89,6 +73,58 @@ struct FilmCanApp: App {
             SettingsView()
                 .environmentObject(appState)
         }
+    }
+}
+
+/// File › Start Backup, Add Source…, Add Destination…, Refresh Drives: greyed out
+/// when the frontmost main window has no movie or that movie is copying.
+private struct BackupMenuItems: View {
+    @FocusedValue(\.mainWindowMenuState) private var state
+
+    var body: some View {
+        Button("Start Backup (Run Now)") {
+            NotificationCenter.default.post(name: .filmCanHotkeyRunNow, object: nil)
+        }
+        .keyboardShortcut("b", modifiers: .command)
+        .disabled(!(state?.canStartBackup ?? false))
+
+        Button("Add Source…") {
+            NotificationCenter.default.post(name: .filmCanHotkeyAddSource, object: nil)
+        }
+        .keyboardShortcut("o", modifiers: [.command, .shift])
+        .disabled(!(state?.canAddDrives ?? false))
+
+        Button("Add Destination…") {
+            NotificationCenter.default.post(name: .filmCanHotkeyAddDestination, object: nil)
+        }
+        .keyboardShortcut("o", modifiers: [.command, .option])
+        .disabled(!(state?.canAddDrives ?? false))
+
+        Button("Refresh Drives") {
+            NotificationCenter.default.post(name: .filmCanHotkeyRefreshDrives, object: nil)
+        }
+        .keyboardShortcut("r", modifiers: .command)
+        .disabled(state == nil)
+    }
+}
+
+/// Window › Movie Settings / History: the same panels as the buttons at the top right.
+private struct SidePaneMenuItems: View {
+    @FocusedValue(\.mainWindowMenuState) private var state
+
+    var body: some View {
+        Divider()
+        Button("Movie Settings") {
+            NotificationCenter.default.post(name: .filmCanToggleMovieSettings, object: nil)
+        }
+        .keyboardShortcut("m", modifiers: [.command, .shift])
+        .disabled(!(state?.canShowMovieSettings ?? false))
+
+        Button("History") {
+            NotificationCenter.default.post(name: .filmCanToggleHistory, object: nil)
+        }
+        .keyboardShortcut("y", modifiers: .command)
+        .disabled(state == nil)
     }
 }
 
