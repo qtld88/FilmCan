@@ -89,6 +89,28 @@ final class QuickCopySessionDropTests: XCTestCase {
         XCTAssertEqual(session.form.items.map(\.path), [card])
     }
 
+    func test_runConfiguration_skipsUnpluggedDestination_keepsItListed() throws {
+        let card = try dir("A001")
+        let here = try dir("SSD")
+        let away = try dir("RAID")
+        let session = makeSession([card])
+        session.addDestinations([here, away])
+        try fm.removeItem(atPath: away)
+
+        XCTAssertTrue(session.form.canRun)
+        XCTAssertEqual(session.prepareRunConfiguration()?.destinationPaths, [here])
+        XCTAssertEqual(session.runDestinations, [here])
+        XCTAssertEqual(session.form.destinations, [here, away])
+
+        _ = try dir("RAID")
+        XCTAssertEqual(session.runDestinations, [here])
+        XCTAssertEqual(session.prepareRunConfiguration()?.destinationPaths, [here, away])
+
+        try fm.removeItem(atPath: here)
+        try fm.removeItem(atPath: away)
+        XCTAssertNil(session.prepareRunConfiguration())
+    }
+
     func test_followingDrives_startsAndStopsOnce() {
         let session = makeSession([])
         let before = DriveListTicker.shared.attachedCount

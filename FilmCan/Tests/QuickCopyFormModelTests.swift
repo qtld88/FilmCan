@@ -202,7 +202,16 @@ final class QuickCopyFormModelTests: XCTestCase {
         XCTAssertTrue(form.canRun)
 
         form.pathExists = { $0 != "/Volumes/SSD" }
-        XCTAssertEqual(form.blocker, .missingDestination("/Volumes/SSD"))
+        XCTAssertEqual(form.blocker, .noConnectedDestination)
+        XCTAssertNil(form.missingDestinationWarning)
+
+        form.destinations = ["/Volumes/SSD", "/Volumes/RAID"]
+        XCTAssertNil(form.blocker)
+        XCTAssertEqual(form.connectedDestinations, ["/Volumes/RAID"])
+        XCTAssertEqual(form.missingDestinationWarning, "SSD is not connected. Copying to 1 drive only.")
+        form.destinations = ["/Volumes/RAID"]
+        XCTAssertNil(form.missingDestinationWarning)
+        form.destinations = ["/Volumes/SSD"]
 
         form.pathExists = { _ in true }
         form.organization = .projectAndDay

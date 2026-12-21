@@ -37,6 +37,10 @@ final class QuickCopySession: ObservableObject, Identifiable {
     private var workerObserver: AnyCancellable?
     private var dayObserver: AnyCancellable?
     private var stopTask: Task<Void, Never>?
+    /// Destinations the current run writes to: those connected when Run was clicked.
+    private(set) var runDestinations: [String] = []
+    /// Republished so the window redraws when a destination is unplugged or comes back.
+    @Published private var knownMissing: [String] = []
     private var driveObserver: AnyCancellable?
     private var isCheckingDrives = false
     private var needsDriveRecheck = false
@@ -114,8 +118,17 @@ final class QuickCopySession: ObservableObject, Identifiable {
         defer { isCheckingDrives = false }
         repeat {
             needsDriveRecheck = false
+            noteMissingDestinations()
             await checkFilmDrivesOnce()
         } while needsDriveRecheck
+    }
+
+    private func noteMissingDestinations() {
+        guard phase == .setup else { return }
+        let missing = form.missingDestinations
+        guard missing != knownMissing else { return }
+        knownMissing = missing
+        refreshCapacities()
     }
 
     private func checkFilmDrivesOnce() async {
@@ -173,8 +186,8 @@ final class QuickCopySession: ObservableObject, Identifiable {
     var resultsComplete: Bool {
         phase == .finished
             || worker.alreadyBackedUp != nil
-            || (!form.destinations.isEmpty
-                && form.destinations.allSatisfy { d in worker.results.contains { $0.destination == d } })
+            || (!runDestinations.isEmpty
+                && runDestinations.allSatisfy { d in worker.results.contains { $0.destination == d } })
     }
 
     var isRunning: Bool { phase == .running && !resultsComplete }
@@ -268,6 +281,17 @@ final class QuickCopySession: ObservableObject, Identifiable {
 
     // MARK: Run / stop
 
+    /// The copy to start, limited to the destinations connected right now. Read once, so
+    /// a drive plugged in during the copy cannot join it halfway.
+    func prepareRunConfiguration() -> BackupConfiguration? {
+        let connected = form.connectedDestinations
+        guard !connected.isEmpty else { return nil }
+        runDestinations = connected
+        var config = form.makeConfiguration()
+        config.destinationPaths = connected
+        return config
+    }
+
     func run() {
         guard phase == .setup, form.canRun else { return }
         form.editedRollNames.formUnion(form.rollNameOverrides.keys)
@@ -277,7 +301,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         defaults.set(form.destinations, forKey: Self.lastDestinationsKey)
         defaults.set(form.selectedFilmId?.uuidString, forKey: Self.lastFilmKey)
 
-        let config = form.makeConfiguration()
+        guard let config = prepareRunConfiguration() else { return }
         let preset = form.runPreset()
         let recordAs = form.selectedFilm.map { (id: $0.id, name: $0.name) }
         phase = .running
@@ -356,6 +380,7 @@ extension QuickCopySession {
     func applyDemo(_ settings: DemoSettings) {
         form.destinations = settings.quickCopyDestinations.filter { FileManager.default.fileExists(atPath: $0) }
         refreshCapacities()
+        runDestinations = form.destinations
         guard settings.state != .setup else { return }
         worker.applyDemoRun(configId: nil,
                             sources: form.items.map(\.path),
