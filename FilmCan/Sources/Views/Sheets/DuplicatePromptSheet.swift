@@ -6,8 +6,6 @@ struct DuplicatePromptSheet: View {
     let onCancel: () -> Void
     @State private var applyToAll: Bool = false
     @State private var counterTemplate: String
-    @State private var showCounterSheet: Bool = false
-    @FocusState private var isCounterFocused: Bool
 
     init(
         prompt: DuplicatePrompt,
@@ -64,6 +62,8 @@ struct DuplicatePromptSheet: View {
                 .tint(FilmCanTheme.toggleTint)
                 .controlSize(.small)
 
+            counterRow
+
             actionButtons
         }
         .padding(20)
@@ -104,44 +104,44 @@ struct DuplicatePromptSheet: View {
             Spacer(minLength: 24)
             Button(UIStrings.DuplicatePrompt.skip) { onDecision(.skip, applyToAll, nil) }
             Button(UIStrings.DuplicatePrompt.addCounter) {
-                showCounterSheet = true
-                isCounterFocused = true
+                onDecision(.increment, applyToAll, resolvedCounter)
             }
-            .popover(isPresented: $showCounterSheet, arrowEdge: .bottom) { counterStyleSheet }
             Button(UIStrings.DuplicatePrompt.overwrite) { onDecision(.overwrite, applyToAll, nil) }
         }
         .buttonStyle(.bordered)
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var counterStyleSheet: some View {
-        VStack(alignment: .leading, spacing: 16) {
+    private var resolvedCounter: String {
+        let trimmed = counterTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? prompt.counterTemplate : trimmed
+    }
+
+    /// The counter style sits in the sheet itself: "Add counter" acts at once, no second step.
+    private var counterRow: some View {
+        HStack(spacing: 8) {
             Text(UIStrings.DuplicatePrompt.counterStyleTitle)
-                .font(FCType.cardTitle)
-                .foregroundColor(FilmCanTheme.textPrimary)
+                .font(FCType.meta)
+                .foregroundColor(FilmCanTheme.textSecondary)
             TextField(UIStrings.DuplicatePrompt.counterStylePlaceholder, text: $counterTemplate)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(.body, design: .monospaced))
-                .frame(width: 160, alignment: .leading)
-                .focused($isCounterFocused)
-            Text(UIStrings.DuplicatePrompt.counterStyleHint)
+                .frame(width: 90)
+                .accessibilityLabel(UIStrings.DuplicatePrompt.counterStyleTitle)
+            Text(UIStrings.DuplicatePrompt.counterPreview(
+                Self.counterPreviewName(fileName: prompt.destinationName, template: resolvedCounter)))
                 .font(FCType.meta)
-                .foregroundColor(FilmCanTheme.textSecondary)
-            HStack(spacing: 12) {
-                Spacer()
-                Button("Cancel") { showCounterSheet = false }
-                    .buttonStyle(.bordered)
-                Button(UIStrings.DuplicatePrompt.addCounter) {
-                    let trimmed = counterTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let resolved = trimmed.isEmpty ? prompt.counterTemplate : trimmed
-                    showCounterSheet = false
-                    onDecision(.increment, applyToAll, resolved)
-                }
-                .buttonStyle(.borderedProminent)
-            }
+                .foregroundColor(FilmCanTheme.textTertiary)
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
-        .padding(20)
-        .frame(minWidth: 280)
-        .background(FilmCanTheme.background)
+    }
+
+    /// First name "Add counter" would try, built like `DestWriter.findUnusedPath`.
+    static func counterPreviewName(fileName: String, template: String) -> String {
+        let url = URL(fileURLWithPath: fileName)
+        let ext = url.pathExtension
+        let stem = url.deletingPathExtension().lastPathComponent
+        return ext.isEmpty ? stem + template : "\(stem)\(template).\(ext)"
     }
 }

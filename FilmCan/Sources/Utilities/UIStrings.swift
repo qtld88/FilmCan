@@ -25,7 +25,7 @@ enum UIStrings {
         static let cancelRun = "Cancel Run"
         static let counterStyleTitle = "Counter style"
         static let counterStylePlaceholder = "_001"
-        static let counterStyleHint = "Used when you choose \"Add counter\"."
+        static func counterPreview(_ name: String) -> String { "Add counter names it \(name)" }
     }
 
     enum FolderPicker {
