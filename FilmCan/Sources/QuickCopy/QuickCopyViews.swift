@@ -300,13 +300,17 @@ struct QuickCopySetupView: View {
     private var destinationsPanel: some View {
         QCPanel(title: "SAVE TO", style: .data()) {
             ForEach(Array(session.form.destinations.enumerated()), id: \.element) { index, path in
-                let capacity = session.capacities[path] ?? (total: nil, available: nil)
+                let connected = session.form.pathExists(path)
+                let capacity = connected ? session.capacities[path] ?? (total: nil, available: nil) : (total: nil, available: nil)
                 if index > 0 { Divider().padding(.vertical, 2) }
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Label((path as NSString).lastPathComponent, systemImage: "externaldrive.fill")
                             .font(FCType.itemTitle).lineLimit(1)
-                        if let total = capacity.total, let free = capacity.available, total > 0 {
+                            .foregroundColor(connected ? nil : FilmCanTheme.textTertiary)
+                        if !connected {
+                            Text("Not connected").font(FCType.meta).foregroundColor(FilmCanTheme.brandOrange)
+                        } else if let total = capacity.total, let free = capacity.available, total > 0 {
                             let info = DriveCapacityInfo(requiredBytes: totalBytes, available: free, total: total)
                             DriveCapacityBar(info: info, requiredBytes: totalBytes)
                                 .padding(.vertical, 2)
@@ -317,22 +321,24 @@ struct QuickCopySetupView: View {
                         }
                     }
                     Spacer()
-                    EjectButton(path: path,
-                                onEjected: { session.removeEjectedVolume(containing: path) },
-                                onError: session.showEjectError)
+                    if connected {
+                        EjectButton(path: path,
+                                    onEjected: { session.removeEjectedVolume(containing: path) },
+                                    onError: session.showEjectError)
+                    }
                     Button { session.removeDestination(path) } label: { Image(systemName: "xmark") }
                         .accessibilityLabel("Remove destination")
                         .buttonStyle(.plain).foregroundColor(FilmCanTheme.textSecondary)
                         .help("Remove destination")
                 }
-                if !sharedTree { folderTree(for: path, autoEdit: index == 0) }
+                if connected, !sharedTree { folderTree(for: path, autoEdit: path == session.form.connectedDestinations.first) }
             }
             Button { session.addDestinationViaPanel() } label: {
                 Label("Add destination", systemImage: "plus")
             }
             .buttonStyle(.plain).foregroundColor(FilmCanTheme.brandYellow)
             .help("Or drop folders or drives on this card")
-            if sharedTree, let first = session.form.destinations.first {
+            if sharedTree, let first = session.form.connectedDestinations.first {
                 Divider().padding(.vertical, 2)
                 Text("Folders on every drive")
                     .font(FCType.metaStrong).foregroundColor(FilmCanTheme.textSecondary)
@@ -345,7 +351,7 @@ struct QuickCopySetupView: View {
     /// One tree stands for every destination unless they would differ (a folder that
     /// exists on one drive only changes the "new" highlight).
     private var sharedTree: Bool {
-        let destinations = session.form.destinations
+        let destinations = session.form.connectedDestinations
         guard let first = destinations.first else { return false }
         let reference = session.form.treePreview(for: first)
         return destinations.dropFirst().allSatisfy { session.form.treePreview(for: $0) == reference }
@@ -436,6 +442,10 @@ struct QuickCopySetupView: View {
             if let message = blocker?.message {
                 Text(message).font(FCType.meta).foregroundColor(FilmCanTheme.dangerText)
                     .lineLimit(2)
+            } else if let warning = session.form.missingDestinationWarning {
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .font(FCType.meta).foregroundColor(FilmCanTheme.brandOrange)
+                    .lineLimit(2)
             }
             Spacer()
             Button("Cancel") { session.window?.performClose(nil) }
@@ -455,7 +465,11 @@ struct QuickCopyProgressView: View {
     @ObservedObject var session: QuickCopySession
     @ObservedObject var worker: TransferViewModel
 
-    private var destinations: [String] { session.form.destinations }
+    private var destinations: [String] { session.runDestinations }
+    private var skippedNames: String {
+        session.form.destinations.filter { !destinations.contains($0) }
+            .map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+    }
     /// Results are on screen (the run's tail may still be writing history etc.).
     private var finished: Bool { session.resultsComplete }
     private var fullyFinished: Bool { session.phase == .finished }
@@ -490,6 +504,11 @@ struct QuickCopyProgressView: View {
                     header
                     ForEach(destinations, id: \.self) { destination in
                         destinationCard(destination)
+                    }
+                    if !skippedNames.isEmpty {
+                        Label("Not connected, nothing copied there: \(skippedNames)",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(FCType.meta).foregroundColor(FilmCanTheme.brandOrange)
                     }
                 }
                 .padding(16)

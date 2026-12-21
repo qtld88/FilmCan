@@ -79,12 +79,36 @@ enum FilmDriveDetector {
     }
 
     /// Card recognised on `path` (the user's "not a card" / role override wins).
+    /// A drive holding rolls FilmCan wrote is a backup drive, whatever its files look
+    /// like: one full of sound takes reads exactly like a recorder's card.
     static func detectedCardRole(_ path: String) -> CardRole? {
         if let override = FanOutCopier.sourceVolumeUUID(path).flatMap({ CardRoleOverrides.role(forVolumeUUID: $0) }) {
             return override
         }
-        guard let signature = CameraCardDetector.detect(rootPath: path) else { return nil }
+        guard let signature = CameraCardDetector.detect(rootPath: path), !holdsBackup(path) else { return nil }
         return signature.brand.isSound ? .sound : .camera
+    }
+
+    /// True when a folder on the drive carries the marker FilmCan leaves in every roll it
+    /// writes. A copied card carries only a seal, never this marker.
+    static func holdsBackup(_ rootPath: String, maxDepth: Int = 6, maxFolders: Int = 2000) -> Bool {
+        let fm = FileManager.default
+        var queue: [(path: String, depth: Int)] = [(rootPath, 0)]
+        var index = 0
+        while index < queue.count {
+            let folder = queue[index]
+            index += 1
+            if fm.fileExists(atPath: RollIdentityStore.sidecarURL(rollFolder: folder.path).path) { return true }
+            guard folder.depth < maxDepth, queue.count < maxFolders,
+                  let children = try? fm.contentsOfDirectory(
+                    at: URL(fileURLWithPath: folder.path), includingPropertiesForKeys: [.isDirectoryKey],
+                    options: [.skipsHiddenFiles]) else { continue }
+            for child in children
+            where (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                queue.append((child.path, folder.depth + 1))
+            }
+        }
+        return false
     }
 
     // MARK: Rules

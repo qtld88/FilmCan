@@ -83,4 +83,37 @@ final class FilmDriveDetectorTests: XCTestCase {
         XCTAssertEqual(drive, "SOUND*")
         XCTAssertEqual(folder, "ZOOM")
     }
+
+    func test_backupDriveFullOfSound_isNotACard_butASealedRecorderCardIs() throws {
+        let card = try volume("REC", folders: ["DAY1", ".filmcan"])
+        try Data([1]).write(to: card.appendingPathComponent("DAY1/T01.wav"))
+        try Data("{}".utf8).write(to: card.appendingPathComponent(".filmcan/seal.json"))
+        let backup = try volume("RAIDSHUTTLE", folders: ["SOUND_01", "2026-12-12/Movie/Sound_Media/S001"])
+        try Data([1]).write(to: backup.appendingPathComponent("SOUND_01/T01.wav"))
+        XCTAssertEqual(FilmDriveDetector.detectedCardRole(card.path), .sound)
+        XCTAssertEqual(FilmDriveDetector.detectedCardRole(backup.path), .sound)
+        RollIdentityStore.write(
+            RollIdentity(volumeUUID: nil, volumeName: "REC", sourcePath: nil, lastSeen: Date()),
+            rollFolder: backup.appendingPathComponent("2026-12-12/Movie/Sound_Media/S001").path)
+        XCTAssertNil(FilmDriveDetector.detectedCardRole(backup.path))
+    }
+
+    @MainActor
+    func test_mainWindow_addsRecorderCard_notABackupDrive() throws {
+        let card = try volume("REC", folders: ["DAY1"])
+        let backup = try volume("RAIDSHUTTLE", folders: ["SOUND_01"])
+        for wav in [card.appendingPathComponent("DAY1/T01.wav"), backup.appendingPathComponent("SOUND_01/T01.wav")] {
+            try Data([1]).write(to: wav)
+        }
+        RollIdentityStore.write(
+            RollIdentity(volumeUUID: nil, volumeName: "REC", sourcePath: nil, lastSeen: Date()),
+            rollFolder: backup.appendingPathComponent("SOUND_01").path)
+        var film = BackupConfiguration()
+        film.cardAutoDetectEnabled = true
+        let viewModel = BackupEditorViewModel(
+            config: film, storage: ConfigurationStorage(baseDirectory: tmp.appendingPathComponent("store")))
+        viewModel.refreshAutoDetectedCards(volumes: [card, backup])
+        XCTAssertEqual(viewModel.config.sourcePaths, [card.path])
+        XCTAssertEqual(viewModel.config.sourceMediaKinds, [card.path: .sound])
+    }
 }

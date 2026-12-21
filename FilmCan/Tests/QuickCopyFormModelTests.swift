@@ -202,7 +202,16 @@ final class QuickCopyFormModelTests: XCTestCase {
         XCTAssertTrue(form.canRun)
 
         form.pathExists = { $0 != "/Volumes/SSD" }
-        XCTAssertEqual(form.blocker, .missingDestination("/Volumes/SSD"))
+        XCTAssertEqual(form.blocker, .noConnectedDestination)
+        XCTAssertNil(form.missingDestinationWarning)
+
+        form.destinations = ["/Volumes/SSD", "/Volumes/RAID"]
+        XCTAssertNil(form.blocker)
+        XCTAssertEqual(form.connectedDestinations, ["/Volumes/RAID"])
+        XCTAssertEqual(form.missingDestinationWarning, "SSD is not connected. Copying to 1 drive only.")
+        form.destinations = ["/Volumes/RAID"]
+        XCTAssertNil(form.missingDestinationWarning)
+        form.destinations = ["/Volumes/SSD"]
 
         form.pathExists = { _ in true }
         form.organization = .projectAndDay
@@ -712,6 +721,57 @@ final class QuickCopyFormModelTests: XCTestCase {
         form.selectFilm(nil)
         XCTAssertEqual(form.items.map(\.name), ["A001"])
         XCTAssertNil(form.selectedFilmId)
+    }
+
+    private func followingForm() -> QuickCopyFormModel {
+        var form = QuickCopyFormModel(items: [])
+        let f = film(preset: nil)
+        form.savedFilms = [f]
+        form.selectFilm(f.id, drives: (sources: [dir("A001")], destinations: ["/Volumes/RAID"]))
+        return form
+    }
+
+    func test_updateFilmDrives_addsNewDrives_keepsWhatTheUserTyped() {
+        var form = followingForm()
+        form.project = "Typed"
+        form.day = "D9"
+        XCTAssertTrue(form.updateFilmDrives((sources: [dir("A001"), dir("A002")],
+                                             destinations: ["/Volumes/RAID", "/Volumes/RAID2"]), gone: []))
+        XCTAssertEqual(form.items.map(\.name), ["A001", "A002"])
+        XCTAssertEqual(form.destinations, ["/Volumes/RAID", "/Volumes/RAID2"])
+        XCTAssertEqual(form.project, "Typed")
+        XCTAssertEqual(form.day, "D9")
+        XCTAssertFalse(form.updateFilmDrives((sources: [dir("A001"), dir("A002")],
+                                              destinations: ["/Volumes/RAID", "/Volumes/RAID2"]), gone: []))
+    }
+
+    func test_updateFilmDrives_removedByUser_staysOutUntilPluggedInAgain() {
+        var form = followingForm()
+        let card = dir("A001")
+        form.items = []
+        XCTAssertFalse(form.updateFilmDrives((sources: [card], destinations: ["/Volumes/RAID"]), gone: []))
+        XCTAssertTrue(form.items.isEmpty)
+        _ = form.updateFilmDrives((sources: [], destinations: ["/Volumes/RAID"]), gone: [card.path])
+        _ = form.updateFilmDrives((sources: [card], destinations: ["/Volumes/RAID"]), gone: [])
+        XCTAssertEqual(form.items.map(\.name), ["A001"])
+    }
+
+    func test_updateFilmDrives_unpluggedCardLeaves_destinationAndUsersOwnCardStay() {
+        var form = followingForm()
+        let mine = dir("MINE")
+        form.items.append(mine)
+        XCTAssertTrue(form.updateFilmDrives((sources: [], destinations: []), gone: [dir("A001").path, mine.path]))
+        XCTAssertEqual(form.items.map(\.name), ["MINE"])
+        XCTAssertEqual(form.destinations, ["/Volumes/RAID"])
+    }
+
+    func test_movieDrives_neverAddThisWindowsDestinationAsSource() {
+        var form = QuickCopyFormModel(items: [])
+        form.destinations = ["/Volumes/CARD/SHUTTLE/TLF"]
+        let f = film(preset: nil)
+        form.savedFilms = [f]
+        form.selectFilm(f.id, drives: (sources: [dir("SHUTTLE", .sound), dir("A001")], destinations: []))
+        XCTAssertEqual(form.items.map(\.name), ["A001"])
     }
 
     // MARK: generic card names

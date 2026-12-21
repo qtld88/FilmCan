@@ -60,6 +60,7 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
         let session = QuickCopySession(paths: existing)
         session.onFinished = { [weak self] in self?.reap() }
         sessions[session.id] = session
+        session.startFollowingDrives()
         present(session)
     }
 
@@ -74,6 +75,7 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
         let session = QuickCopySession(paths: [])
         session.onFinished = { [weak self] in self?.reap() }
         sessions[session.id] = session
+        session.startFollowingDrives()
         present(session)
     }
 
@@ -132,6 +134,7 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
         guard let window = notification.object as? NSWindow,
               let session = session(for: window) else { return }
         session.windowClosed = true
+        session.stopFollowingDrives()
         reap()
     }
 

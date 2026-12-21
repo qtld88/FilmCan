@@ -37,6 +37,13 @@ final class QuickCopySession: ObservableObject, Identifiable {
     private var workerObserver: AnyCancellable?
     private var dayObserver: AnyCancellable?
     private var stopTask: Task<Void, Never>?
+    /// Destinations the current run writes to: those connected when Run was clicked.
+    private(set) var runDestinations: [String] = []
+    /// Republished so the window redraws when a destination is unplugged or comes back.
+    @Published private var knownMissing: [String] = []
+    private var driveObserver: AnyCancellable?
+    private var isCheckingDrives = false
+    private var needsDriveRecheck = false
 
     init(paths: [String],
          storage: ConfigurationStorage? = nil,
@@ -80,6 +87,66 @@ final class QuickCopySession: ObservableObject, Identifiable {
         refreshCapacities()
     }
 
+    // MARK: Following the movie's drives
+
+    /// Called when the window opens. Balanced by `stopFollowingDrives()` when it closes.
+    func startFollowingDrives() {
+        guard driveObserver == nil else { return }
+        driveObserver = NotificationCenter.default.publisher(for: .filmCanDriveListChanged)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in await self?.refreshFilmDrives() }
+            }
+        DriveListTicker.shared.attach()
+    }
+
+    func stopFollowingDrives() {
+        guard driveObserver != nil else { return }
+        driveObserver = nil
+        DriveListTicker.shared.detach()
+    }
+
+    /// Reads the drives off the main thread (it scans cards), then updates the form
+    /// unless the movie changed or the copy started meanwhile.
+    /// A drive plugged in or out during a check is not lost: the check runs once more.
+    func refreshFilmDrives() async {
+        guard !isCheckingDrives else {
+            needsDriveRecheck = true
+            return
+        }
+        isCheckingDrives = true
+        defer { isCheckingDrives = false }
+        repeat {
+            needsDriveRecheck = false
+            noteMissingDestinations()
+            await checkFilmDrivesOnce()
+        } while needsDriveRecheck
+    }
+
+    private func noteMissingDestinations() {
+        guard phase == .setup else { return }
+        let missing = form.missingDestinations
+        guard missing != knownMissing else { return }
+        knownMissing = missing
+        refreshCapacities()
+    }
+
+    private func checkFilmDrivesOnce() async {
+        guard phase == .setup, let film = form.selectedFilm else { return }
+        let added = form.filmAddedSources
+        let (drives, gone) = await Task.detached(priority: .utility) {
+            (Self.drives(for: film), Set(added.filter { !FileManager.default.fileExists(atPath: $0) }))
+        }.value
+        guard phase == .setup, form.selectedFilmId == film.id else { return }
+        let before = Set(form.items.map(\.path))
+        let destinationsBefore = form.destinations
+        var updated = form
+        guard updated.updateFilmDrives(drives, gone: gone) else { return }
+        form = updated
+        loadSizes(for: form.items.filter { !before.contains($0.path) })
+        if form.destinations != destinationsBefore { refreshCapacities() }
+    }
+
     private func existingRollNames(for path: String) -> [String] {
         GenericRollNameScanner.existingNames(
             source: path, destinations: form.destinations, preset: form.runPreset(),
@@ -97,7 +164,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
     }
 
     /// The movie's mounted sources (kind from the movie, else guessed) and destinations.
-    private static func drives(for film: BackupConfiguration?) -> (sources: [QuickCopyFormModel.Item], destinations: [String]) {
+    private nonisolated static func drives(for film: BackupConfiguration?) -> (sources: [QuickCopyFormModel.Item], destinations: [String]) {
         guard let film else { return ([], []) }
         let detected = FilmDriveDetector.detect(film: film)
         let kinds = Dictionary(detected.sources.map { ($0.path, $0.kind) }, uniquingKeysWith: { first, _ in first })
@@ -119,8 +186,8 @@ final class QuickCopySession: ObservableObject, Identifiable {
     var resultsComplete: Bool {
         phase == .finished
             || worker.alreadyBackedUp != nil
-            || (!form.destinations.isEmpty
-                && form.destinations.allSatisfy { d in worker.results.contains { $0.destination == d } })
+            || (!runDestinations.isEmpty
+                && runDestinations.allSatisfy { d in worker.results.contains { $0.destination == d } })
     }
 
     var isRunning: Bool { phase == .running && !resultsComplete }
@@ -168,7 +235,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         loadSizes(for: added)
     }
 
-    private static func isDirectory(_ path: String) -> Bool {
+    private nonisolated static func isDirectory(_ path: String) -> Bool {
         var isDir: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
     }
@@ -214,6 +281,17 @@ final class QuickCopySession: ObservableObject, Identifiable {
 
     // MARK: Run / stop
 
+    /// The copy to start, limited to the destinations connected right now. Read once, so
+    /// a drive plugged in during the copy cannot join it halfway.
+    func prepareRunConfiguration() -> BackupConfiguration? {
+        let connected = form.connectedDestinations
+        guard !connected.isEmpty else { return nil }
+        runDestinations = connected
+        var config = form.makeConfiguration()
+        config.destinationPaths = connected
+        return config
+    }
+
     func run() {
         guard phase == .setup, form.canRun else { return }
         form.editedRollNames.formUnion(form.rollNameOverrides.keys)
@@ -223,7 +301,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         defaults.set(form.destinations, forKey: Self.lastDestinationsKey)
         defaults.set(form.selectedFilmId?.uuidString, forKey: Self.lastFilmKey)
 
-        let config = form.makeConfiguration()
+        guard let config = prepareRunConfiguration() else { return }
         let preset = form.runPreset()
         let recordAs = form.selectedFilm.map { (id: $0.id, name: $0.name) }
         phase = .running
@@ -302,6 +380,7 @@ extension QuickCopySession {
     func applyDemo(_ settings: DemoSettings) {
         form.destinations = settings.quickCopyDestinations.filter { FileManager.default.fileExists(atPath: $0) }
         refreshCapacities()
+        runDestinations = form.destinations
         guard settings.state != .setup else { return }
         worker.applyDemoRun(configId: nil,
                             sources: form.items.map(\.path),

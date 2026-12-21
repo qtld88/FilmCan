@@ -44,6 +44,9 @@ struct QuickCopyFormModel {
     /// taken out again when another movie is picked.
     var filmAddedSources: [String] = []
     var filmAddedDestinations: [String] = []
+    /// What the movie offered at the last look, kept or not. A drive is added only when
+    /// it is new here, so one the user removed stays out until it is plugged in again.
+    private(set) var filmOfferedPaths: Set<String> = []
     var verification: VerifyMode = .fast
     var duplicatePolicy: OrganizationPreset.DuplicatePolicy = .skip
     var copyFolderContents = false
@@ -174,17 +177,43 @@ struct QuickCopyFormModel {
         filmAddedDestinations = []
         selectedFilmId = id
         guard let film = selectedFilm else { return }
-        for item in drives.sources where !overlapsItem(item.path) {
-            items.append(item)
-            filmAddedSources.append(item.path)
-        }
-        for destination in drives.destinations where !destinations.contains(destination) {
-            destinations.append(destination)
-            filmAddedDestinations.append(destination)
-        }
+        filmOfferedPaths = []
+        addNewlyOffered(drives)
         project = film.episode
         day = film.day
         copyFolderContentsOverride = nil
+    }
+
+    /// Follows the drives of the picked movie: adds those plugged in since the last look
+    /// and drops the movie's cards listed in `gone`. A missing destination stays listed,
+    /// marked not connected, so a backup drive never drops out unnoticed.
+    /// Leaves everything the user typed or picked alone. Returns whether anything changed.
+    mutating func updateFilmDrives(_ drives: (sources: [Item], destinations: [String]), gone: Set<String>) -> Bool {
+        guard selectedFilm != nil else { return false }
+        let before = (items.map(\.path), destinations, filmOfferedPaths)
+        items.removeAll { gone.contains($0.path) && filmAddedSources.contains($0.path) }
+        filmAddedSources.removeAll { gone.contains($0) }
+        addNewlyOffered(drives)
+        return before != (items.map(\.path), destinations, filmOfferedPaths)
+    }
+
+    private mutating func addNewlyOffered(_ drives: (sources: [Item], destinations: [String])) {
+        for destination in drives.destinations
+        where !filmOfferedPaths.contains(destination) && !destinations.contains(destination) {
+            destinations.append(destination)
+            filmAddedDestinations.append(destination)
+        }
+        for item in drives.sources
+        where !filmOfferedPaths.contains(item.path) && !overlapsItem(item.path) && !overlapsDestination(item.path) {
+            items.append(item)
+            filmAddedSources.append(item.path)
+        }
+        filmOfferedPaths = Set(drives.sources.map(\.path) + drives.destinations)
+    }
+
+    /// The movie's rules know its own destinations only; this window can have others.
+    private func overlapsDestination(_ path: String) -> Bool {
+        destinations.contains { $0 == path || $0.hasPrefix(path + "/") || path.hasPrefix($0 + "/") }
     }
 
     /// Same path, or one inside the other (a card and its DCIM folder).
@@ -477,11 +506,29 @@ extension QuickCopyFormModel {
         return c
     }
 
+    // MARK: Unplugged destinations
+    /// What a run started now would write to. An unplugged destination is left out,
+    /// never a reason to refuse the copy to the others.
+    var connectedDestinations: [String] { destinations.filter(pathExists) }
+
+    var missingDestinations: [String] { destinations.filter { !pathExists($0) } }
+
+    /// "RAID is not connected. Copying to 1 drive only." Nil when nothing is missing,
+    /// or when nothing is connected (the blocker says so).
+    var missingDestinationWarning: String? {
+        let missing = missingDestinations
+        let left = destinations.count - missing.count
+        guard !missing.isEmpty, left > 0 else { return nil }
+        let names = missing.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+        return "\(names) \(missing.count == 1 ? "is" : "are") not connected. "
+            + "Copying to \(left) drive\(left == 1 ? "" : "s") only."
+    }
+
     // MARK: Run blockers
     enum Blocker: Equatable {
         case noSources
         case noDestination
-        case missingDestination(String)
+        case noConnectedDestination
         case missingProject
         case invalidRollName(String)
         case multipleFiles
@@ -491,8 +538,7 @@ extension QuickCopyFormModel {
             switch self {
             case .noSources: return "Nothing to copy."
             case .noDestination: return "Add a destination to continue."
-            case .missingDestination(let p):
-                return "Destination not found: \((p as NSString).lastPathComponent)."
+            case .noConnectedDestination: return "No destination is connected."
             case .missingProject: return "Enter a project name."
             case .invalidRollName(let name):
                 let chars = String(Array(Set(name.filter { NetflixNameValidator.prohibited.contains($0) })))
@@ -508,7 +554,7 @@ extension QuickCopyFormModel {
     var blocker: Blocker? {
         if items.isEmpty { return .noSources }
         if destinations.isEmpty { return .noDestination }
-        if let gone = destinations.first(where: { !pathExists($0) }) { return .missingDestination(gone) }
+        if connectedDestinations.isEmpty { return .noConnectedDestination }
         if showsProjectField, sanitizedProject.isEmpty, rootFolderOverride == nil { return .missingProject }
         if let kind = missingMediaFolderKind { return .missingMediaFolder(kind) }
         if selectedPreset?.name == OrganizationPreset.netflixIngestName {
