@@ -768,7 +768,14 @@ struct DestinationListView: View {
 
     private func fulfilledDestinationsForCurrentConfig() -> Set<String> {
         var fulfilled = fulfilledDestinations
-        guard isActiveTransfer else { return fulfilled }
+        guard isActiveTransfer else {
+            if transferViewModel.activeConfigId == configId {
+                for row in progress.perDestProgress where row.holdsBackup(of: requiredBytes) {
+                    fulfilled.insert(row.id)
+                }
+            }
+            return fulfilled
+        }
         for result in transferViewModel.results where result.success {
             fulfilled.insert(result.destination)
         }
