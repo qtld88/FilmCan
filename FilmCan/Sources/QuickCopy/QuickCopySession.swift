@@ -37,6 +37,8 @@ final class QuickCopySession: ObservableObject, Identifiable {
     private var workerObserver: AnyCancellable?
     private var dayObserver: AnyCancellable?
     private var stopTask: Task<Void, Never>?
+    private var driveObserver: AnyCancellable?
+    private var isCheckingDrives = false
 
     init(paths: [String],
          storage: ConfigurationStorage? = nil,
@@ -80,6 +82,45 @@ final class QuickCopySession: ObservableObject, Identifiable {
         refreshCapacities()
     }
 
+    // MARK: Following the movie's drives
+
+    /// Called when the window opens. Balanced by `stopFollowingDrives()` when it closes.
+    func startFollowingDrives() {
+        guard driveObserver == nil else { return }
+        driveObserver = NotificationCenter.default.publisher(for: .filmCanDriveListChanged)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in await self?.refreshFilmDrives() }
+            }
+        DriveListTicker.shared.attach()
+    }
+
+    func stopFollowingDrives() {
+        guard driveObserver != nil else { return }
+        driveObserver = nil
+        DriveListTicker.shared.detach()
+    }
+
+    /// Reads the drives off the main thread (it scans cards), then updates the form
+    /// unless the movie changed or the copy started meanwhile.
+    func refreshFilmDrives() async {
+        guard phase == .setup, !isCheckingDrives, let film = form.selectedFilm else { return }
+        isCheckingDrives = true
+        defer { isCheckingDrives = false }
+        let added = form.filmAddedSources
+        let (drives, gone) = await Task.detached(priority: .utility) {
+            (Self.drives(for: film), Set(added.filter { !FileManager.default.fileExists(atPath: $0) }))
+        }.value
+        guard phase == .setup, form.selectedFilmId == film.id else { return }
+        let before = Set(form.items.map(\.path))
+        let destinationsBefore = form.destinations
+        var updated = form
+        guard updated.updateFilmDrives(drives, gone: gone) else { return }
+        form = updated
+        loadSizes(for: form.items.filter { !before.contains($0.path) })
+        if form.destinations != destinationsBefore { refreshCapacities() }
+    }
+
     private func existingRollNames(for path: String) -> [String] {
         GenericRollNameScanner.existingNames(
             source: path, destinations: form.destinations, preset: form.runPreset(),
@@ -97,7 +138,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
     }
 
     /// The movie's mounted sources (kind from the movie, else guessed) and destinations.
-    private static func drives(for film: BackupConfiguration?) -> (sources: [QuickCopyFormModel.Item], destinations: [String]) {
+    private nonisolated static func drives(for film: BackupConfiguration?) -> (sources: [QuickCopyFormModel.Item], destinations: [String]) {
         guard let film else { return ([], []) }
         let detected = FilmDriveDetector.detect(film: film)
         let kinds = Dictionary(detected.sources.map { ($0.path, $0.kind) }, uniquingKeysWith: { first, _ in first })
@@ -168,7 +209,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         loadSizes(for: added)
     }
 
-    private static func isDirectory(_ path: String) -> Bool {
+    private nonisolated static func isDirectory(_ path: String) -> Bool {
         var isDir: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
     }

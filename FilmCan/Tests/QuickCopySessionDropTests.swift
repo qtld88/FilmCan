@@ -55,4 +55,34 @@ final class QuickCopySessionDropTests: XCTestCase {
 
         XCTAssertEqual(session.form.destinations, [d1])
     }
+
+    func test_refreshFilmDrives_followsCardInAndOut_offTheSavedMovie() async throws {
+        let card = tmp.appendingPathComponent("A001")
+        var film = BackupConfiguration()
+        film.name = "Movie"
+        film.sourcePaths = [card.path]
+        let session = makeSession([])
+        session.form.savedFilms = [film]
+        session.selectFilm(film.id)
+        XCTAssertTrue(session.form.items.isEmpty)
+
+        _ = try dir("A001")
+        await session.refreshFilmDrives()
+        XCTAssertEqual(session.form.items.map(\.path), [card.path])
+
+        try fm.removeItem(at: card)
+        await session.refreshFilmDrives()
+        XCTAssertTrue(session.form.items.isEmpty)
+    }
+
+    func test_followingDrives_startsAndStopsOnce() {
+        let session = makeSession([])
+        let before = DriveListTicker.shared.attachedCount
+        session.startFollowingDrives()
+        session.startFollowingDrives()
+        XCTAssertEqual(DriveListTicker.shared.attachedCount, before + 1)
+        session.stopFollowingDrives()
+        session.stopFollowingDrives()
+        XCTAssertEqual(DriveListTicker.shared.attachedCount, before)
+    }
 }

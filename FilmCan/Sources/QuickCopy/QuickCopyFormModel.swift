@@ -44,6 +44,9 @@ struct QuickCopyFormModel {
     /// taken out again when another movie is picked.
     var filmAddedSources: [String] = []
     var filmAddedDestinations: [String] = []
+    /// What the movie offered at the last look, kept or not. A drive is added only when
+    /// it is new here, so one the user removed stays out until it is plugged in again.
+    private(set) var filmOfferedPaths: Set<String> = []
     var verification: VerifyMode = .fast
     var duplicatePolicy: OrganizationPreset.DuplicatePolicy = .skip
     var copyFolderContents = false
@@ -174,17 +177,43 @@ struct QuickCopyFormModel {
         filmAddedDestinations = []
         selectedFilmId = id
         guard let film = selectedFilm else { return }
-        for item in drives.sources where !overlapsItem(item.path) {
-            items.append(item)
-            filmAddedSources.append(item.path)
-        }
-        for destination in drives.destinations where !destinations.contains(destination) {
-            destinations.append(destination)
-            filmAddedDestinations.append(destination)
-        }
+        filmOfferedPaths = []
+        addNewlyOffered(drives)
         project = film.episode
         day = film.day
         copyFolderContentsOverride = nil
+    }
+
+    /// Follows the drives of the picked movie: adds those plugged in since the last look
+    /// and drops the movie's cards listed in `gone`. A missing destination stays listed
+    /// and blocks the run, so a backup drive never drops out unnoticed.
+    /// Leaves everything the user typed or picked alone. Returns whether anything changed.
+    mutating func updateFilmDrives(_ drives: (sources: [Item], destinations: [String]), gone: Set<String>) -> Bool {
+        guard selectedFilm != nil else { return false }
+        let before = (items.map(\.path), destinations, filmOfferedPaths)
+        items.removeAll { gone.contains($0.path) && filmAddedSources.contains($0.path) }
+        filmAddedSources.removeAll { gone.contains($0) }
+        addNewlyOffered(drives)
+        return before != (items.map(\.path), destinations, filmOfferedPaths)
+    }
+
+    private mutating func addNewlyOffered(_ drives: (sources: [Item], destinations: [String])) {
+        for destination in drives.destinations
+        where !filmOfferedPaths.contains(destination) && !destinations.contains(destination) {
+            destinations.append(destination)
+            filmAddedDestinations.append(destination)
+        }
+        for item in drives.sources
+        where !filmOfferedPaths.contains(item.path) && !overlapsItem(item.path) && !overlapsDestination(item.path) {
+            items.append(item)
+            filmAddedSources.append(item.path)
+        }
+        filmOfferedPaths = Set(drives.sources.map(\.path) + drives.destinations)
+    }
+
+    /// The movie's rules know its own destinations only; this window can have others.
+    private func overlapsDestination(_ path: String) -> Bool {
+        destinations.contains { $0 == path || $0.hasPrefix(path + "/") || path.hasPrefix($0 + "/") }
     }
 
     /// Same path, or one inside the other (a card and its DCIM folder).
