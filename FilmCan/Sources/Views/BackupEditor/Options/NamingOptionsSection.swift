@@ -188,7 +188,10 @@ private struct ShootDayField: View {
             .onAppear { draft = viewModel.effectiveShootDay() }
             .onChange(of: draft) { if focused { viewModel.setShootDay($0) } }
             .onChange(of: focused) { if !$0 { draft = viewModel.effectiveShootDay() } }
-            // The stepper at the top of the movie changes the same day.
-            .onChange(of: viewModel.effectiveShootDay()) { if !focused { draft = $0 } }
+            // The stepper at the top of the movie changes the same day. The field keeps the
+            // focus after Return, so a day that differs from what is typed is shown anyway.
+            .onChange(of: viewModel.effectiveShootDay()) {
+                if !focused || $0 != draft.trimmingCharacters(in: .whitespaces) { draft = $0 }
+            }
     }
 }
