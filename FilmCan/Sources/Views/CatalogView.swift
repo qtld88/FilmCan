@@ -269,6 +269,7 @@ struct CatalogView: View {
                     Text(copy.destVolumeName)
                         .font(FCType.metaStrong)
                         .lineLimit(1)
+                        .truncationMode(.middle)
                         .foregroundColor(FilmCanTheme.textPrimary)
                 }
                 .padding(.horizontal, 7)

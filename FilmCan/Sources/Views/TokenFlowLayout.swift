@@ -3,6 +3,13 @@ import SwiftUI
 struct TokenFlowLayout: Layout {
     var spacing: CGFloat = 6
 
+    /// Natural size, or squeezed to one full line when the item alone is wider than that.
+    private static func size(of subview: LayoutSubview, maxWidth: CGFloat) -> CGSize {
+        let natural = subview.sizeThatFits(.unspecified)
+        guard maxWidth > 0, natural.width > maxWidth else { return natural }
+        return subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+    }
+
     func sizeThatFits(
         proposal: ProposedViewSize,
         subviews: Subviews,
@@ -15,7 +22,7 @@ struct TokenFlowLayout: Layout {
         var maxLineWidth: CGFloat = 0
 
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = Self.size(of: subview, maxWidth: maxWidth)
             if currentX > 0 && currentX + size.width > maxWidth {
                 currentX = 0
                 currentY += rowHeight + spacing
@@ -46,7 +53,7 @@ struct TokenFlowLayout: Layout {
         var rowHeight: CGFloat = 0
 
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = Self.size(of: subview, maxWidth: maxWidth)
             if currentX > bounds.minX && currentX + size.width > bounds.minX + maxWidth {
                 currentX = bounds.minX
                 currentY += rowHeight + spacing
