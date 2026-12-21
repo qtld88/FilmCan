@@ -39,6 +39,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
     private var stopTask: Task<Void, Never>?
     private var driveObserver: AnyCancellable?
     private var isCheckingDrives = false
+    private var needsDriveRecheck = false
 
     init(paths: [String],
          storage: ConfigurationStorage? = nil,
@@ -103,10 +104,22 @@ final class QuickCopySession: ObservableObject, Identifiable {
 
     /// Reads the drives off the main thread (it scans cards), then updates the form
     /// unless the movie changed or the copy started meanwhile.
+    /// A drive plugged in or out during a check is not lost: the check runs once more.
     func refreshFilmDrives() async {
-        guard phase == .setup, !isCheckingDrives, let film = form.selectedFilm else { return }
+        guard !isCheckingDrives else {
+            needsDriveRecheck = true
+            return
+        }
         isCheckingDrives = true
         defer { isCheckingDrives = false }
+        repeat {
+            needsDriveRecheck = false
+            await checkFilmDrivesOnce()
+        } while needsDriveRecheck
+    }
+
+    private func checkFilmDrivesOnce() async {
+        guard phase == .setup, let film = form.selectedFilm else { return }
         let added = form.filmAddedSources
         let (drives, gone) = await Task.detached(priority: .utility) {
             (Self.drives(for: film), Set(added.filter { !FileManager.default.fileExists(atPath: $0) }))
