@@ -179,12 +179,13 @@ struct DestinationListView: View {
                 let paths = summary.paths.map(\.path)
                 let driveIncluded = paths.contains(where: isIncluded)
                 let driveRequiredBytes = driveIncluded ? requiredBytes : 0
+                // The last run's result alone is not enough: after a layout change the
+                // files would go to folders that do not exist yet.
                 let backupStoredOnDrive = !isActiveTransfer
-                    ? driveHasStoredBackup(
-                        summary: summary,
-                        fulfilledDestinations: fulfilled
-                    )
-                    : false
+                    && driveHasStoredBackup(summary: summary, fulfilledDestinations: fulfilled)
+                    && paths.filter(isIncluded).allSatisfy {
+                        MainScreenChrome.treeStartsCollapsed(treeLines(for: $0))
+                    }
                 HStack(alignment: .center, spacing: 12) {
                     DriveIncludeColumn(
                         number: numbers[summary.id],

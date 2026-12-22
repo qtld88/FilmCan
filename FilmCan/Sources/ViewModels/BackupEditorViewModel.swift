@@ -43,6 +43,7 @@ class BackupEditorViewModel: ObservableObject {
             storage.lastSourcePath = newValue.last
             let removed = Set(previous).subtracting(newValue)
             config.excludedSourcePaths.subtract(removed)
+            guessMediaKinds(for: newValue.filter { !previous.contains($0) })
             save()
             if !removed.isEmpty { keepReaddedSourcesUnchecked(removed, previous: previous) }
             refreshGenericCards()
@@ -77,6 +78,7 @@ class BackupEditorViewModel: ObservableObject {
         guard !path.isEmpty && !config.sourcePaths.contains(path) else { return }
         config.sourcePaths.append(path)
         storage.lastSourcePath = path
+        guessMediaKinds(for: [path])
         save()
         refreshGenericCards()
     }
@@ -483,6 +485,16 @@ class BackupEditorViewModel: ObservableObject {
 
     func mediaKind(for path: String) -> SourceMediaKind {
         config.sourceMediaKinds[path] ?? .camera
+    }
+
+    /// A source added by hand gets Camera or Sound from its content, as in Quick Copy.
+    /// A choice already saved for that path is kept.
+    private func guessMediaKinds(for added: [String]) {
+        for path in added where config.sourceMediaKinds[path] == nil {
+            if MediaKindGuesser.guess(path: path) == .sound {
+                config.sourceMediaKinds[path] = .sound
+            }
+        }
     }
 
     func setMediaKind(_ kind: SourceMediaKind, for path: String) {
