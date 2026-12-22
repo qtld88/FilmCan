@@ -219,4 +219,18 @@ final class ShootDayHeaderTests: XCTestCase {
         vm.setShootDay("  ")
         XCTAssertEqual(vm.effectiveShootDay(), "Day02")
     }
+
+    func test_newBranches_keepsNewFoldersAndTheirParentsOnly() {
+        func l(_ d: Int, _ n: String, _ new: Bool = false) -> FolderTreeLine {
+            FolderTreeLine(depth: d, name: n, isNew: new)
+        }
+        let lines = [l(0, "Tour"), l(1, "Pickups"), l(2, "Camera"), l(3, "A001"), l(4, "clip"),
+                     l(2, "Sound"), l(3, "S01"), l(2, "B002", true), l(3, "clip", true)]
+        let compact = MainScreenChrome.newBranches(lines)
+        XCTAssertEqual(compact.lines.map(\.name), ["Tour", "Pickups", "B002", "clip"])
+        XCTAssertEqual(compact.hidden, 5)
+
+        let allNew = [l(0, "Tour", true), l(1, "A001", true)]
+        XCTAssertEqual(MainScreenChrome.newBranches(allNew).hidden, 0)
+    }
 }

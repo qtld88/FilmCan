@@ -37,6 +37,7 @@ struct DestinationListView: View {
     var setIncluded: (([String], Bool) -> Void)? = nil
     @ObservedObject private var todayClock = TodayClock.shared
     @State private var showExistingFolders = false
+    @State private var openExistingTrees: Set<String> = []
     private var isActiveTransfer: Bool {
         transferViewModel.isTransferActive(for: configId)
     }
@@ -330,7 +331,53 @@ struct DestinationListView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                     } else if !sharedTree, isIncluded(destination.path) {
-                        FolderTreePreview(lines: treeLines(for: destination.path))
+                        let lines = treeLines(for: destination.path)
+                        if MainScreenChrome.treeStartsCollapsed(lines) {
+                            // Same rule as the shared tree: nothing new here, one line.
+                            DisclosureGroup(isExpanded: Binding(
+                                get: { openExistingTrees.contains(destination.path) },
+                                set: { open in
+                                    if open { openExistingTrees.insert(destination.path) }
+                                    else { openExistingTrees.remove(destination.path) }
+                                })) {
+                                FolderTreePreview(lines: lines)
+                            } label: {
+                                Text("Folders already on this drive")
+                                    .font(FCType.metaStrong)
+                                    .foregroundColor(FilmCanTheme.textSecondary)
+                            }
+                        } else if let twin = sameFoldersDestination(as: destination.path) {
+                            let open = openExistingTrees.contains(destination.path)
+                            let newCount = lines.filter(\.isNew).count
+                            if open { FolderTreePreview(lines: lines) }
+                            Button {
+                                if open { openExistingTrees.remove(destination.path) }
+                                else { openExistingTrees.insert(destination.path) }
+                            } label: {
+                                Label("Same folders as \((twin as NSString).lastPathComponent) · \(newCount) new",
+                                      systemImage: open ? "chevron.down" : "chevron.right")
+                                    .font(FCType.metaStrong)
+                                    .foregroundColor(FilmCanTheme.textSecondary)
+                            }
+                            .buttonStyle(.borderless)
+                        } else {
+                            let open = openExistingTrees.contains(destination.path)
+                            let compact = MainScreenChrome.newBranches(lines)
+                            FolderTreePreview(lines: open || compact.hidden == 0 ? lines : compact.lines)
+                            if compact.hidden > 0 {
+                                Button {
+                                    if open { openExistingTrees.remove(destination.path) }
+                                    else { openExistingTrees.insert(destination.path) }
+                                } label: {
+                                    Label(open ? "Show only the new folders"
+                                                : "\(compact.hidden) folder\(compact.hidden == 1 ? "" : "s") already there",
+                                          systemImage: open ? "chevron.down" : "chevron.right")
+                                        .font(FCType.metaStrong)
+                                        .foregroundColor(FilmCanTheme.textSecondary)
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                        }
                     }
                     ForEach(displayPaths) { item in
                         VStack(alignment: .leading, spacing: 4) {
@@ -490,6 +537,17 @@ struct DestinationListView: View {
     private var treeDestinations: [String] {
         let included = destinations.filter(isIncluded)
         return included.isEmpty ? destinations : included
+    }
+
+    /// An earlier destination whose tree has the same folders (only the "new" marks
+    /// differ): this one's tree is then folded into one line pointing at it.
+    private func sameFoldersDestination(as path: String) -> String? {
+        let shape = treeLines(for: path).map { "\($0.depth)/\($0.name)" }
+        for other in treeDestinations {
+            if other == path { return nil }
+            if treeLines(for: other).map({ "\($0.depth)/\($0.name)" }) == shape { return other }
+        }
+        return nil
     }
 
     /// One tree stands for every destination unless they would differ (a folder that
