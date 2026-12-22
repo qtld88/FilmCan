@@ -63,6 +63,27 @@ final class MainScreenSummaryTests: XCTestCase {
         XCTAssertTrue(ShootDayStepper.usesShootDay(preset))
     }
 
+    func testDayMissingOnlyWhenTheFilmUsesTheDayAndItIsEmpty() {
+        var preset = OrganizationPreset()
+        preset.useFolderTemplate = true
+        preset.folderTemplate = "{movie}/{day}/Camera"
+        XCTAssertTrue(ShootDayStepper.isDayMissing(preset, day: ""))
+        XCTAssertTrue(ShootDayStepper.isDayMissing(preset, day: "  "))
+        XCTAssertFalse(ShootDayStepper.isDayMissing(preset, day: "Day01"))
+        preset.folderTemplate = "{movie}/{date}/Camera"
+        XCTAssertFalse(ShootDayStepper.isDayMissing(preset, day: ""), "a layout without the day never needs it")
+        XCTAssertFalse(ShootDayStepper.isDayMissing(nil, day: ""))
+    }
+
+    func testRunSubtitleAsksForTheDayOnceSourcesAndDrivesAreThere() {
+        XCTAssertEqual(RunSubtitle.text(sourceCount: 0, driveCount: 0, newFoldersPerDrive: [],
+                                        isRunning: false, dayMissing: true),
+                       "Add a card or a folder to copy")
+        XCTAssertEqual(RunSubtitle.text(sourceCount: 1, driveCount: 1, newFoldersPerDrive: [3],
+                                        isRunning: false, dayMissing: true),
+                       "Set the shoot day first")
+    }
+
     func testNetflixPresetShowsTheDay() {
         XCTAssertTrue(ShootDayStepper.usesShootDay(OrganizationPreset.netflixIngest()))
     }

@@ -217,7 +217,30 @@ final class QuickCopyFormModelTests: XCTestCase {
         form.organization = .projectAndDay
         XCTAssertEqual(form.blocker, .missingProject)
         form.project = "Docu"
+        XCTAssertEqual(form.blocker, .missingDay)
+        form.day = "Day01"
         XCTAssertNil(form.blocker)
+    }
+
+    func test_blocker_dayOnlyWhenTheLayoutUsesIt() {
+        var form = QuickCopyFormModel(items: [dir("A001")])
+        let p = netflixLike(projectName: "Show")   // {day} in both templates
+        form.savedPresets = [p]
+        pick(p, in: &form)
+        form.destinations = ["/Volumes/SSD"]
+        form.pathExists = { _ in true }
+        XCTAssertEqual(form.blocker, .missingDay)
+        XCTAssertTrue(QuickCopyFormModel.Blocker.missingDay.isNextStep)
+        form.day = "Day03"
+        XCTAssertNil(form.blocker)
+
+        var noDay = p
+        noDay.id = UUID()
+        noDay.folderTemplate = "{date}/Camera_Media"
+        noDay.soundFolderTemplate = "{date}/Sound_Media"
+        pick(noDay, in: &form)
+        form.day = ""
+        XCTAssertNil(form.blocker, "a layout without the day never asks for it")
     }
 
     func test_blocker_twoLooseFiles_butFoldersAreFine() {
@@ -240,6 +263,7 @@ final class QuickCopyFormModelTests: XCTestCase {
         form.pathExists = { _ in true }
         XCTAssertEqual(form.blocker, .missingProject)
         form.project = "Docu"
+        form.day = "Day01"
         XCTAssertNil(form.blocker)
 
         let named = netflixLike(projectName: "Show")
@@ -260,6 +284,7 @@ final class QuickCopyFormModelTests: XCTestCase {
         p.name = OrganizationPreset.netflixIngestName
         form.savedPresets = [p]
         pick(p, in: &form)
+        form.day = "Day01"
         XCTAssertEqual(form.blocker, .invalidRollName("A@001"))
         XCTAssertTrue(form.blocker?.message.contains("A@001") == true)
         XCTAssertTrue(form.blocker?.message.contains("@") == true)

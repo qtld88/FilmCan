@@ -33,8 +33,12 @@ struct BackupListView: View {
                                 appState.selectConfig(config)
                             },
                             onRun: {
-                                Task {
-                                    await transferViewModel.startTransfer(config: config)
+                                // Same checks as the Run Now button (shoot day, Netflix
+                                // names, earlier copies): select the movie, then run it there.
+                                NSApp.keyWindow?.makeFirstResponder(nil)
+                                appState.selectConfig(config)
+                                DispatchQueue.main.async {
+                                    NotificationCenter.default.post(name: .filmCanHotkeyRunNow, object: nil)
                                 }
                             },
                             onDuplicate: {

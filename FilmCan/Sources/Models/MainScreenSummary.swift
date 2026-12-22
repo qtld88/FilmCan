@@ -38,6 +38,13 @@ enum ShootDayStepper {
         }
         return preset.useRenameTemplate && preset.renameTemplate.contains(token)
     }
+
+    /// The film's folders or file names use the shoot day but it is empty: `{day}` would
+    /// resolve to nothing and its folder level would vanish. A layout without the day
+    /// never needs one.
+    static func isDayMissing(_ preset: OrganizationPreset?, day: String) -> Bool {
+        usesShootDay(preset) && day.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 }
 
 enum RunSubtitle {
@@ -45,10 +52,12 @@ enum RunSubtitle {
     /// `newFoldersPerDrive` holds one count per included drive. When every drive
     /// gets the same folders the sentence says so ("3 folders per drive"), so a
     /// two-drive backup does not read as 6 separate folders.
-    static func text(sourceCount: Int, driveCount: Int, newFoldersPerDrive: [Int], isRunning: Bool) -> String {
+    static func text(sourceCount: Int, driveCount: Int, newFoldersPerDrive: [Int], isRunning: Bool,
+                     dayMissing: Bool = false) -> String {
         if isRunning { return "Backup in progress" }
         if sourceCount == 0 { return "Add a card or a folder to copy" }
         if driveCount == 0 { return "Add a drive to save to" }
+        if dayMissing { return dayMissingSubtitle }
         let counts = newFoldersPerDrive.filter { $0 > 0 }
         guard let first = counts.first else {
             return "Folders already exist: only missing files are copied"
@@ -66,6 +75,9 @@ enum RunSubtitle {
         }
         return "\(noun) will be created"
     }
+
+    static let dayMissingSubtitle = "Set the shoot day first"
+    static let dayMissingMessage = "This movie's folders or file names use the shoot day, but no day is set. Set it with the arrows next to the movie name, or in Movie settings › Destinations › Naming."
 
     /// Folders that do not exist yet, among the lines of one drive's preview.
     static func newFolderCount(in lines: [FolderTreeLine]) -> Int {

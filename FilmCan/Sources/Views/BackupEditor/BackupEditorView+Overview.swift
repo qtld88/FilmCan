@@ -61,6 +61,10 @@ extension BackupEditorView {
             return RunSubtitle.text(sourceCount: sources.count, driveCount: destinations.count,
                                     newFoldersPerDrive: [], isRunning: false)
         }
+        if isShootDayMissing {
+            return RunSubtitle.text(sourceCount: sources.count, driveCount: destinations.count,
+                                    newFoldersPerDrive: [], isRunning: false, dayMissing: true)
+        }
         let options = subtitleOptions
         let perDrive = destinations.map { destination in
             RunSubtitle.newFolderCount(
@@ -68,6 +72,11 @@ extension BackupEditorView {
         }
         return RunSubtitle.text(sourceCount: sources.count, driveCount: destinations.count,
                                 newFoldersPerDrive: perDrive, isRunning: false)
+    }
+
+    /// Run would drop the day's folder level: the film uses `{day}` and none is set.
+    var isShootDayMissing: Bool {
+        ShootDayStepper.isDayMissing(previewOrganizationPreset, day: viewModel.effectiveShootDay())
     }
 
     private var overviewRowLayout: some View {
