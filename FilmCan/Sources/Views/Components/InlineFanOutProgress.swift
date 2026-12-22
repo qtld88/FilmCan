@@ -42,7 +42,7 @@ struct InlineFanOutProgress: View {
 
     // MARK: Formatting (stable: integer units, fixed-width pills)
 
-    /// Whole GB only (decimal GB, matching Finder). No sub-GB churn.
+    /// Whole GB (decimal, matching Finder); whole MB when the total is under 1 GB.
     private static func wholeGB(_ bytes: Int64) -> Int {
         Int((Double(max(bytes, 0)) / 1_000_000_000).rounded(.towardZero))
     }
@@ -51,6 +51,10 @@ struct InlineFanOutProgress: View {
     /// visibly ticks forward every GB instead of sitting at "43 / 43 GB".
     static func bytesText(for progress: DestProgress) -> String {
         let done = progress.isVerifyOnly ? progress.verifyBytesCompleted : progress.bytesCompleted
+        if progress.bytesTotal < 1_000_000_000 {
+            let mb = { (b: Int64) in Int((Double(max(b, 0)) / 1_000_000).rounded(.towardZero)) }
+            return "\(mb(done)) / \(mb(progress.bytesTotal)) MB"
+        }
         return "\(wholeGB(done)) / \(wholeGB(progress.bytesTotal)) GB"
     }
 
