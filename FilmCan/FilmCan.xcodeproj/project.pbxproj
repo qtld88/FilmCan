@@ -259,6 +259,7 @@
 		D7A83C90CEDD75D5EA772503 /* FailedDestRetryPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CB447055BB58FF19A4C7992 /* FailedDestRetryPanel.swift */; };
 		D7A83CF121B3D61390AF5391 /* DestResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7BCF3596001402A6F510FC /* DestResult.swift */; };
 		D8F87EE9078D7D13575CD694 /* RollIdentityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A85B74290F6644A739120F6 /* RollIdentityTests.swift */; };
+		D9262ABBB0FCFE6FBBCFE151 /* ManualSourceMediaKindTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00DF8834730959507FCF5FD1 /* ManualSourceMediaKindTests.swift */; };
 		D97A2288C4AAE29B53CB4294 /* DriveIncludeColumn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2397C31C6386DF722864F2E6 /* DriveIncludeColumn.swift */; };
 		D9CFB01FF5A83E377CAAECAB /* SourceOptionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C52D0096DF4C754581380449 /* SourceOptionsView.swift */; };
 		DA017AC89ACC4856E94D6649 /* UIWordingRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B61935666133D368CD1A9EB3 /* UIWordingRulesTests.swift */; };
@@ -324,6 +325,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		00DF8834730959507FCF5FD1 /* ManualSourceMediaKindTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualSourceMediaKindTests.swift; sourceTree = "<group>"; };
 		01136E3DBB8977E8B301ACEB /* DriveAnchorPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveAnchorPreferences.swift; sourceTree = "<group>"; };
 		01775FD7053AF831126757D6 /* C4Hash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = C4Hash.swift; sourceTree = "<group>"; };
 		0286B22138243BCD956CDCFF /* HashListStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HashListStyle.swift; sourceTree = "<group>"; };
@@ -863,6 +865,7 @@
 				461775DA159F8BCD137BF26C /* MainThreadWatchdogTests.swift */,
 				776FCDE369C644189E0138A5 /* ManifestDedupTests.swift */,
 				8E36ECB02E219A78FD8C1633 /* ManifestSizeTests.swift */,
+				00DF8834730959507FCF5FD1 /* ManualSourceMediaKindTests.swift */,
 				7C12EAE285D77C1BCB10BD3E /* MediaCatalogTests.swift */,
 				BBC8A7CB042F41713E3170A4 /* MediaKindGuesserTests.swift */,
 				47D2A112F945F989A5E2A3A3 /* MHLAppendFailureTests.swift */,
@@ -1277,6 +1280,7 @@
 				787DD0894D87EF93B4C3D695 /* MainThreadWatchdogTests.swift in Sources */,
 				E98FDAFD30446A17E8D7EE5B /* ManifestDedupTests.swift in Sources */,
 				1FA380D00E0A74BEAD5BC5F1 /* ManifestSizeTests.swift in Sources */,
+				D9262ABBB0FCFE6FBBCFE151 /* ManualSourceMediaKindTests.swift in Sources */,
 				76FFAC074FCE73E27D1D935B /* MediaCatalogTests.swift in Sources */,
 				915B3C4E4F7A8E4ECED56839 /* MediaKindGuesserTests.swift in Sources */,
 				B78B3C4D3E7FDF4D5F69F570 /* NetflixNameValidatorTests.swift in Sources */,

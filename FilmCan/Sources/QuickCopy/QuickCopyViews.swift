@@ -161,22 +161,24 @@ private struct QCSettingRow<Control: View>: View {
 struct QuickCopySetupView: View {
     @ObservedObject var session: QuickCopySession
 
-    private var totalBytes: Int64 {
-        session.form.items.compactMap { session.sizes[$0.path] }.reduce(0, +)
-    }
+    private var totalBytes: Int64 { session.totalBytes }
 
     private var totalSize: String {
         totalBytes > 0 ? FilmCanFormatters.bytes(totalBytes) : ""
     }
 
-    private func capacityLegend(info: DriveCapacityInfo, free: Int64, total: Int64) -> some View {
-        let toCopy = min(totalBytes, free)
+    private func capacityLegend(info: DriveCapacityInfo, free: Int64, total: Int64,
+                                alreadyThere: Bool) -> some View {
         let used = max(total - free, 0)
+        let toCopy = alreadyThere ? min(totalBytes, used) : min(totalBytes, free)
+        let usedOther = alreadyThere ? used - toCopy : used
+        let left = alreadyThere ? free : max(free - toCopy, 0)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                legendItem(info.usedColor, "\(FilmCanFormatters.bytes(used)) used")
-                legendItem(info.backupSegmentColor.opacity(FCCapacity.toCopyOpacity), "\(FilmCanFormatters.bytes(toCopy)) to copy")
-                legendItem(info.freeColor, "\(FilmCanFormatters.bytes(max(free - toCopy, 0))) left")
+                legendItem(info.usedColor, "\(FilmCanFormatters.bytes(usedOther)) used")
+                legendItem(info.backupSegmentColor.opacity(FCCapacity.toCopyOpacity),
+                           "\(FilmCanFormatters.bytes(toCopy)) \(alreadyThere ? "already there" : "to copy")")
+                legendItem(info.freeColor, "\(FilmCanFormatters.bytes(left)) left")
             }
             if info.notEnoughSpace {
                 Label("Not enough space", systemImage: "exclamationmark.triangle.fill")
@@ -321,10 +323,12 @@ struct QuickCopySetupView: View {
                         if !connected {
                             Text("Not connected").font(FCType.meta).foregroundColor(FilmCanTheme.brandOrange)
                         } else if let total = capacity.total, let free = capacity.available, total > 0 {
-                            let info = DriveCapacityInfo(requiredBytes: totalBytes, available: free, total: total)
+                            let held = session.holdsBackup(at: path)
+                            let info = DriveCapacityInfo(requiredBytes: totalBytes, available: free, total: total,
+                                                         treatBackupAsUsed: held)
                             DriveCapacityBar(info: info, requiredBytes: totalBytes)
                                 .padding(.vertical, 2)
-                            capacityLegend(info: info, free: free, total: total)
+                            capacityLegend(info: info, free: free, total: total, alreadyThere: held)
                         } else {
                             Text(path).font(FCType.meta).foregroundColor(FilmCanTheme.textTertiary)
                                 .lineLimit(1).truncationMode(.middle)

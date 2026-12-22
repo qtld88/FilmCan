@@ -39,6 +39,10 @@ final class QuickCopySession: ObservableObject, Identifiable {
     private var stopTask: Task<Void, Never>?
     /// Destinations the current run writes to: those connected when Run was clicked.
     private(set) var runDestinations: [String] = []
+    /// What the run wrote: each destination's item paths, and the selection's size.
+    private var runPlan: (paths: [String: [String]], bytes: Int64)?
+    /// Destinations the last finished run left complete, with what it put there.
+    private var heldBackups: [String: (paths: [String], bytes: Int64)] = [:]
     /// Republished so the window redraws when a destination is unplugged or comes back.
     @Published private var knownMissing: [String] = []
     private var driveObserver: AnyCancellable?
@@ -271,12 +275,37 @@ final class QuickCopySession: ObservableObject, Identifiable {
     /// Same form, fresh results. A re-run resumes from the on-disk manifest.
     func backToSetup() {
         guard phase == .finished else { return }
+        rememberHeldBackups()
         worker.results = []
         worker.alreadyBackedUp = nil
         worker.progress.resetProgress()
         stopRequested = false
         phase = .setup
         refreshCapacities()
+    }
+
+    /// Total bytes of the selection, once every item's size is known (0 until then).
+    var totalBytes: Int64 {
+        form.items.compactMap { sizes[$0.path] }.reduce(0, +)
+    }
+
+    /// The last run in this window put exactly this selection, at these paths, on the
+    /// drive, and the folders are still there: the bar says "already there", not "to copy".
+    func holdsBackup(at destination: String) -> Bool {
+        guard let held = heldBackups[destination], held.bytes > 0, held.bytes == totalBytes,
+              held.paths == form.relativePaths(for: destination) else { return false }
+        return MainScreenChrome.treeStartsCollapsed(form.treePreview(for: destination))
+    }
+
+    private func rememberHeldBackups() {
+        guard let plan = runPlan else { return }
+        runPlan = nil
+        let skippedAll = Set(worker.alreadyBackedUp?.destinations ?? [])
+        for destination in runDestinations {
+            let ok = skippedAll.contains(destination)
+                || worker.results.contains { $0.destination == destination && $0.success }
+            heldBackups[destination] = ok ? (plan.paths[destination] ?? [], plan.bytes) : nil
+        }
     }
 
     // MARK: Run / stop
@@ -302,6 +331,8 @@ final class QuickCopySession: ObservableObject, Identifiable {
         defaults.set(form.selectedFilmId?.uuidString, forKey: Self.lastFilmKey)
 
         guard let config = prepareRunConfiguration() else { return }
+        runPlan = (Dictionary(runDestinations.map { ($0, form.relativePaths(for: $0)) },
+                              uniquingKeysWith: { first, _ in first }), totalBytes)
         let preset = form.runPreset()
         let recordAs = form.selectedFilm.map { (id: $0.id, name: $0.name) }
         phase = .running
