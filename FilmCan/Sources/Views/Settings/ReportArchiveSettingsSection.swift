@@ -41,7 +41,7 @@ struct ReportArchiveSettingsSection: View {
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         panel.directoryURL = baseURL.deletingLastPathComponent()
-        panel.prompt = "Choose"
+        panel.prompt = L("Choose")
         if panel.runModal() == .OK, let url = panel.url {
             folder = url.path
         }

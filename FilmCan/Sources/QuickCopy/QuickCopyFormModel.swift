@@ -10,9 +10,9 @@ struct QuickCopyFormModel {
         var id: String { rawValue }
         var displayName: String {
             switch self {
-            case .none: return "None"
-            case .dateOnly: return "Date only"
-            case .projectAndDay: return "Project + day"
+            case .none: return L("None")
+            case .dateOnly: return L("Date only")
+            case .projectAndDay: return L("Project + day")
             }
         }
     }
@@ -489,18 +489,18 @@ extension QuickCopyFormModel {
 
         var message: String {
             switch self {
-            case .noSources: return "Nothing to copy."
-            case .noDestination: return "Add a destination to continue."
+            case .noSources: return L("Nothing to copy.")
+            case .noDestination: return L("Add a destination to continue.")
             case .missingDestination(let p):
-                return "Destination not found: \((p as NSString).lastPathComponent)."
-            case .missingProject: return "Enter a project name."
+                return LF("Destination not found: %@.", String(describing: (p as NSString).lastPathComponent))
+            case .missingProject: return L("Enter a project name.")
             case .invalidRollName(let name):
                 let chars = String(Array(Set(name.filter { NetflixNameValidator.prohibited.contains($0) })))
-                return "\u{201C}\(name)\u{201D} contains characters Netflix prohibits (\(chars)). Rename the folder first."
+                return LF("“%@” contains characters Netflix prohibits (%@). Rename the folder first.", String(describing: name), String(describing: chars))
             case .missingMediaFolder(let kind):
-                return "Name the \(kind.displayName) folder in the preview below."
+                return LF("Name the %@ folder in the preview below.", String(describing: kind.displayName))
             case .multipleFiles:
-                return "Several loose files can't be copied together yet — select a folder, or copy the files one at a time."
+                return L("Several loose files can't be copied together yet — select a folder, or copy the files one at a time.")
             }
         }
     }
@@ -527,23 +527,23 @@ extension QuickCopyFormModel {
     var presetChips: [String]? {
         guard let p = selectedPreset else { return nil }
         let verify = effectiveVerification == .off
-            ? "No verification" : effectiveVerification.displayName
+            ? L("No verification") : effectiveVerification.displayName
         let policy = duplicatePolicyWasMapped ? OrganizationPreset.DuplicatePolicy.skip : p.duplicatePolicy
         let existing: String
         switch policy {
-        case .skip, .ask: existing = "Skip existing files"
-        case .overwrite: existing = "Overwrite existing files"
-        case .increment: existing = "Add counter if exists"
-        case .verify: existing = "Verify existing files"
+        case .skip, .ask: existing = L("Skip existing files")
+        case .overwrite: existing = L("Overwrite existing files")
+        case .increment: existing = L("Add counter if exists")
+        case .verify: existing = L("Verify existing files")
         }
-        return [verify, existing, effectiveCopyFolderContents ? "Contents only" : "Whole folder",
+        return [verify, existing, L(effectiveCopyFolderContents ? "Contents only" : "Whole folder"),
                 effectiveHashListStyle.shortName]
     }
 
     /// Tooltip for the "Ask each time" to Skip mapping (nil when it does not apply).
     var presetChipsHelp: String? {
         guard selectedPreset != nil, duplicatePolicyWasMapped else { return nil }
-        return "The movie says \"Ask each time\"; Quick Copy skips existing files instead."
+        return L("The movie says \"Ask each time\"; Quick Copy skips existing files instead.")
     }
 }
 

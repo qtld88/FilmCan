@@ -204,21 +204,21 @@ struct BackupEditorView: View {
         .alert(UIStrings.Alerts.validationTitle, isPresented: $viewModel.showValidationError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(viewModel.validationMessage)
+            Text(viewModel.validationMessage.loc)
         }
         .alert(UIStrings.Alerts.insufficientSpaceTitle, isPresented: $showSpaceWarning) {
-            Button(UIStrings.Alerts.insufficientSpaceCancel, role: .cancel) {}
-            Button(UIStrings.Alerts.insufficientSpaceContinue, role: .destructive) {
+            Button(UIStrings.Alerts.insufficientSpaceCancel.loc, role: .cancel) {}
+            Button(UIStrings.Alerts.insufficientSpaceContinue.loc, role: .destructive) {
                 beginTransfer()
             }
         } message: {
-            Text(spaceWarningMessage)
+            Text(spaceWarningMessage.loc)
         }
         .alert("Sources with the same name", isPresented: $showDuplicateNameWarning) {
             Button("Cancel", role: .cancel) {}
             Button("Continue") { startTransfer(skipDuplicateNameWarning: true) }
         } message: {
-            Text(duplicateNameWarningMessage)
+            Text(duplicateNameWarningMessage.loc)
         }
         .alert("Card already copied under another name", isPresented: $showEarlierCopyWarning) {
             Button("Cancel", role: .cancel) {}
@@ -226,7 +226,7 @@ struct BackupEditorView: View {
                 startTransfer(skipDuplicateNameWarning: true, skipEarlierCopyWarning: true)
             }
         } message: {
-            Text(earlierCopyWarningMessage)
+            Text(earlierCopyWarningMessage.loc)
         }
         .onAppear(perform: editorDidAppear)
         .onChange(of: viewModel.sourcePaths) { _ in refreshPreview() }
@@ -382,7 +382,7 @@ struct BackupEditorView: View {
 
     private var movieSettingsPanelHeader: some View {
         HStack {
-            Text(SettingsWording.movieSettings)
+            Text(SettingsWording.movieSettings.loc)
                 .font(FCType.cardTitle)
                 .foregroundColor(FilmCanTheme.textPrimary)
             Spacer()

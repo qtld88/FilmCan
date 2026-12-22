@@ -24,10 +24,10 @@ struct DryRunSheet: View {
                     HStack {
                         Image(systemName: "chart.bar.doc.horizontal")
                             .foregroundColor(.accentColor)
-                        Text("Source: \(report.sourceName)")
+                        Text(LF("Source: %@", String(describing: report.sourceName)))
                             .font(.headline)
                     }
-                    Text("\(report.totalFiles) files  •  \(ByteCountFormatter.string(fromByteCount: report.totalBytes, countStyle: .file))")
+                    Text(LF("%@ files  •  %@", String(describing: report.totalFiles), String(describing: ByteCountFormatter.string(fromByteCount: report.totalBytes, countStyle: .file))))
                         .foregroundColor(.secondary)
 
                     Divider()
@@ -47,9 +47,9 @@ struct DryRunSheet: View {
                                     .foregroundColor(.secondary)
                             }
                             HStack(spacing: 16) {
-                                Label(dest.classLabel, systemImage: "externaldrive")
-                                Label("\(String(format: "%.0f", dest.estimatedTotalSec))s", systemImage: "clock")
-                                Text("\(dest.chunkSize / 1024) KB chunks")
+                                Label(dest.classLabel.loc, systemImage: "externaldrive")
+                                Label(LF("%@s", String(describing: String(format: "%.0f", dest.estimatedTotalSec))), systemImage: "clock")
+                                Text(LF("%@ KB chunks", String(describing: dest.chunkSize / 1024)))
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -77,7 +77,7 @@ struct DryRunSheet: View {
                                 HStack(alignment: .top) {
                                     Image(systemName: "exclamationmark.triangle")
                                         .foregroundColor(.yellow)
-                                    Text(warn)
+                                    Text(warn.loc)
                                         .font(.caption)
                                 }
                             }

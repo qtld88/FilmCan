@@ -133,7 +133,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
+        panel.prompt = L("Add")
         guard panel.runModal() == .OK else { return }
         addDestinations(panel.urls.map(\.path))
     }
@@ -152,7 +152,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
+        panel.prompt = L("Add")
         guard panel.runModal() == .OK else { return }
         addSources(panel.urls.map(\.path))
     }
@@ -192,7 +192,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
     func showEjectError(_ message: String) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Couldn't eject drive"
+        alert.messageText = L("Couldn't eject drive")
         alert.informativeText = message
         if let window {
             alert.beginSheetModal(for: window)

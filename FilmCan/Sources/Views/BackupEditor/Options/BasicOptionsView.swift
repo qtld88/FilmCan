@@ -51,7 +51,7 @@ struct BasicOptionsView: View {
                         Button(action: { viewModel.verificationMode = mode }) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(SettingsWording.verification(mode))
-                                Text(mode.description)
+                                Text(mode.description.loc)
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -128,7 +128,7 @@ struct BasicOptionsView: View {
                     .frame(width: OptionsLayout.iconWidth)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(SettingsWording.ifFileExists)
+                        Text(SettingsWording.ifFileExists.loc)
                             .font(FCType.itemTitle)
                             .foregroundColor(FilmCanTheme.textPrimary)
                         InfoPopoverButton(
@@ -156,11 +156,11 @@ struct BasicOptionsView: View {
                 .frame(width: optionsResolvedTextWidth(OptionsLayout.basicTextWidth, availableWidth: availableWidth), alignment: .leading)
                 Menu {
                     ForEach(OrganizationPreset.DuplicatePolicy.allCases) { policy in
-                        Button(policy.displayName) { viewModel.duplicatePolicy = policy }
+                        Button(policy.displayName.loc) { viewModel.duplicatePolicy = policy }
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(viewModel.duplicatePolicy.displayName)
+                        Text(viewModel.duplicatePolicy.displayName.loc)
                         Image(systemName: "chevron.down")
                             .font(.caption)
                     }
@@ -244,8 +244,8 @@ struct BasicOptionsView: View {
                     ForEach(DestinationCopyMode.allCases) { mode in
                         Button(action: { viewModel.destinationCopyMode = mode }) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(mode.displayName)
-                                Text(mode.description)
+                                Text(mode.displayName.loc)
+                                Text(mode.description.loc)
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -253,7 +253,7 @@ struct BasicOptionsView: View {
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(viewModel.destinationCopyMode.displayName)
+                        Text(viewModel.destinationCopyMode.displayName.loc)
                         Image(systemName: "chevron.down")
                             .font(.caption)
                     }
@@ -307,7 +307,7 @@ struct BasicOptionsView: View {
                 .frame(width: OptionsLayout.iconWidth)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(SettingsWording.checksumListFormat)
+                    Text(SettingsWording.checksumListFormat.loc)
                         .font(FCType.itemTitle)
                         .foregroundColor(FilmCanTheme.textPrimary)
                     InfoPopoverButton(content: info)
@@ -318,8 +318,8 @@ struct BasicOptionsView: View {
                 ForEach(HashListStyle.allCases) { style in
                     Button(action: { viewModel.hashListStyle = style }) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(style.displayName)
-                            Text(style.description)
+                            Text(style.displayName.loc)
+                            Text(style.description.loc)
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }

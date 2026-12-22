@@ -46,25 +46,25 @@ enum RunSubtitle {
     /// gets the same folders the sentence says so ("3 folders per drive"), so a
     /// two-drive backup does not read as 6 separate folders.
     static func text(sourceCount: Int, driveCount: Int, newFoldersPerDrive: [Int], isRunning: Bool) -> String {
-        if isRunning { return "Backup in progress" }
-        if sourceCount == 0 { return "Add a card or a folder to copy" }
-        if driveCount == 0 { return "Add a drive to save to" }
+        if isRunning { return L("Backup in progress") }
+        if sourceCount == 0 { return L("Add a card or a folder to copy") }
+        if driveCount == 0 { return L("Add a drive to save to") }
         let counts = newFoldersPerDrive.filter { $0 > 0 }
         guard let first = counts.first else {
-            return "Folders already exist: only missing files are copied"
+            return L("Folders already exist: only missing files are copied")
         }
         let sameOnEveryDrive = counts.count == newFoldersPerDrive.count && counts.allSatisfy { $0 == first }
         if newFoldersPerDrive.count > 1 && sameOnEveryDrive {
-            return first == 1 ? "1 folder per drive will be created"
-                              : "\(first) folders per drive will be created"
+            return first == 1 ? L("1 folder per drive will be created")
+                              : LF("%@ folders per drive will be created", String(describing: first))
         }
         let total = counts.reduce(0, +)
-        let noun = total == 1 ? "1 folder" : "\(total) folders"
+        let noun = total == 1 ? L("1 folder") : LF("%@ folders", String(describing: total))
         if newFoldersPerDrive.count > 1 {
-            let drives = counts.count == 1 ? "1 drive" : "\(counts.count) drives"
-            return "\(noun) will be created on \(drives)"
+            let drives = counts.count == 1 ? L("1 drive") : LF("%@ drives", String(describing: counts.count))
+            return LF("%@ will be created on %@", String(describing: noun), String(describing: drives))
         }
-        return "\(noun) will be created"
+        return LF("%@ will be created", String(describing: noun))
     }
 
     /// Folders that do not exist yet, among the lines of one drive's preview.

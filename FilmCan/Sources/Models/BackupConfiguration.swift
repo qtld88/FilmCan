@@ -347,17 +347,17 @@ enum DestinationCopyMode: String, Codable, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .automatic:  return "Automatic (by drive type)"
-        case .parallel:   return "All destinations at once"
-        case .sequential: return "One destination at a time"
+        case .automatic:  return L("Automatic (by drive type)")
+        case .parallel:   return L("All destinations at once")
+        case .sequential: return L("One destination at a time")
         }
     }
 
     var description: String {
         switch self {
-        case .automatic:  return "One at a time for network drives or two folders on one drive, otherwise all at once"
-        case .parallel:   return "Fastest with multiple SSDs — reads the source once"
-        case .sequential: return "Gentler on shared buses and hard drives"
+        case .automatic:  return L("One at a time for network drives or two folders on one drive, otherwise all at once")
+        case .parallel:   return L("Fastest with multiple SSDs — reads the source once")
+        case .sequential: return L("Gentler on shared buses and hard drives")
         }
     }
 }

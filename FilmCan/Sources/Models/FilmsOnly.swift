@@ -144,11 +144,11 @@ struct MovieSettingsFile: Codable, Equatable {
         var errorDescription: String? {
             switch self {
             case .presetsFile:
-                return "Presets no longer exist. Create a movie and export its settings instead."
+                return L("Presets no longer exist. Create a movie and export its settings instead.")
             case .notAMovieFile:
-                return "This is not a FilmCan movie settings file."
+                return L("This is not a FilmCan movie settings file.")
             case .unsupportedVersion(let version):
-                return "This settings file is version \(version). Update FilmCan to open it."
+                return LF("This settings file is version %@. Update FilmCan to open it.", String(describing: version))
             }
         }
     }

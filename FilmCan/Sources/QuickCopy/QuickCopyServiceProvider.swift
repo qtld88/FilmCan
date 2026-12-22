@@ -18,7 +18,7 @@ final class QuickCopyServiceProvider: NSObject {
                          error: AutoreleasingUnsafeMutablePointer<NSString>) {
         let paths = Self.paths(from: pasteboard)
         guard !paths.isEmpty else {
-            error.pointee = "FilmCan Copy: no files were selected." as NSString
+            error.pointee = L("FilmCan Copy: no files were selected.") as NSString
             return
         }
         QuickCopyCoordinator.shared.open(paths: paths)

@@ -349,8 +349,8 @@ class ConfigurationStorage: ObservableObject {
 
     private func noteLoadFailure(_ name: String) {
         saveIsBlocked = true
-        let message = "\(name) could not be read and was set aside. Nothing was deleted — "
-            + "quit FilmCan and check ~/Library/Application Support/FilmCan before continuing."
+        let message = LF("%@ could not be read and was set aside. Nothing was deleted — ", String(describing: name))
+            + L("quit FilmCan and check ~/Library/Application Support/FilmCan before continuing.")
         lastLoadError = [lastLoadError, message].compactMap { $0 }.joined(separator: "\n")
         DebugLog.error("ConfigurationStorage: \(name) failed to decode; quarantined")
     }

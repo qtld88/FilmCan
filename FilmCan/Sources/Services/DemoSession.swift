@@ -100,7 +100,7 @@ enum DemoSession {
     enum StartError: LocalizedError {
         case demoCopyRunning
         var errorDescription: String? {
-            "The current demo is still copying. Stop that copy first."
+            L("The current demo is still copying. Stop that copy first.")
         }
     }
 

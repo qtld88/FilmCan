@@ -66,11 +66,11 @@ struct DestinationsOptionsView: View {
 
     private func netflixMetaField(_ label: String, placeholder: String, text: Binding<String>) -> some View {
         HStack(spacing: OptionsLayout.spacing) {
-            Text(label)
+            Text(label.loc)
                 .font(FCType.body)
                 .foregroundColor(FilmCanTheme.textSecondary)
                 .frame(width: 130, alignment: .leading)
-            TextField(placeholder, text: text)
+            TextField(placeholder.loc, text: text)
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 260)
         }
@@ -82,7 +82,7 @@ struct DestinationsOptionsView: View {
     private var folderTemplatesSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(SettingsWording.folderLayout)
+                Text(SettingsWording.folderLayout.loc)
                     .font(FCType.itemTitle)
                     .foregroundColor(FilmCanTheme.textPrimary)
                 InfoPopoverButton(content: InfoPopoverContent(
@@ -107,7 +107,9 @@ struct DestinationsOptionsView: View {
         HStack(spacing: 6) {
             Image(systemName: count < 3 ? "exclamationmark.triangle.fill" : "info.circle")
                 .foregroundColor(count < 3 ? .orange : FilmCanTheme.textTertiary)
-            Text("Netflix recommends ≥3 copies on ≥2 media types, with ≥1 off-site. You have \(count) destination\(count == 1 ? "" : "s").")
+            Text(LFPlural(count,
+                          "Netflix recommends ≥3 copies on ≥2 media types, with ≥1 off-site. You have %lld destination.",
+                          "Netflix recommends ≥3 copies on ≥2 media types, with ≥1 off-site. You have %lld destinations."))
                 .font(FCType.meta)
                 .foregroundColor(FilmCanTheme.textSecondary)
         }
@@ -127,7 +129,7 @@ struct DestinationsOptionsView: View {
                             .frame(width: OptionsLayout.iconWidth)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
-                                Text(SettingsWording.folderLayout)
+                                Text(SettingsWording.folderLayout.loc)
                                     .font(FCType.itemTitle)
                                     .foregroundColor(FilmCanTheme.textPrimary)
                                 InfoPopoverButton(
@@ -183,7 +185,7 @@ struct DestinationsOptionsView: View {
                         TokenFlowLayout(spacing: 10) {
                             ForEach(model.tokenList, id: \.token) { entry in
                                 TokenChip(text: entry.token)
-                                    .help(entry.description)
+                                    .help(entry.description.loc)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -197,7 +199,7 @@ struct DestinationsOptionsView: View {
                             .frame(width: OptionsLayout.iconWidth)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
-                                Text(SettingsWording.renameFiles)
+                                Text(SettingsWording.renameFiles.loc)
                                     .font(FCType.itemTitle)
                                     .foregroundColor(FilmCanTheme.textPrimary)
                                 InfoPopoverButton(
@@ -237,7 +239,7 @@ struct DestinationsOptionsView: View {
                         TokenFlowLayout(spacing: 10) {
                             ForEach(model.tokenList, id: \.token) { entry in
                                 TokenChip(text: entry.token)
-                                    .help(entry.description)
+                                    .help(entry.description.loc)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -278,7 +280,7 @@ struct DestinationsOptionsView: View {
                             .frame(width: OptionsLayout.iconWidth)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
-                                Text(SettingsWording.customDateInNames)
+                                Text(SettingsWording.customDateInNames.loc)
                                     .font(FCType.itemTitle)
                                     .foregroundColor(FilmCanTheme.textPrimary)
                                 InfoPopoverButton(

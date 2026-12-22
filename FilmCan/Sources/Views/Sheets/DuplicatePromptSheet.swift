@@ -23,12 +23,12 @@ struct DuplicatePromptSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(UIStrings.DuplicatePrompt.title)
+            Text(UIStrings.DuplicatePrompt.title.loc)
                 .font(FilmCanFont.title(18))
                 .foregroundColor(FilmCanTheme.textPrimary)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(UIStrings.DuplicatePrompt.sourceLabel)
+                Text(UIStrings.DuplicatePrompt.sourceLabel.loc)
                     .font(FCType.bodyStrong)
                     .foregroundColor(FilmCanTheme.textSecondary)
                 Text(prompt.sourceName)
@@ -40,7 +40,7 @@ struct DuplicatePromptSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(UIStrings.DuplicatePrompt.destinationLabel)
+                Text(UIStrings.DuplicatePrompt.destinationLabel.loc)
                     .font(FCType.bodyStrong)
                     .foregroundColor(FilmCanTheme.textSecondary)
                 Text(prompt.destinationName)
@@ -79,7 +79,7 @@ struct DuplicatePromptSheet: View {
             }
 
             if !prompt.canVerifyWithHashList && prompt.hashListMissing {
-                Text(UIStrings.DuplicatePrompt.noHashList)
+                Text(UIStrings.DuplicatePrompt.noHashList.loc)
                     .font(FCType.meta)
                     .foregroundColor(FilmCanTheme.textSecondary)
             }
@@ -126,18 +126,18 @@ struct DuplicatePromptSheet: View {
 
     private var duplicateActionButtonsPrefix: some View {
         Group {
-            Button(UIStrings.DuplicatePrompt.skip) { onDecision(.skip, applyToAll, nil) }
+            Button(UIStrings.DuplicatePrompt.skip.loc) { onDecision(.skip, applyToAll, nil) }
                 .buttonStyle(.bordered)
                 .fixedSize(horizontal: true, vertical: false)
             Button {
                 onDecision(.verify, applyToAll, nil)
             } label: {
-                Text(UIStrings.DuplicatePrompt.verifyHashList)
+                Text(UIStrings.DuplicatePrompt.verifyHashList.loc)
             }
             .buttonStyle(.bordered)
             .fixedSize(horizontal: true, vertical: false)
             .disabled(!prompt.canVerifyWithHashList)
-            Button(UIStrings.DuplicatePrompt.overwrite) { onDecision(.overwrite, applyToAll, nil) }
+            Button(UIStrings.DuplicatePrompt.overwrite.loc) { onDecision(.overwrite, applyToAll, nil) }
                 .buttonStyle(.borderedProminent)
                 .fixedSize(horizontal: true, vertical: false)
         }
@@ -145,14 +145,14 @@ struct DuplicatePromptSheet: View {
 
     private var duplicateActionButtonsSuffix: some View {
         Group {
-            Button(UIStrings.DuplicatePrompt.addCounter) {
+            Button(UIStrings.DuplicatePrompt.addCounter.loc) {
                 showCounterSheet = true
                 showCounterStyle = true
                 isCounterFocused = true
             }
             .buttonStyle(.bordered)
             .fixedSize(horizontal: true, vertical: false)
-            Button(UIStrings.DuplicatePrompt.cancelRun) { onCancel() }
+            Button(UIStrings.DuplicatePrompt.cancelRun.loc) { onCancel() }
                 .buttonStyle(.bordered)
                 .fixedSize(horizontal: true, vertical: false)
         }
@@ -160,22 +160,22 @@ struct DuplicatePromptSheet: View {
 
     private var counterStyleSheet: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(UIStrings.DuplicatePrompt.counterStyleTitle)
+            Text(UIStrings.DuplicatePrompt.counterStyleTitle.loc)
                 .font(FCType.cardTitle)
                 .foregroundColor(FilmCanTheme.textPrimary)
-            TextField(UIStrings.DuplicatePrompt.counterStylePlaceholder, text: $counterTemplate)
+            TextField(UIStrings.DuplicatePrompt.counterStylePlaceholder.loc, text: $counterTemplate)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(.body, design: .monospaced))
                 .frame(width: 160, alignment: .leading)
                 .focused($isCounterFocused)
-            Text(UIStrings.DuplicatePrompt.counterStyleHint)
+            Text(UIStrings.DuplicatePrompt.counterStyleHint.loc)
                 .font(FCType.meta)
                 .foregroundColor(FilmCanTheme.textSecondary)
             HStack(spacing: 12) {
                 Spacer()
                 Button("Cancel") { showCounterSheet = false }
                     .buttonStyle(.bordered)
-                Button(UIStrings.DuplicatePrompt.addCounter) {
+                Button(UIStrings.DuplicatePrompt.addCounter.loc) {
                     let trimmed = counterTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
                     let resolved = trimmed.isEmpty ? prompt.counterTemplate : trimmed
                     showCounterSheet = false

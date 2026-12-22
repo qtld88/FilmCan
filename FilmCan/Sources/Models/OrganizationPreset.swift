@@ -12,11 +12,11 @@ struct OrganizationPreset: Codable, Identifiable, Equatable {
 
         var displayName: String {
             switch self {
-            case .skip: return "Skip"
-            case .overwrite: return "Overwrite"
-            case .increment: return "Add counter"
-            case .verify: return "Verify using hash list"
-            case .ask: return "Ask each time"
+            case .skip: return L("Skip")
+            case .overwrite: return L("Overwrite")
+            case .increment: return L("Add counter")
+            case .verify: return L("Verify using hash list")
+            case .ask: return L("Ask each time")
             }
         }
     }

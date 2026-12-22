@@ -12,20 +12,20 @@ struct RollIdentitySheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("A roll named “\(prompt.rollName)” already exists")
+            Text(LF("A roll named “%@” already exists", String(describing: prompt.rollName)))
                 .font(.headline)
-            Text(explanation)
+            Text(explanation.loc)
                 .fixedSize(horizontal: false, vertical: true)
             if let recorded = prompt.recordedVolumeName {
-                Text("Existing roll came from “\(recorded)”\(lastSeenSuffix)")
+                Text(LF("Existing roll came from “%@”%@", String(describing: recorded), String(describing: lastSeenSuffix)))
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
             HStack {
                 Spacer()
-                Button("Save as “\(prompt.proposedNewName)”") { onDecision(false) }
+                Button(LF("Save as “%@”", String(describing: prompt.proposedNewName))) { onDecision(false) }
                     .keyboardShortcut(recommendIsResume ? nil : .defaultAction)
-                Button("Resume “\(prompt.rollName)”") { onDecision(true) }
+                Button(LF("Resume “%@”", String(describing: prompt.rollName))) { onDecision(true) }
                     .keyboardShortcut(recommendIsResume ? .defaultAction : nil)
             }
         }
@@ -36,11 +36,11 @@ struct RollIdentitySheet: View {
     private var explanation: String {
         switch prompt.recommendation {
         case .resumeSameCard:
-            return "This looks like the SAME card (matching volume “\(prompt.sourceVolumeName)”). Recommended: Resume — only new or changed files are added to the existing roll."
+            return LF("This looks like the SAME card (matching volume “%@”). Recommended: Resume — only new or changed files are added to the existing roll.", String(describing: prompt.sourceVolumeName))
         case .newCard:
-            return "This is a DIFFERENT card from the one already backed up under this name. Recommended: save it as “\(prompt.proposedNewName)” so the two cards stay separate, each with its own checksums."
+            return LF("This is a DIFFERENT card from the one already backed up under this name. Recommended: save it as “%@” so the two cards stay separate, each with its own checksums.", String(describing: prompt.proposedNewName))
         case .unknown:
-            return "We can't confirm whether this is the same card (no identity was recorded, or the card has no stable ID). Resume if it's the same card; otherwise save it as “\(prompt.proposedNewName)” to keep them separate."
+            return LF("We can't confirm whether this is the same card (no identity was recorded, or the card has no stable ID). Resume if it's the same card; otherwise save it as “%@” to keep them separate.", String(describing: prompt.proposedNewName))
         }
     }
 
@@ -49,6 +49,6 @@ struct RollIdentitySheet: View {
         let f = DateFormatter()
         f.dateStyle = .medium
         f.timeStyle = .short
-        return " · last backup \(f.string(from: date))"
+        return LF(" · last backup %@", String(describing: f.string(from: date)))
     }
 }

@@ -297,25 +297,25 @@ actor FanOutCopier {
 
         var errorDescription: String? {
             switch self {
-            case .sourceNotFound(let s): return "Source not found: \(s)"
-            case .sourceReadFailed(let s): return "Failed to read source: \(s)"
-            case .noDestinations: return "No destinations configured"
+            case .sourceNotFound(let s): return LF("Source not found: %@", String(describing: s))
+            case .sourceReadFailed(let s): return LF("Failed to read source: %@", String(describing: s))
+            case .noDestinations: return L("No destinations configured")
             case .sourceCorruption(let s):
-                return "Source corruption detected during copy — RAM or source drive issue. Retry recommended. (\(s))"
+                return LF("Source corruption detected during copy — RAM or source drive issue. Retry recommended. (%@)", String(describing: s))
             case .insufficientSpace(let path, let available, let required):
                 let dest = (path as NSString).lastPathComponent
                 let av = FilmCanFormatters.bytes(available, style: .file)
                 let req = FilmCanFormatters.bytes(required, style: .file)
-                return "Not enough space on \"\(dest)\" — needs \(req), only \(av) is writable right now. Finder may show more free space, but most of it is held by local snapshots or caches that couldn't be reclaimed. Free space (empty Trash, remove files, or delete snapshots) or pick another drive."
+                return LF("Not enough space on \"%@\" — needs %@, only %@ is writable right now. Finder may show more free space, but most of it is held by local snapshots or caches that couldn't be reclaimed. Free space (empty Trash, remove files, or delete snapshots) or pick another drive.", String(describing: dest), String(describing: req), String(describing: av))
             case .destinationUnwritable(let path):
                 if let driveName = DriveUtilities.disconnectedDriveName(for: path) {
                     return DriveUtilities.driveNotConnectedMessage(driveName: driveName)
                 }
-                return "Cannot write to \"\((path as NSString).lastPathComponent)\". Check the drive is connected and not read-only."
+                return LF("Cannot write to \"%@\". Check the drive is connected and not read-only.", String(describing: (path as NSString).lastPathComponent))
             case .duplicateSourceNames(let names):
-                return "Two or more sources resolve to the same destination folder: \(names.joined(separator: ", ")). Rename one so each lands in its own folder."
+                return LF("Two or more sources resolve to the same destination folder: %@. Rename one so each lands in its own folder.", String(describing: names.joined(separator: listSeparator)))
             case .duplicateTargetPaths(let names):
-                return "Two or more files would be copied to the same place: \(names.joined(separator: ", ")). Nothing was copied."
+                return LF("Two or more files would be copied to the same place: %@. Nothing was copied.", String(describing: names.joined(separator: listSeparator)))
             }
         }
     }

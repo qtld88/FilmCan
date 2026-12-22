@@ -32,7 +32,7 @@ struct DestResultRow: View {
                 .foregroundColor(.secondary)
 
                 if !result.success, let reason = result.failureReason {
-                    Text(reason.displayMessage)
+                    Text(reason.displayMessage.loc)
                         .font(.caption)
                         .foregroundColor(.red)
                 }
@@ -47,7 +47,7 @@ struct DestResultRow: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 2) {
-                Text(result.verifyMode.displayName)
+                Text(result.verifyMode.displayName.loc)
                     .font(.caption2)
                     .foregroundColor(.secondary)
                 Text(String(format: "%.1fs", result.durationSec))

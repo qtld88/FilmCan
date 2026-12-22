@@ -37,7 +37,7 @@ struct CatalogView: View {
             if let reportInProgress {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Creating the report for \(reportInProgress)…")
+                    Text(LF("Creating the report for %@…", String(describing: reportInProgress)))
                         .font(FCType.metaStrong)
                         .foregroundColor(FilmCanTheme.textSecondary)
                     Spacer()
@@ -105,7 +105,9 @@ struct CatalogView: View {
             } else {
                 List {
                     if !atRisk.isEmpty {
-                        Text("\(atRisk.count) roll\(atRisk.count == 1 ? " is" : "s are") on one drive only. Copy \(atRisk.count == 1 ? "it" : "them") to a second drive before formatting the card.")
+                        Text(LFPlural(atRisk.count,
+                                      "%lld roll is on one drive only. Copy it to a second drive before formatting the card.",
+                                      "%lld rolls are on one drive only. Copy them to a second drive before formatting the card."))
                             .font(FCType.bodyStrong)
                             .foregroundColor(FilmCanTheme.brandOrange)
                             .padding(8)
@@ -156,8 +158,8 @@ struct CatalogView: View {
                         .font(FCType.itemTitle)
                         .foregroundColor(FilmCanTheme.textPrimary)
                     Text(roll.files.isEmpty
-                         ? "Files not indexed · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))"
-                         : "\(roll.files.count) file\(roll.files.count == 1 ? "" : "s") · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))")
+                         ? LF("Files not indexed · %@", String(describing: Self.byteFormatter.string(fromByteCount: roll.totalBytes)))
+                         : LFPlural(roll.files.count, "%lld file · %@", "%lld files · %@", String(describing: Self.byteFormatter.string(fromByteCount: roll.totalBytes))))
                         .font(FCType.metaStrong)
                         .foregroundColor(FilmCanTheme.textTertiary)
                 }
@@ -196,9 +198,9 @@ struct CatalogView: View {
     private func revealMenu(_ copies: [CatalogCopy], relPath: String?) -> some View {
         ForEach(distinctDrives(copies), id: \.driveKey) { copy in
             if isMounted(copy) {
-                Button("Reveal on \(copy.destVolumeName)") { reveal(copy, relPath: relPath) }
+                Button(LF("Reveal on %@", String(describing: copy.destVolumeName))) { reveal(copy, relPath: relPath) }
             } else {
-                Button("Reveal on \(copy.destVolumeName) (not connected)") {}
+                Button(LF("Reveal on %@ (not connected)", String(describing: copy.destVolumeName))) {}
                     .disabled(true)
             }
         }
@@ -213,11 +215,11 @@ struct CatalogView: View {
                 .disabled(true)
         }
         ForEach(connected, id: \.driveKey) { copy in
-            Button("Create report from \(copy.destVolumeName)") {
+            Button(LF("Create report from %@", String(describing: copy.destVolumeName))) {
                 createReport(roll, copy, recheck: false)
             }
             .disabled(reportInProgress != nil)
-            Button("Create report from \(copy.destVolumeName), re-reading every file (slow)") {
+            Button(LF("Create report from %@, re-reading every file (slow)", String(describing: copy.destVolumeName))) {
                 createReport(roll, copy, recheck: true)
             }
             .disabled(reportInProgress != nil)
@@ -226,7 +228,7 @@ struct CatalogView: View {
 
     private func createReport(_ roll: CatalogRoll, _ copy: CatalogCopy, recheck: Bool) {
         guard reportInProgress == nil else { return }
-        reportInProgress = "\(roll.rollName) on \(copy.destVolumeName)"
+        reportInProgress = LF("%@ on %@", String(describing: roll.rollName), String(describing: copy.destVolumeName))
         Task.detached(priority: .userInitiated) {
             let path = await BackupReportWriter.recreate(roll: roll, copy: copy, recheck: recheck)
             await MainActor.run {
@@ -293,7 +295,7 @@ struct CatalogView: View {
             case .unverified: return ("Not verified", FilmCanTheme.textTertiary)
             }
         }()
-        return Text(text)
+        return Text(text.loc)
             .font(FCType.metaStrong)
             .lineLimit(1)
             .foregroundColor(color)
@@ -310,7 +312,7 @@ struct CatalogView: View {
         let hits = MediaCatalog.search(trimmedQuery, in: rolls, limit: limit)
         return Group {
             if hits.isEmpty {
-                placeholder("No clip matches “\(trimmedQuery)”.")
+                placeholder(LF("No clip matches “%@”.", String(describing: trimmedQuery)))
             } else {
                 List {
                     ForEach(hits) { hit in
@@ -344,7 +346,7 @@ struct CatalogView: View {
                         .contextMenu { revealMenu(hit.copies, relPath: hit.file.relPath) }
                     }
                     if hits.count >= limit {
-                        Text("Showing first \(limit) results")
+                        Text(LF("Showing first %@ results", String(describing: limit)))
                             .font(FCType.metaStrong)
                             .foregroundColor(FilmCanTheme.textTertiary)
                     }
@@ -354,7 +356,7 @@ struct CatalogView: View {
     }
 
     private func placeholder(_ text: String) -> some View {
-        Text(text)
+        Text(text.loc)
             .font(FilmCanFont.body(13))
             .foregroundColor(FilmCanTheme.textSecondary)
             .multilineTextAlignment(.center)

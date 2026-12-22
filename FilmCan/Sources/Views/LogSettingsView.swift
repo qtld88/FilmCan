@@ -130,7 +130,7 @@ struct LogSettingsView: View {
                         TokenFlowLayout(spacing: 4) {
                             ForEach(folderTokenList, id: \.token) { entry in
                                 LogTokenChip(text: entry.token)
-                                    .help(entry.description)
+                                    .help(entry.description.loc)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -162,7 +162,7 @@ struct LogSettingsView: View {
                         TokenFlowLayout(spacing: 4) {
                             ForEach(folderTokenList, id: \.token) { entry in
                                 LogTokenChip(text: entry.token)
-                                    .help(entry.description)
+                                    .help(entry.description.loc)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -224,7 +224,7 @@ private struct LogTokenChip: View {
     let text: String
 
     var body: some View {
-        Text(text)
+        Text(text.loc)
             .font(.caption)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)

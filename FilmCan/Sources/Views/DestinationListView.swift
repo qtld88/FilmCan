@@ -135,7 +135,7 @@ struct DestinationListView: View {
             )) {
                 Button("OK", role: .cancel) { ejectErrorMessage = nil }
             } message: {
-                Text(ejectErrorMessage ?? "")
+                Text((ejectErrorMessage ?? "").loc)
             }
         }
     }
@@ -196,7 +196,7 @@ struct DestinationListView: View {
                             Image(systemName: DriveUtilities.driveIconName(isExternal: summary.isExternal, style: .filled))
                                 .foregroundColor(FilmCanTheme.textSecondary)
                                 .frame(width: 18)
-                            Text(driveIncluded ? summary.name : "\(summary.name) · Skipped")
+                            Text(driveIncluded ? summary.name : LF("%@ · Skipped", String(describing: summary.name)))
                                 .font(FCType.itemTitle)
                                 .foregroundColor(FilmCanTheme.textPrimary)
                                 .lineLimit(1)
@@ -242,7 +242,7 @@ struct DestinationListView: View {
                                     destinationPathRow(destination: destination, isExternal: summary.isExternal,
                                                        sharesDrive: summary.paths.count > 1)
                                 }
-                                Text(summary.connectionMessage)
+                                Text(summary.connectionMessage.loc)
                                     .font(FCType.meta)
                                     .foregroundColor(FilmCanTheme.dangerText)
                             }
@@ -523,7 +523,7 @@ struct DestinationListView: View {
             ? (sharesDrive ? "Top of the drive" : nil)
             : (destination.path as NSString).lastPathComponent
         if let name {
-            Text(skipped ? "\(name) · Skipped" : name)
+            Text(skipped ? LF("%@ · Skipped", String(describing: name)) : name)
                 .font(FCType.bodyStrong)
                 .foregroundColor(FilmCanTheme.textPrimary)
                 .lineLimit(1)
@@ -547,12 +547,12 @@ struct DestinationListView: View {
     /// on this drive". Each place gets the whole backup, so it also needs the space.
     static func placesOnDriveText(included: Int, total: Int) -> String {
         if included == total {
-            return "Copies to \(total) places on this drive — each gets the full backup"
+            return LF("Copies to %@ places on this drive — each gets the full backup", String(describing: total))
         }
         if included == 0 {
-            return "\(total) places on this drive, none checked"
+            return LF("%@ places on this drive, none checked", String(describing: total))
         }
-        return "Copies to \(included) of \(total) places on this drive"
+        return LF("Copies to %@ of %@ places on this drive", String(describing: included), String(describing: total))
     }
 
     private func destinationRootLabel(_ path: String) -> String {
@@ -629,7 +629,7 @@ struct DestinationListView: View {
         VStack(alignment: .leading, spacing: 8) {
             ExFATBanner(activeDests: progress.perDestProgress)
             HStack(spacing: 12) {
-                Button(destinations.count > 1 ? "Stop Backups" : "Stop Backup") {
+                Button(destinations.count > 1 ? L("Stop Backups") : L("Stop Backup")) {
                     transferViewModel.cancelAll(for: configId)
                 }
                 .buttonStyle(.bordered)
@@ -640,8 +640,8 @@ struct DestinationListView: View {
                         ProgressView()
                             .controlSize(.small)
                         Text(destinations.count > 1
-                             ? "Stopping the backups properly…"
-                             : "Stopping the backup properly…")
+                             ? L("Stopping the backups properly…")
+                             : L("Stopping the backup properly…"))
                             .font(FCType.metaStrong)
                             .foregroundColor(FilmCanTheme.textSecondary)
                     }
@@ -746,21 +746,21 @@ struct DestinationListView: View {
             usedOther = usedBytes
             left = max(total - usedBytes - toCopy, 0)
         }
-        let copyLabel = treatBackupAsUsed ? "already there" : "to copy"
+        let copyLabel = treatBackupAsUsed ? L("already there") : L("to copy")
         func pct(_ value: Int) -> String { value == 0 ? "<1%" : "\(value)%" }
         return HStack(spacing: 10) {
-            legendItem(info.usedColor, "\(FilmCanFormatters.bytes(usedOther)) used")
+            legendItem(info.usedColor, LF("%@ used", String(describing: FilmCanFormatters.bytes(usedOther))))
             legendItem(info.backupSegmentColor.opacity(FCCapacity.toCopyOpacity),
                        "\(FilmCanFormatters.bytes(toCopy)) \(copyLabel)")
-            legendItem(info.freeColor, "\(FilmCanFormatters.bytes(left)) left")
+            legendItem(info.freeColor, LF("%@ left", String(describing: FilmCanFormatters.bytes(left))))
         }
-        .help("\(pct(info.usedPercent)) used · \(pct(info.backupPercent)) \(copyLabel) · \(pct(info.freePercent)) left")
+        .help(LF("%@ used · %@ %@ · %@ left", String(describing: pct(info.usedPercent)), String(describing: pct(info.backupPercent)), String(describing: copyLabel), String(describing: pct(info.freePercent))))
     }
 
     private func legendItem(_ color: Color, _ text: String) -> some View {
         HStack(spacing: 4) {
             Circle().fill(color).frame(width: 6, height: 6)
-            Text(text)
+            Text(text.loc)
                 .font(FCType.meta)
                 .foregroundColor(FilmCanTheme.textSecondary)
         }
@@ -807,7 +807,7 @@ struct DestinationListView: View {
         return VStack(alignment: .leading, spacing: 10) {
             if let failureText {
                 HStack(alignment: .top, spacing: 10) {
-                    Text(failureText)
+                    Text(failureText.loc)
                         .font(FCType.cardTitle)
                         .foregroundColor(FilmCanTheme.dangerText)
                         .multilineTextAlignment(.leading)
@@ -835,22 +835,22 @@ struct DestinationListView: View {
             if let warning, !warning.isEmpty {
                 HStack {
                     Spacer(minLength: 0)
-                    Text(warning)
+                    Text(warning.loc)
                         .font(FCType.body)
                         .foregroundColor(FilmCanTheme.textSecondary)
                     Spacer(minLength: 0)
                 }
             }
             HStack(spacing: 16) {
-                Label(presentation.progressText, systemImage: "externaldrive")
+                Label(presentation.progressText.loc, systemImage: "externaldrive")
                     .font(FCType.body)
                     .foregroundColor(FilmCanTheme.textSecondary)
                     .frame(width: 160, alignment: .leading)
-                Label(presentation.speedText, systemImage: "speedometer")
+                Label(presentation.speedText.loc, systemImage: "speedometer")
                     .font(FCType.body)
                     .foregroundColor(FilmCanTheme.textSecondary)
                     .frame(width: 140, alignment: .leading)
-                Label(presentation.etaText, systemImage: "clock")
+                Label(presentation.etaText.loc, systemImage: "clock")
                     .font(FCType.body)
                     .foregroundColor(FilmCanTheme.textSecondary)
                     .frame(width: 120, alignment: .leading)
@@ -871,7 +871,7 @@ struct DestinationListView: View {
         let extraCount = result.errors.count - normalized.count
         var notes = normalized
         if extraCount > 0 {
-            notes.append("…and \(extraCount) more")
+            notes.append(LF("…and %@ more", String(describing: extraCount)))
         }
         return InfoPopoverContent(
             title: "Failure details",
@@ -915,7 +915,7 @@ struct DestinationListView: View {
     private func copyLabelText(for destination: String, source: String) -> String {
         let value = progressValue(for: destination, source: source)
         if value >= 1 {
-            return "Copied"
+            return L("Copied")
         }
 
         if isActiveTransfer,
@@ -927,22 +927,22 @@ struct DestinationListView: View {
             let completed = min(max(live.filesCompleted, 0), total)
             if total > 0, completed < total {
                 let currentIndex = min(completed + 1, total)
-                return "Copying \(currentIndex)/\(total)"
+                return LF("Copying %@/%@", String(describing: currentIndex), String(describing: total))
             }
-            return "Copying \(completed)/\(total)"
+            return LF("Copying %@/%@", String(describing: completed), String(describing: total))
         }
 
         if isActiveTransfer,
            !source.isEmpty,
            let activeSource = transferViewModel.activeSource(for: destination),
            activeSource != source {
-            return "Waiting"
+            return L("Waiting")
         }
 
         if transferResult(for: destination)?.success == true {
-            return value >= 1 ? "Copied" : "Waiting"
+            return value >= 1 ? L("Copied") : L("Waiting")
         }
-        return "Copying"
+        return L("Copying")
     }
 
     private func shouldShowVerificationRow(for destination: String, source: String, showProgress: Bool) -> Bool {
@@ -975,20 +975,20 @@ struct DestinationListView: View {
     private func verificationLabelText(for destination: String, source: String) -> String {
         guard shouldShowVerificationRow(for: destination, source: source, showProgress: true),
               let live = transferViewModel.liveProgress(for: destination) else {
-            return "Will verify"
+            return L("Will verify")
         }
         if !live.verificationHasStarted {
-            return "Will verify"
+            return L("Will verify")
         }
         let total = max(live.verificationFilesTotal, 0)
         let completed = min(max(live.verificationFilesCompleted, 0), total)
         if !live.verificationIsActive && !live.copyingDone && completed < total {
             let waitingIndex = min(completed + 1, total)
-            return "Waiting for \(waitingIndex)/\(total)"
+            return LF("Waiting for %@/%@", String(describing: waitingIndex), String(describing: total))
         }
         let inProgress = (completed == 0 && live.verificationBytesCompleted > 0) ? 1 : 0
         let done = min(completed + inProgress, total)
-        return "Verifying \(done)/\(total)"
+        return LF("Verifying %@/%@", String(describing: done), String(describing: total))
     }
 
     private func statusIndicator(_ status: TransferViewModel.DestinationPresentation.Status) -> some View {
@@ -1123,20 +1123,20 @@ struct DestinationListView: View {
             if cached.rootExists {
                 if summary.isReadOnly == true {
                     let formatLabel = summary.formatLabel.map { " (\($0))" } ?? ""
-                    return (true, "Read-only\(formatLabel)")
+                    return (true, LF("Read-only%@", String(describing: formatLabel)))
                 }
                 return (true, "")
             }
-            return (false, "Drive not connected")
+            return (false, L("Drive not connected"))
         }
         if cached.pathExists {
             if summary.isReadOnly == true {
                 let formatLabel = summary.formatLabel.map { " (\($0))" } ?? ""
-                return (true, "Read-only\(formatLabel)")
+                return (true, LF("Read-only%@", String(describing: formatLabel)))
             }
             return (true, "")
         }
-        return (false, "Destination path not found")
+        return (false, L("Destination path not found"))
     }
 
     private func removeDestination(_ path: String) {
@@ -1299,7 +1299,7 @@ struct DestinationListView: View {
 
     private func chooseFolder(replacing path: String) {
         guard let picked = FolderPick.chooseFolder(
-            startingAt: path, message: "Choose the folder to save to") else { return }
+            startingAt: path, message: L("Choose the folder to save to")) else { return }
         destinations = FolderPick.replacing(path, with: picked, in: destinations)
     }
 

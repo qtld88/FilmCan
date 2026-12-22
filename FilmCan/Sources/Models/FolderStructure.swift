@@ -20,12 +20,12 @@ struct FolderStructure: Equatable {
 
     /// Words the tree can show in clear, with the name it gives them.
     static let knownTokens: [(token: String, label: String)] = [
-        ("{movie}", "Movie name"),
-        ("{day}", "Shoot day"),
-        ("{date}", "Date"),
-        ("{episode}", "Project / episode"),
-        ("{unit}", "Unit"),
-        ("{cameraFormat}", "Camera format")
+        ("{movie}", L("Movie name")),
+        ("{day}", L("Shoot day")),
+        ("{date}", L("Date")),
+        ("{episode}", L("Project / episode")),
+        ("{unit}", L("Unit")),
+        ("{cameraFormat}", L("Camera format"))
     ]
 
     /// Nil when the tree cannot show `camera` / `sound` and give them back unchanged:
@@ -226,20 +226,20 @@ struct FolderStructure: Equatable {
     }
 
     static let startingPoints: [StartingPoint] = [
-        StartingPoint(id: "oneDay", title: "One day",
-                      detail: "Movie › Camera and Sound",
+        StartingPoint(id: "oneDay", title: L("One day"),
+                      detail: L("Movie › Camera and Sound"),
                       structure: FolderStructure(camera: ["{movie}", "Camera"], sound: ["{movie}", "Sound"])),
-        StartingPoint(id: "severalDays", title: "Several days",
-                      detail: "Movie › Shoot day › Camera and Sound",
+        StartingPoint(id: "severalDays", title: L("Several days"),
+                      detail: L("Movie › Shoot day › Camera and Sound"),
                       structure: FolderStructure(camera: ["{movie}", "{day}", "Camera"],
                                                  sound: ["{movie}", "{day}", "Sound"])),
-        StartingPoint(id: "netflix", title: "Netflix Ingest",
-                      detail: "Date_Episode_Day_Unit › Camera_Media, Sound_Media",
+        StartingPoint(id: "netflix", title: L("Netflix Ingest"),
+                      detail: L("Date_Episode_Day_Unit › Camera_Media, Sound_Media"),
                       structure: FolderStructure(
                         camera: ["{date}_{episode}_{day}_{unit}", "Camera_Media", "{cameraFormat}"],
                         sound: ["{date}_{episode}_{day}_{unit}", "Sound_Media"])),
-        StartingPoint(id: "free", title: "Free",
-                      detail: "Start empty and add your folders",
+        StartingPoint(id: "free", title: L("Free"),
+                      detail: L("Start empty and add your folders"),
                       structure: FolderStructure())
     ]
 }
@@ -269,9 +269,9 @@ enum FolderLayoutSource {
         var explanation: String? {
             switch self {
             case .editable: return nil
-            case .switchedOff: return "The folder layout is switched off. Switch it on to edit it here."
-            case .setAside: return "This movie's own settings are set aside. Quit and reopen FilmCan to bring them back."
-            case .notShowable: return "This layout uses names the visual editor cannot show. Edit it as text below."
+            case .switchedOff: return L("The folder layout is switched off. Switch it on to edit it here.")
+            case .setAside: return L("This movie's own settings are set aside. Quit and reopen FilmCan to bring them back.")
+            case .notShowable: return L("This layout uses names the visual editor cannot show. Edit it as text below.")
             }
         }
     }

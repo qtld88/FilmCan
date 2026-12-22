@@ -3,18 +3,18 @@ import Foundation
 /// First-level labels of the settings, in one place so a test can hold them to the
 /// rule: a label says what happens, in plain words, never the mechanism.
 enum SettingsWording {
-    static let movieSettings = "Movie settings"
-    static let ifFileExists = "If a file already exists"
-    static let checksumListFormat = "Checksum list format"
-    static let folderLayout = "Folder layout"
-    static let renameFiles = "Rename files"
-    static let customDateInNames = "Custom date in names"
+    static let movieSettings = L("Movie settings")
+    static let ifFileExists = L("If a file already exists")
+    static let checksumListFormat = L("Checksum list format")
+    static let folderLayout = L("Folder layout")
+    static let renameFiles = L("Rename files")
+    static let customDateInNames = L("Custom date in names")
 
     static func verification(_ mode: VerifyMode) -> String {
         switch mode {
-        case .paranoid: return "Paranoid (re-reads card and drives)"
-        case .fast: return "Fast check (re-reads drives)"
-        case .off: return "Off"
+        case .paranoid: return L("Paranoid (re-reads card and drives)")
+        case .fast: return L("Fast check (re-reads drives)")
+        case .off: return L("Off")
         }
     }
 
@@ -36,14 +36,14 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .appearance: return "Appearance"
-        case .notifications: return "Notifications"
-        case .push: return "Phone & webhooks"
-        case .history: return "History"
-        case .drives: return "Drives"
-        case .recognition: return "Recognition"
-        case .hotkeys: return "Shortcuts"
-        case .about: return "About"
+        case .appearance: return L("Appearance")
+        case .notifications: return L("Notifications")
+        case .push: return L("Phone & webhooks")
+        case .history: return L("History")
+        case .drives: return L("Drives")
+        case .recognition: return L("Recognition")
+        case .hotkeys: return L("Shortcuts")
+        case .about: return L("About")
         }
     }
 

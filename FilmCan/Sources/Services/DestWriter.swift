@@ -13,11 +13,11 @@ actor DestWriter {
 
         var errorDescription: String? {
             switch self {
-            case .createFailed(let s): return "Create failed: \(s)"
-            case .writeFailed(let s): return "Write failed: \(s)"
-            case .finalizeFailed(let s): return "Finalize failed: \(s)"
+            case .createFailed(let s): return LF("Create failed: %@", String(describing: s))
+            case .writeFailed(let s): return LF("Write failed: %@", String(describing: s))
+            case .finalizeFailed(let s): return LF("Finalize failed: %@", String(describing: s))
             case .sizeMismatch(let written, let expected):
-                return "Incomplete file: \(written) bytes written, \(expected) expected"
+                return LF("Incomplete file: %@ bytes written, %@ expected", String(describing: written), String(describing: expected))
             }
         }
     }

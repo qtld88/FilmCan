@@ -102,7 +102,7 @@ private struct QCChipFlow: View {
     var body: some View {
         QCWrapLayout(spacing: 6) {
             ForEach(chips, id: \.self) { chip in
-                Text(chip)
+                Text(chip.loc)
                     .font(FCType.metaStrong)
                     .foregroundColor(FilmCanTheme.textPrimary)
                     .padding(.horizontal, 8).padding(.vertical, 3)
@@ -150,7 +150,7 @@ private struct QCSettingRow<Control: View>: View {
 
     var body: some View {
         HStack {
-            Text(label).font(FCType.body).foregroundColor(FilmCanTheme.textSecondary)
+            Text(label.loc).font(FCType.body).foregroundColor(FilmCanTheme.textSecondary)
             Spacer()
             control.labelsHidden().frame(maxWidth: 220, alignment: .trailing)
         }
@@ -175,9 +175,9 @@ struct QuickCopySetupView: View {
         let used = max(total - free, 0)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                legendItem(info.usedColor, "\(FilmCanFormatters.bytes(used)) used")
-                legendItem(info.backupSegmentColor.opacity(FCCapacity.toCopyOpacity), "\(FilmCanFormatters.bytes(toCopy)) to copy")
-                legendItem(info.freeColor, "\(FilmCanFormatters.bytes(max(free - toCopy, 0))) left")
+                legendItem(info.usedColor, LF("%@ used", String(describing: FilmCanFormatters.bytes(used))))
+                legendItem(info.backupSegmentColor.opacity(FCCapacity.toCopyOpacity), LF("%@ to copy", String(describing: FilmCanFormatters.bytes(toCopy))))
+                legendItem(info.freeColor, LF("%@ left", String(describing: FilmCanFormatters.bytes(max(free - toCopy, 0)))))
             }
             if info.notEnoughSpace {
                 Label("Not enough space", systemImage: "exclamationmark.triangle.fill")
@@ -189,7 +189,7 @@ struct QuickCopySetupView: View {
     private func legendItem(_ color: Color, _ text: String) -> some View {
         HStack(spacing: 4) {
             Circle().fill(color).frame(width: 6, height: 6)
-            Text(text).font(FCType.meta).foregroundColor(FilmCanTheme.textTertiary)
+            Text(text.loc).font(FCType.meta).foregroundColor(FilmCanTheme.textTertiary)
         }
     }
 
@@ -226,7 +226,7 @@ struct QuickCopySetupView: View {
     // Copy From
     private var sourcesPanel: some View {
         QCPanel(title: "COPY FROM",
-                trailing: "\(session.form.items.count) item\(session.form.items.count == 1 ? "" : "s")"
+                trailing: LFPlural(session.form.items.count, "%lld item", "%lld items")
                     + (totalSize.isEmpty ? "" : " · \(totalSize)"),
                 style: .data()) {
             ForEach(Array(session.form.items.enumerated()), id: \.element.id) { index, item in
@@ -281,13 +281,13 @@ struct QuickCopySetupView: View {
         }
         .qcFileDrop { session.addSources($0) }
         .alert(
-            "\"\(session.form.pendingGenericWarning.map { GenericCardName.baseName($0.name) } ?? "")\" is a generic card name",
+            LF("\"%@\" is a generic card name", String(describing: session.form.pendingGenericWarning.map { GenericCardName.baseName($0.name) } ?? "")),
             isPresented: Binding(
                 get: { session.form.pendingGenericWarning != nil },
                 set: { _ in }),
             presenting: session.form.pendingGenericWarning
         ) { item in
-            Button("Copy into \"\(session.form.suggestedRollName(for: item))\"") {
+            Button(LF("Copy into \"%@\"", String(describing: session.form.suggestedRollName(for: item)))) {
                 session.form.acceptGenericWarning()
             }
             Button("Continue Anyway", role: .cancel) { session.form.dismissGenericWarning() }
@@ -370,13 +370,13 @@ struct QuickCopySetupView: View {
             } else {
                 QCSettingRow(label: "Verification") {
                     Picker("", selection: $session.form.verification) {
-                        ForEach(VerifyMode.allCases) { Text($0.displayName).tag($0) }
+                        ForEach(VerifyMode.allCases) { Text($0.displayName.loc).tag($0) }
                     }
                 }
                 QCSettingRow(label: "If file exists") {
                     Picker("", selection: $session.form.duplicatePolicy) {
                         ForEach(OrganizationPreset.DuplicatePolicy.allCases.filter { $0 != .ask }) {
-                            Text($0.displayName).tag($0)
+                            Text($0.displayName.loc).tag($0)
                         }
                     }
                 }
@@ -389,7 +389,7 @@ struct QuickCopySetupView: View {
                 QCSettingRow(label: SettingsWording.folderLayout) {
                     Picker("", selection: $session.form.organization) {
                         ForEach(QuickCopyFormModel.OrganizationMode.allCases) {
-                            Text($0.displayName).tag($0)
+                            Text($0.displayName.loc).tag($0)
                         }
                     }
                 }
@@ -434,7 +434,7 @@ struct QuickCopySetupView: View {
         let blocker = session.form.blocker
         return HStack {
             if let message = blocker?.message {
-                Text(message).font(FCType.meta).foregroundColor(FilmCanTheme.dangerText)
+                Text(message.loc).font(FCType.meta).foregroundColor(FilmCanTheme.dangerText)
                     .lineLimit(2)
             }
             Spacer()
@@ -566,8 +566,7 @@ struct QuickCopyProgressView: View {
                     .font(FilmCanFont.title(18))
             }
             Spacer()
-            Text("\(session.form.items.count) item\(session.form.items.count == 1 ? "" : "s") → "
-                 + "\(destinations.count) destination\(destinations.count == 1 ? "" : "s")")
+            Text(LFPlural(session.form.items.count, "%lld item", "%lld items") + " → " + LFPlural(destinations.count, "%lld destination", "%lld destinations"))
                 .font(FCType.meta).foregroundColor(FilmCanTheme.textSecondary)
         }
     }
@@ -591,7 +590,7 @@ struct QuickCopyProgressView: View {
                 resultRow(result)
             } else if finished {
                 let fallback = worker.results.first(where: { !$0.success })?.errorMessage
-                Label(fallback ?? "Not completed", systemImage: "xmark.circle.fill")
+                Label(fallback ?? L("Not completed"), systemImage: "xmark.circle.fill")
                     .foregroundColor(FilmCanTheme.dangerText)
             } else {
                 let live = worker.progress.perDestProgress.sharedTimingRow(for: destination)
@@ -609,18 +608,18 @@ struct QuickCopyProgressView: View {
             VStack(alignment: .leading, spacing: 4) {
                 FanOutProgressBar(copyFraction: 1, verifyFraction: 1, status: .complete)
                 let verified = session.form.effectiveVerification != .off
-                Label(verified ? "Copied and verified" : "Copied",
+                Label(verified ? L("Copied and verified") : L("Copied"),
                       systemImage: "checkmark.circle.fill")
                     .foregroundColor(FilmCanTheme.successText)
-                Text("\(result.filesTransferred) file\(result.filesTransferred == 1 ? "" : "s") copied"
-                     + (result.filesSkipped > 0 ? ", \(result.filesSkipped) already present" : ""))
+                Text(LFPlural(result.filesTransferred, "%lld file copied", "%lld files copied")
+                     + (result.filesSkipped > 0 ? LF(", %@ already present", String(describing: result.filesSkipped)) : ""))
                     .font(FCType.meta).foregroundColor(FilmCanTheme.textSecondary)
                 if let warning = result.warningMessage {
-                    Text(warning).font(FCType.meta).foregroundColor(FilmCanTheme.brandOrange)
+                    Text(warning.loc).font(FCType.meta).foregroundColor(FilmCanTheme.brandOrange)
                 }
             }
         } else {
-            Label(result.errorMessage ?? "Failed", systemImage: "xmark.circle.fill")
+            Label(result.errorMessage ?? L("Failed"), systemImage: "xmark.circle.fill")
                 .foregroundColor(FilmCanTheme.dangerText)
         }
     }
@@ -639,7 +638,7 @@ struct QuickCopyProgressView: View {
                     .disabled(!fullyFinished)
             } else {
                 Spacer()
-                Button(session.stopRequested ? "Stopping…" : "Stop") { session.stop() }
+                Button(session.stopRequested ? L("Stopping…") : L("Stop")) { session.stop() }
                     .disabled(session.stopRequested)
             }
         }

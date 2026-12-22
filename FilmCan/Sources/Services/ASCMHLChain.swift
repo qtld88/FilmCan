@@ -19,11 +19,11 @@ enum ASCMHLChain {
         var errorDescription: String? {
             switch self {
             case .unreadable(let url):
-                return "The hash list chain \(url.lastPathComponent) in \(url.deletingLastPathComponent().path) cannot be read."
+                return LF("The hash list chain %@ in %@ cannot be read.", String(describing: url.lastPathComponent), String(describing: url.deletingLastPathComponent().path))
             case .unreadableSetAside(let original, let keptAs):
-                return "The hash list chain \(original.lastPathComponent) in \(original.deletingLastPathComponent().path) "
-                    + "could not be read. It was kept, unchanged, as \(keptAs.lastPathComponent), "
-                    + "and this run's manifest was not added to any chain."
+                return LF("The hash list chain %@ in %@ ", String(describing: original.lastPathComponent), String(describing: original.deletingLastPathComponent().path))
+                    + LF("could not be read. It was kept, unchanged, as %@, ", String(describing: keptAs.lastPathComponent))
+                    + L("and this run's manifest was not added to any chain.")
             }
         }
     }

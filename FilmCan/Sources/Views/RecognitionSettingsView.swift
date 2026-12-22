@@ -12,9 +12,9 @@ struct RecognitionSettingsView: View {
         Form {
             Section("How FilmCan recognizes a card") {
                 ForEach(RecognitionGuide.signals, id: \.self) { sentence in
-                    Text(sentence).fixedSize(horizontal: false, vertical: true)
+                    Text(sentence.loc).fixedSize(horizontal: false, vertical: true)
                 }
-                Text(RecognitionGuide.whereToSwitch)
+                Text(RecognitionGuide.whereToSwitch.loc)
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -26,7 +26,7 @@ struct RecognitionSettingsView: View {
                             .frame(width: 20)
                             .foregroundColor(.secondary)
                         Text(family.name).frame(width: 130, alignment: .leading)
-                        Text(family.recognisedBy)
+                        Text(family.recognisedBy.loc)
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -39,7 +39,7 @@ struct RecognitionSettingsView: View {
                         .foregroundColor(.secondary)
                 }
                 if !corrections.isEmpty {
-                    Text(RecognitionGuide.forgetCorrectionHelp)
+                    Text(RecognitionGuide.forgetCorrectionHelp.loc)
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -63,7 +63,7 @@ struct RecognitionSettingsView: View {
                     Text("None yet. A card gets a roll name when roll numbering is on for the movie.")
                         .foregroundColor(.secondary)
                 } else {
-                    Text(RecognitionGuide.forgetRollHelp)
+                    Text(RecognitionGuide.forgetRollHelp.loc)
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }

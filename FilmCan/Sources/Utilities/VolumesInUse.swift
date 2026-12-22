@@ -122,10 +122,10 @@ enum VolumeEjectFlow {
             if state != .sealed {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
-                alert.messageText = "This card isn't sealed as backed-up"
-                alert.informativeText = "FilmCan hasn't verified a complete backup of this card, or its contents changed since the last backup. Eject anyway?"
-                alert.addButton(withTitle: "Eject Anyway")
-                alert.addButton(withTitle: "Cancel")
+                alert.messageText = L("This card isn't sealed as backed-up")
+                alert.informativeText = L("FilmCan hasn't verified a complete backup of this card, or its contents changed since the last backup. Eject anyway?")
+                alert.addButton(withTitle: L("Eject Anyway"))
+                alert.addButton(withTitle: L("Cancel"))
                 guard alert.runModal() == .alertFirstButtonReturn else { return .cancelled }
             }
         }
@@ -134,7 +134,7 @@ enum VolumeEjectFlow {
             return .ejected
         case .failure(let error):
             DebugLog.warn("Eject failed for \(root): \(error)")
-            return .failed(error.errorDescription ?? "The drive couldn't be ejected.")
+            return .failed(error.errorDescription ?? L("The drive couldn't be ejected."))
         }
     }
 }

@@ -7,17 +7,17 @@ enum RecognitionGuide {
 
     /// One sentence per thing FilmCan looks at.
     static let signals: [String] = [
-        "FilmCan reads the names of the folders and files a camera writes on its card. It never opens the clips.",
-        "It looks at external drives only, in the first folder levels of each drive, and skips hidden files.",
-        "A drive with WAV files and no video is taken for a sound recorder.",
-        "When card detection is on for a movie, a recognized card is added to its Copy From. Nothing is copied until you start the backup.",
-        "When you correct a card (right-click it in Copy From), FilmCan remembers your answer for that drive.",
-        "Backup drives are never guessed: you choose them, or the movie's drive-name rules do."
+        L("FilmCan reads the names of the folders and files a camera writes on its card. It never opens the clips."),
+        L("It looks at external drives only, in the first folder levels of each drive, and skips hidden files."),
+        L("A drive with WAV files and no video is taken for a sound recorder."),
+        L("When card detection is on for a movie, a recognized card is added to its Copy From. Nothing is copied until you start the backup."),
+        L("When you correct a card (right-click it in Copy From), FilmCan remembers your answer for that drive."),
+        L("Backup drives are never guessed: you choose them, or the movie's drive-name rules do.")
     ]
 
-    static let whereToSwitch = "Card detection is switched on or off for each movie: Movie settings › Source."
-    static let forgetCorrectionHelp = "Forgetting a correction lets FilmCan guess again the next time the drive is looked at. Movies keep the cards they already list."
-    static let forgetRollHelp = "A forgotten card gets a new roll name the next time it is used with that movie, and is copied again in full under that name. Its old name is not given to another card."
+    static let whereToSwitch = L("Card detection is switched on or off for each movie: Movie settings › Source.")
+    static let forgetCorrectionHelp = L("Forgetting a correction lets FilmCan guess again the next time the drive is looked at. Movies keep the cards they already list.")
+    static let forgetRollHelp = L("A forgotten card gets a new roll name the next time it is used with that movie, and is copied again in full under that name. Its old name is not given to another card.")
 
     struct Family: Identifiable, Equatable {
         let id: String
@@ -49,13 +49,13 @@ enum RecognitionMemory {
 
         var id: String { volumeUUID }
 
-        var title: String { driveName ?? "Drive not connected (\(volumeUUID.prefix(8)))" }
+        var title: String { driveName ?? LF("Drive not connected (%@)", String(describing: volumeUUID.prefix(8))) }
 
         var roleLabel: String {
             switch role {
-            case .camera: return "Camera card"
-            case .sound: return "Sound card"
-            case .notACard: return "Not a card"
+            case .camera: return L("Camera card")
+            case .sound: return L("Sound card")
+            case .notACard: return L("Not a card")
             }
         }
     }
@@ -80,7 +80,7 @@ enum RecognitionMemory {
         let rolls: [Roll]
 
         var id: String { configId }
-        var title: String { movieName ?? "Deleted movie" }
+        var title: String { movieName ?? L("Deleted movie") }
     }
 
     /// Connected drives first, then by name.

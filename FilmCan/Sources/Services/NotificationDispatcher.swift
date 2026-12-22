@@ -58,9 +58,9 @@ enum NotificationDispatcher {
             let mark = r.success ? "✓" : "✗"
             let name = (r.destination as NSString).lastPathComponent
             return "\(name) \(mark)"
-        }.joined(separator: ", ")
-        let status = anyFailed ? "Done with failures" : "Done"
-        let title = "\(sourceName) → \(config.name): \(status)"
+        }.joined(separator: listSeparator)
+        let status = anyFailed ? L("Done with failures") : L("Done")
+        let title = LF("%@ → %@: %@", String(describing: sourceName), String(describing: config.name), String(describing: status))
         let body = "\(destSummary) — \(bytesText)"
 
         if allSuccess && settings.notifyOnComplete {
@@ -76,13 +76,13 @@ enum NotificationDispatcher {
                 title: title,
                 message: body,
                 fields: [
-                    "Source": sourceName,
-                    "Config": config.name,
-                    "DestinationsSummary": destSummary,
-                    "AnyFailed": anyFailed ? "true" : "false",
-                    "AllSucceeded": allSuccess ? "true" : "false",
-                    "TotalBytes": bytesText,
-                    "DestinationCount": "\(results.count)"
+                    L("Source"): sourceName,
+                    L("Config"): config.name,
+                    L("DestinationsSummary"): destSummary,
+                    L("AnyFailed"): anyFailed ? L("true") : L("false"),
+                    L("AllSucceeded"): allSuccess ? L("true") : L("false"),
+                    L("TotalBytes"): bytesText,
+                    L("DestinationCount"): "\(results.count)"
                 ]
             )
         }

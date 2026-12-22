@@ -232,7 +232,7 @@ struct MainView: View {
 
     private var catalogPane: some View {
         VStack(spacing: 0) {
-            Text(catalogScope.map { "Catalog — \($0.movieName)" } ?? "Catalog — all movies")
+            Text(catalogScope.map { LF("Catalog — %@", String(describing: $0.movieName)) } ?? L("Catalog — all movies"))
                 .font(FCType.itemTitle)
                 .foregroundColor(FilmCanTheme.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -459,7 +459,7 @@ struct MainView: View {
         .frame(width: 28, height: 28)
         .buttonStyle(.plain)
         .disabled(selectedConfig == nil)
-        .help(SettingsWording.movieSettings)
+        .help(SettingsWording.movieSettings.loc)
         .accessibilityLabel(active ? "Hide movie settings" : "Show movie settings")
         .tourAnchor("optionsTabs")
     }
@@ -643,12 +643,12 @@ struct ResultsView: View {
                     VStack(alignment: .leading) {
                         Text(result.destination)
                             .font(.headline)
-                        Text(result.summary)
+                        Text(result.summary.loc)
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
                     Spacer()
-                    Text(result.formattedDuration)
+                    Text(result.formattedDuration.loc)
                         .foregroundColor(.secondary)
                 }
             }

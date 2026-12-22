@@ -11,8 +11,8 @@ enum SourceMediaKind: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .camera: return "Camera"
-        case .sound: return "Sound"
+        case .camera: return L("Camera")
+        case .sound: return L("Sound")
         }
     }
 

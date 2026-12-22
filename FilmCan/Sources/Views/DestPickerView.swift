@@ -57,7 +57,7 @@ struct DestPickerView: View {
                     }
                     Spacer()
                     HStack(spacing: 4) {
-                        Text(item.speedClass)
+                        Text(item.speedClass.loc)
                             .font(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
