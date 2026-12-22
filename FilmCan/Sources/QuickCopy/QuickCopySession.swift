@@ -289,6 +289,15 @@ final class QuickCopySession: ObservableObject, Identifiable {
         form.items.compactMap { sizes[$0.path] }.reduce(0, +)
     }
 
+    /// Why Run is disabled: the form's own blockers, then a connected destination too small.
+    var runBlocker: QuickCopyFormModel.Blocker? {
+        if let blocker = form.blocker { return blocker }
+        let short = QuickCopyFormModel.destinationsShortOfSpace(
+            form.connectedDestinations, totalBytes: totalBytes, capacities: capacities,
+            holdsBackup: holdsBackup(at:))
+        return short.isEmpty ? nil : .notEnoughSpace(short)
+    }
+
     /// The last run in this window put exactly this selection, at these paths, on the
     /// drive, and the folders are still there: the bar says "already there", not "to copy".
     func holdsBackup(at destination: String) -> Bool {
@@ -322,7 +331,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
     }
 
     func run() {
-        guard phase == .setup, form.canRun else { return }
+        guard phase == .setup, runBlocker == nil else { return }
         form.editedRollNames.formUnion(form.rollNameOverrides.keys)
         TodayClock.shared.refresh()
         form.today = TodayClock.shared.today

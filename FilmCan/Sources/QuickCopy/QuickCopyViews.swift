@@ -457,7 +457,7 @@ struct QuickCopySetupView: View {
 
     // Footer
     private var footer: some View {
-        let blocker = session.form.blocker
+        let blocker = session.runBlocker
         return HStack {
             if let message = blocker?.message {
                 Text(message).font(FCType.meta)

@@ -542,12 +542,13 @@ extension QuickCopyFormModel {
         case invalidRollName(String)
         case multipleFiles
         case missingMediaFolder(SourceMediaKind)
+        case notEnoughSpace([String])
 
         /// Something still to fill in, not a mistake.
         var isNextStep: Bool {
             switch self {
             case .noSources, .noDestination, .missingProject, .missingDay, .missingMediaFolder: return true
-            case .noConnectedDestination, .invalidRollName, .multipleFiles: return false
+            case .noConnectedDestination, .invalidRollName, .multipleFiles, .notEnoughSpace: return false
             }
         }
 
@@ -563,6 +564,9 @@ extension QuickCopyFormModel {
                 return "\u{201C}\(name)\u{201D} contains characters Netflix prohibits (\(chars)). Rename the folder first."
             case .missingMediaFolder(let kind):
                 return "Name the \(kind.displayName) folder in the preview below."
+            case .notEnoughSpace(let paths):
+                let names = paths.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+                return "Not enough space on \(names). Free some space or remove \(paths.count == 1 ? "it" : "them") from Save To."
             case .multipleFiles:
                 return "Several loose files can't be copied together yet — select a folder, or copy the files one at a time."
             }
@@ -586,6 +590,20 @@ extension QuickCopyFormModel {
     }
 
     var canRun: Bool { blocker == nil }
+
+    /// Connected destinations whose free space is below the selection (the engine's
+    /// preflight would refuse the whole run). Same rule as the "Not enough space" label;
+    /// a drive that already holds this backup needs nothing.
+    static func destinationsShortOfSpace(_ destinations: [String], totalBytes: Int64,
+                                         capacities: [String: (total: Int64?, available: Int64?)],
+                                         holdsBackup: (String) -> Bool) -> [String] {
+        guard totalBytes > 0 else { return [] }
+        return destinations.filter { path in
+            guard let capacity = capacities[path], let total = capacity.total, total > 0,
+                  let available = capacity.available else { return false }
+            return totalBytes > available && !holdsBackup(path)
+        }
+    }
 
     // MARK: Summary
     /// Short chips describing the picked movie's settings (nil with No movie).
