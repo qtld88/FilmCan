@@ -39,11 +39,11 @@ enum BackupLogWriter {
         if Self.ensureWritableLogPath(fallbackPath) {
             return (
                 fallbackPath,
-                "Log file could not be created at the destination. Using the app log folder instead."
+                L("Log file could not be created at the destination. Using the app log folder instead.")
             )
         }
 
-        return (nil, "Log file could not be created. Continuing without a log file.")
+        return (nil, L("Log file could not be created. Continuing without a log file."))
     }
 
     /// The first path no log uses yet, so a log never replaces another one: `{counter}`
@@ -278,7 +278,7 @@ enum BackupLogWriter {
             try content.write(toFile: logFile, atomically: true, encoding: .utf8)
             return nil
         } catch {
-            return "Log file could not be written at \(logFile). Backup completed without a log file."
+            return LF("Log file could not be written at %@. Backup completed without a log file.", String(describing: logFile))
         }
     }
 

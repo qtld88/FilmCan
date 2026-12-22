@@ -16,7 +16,7 @@ struct DriveFlushBanner: View {
     }
 
     private var affectedNames: String {
-        Self.affected(activeDests).map(\.displayName).joined(separator: ", ")
+        Self.affected(activeDests).map(\.displayName).joined(separator: listSeparator)
     }
 
     var body: some View {

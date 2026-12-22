@@ -53,10 +53,10 @@ struct NamingOptionsSection: View {
 
     private func textRow(_ icon: String, _ title: String, placeholder: String, text: Binding<String>) -> some View {
         OptionsControlRow(icon: icon, title: title, availableWidth: availableWidth) {
-            TextField(placeholder, text: text)
+            TextField(placeholder.loc, text: text)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: fieldWidth)
-                .accessibilityLabel(title)
+                .accessibilityLabel(title.loc)
         }
     }
 
@@ -98,7 +98,7 @@ struct NamingOptionsSection: View {
                     prefixField("Sound prefix", placeholder: "S", keyPath: \.soundPrefix)
                     OptionsNumberField(title: "Sound start", value: $viewModel.rollNumbering.soundStart, range: 1...9999)
                 }
-                Stepper("Digits: \(viewModel.rollNumbering.digits)",
+                Stepper(LF("Digits: %@", String(describing: viewModel.rollNumbering.digits)),
                         value: $viewModel.rollNumbering.digits, in: 2...4)
                 Toggle("Keep the camera's own reel name (ARRI, RED)", isOn: $viewModel.rollNumbering.keepCameraReelNames)
                 Text(viewModel.nextRollSummary)
@@ -121,13 +121,13 @@ struct NamingOptionsSection: View {
     private func prefixField(_ title: String, placeholder: String,
                              keyPath: WritableKeyPath<RollNumbering, String>) -> some View {
         HStack(spacing: 6) {
-            Text(title)
+            Text(title.loc)
                 .foregroundColor(FilmCanTheme.textSecondary)
                 .frame(width: 84, alignment: .leading)
             TextField(placeholder, text: prefixBinding(keyPath))
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 44)
-                .accessibilityLabel(title)
+                .accessibilityLabel(title.loc)
         }
     }
 

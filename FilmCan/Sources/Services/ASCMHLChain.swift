@@ -19,11 +19,10 @@ enum ASCMHLChain {
         var errorDescription: String? {
             switch self {
             case .unreadable(let url):
-                return "The checksum list history \(url.lastPathComponent) in \(url.deletingLastPathComponent().path) cannot be read."
+                return LF("The checksum list history %@ in %@ cannot be read.", url.lastPathComponent, url.deletingLastPathComponent().path)
             case .unreadableSetAside(let original, let keptAs):
-                return "The checksum list history \(original.lastPathComponent) in \(original.deletingLastPathComponent().path) "
-                    + "could not be read. It was kept, unchanged, as \(keptAs.lastPathComponent), "
-                    + "and this backup's checksum list was not added to any history."
+                return LF("The checksum list history %@ in %@ could not be read. It was kept, unchanged, as %@, and this backup's checksum list was not added to any history.",
+                          original.lastPathComponent, original.deletingLastPathComponent().path, keptAs.lastPathComponent)
             }
         }
     }

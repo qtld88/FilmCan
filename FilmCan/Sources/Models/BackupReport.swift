@@ -29,7 +29,10 @@ struct BackupReport: Equatable {
             /// No checksum the report can stand behind (see `note`).
             case noProof
 
-            var text: String {
+            var text: String { L(exportText) }
+
+            /// Documented value of the CSV and JSON `status` field: the same in every language.
+            var exportText: String {
                 switch self {
                 case .verifiedThisRun: return "Verified this run"
                 case .copiedNotVerified: return "Copied, not verified"
@@ -60,6 +63,8 @@ struct BackupReport: Equatable {
         /// What this run did for a card it did not copy in full: "already there",
         /// "not copied" or "3 of 6 files". Nil when the run copied it.
         var outcome: String? = nil
+        /// `outcome` in the language of the app, for the PDF. The export keeps the English one.
+        var outcomeText: String? = nil
         var totalBytes: Int64 { clips.reduce(0) { $0 + $1.size } }
     }
 
@@ -166,29 +171,34 @@ struct BackupReport: Equatable {
         /// The status line. Never says "verified": only a backup's own check does.
         var statusText: String {
             var notes: [String] = []
-            if !missingFiles.isEmpty { notes.append("\(missingFiles.count) missing") }
-            if sizeChanged > 0 { notes.append("\(sizeChanged) changed size") }
-            if let recheck, recheck.mismatched > 0 { notes.append("\(recheck.mismatched) do not match") }
-            if let recheck, recheck.unread > 0 { notes.append("\(recheck.unread) could not be read") }
-            if notListed > 0 { notes.append("\(notListed) not in the list") }
-            if unreadableLists > 0 { notes.append("\(unreadableLists) checksum list\(unreadableLists == 1 ? "" : "s") could not be read") }
+            if !missingFiles.isEmpty { notes.append(LF("%@ missing", String(describing: missingFiles.count))) }
+            if sizeChanged > 0 { notes.append(LF("%@ changed size", String(describing: sizeChanged))) }
+            if let recheck, recheck.mismatched > 0 { notes.append(LF("%@ do not match", String(describing: recheck.mismatched))) }
+            var unread: [String] = []
+            if let recheck, recheck.unread > 0 { unread.append(LF("%@ could not be read", String(describing: recheck.unread))) }
+            notes += unread
+            if notListed > 0 { notes.append(LF("%@ not in the list", String(describing: notListed))) }
+            if unreadableLists > 0 { 
+                let note = LFPlural(unreadableLists, "%lld checksum list could not be read", "%lld checksum lists could not be read")
+                unread.append(note); notes.append(note)
+            }
             guard hasChecksumList else {
-                return (["No ASC MHL checksum list on this drive: files listed without checksums, nothing re-read"]
-                        + notes.filter { $0.contains("could not be read") }).joined(separator: ". ")
+                return ([L("No ASC MHL checksum list on this drive: files listed without checksums, nothing re-read")]
+                        + unread).joined(separator: sentenceSeparator)
             }
             let lead: String
             if let recheck {
-                lead = "Re-checked: \(recheck.checked - recheck.mismatched - recheck.unread) of \(recheck.checked) listed files match the checksum list"
+                lead = LF("Re-checked: %@ of %@ listed files match the checksum list", String(describing: recheck.checked - recheck.mismatched - recheck.unread), String(describing: recheck.checked))
             } else {
-                lead = "Checksums from the backup's list. Files were not re-read"
+                lead = L("Checksums from the backup's list. Files were not re-read")
             }
-            return notes.isEmpty ? lead : lead + ". " + notes.joined(separator: ", ")
+            return notes.isEmpty ? lead : lead + sentenceSeparator + notes.joined(separator: clauseSeparator)
         }
     }
 
-    static let noteWrittenUnchecked = "Written with Verification Off: never checked"
+    static let noteWrittenUnchecked = L("Written with Verification Off: never checked")
     /// Fast: the card failed its second read; the destination re-read matched.
-    static let noteCardNotReread = "The card could not be read a second time; the copy matches the checksum read during the copy"
+    static let noteCardNotReread = L("The card could not be read a second time; the copy matches the checksum read during the copy")
 
     static let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "mxf", "avi", "mts", "m2ts", "braw", "r3d", "crm", "ari", "arx", "insv", "lrv"]
     static let audioExtensions: Set<String> = ["wav", "bwf", "aif", "aiff", "mp3", "m4a"]
@@ -229,11 +239,14 @@ struct BackupReport: Equatable {
                 let done = planned.filter { checked ? proved.contains($0.sourcePath) : isThere($0) }.count
                 filesDone += done
                 if !result.success { missing += planned.filter { !isThere($0) }.map { "\(name)/\($0.relPath)" } }
-                var outcome: String?
+                var outcome: String?, outcomeText: String?
                 if !planned.isEmpty, !result.success, done < planned.count {
-                    outcome = done == 0 ? "not copied" : "\(done) of \(UIStrings.files(planned.count))"
+                    outcome = done == 0 ? "not copied" : "\(done) of \(planned.count) file\(planned.count == 1 ? "" : "s")"
+                    outcomeText = done == 0 ? L("not copied")
+                        : LF("%@ of %@", String(describing: done), UIStrings.files(planned.count))
                 } else if !planned.isEmpty, copied.isEmpty {
                     outcome = planned.contains(where: isThere) ? "already there" : "not copied"
+                    outcomeText = outcome.map(L)
                 }
 
                 // The simple list is not read here (no size, shared by rolls of one name):
@@ -252,7 +265,7 @@ struct BackupReport: Equatable {
                             checksumList: ReportArchive.hashList(
                                 rollName: name, rollFolder: folder, destinationPath: destPath,
                                 style: config.hashListStyle).flatMap(ChecksumList.forReport),
-                            outcome: outcome)
+                            outcome: outcome, outcomeText: outcomeText)
             }
         let allClips = rolls.flatMap(\.clips)
         let everyFileProved = !allClips.isEmpty && allClips.allSatisfy {
@@ -307,23 +320,24 @@ struct BackupReport: Equatable {
         let verifiedNow = count(.verifiedThisRun), earlier = count(.fromEarlierBackup)
         let notVerified = count(.copiedNotVerified), noProof = count(.noProof)
         var parts: [String] = []
-        if verifiedNow > 0 { parts.append("\(verifiedNow) verified this run") }
-        if earlier > 0 { parts.append("\(earlier) from an earlier backup") }
-        if notVerified > 0 { parts.append("\(notVerified) copied, not verified") }
-        if noProof > 0 { parts.append("\(noProof) without checksum") }
+        if verifiedNow > 0 { parts.append(LF("%@ verified this run", String(describing: verifiedNow))) }
+        if earlier > 0 { parts.append(LF("%@ from an earlier backup", String(describing: earlier))) }
+        if notVerified > 0 { parts.append(LF("%@ copied, not verified", String(describing: notVerified))) }
+        if noProof > 0 { parts.append(LF("%@ without checksum", String(describing: noProof))) }
         let detail = parts.joined(separator: " · ")
         var lead: String
         if stopped {
-            lead = "Stopped"
+            lead = L("Stopped")
         } else if !success {
-            lead = "Failed" + (failureReason.map { ": \($0)" } ?? "")
+            lead = L("Failed") + (failureReason.map { labelSeparator + $0 } ?? "")
         } else if !leftOut.isEmpty {
-            lead = "Not everything was copied: \(LeftOutItem.count(leftOut)) left out"
+            lead = LF("Not everything was copied: %@ left out", LeftOutItem.count(leftOut))
         } else {
-            lead = verified ? "Verified ✓" : "Not everything is verified"
+            lead = verified ? L("Verified ✓") : L("Not everything is verified")
         }
         if !success, let filesDone, let filesPlanned {
-            lead += ". \(filesDone) of \(UIStrings.files(filesPlanned)) \(verifyMode == .off ? "copied" : "copied and checked")"
+            lead += sentenceSeparator + LF(verifyMode == .off ? "%@ of %@ copied" : "%@ of %@ copied and checked",
+                                           String(describing: filesDone), UIStrings.files(filesPlanned))
         }
         return detail.isEmpty ? lead : "\(lead) — \(detail)"
     }

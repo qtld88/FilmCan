@@ -85,14 +85,14 @@ struct SourceListView: View {
                 handleDrop(providers: providers)
             }
             .alert(
-                "\"\(genericCardWarning?.name ?? "")\" is a generic card name",
+                LF("\"%@\" is a generic card name", String(describing: genericCardWarning?.name ?? "")),
                 isPresented: Binding(
                     get: { genericCardWarning != nil },
                     set: { _ in }
                 ),
                 presenting: genericCardWarning
             ) { warning in
-                Button("Copy into \"\(warning.suggested)\"") { resolveGenericCardWarning?(true) }
+                Button(LF("Copy into \"%@\"", String(describing: warning.suggested))) { resolveGenericCardWarning?(true) }
                 Button("Continue Anyway", role: .cancel) { resolveGenericCardWarning?(false) }
             } message: { _ in
                 Text("Copying the contents puts every card's files in the same folder. If you copy several cards, their files will mix (C0001.MP4 exists on each card).")
@@ -201,7 +201,7 @@ struct SourceListView: View {
                                 ForEach(summary.paths) { source in
                                     sourceRow(source: source, isExternal: summary.isExternal)
                                 }
-                                Text(summary.connectionMessage)
+                                Text(summary.connectionMessage.loc)
                                     .font(FCType.meta)
                                     .foregroundColor(FilmCanTheme.brandRed)
                             }
@@ -259,7 +259,7 @@ struct SourceListView: View {
         if signature != nil || preview != nil {
             HStack(spacing: 6) {
                 if let signature {
-                    Text("\(signature.brand.displayName) card")
+                    Text(LF("%@ card", String(describing: signature.brand.displayName)))
                         .font(FCType.meta)
                         .foregroundColor(FilmCanTheme.textPrimary)
                         .padding(.horizontal, 6)
@@ -319,7 +319,7 @@ struct SourceListView: View {
                         if let count = metadata.itemCount {
                             Text("•")
                                 .foregroundColor(FilmCanTheme.textSecondary)
-                            Text("\(count) items")
+                            Text(LF("%@ items", String(describing: count)))
                                 .font(FCType.meta)
                                 .foregroundColor(FilmCanTheme.textSecondary)
                         } else if isLoading {
@@ -481,20 +481,20 @@ struct SourceListView: View {
             if cached.rootExists {
                 if summary.isReadOnly == true {
                     let formatLabel = summary.formatLabel.map { " (\($0))" } ?? ""
-                    return (true, "Read-only\(formatLabel)")
+                    return (true, LF("Read-only%@", String(describing: formatLabel)))
                 }
                 return (true, "")
             }
-            return (false, "Drive not connected")
+            return (false, L("Drive not connected"))
         }
         if cached.pathExists {
             if summary.isReadOnly == true {
                 let formatLabel = summary.formatLabel.map { " (\($0))" } ?? ""
-                return (true, "Read-only\(formatLabel)")
+                return (true, LF("Read-only%@", String(describing: formatLabel)))
             }
             return (true, "")
         }
-        return (false, "Source path not found")
+        return (false, L("Source path not found"))
     }
 
     private func handleDriveDrop(providers: [NSItemProvider], targetDriveId: String) -> Bool {
@@ -539,7 +539,7 @@ struct SourceListView: View {
 
     private func chooseFolder(replacing path: String) {
         guard let picked = FolderPick.chooseFolder(
-            startingAt: path, message: "Choose the folder to copy from") else { return }
+            startingAt: path, message: L("Choose the folder to copy from")) else { return }
         let kind = mediaKind?(path)
         sources = FolderPick.replacing(path, with: picked, in: sources)
         if let kind, let setMediaKind { setMediaKind(picked, kind) }
@@ -635,7 +635,7 @@ struct SourceListView: View {
                 }
             case .broken(let added, let missing, let modified):
                 let n = added.count + missing.count + modified.count
-                Label("\(n) file\(n == 1 ? "" : "s") changed since backup",
+                Label(LFPlural(n, "%lld file changed since backup", "%lld files changed since backup"),
                       systemImage: "exclamationmark.triangle.fill")
                     .foregroundColor(.orange)
             case .none:

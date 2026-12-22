@@ -39,7 +39,7 @@ struct CatalogView: View {
             if let reportInProgress {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Creating the report for \(reportInProgress)…")
+                    Text(LF("Creating the report for %@…", String(describing: reportInProgress)))
                         .font(FCType.metaStrong)
                         .foregroundColor(FilmCanTheme.textSecondary)
                     Spacer()
@@ -158,7 +158,7 @@ struct CatalogView: View {
                         .font(FCType.itemTitle)
                         .foregroundColor(FilmCanTheme.textPrimary)
                     Text(roll.files.isEmpty
-                         ? "Files not indexed · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))"
+                         ? LF("Files not indexed · %@", String(describing: Self.byteFormatter.string(fromByteCount: roll.totalBytes)))
                          : "\(UIStrings.files(roll.files.count)) · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))")
                         .font(FCType.metaStrong)
                         .foregroundColor(FilmCanTheme.textTertiary)
@@ -198,9 +198,9 @@ struct CatalogView: View {
     private func revealMenu(_ copies: [CatalogCopy], relPath: String?) -> some View {
         ForEach(distinctDrives(copies), id: \.driveKey) { copy in
             if isMounted(copy) {
-                Button("Reveal on \(copy.destVolumeName)") { reveal(copy, relPath: relPath) }
+                Button(LF("Reveal on %@", String(describing: copy.destVolumeName))) { reveal(copy, relPath: relPath) }
             } else {
-                Button("Reveal on \(copy.destVolumeName) (not connected)") {}
+                Button(LF("Reveal on %@ (not connected)", String(describing: copy.destVolumeName))) {}
                     .disabled(true)
             }
         }
@@ -215,11 +215,11 @@ struct CatalogView: View {
                 .disabled(true)
         }
         ForEach(connected, id: \.driveKey) { copy in
-            Button("Create report from \(copy.destVolumeName)") {
+            Button(LF("Create report from %@", String(describing: copy.destVolumeName))) {
                 createReport(roll, copy, recheck: false)
             }
             .disabled(reportInProgress != nil)
-            Button("Create report from \(copy.destVolumeName), re-reading every file (slow)") {
+            Button(LF("Create report from %@, re-reading every file (slow)", String(describing: copy.destVolumeName))) {
                 createReport(roll, copy, recheck: true)
             }
             .disabled(reportInProgress != nil)
@@ -228,7 +228,7 @@ struct CatalogView: View {
 
     private func createReport(_ roll: CatalogRoll, _ copy: CatalogCopy, recheck: Bool) {
         guard reportInProgress == nil else { return }
-        reportInProgress = "\(roll.rollName) on \(copy.destVolumeName)"
+        reportInProgress = LF("%@ on %@", String(describing: roll.rollName), String(describing: copy.destVolumeName))
         Task.detached(priority: .userInitiated) {
             let path = await DriveWork.shared.hold([copy.rollFolderPath]) {
                 await BackupReportWriter.recreate(roll: roll, copy: copy, recheck: recheck)
@@ -238,7 +238,7 @@ struct CatalogView: View {
                 if let path {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                 } else {
-                    reportFailure = "\(roll.rollName) was not found on \(copy.destVolumeName), or the PDF could not be written to the reports folder."
+                    reportFailure = LF("%@ was not found on %@, or the PDF could not be written to the reports folder.", String(describing: roll.rollName), String(describing: copy.destVolumeName))
                 }
             }
         }
@@ -285,14 +285,15 @@ struct CatalogView: View {
                 .buttonStyle(.plain)
                 .disabled(!connected)
                 .help(chipHelp(copy, connected: connected))
-                .accessibilityLabel(connected ? "Reveal on \(copy.destVolumeName)" : "\(copy.destVolumeName), not connected")
+                .accessibilityLabel(connected ? LF("Reveal on %@", String(describing: copy.destVolumeName)) : LF("%@, not connected", String(describing: copy.destVolumeName)))
         }
     }
 
     private func chipHelp(_ copy: CatalogCopy, connected: Bool) -> String {
-        let base = connected ? "Reveal on \(copy.destVolumeName)" : "\(copy.destVolumeName) not connected"
+        let base = connected ? LF("Reveal on %@", String(describing: copy.destVolumeName)) : LF("%@ not connected", String(describing: copy.destVolumeName))
         guard let missing = copy.missingFiles?.count, missing > 0 else { return base }
-        return "\(base). \(UIStrings.files(missing)) of this roll \(missing == 1 ? "is" : "are") not on this drive."
+        return base + sentenceSeparator + LFPlural(missing, "%lld file of this roll is not on this drive.",
+                                                   "%lld files of this roll are not on this drive.")
     }
 
     private func coverageBadge(_ coverage: CatalogCoverage) -> some View {
@@ -303,7 +304,7 @@ struct CatalogView: View {
             case .unverified: return ("Not verified", FilmCanTheme.textTertiary)
             }
         }()
-        return Text(text)
+        return Text(text.loc)
             .font(FCType.metaStrong)
             .lineLimit(1)
             .foregroundColor(color)
@@ -320,7 +321,7 @@ struct CatalogView: View {
         let hits = MediaCatalog.search(trimmedQuery, in: rolls, limit: limit)
         return Group {
             if hits.isEmpty {
-                placeholder("No clip matches “\(trimmedQuery)”.")
+                placeholder(LF("No clip matches “%@”.", String(describing: trimmedQuery)))
             } else {
                 List {
                     ForEach(hits) { hit in
@@ -354,7 +355,7 @@ struct CatalogView: View {
                         .contextMenu { revealMenu(hit.copies, relPath: hit.file.relPath) }
                     }
                     if hits.count >= limit {
-                        Text("Showing first \(limit) results")
+                        Text(LF("Showing first %@ results", String(describing: limit)))
                             .font(FCType.metaStrong)
                             .foregroundColor(FilmCanTheme.textTertiary)
                     }
@@ -364,7 +365,7 @@ struct CatalogView: View {
     }
 
     private func placeholder(_ text: String) -> some View {
-        Text(text)
+        Text(text.loc)
             .font(FilmCanFont.body(13))
             .foregroundColor(FilmCanTheme.textSecondary)
             .multilineTextAlignment(.center)

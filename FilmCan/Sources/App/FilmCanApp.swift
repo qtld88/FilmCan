@@ -272,19 +272,19 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         guard isBusy else { return .terminateNow }
 
         let alert = NSAlert()
-        alert.messageText = "Quit FilmCan?"
+        alert.messageText = L("Quit FilmCan?")
         let onlyReports = isBusy && ReportJobs.shared.running > 0 && !transferViewModel.hasActiveTransfers()
             && !quickCopy.hasRunningQuickCopy && !progress.isRunning && progress.verificationPhase != .verifying
             && progress.verificationPhase != .generatingHashList && !progress.sourceHashingActive
         let copying = transferViewModel.hasActiveTransfers() || quickCopy.hasRunningQuickCopy
         alert.informativeText = !copying && DriveWork.shared.running > 0
-            ? "A data check, a repair or a report is still running. Quitting now stops it."
+            ? L("A data check, a repair or a report is still running. Quitting now stops it.")
             : onlyReports
-            ? "A backup report is still being written. Quitting now stops it; the backup itself is complete."
-            : "A copy or verification is in progress. Quitting now stops it. Running the backup again picks up where it stopped."
+            ? L("A backup report is still being written. Quitting now stops it; the backup itself is complete.")
+            : L("A copy or verification is in progress. Quitting now stops it. Running the backup again picks up where it stopped.")
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Keep Copying")
-        alert.addButton(withTitle: "Stop and Quit")
+        alert.addButton(withTitle: L("Keep Copying"))
+        alert.addButton(withTitle: L("Stop and Quit"))
 
         let response = alert.runModal()
         if response == .alertSecondButtonReturn {

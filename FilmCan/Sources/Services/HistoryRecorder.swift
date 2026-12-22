@@ -124,13 +124,9 @@ final class HistoryRecorder {
     static func manifestUnsealedWarning(_ reason: String?, verified: Bool = true) -> String? {
         guard let reason, !reason.isEmpty else { return nil }
         guard verified else {
-            return "Files copied, not verified, and the checksum list couldn't be written (\(reason)). "
-                + "Re-run the backup with verification on to check the copy and write the list."
+            return LF("Files copied, not verified, and the checksum list couldn't be written (%@). Re-run the backup with verification on to check the copy and write the list.", reason)
         }
-        return "Files copied and verified, but the checksum list couldn't be written "
-            + "(\(reason)). Your footage is safe and verified — only the "
-            + "checksum list is incomplete. Re-run the backup for this "
-            + "destination to regenerate it."
+        return LF("Files copied and verified, but the checksum list couldn't be written (%@). Your footage is safe and verified — only the checksum list is incomplete. Re-run the backup for this destination to regenerate it.", reason)
     }
 
     // MARK: - File-counting helpers (internal so VM can reuse for notification summaries)

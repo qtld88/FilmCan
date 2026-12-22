@@ -51,8 +51,8 @@ enum FilmCanFormatters {
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         let seconds = total % 60
-        if hours > 0 { return String(format: "%dh %dm %ds", hours, minutes, seconds) }
-        if minutes > 0 { return String(format: "%dm %ds", minutes, seconds) }
+        if hours > 0 { return String(format: L("%dh %dm %ds"), hours, minutes, seconds) }
+        if minutes > 0 { return String(format: L("%dm %ds"), minutes, seconds) }
         return String(format: "%ds", seconds)
     }
 
@@ -67,15 +67,15 @@ enum FilmCanFormatters {
 
     static func durationApprox(_ duration: TimeInterval) -> String {
         let total = max(0, Int(duration.rounded()))
-        if total < 45 { return "Less than 1 min" }
-        if total < 90 { return "About 1 min" }
+        if total < 45 { return L("Less than 1 min") }
+        if total < 90 { return L("About 1 min") }
         if total < 45 * 60 {
             let mins = Int((Double(total) / 60.0).rounded())
-            return "About \(max(1, mins)) min"
+            return LF("About %@ min", String(describing: max(1, mins)))
         }
-        if total < 90 * 60 { return "About 1 hour" }
+        if total < 90 * 60 { return L("About 1 hour") }
         let hours = Int((Double(total) / 3600.0).rounded())
-        return "About \(max(1, hours)) hours"
+        return LF("About %@ hours", String(describing: max(1, hours)))
     }
 }
 

@@ -58,7 +58,7 @@ struct DestinationsOptionsView: View {
             .accessibilityValue(model.startFromTitle)
         }
         .alert(
-            pendingStart.map { "Use \u{201C}\($0.title)\u{201D}?" } ?? "",
+            pendingStart.map { LF("Use \u{201C}%@\u{201D}?", $0.title) } ?? "",
             isPresented: Binding(get: { pendingStart != nil }, set: { if !$0 { pendingStart = nil } }),
             presenting: pendingStart
         ) { point in
@@ -75,14 +75,14 @@ struct DestinationsOptionsView: View {
     }
 
     static func replacing(_ point: FolderStructure.StartingPoint, isNetflix: Bool) -> String {
-        let kept = "Backups already made stay where they are."
+        let kept = L("Backups already made stay where they are.")
         if point.id == FolderStructure.netflixStartingPointId {
-            return "Replaces this movie's folders, names, file filters, copy and verification choices, and log settings with the Netflix Ingest ones. " + kept
+            return L("Replaces this movie's folders, names, file filters, copy and verification choices, and log settings with the Netflix Ingest ones. ") + kept
         }
         if isNetflix {
-            return "Replaces this movie's folders and turns off the Netflix name checks. " + kept
+            return L("Replaces this movie's folders and turns off the Netflix name checks. ") + kept
         }
-        return "Replaces the folders you set up for this movie. " + kept
+        return L("Replaces the folders you set up for this movie. ") + kept
     }
 
     // MARK: Folder layout
@@ -178,7 +178,9 @@ struct DestinationsOptionsView: View {
         return HStack(spacing: 6) {
             Image(systemName: count < 3 ? "exclamationmark.triangle.fill" : "info.circle")
                 .foregroundColor(count < 3 ? .orange : FilmCanTheme.textTertiary)
-            Text("Netflix recommends \u{2265}3 copies on \u{2265}2 media types, with \u{2265}1 off-site. You have \(count) destination\(count == 1 ? "" : "s").")
+            Text(LFPlural(count,
+                          "Netflix recommends \u{2265}3 copies on \u{2265}2 media types, with \u{2265}1 off-site. You have %lld destination.",
+                          "Netflix recommends \u{2265}3 copies on \u{2265}2 media types, with \u{2265}1 off-site. You have %lld destinations."))
                 .font(FCType.meta)
                 .foregroundColor(FilmCanTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

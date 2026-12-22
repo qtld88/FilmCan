@@ -10,7 +10,7 @@ struct ShootDayStepperView: View {
     var body: some View {
         HStack(spacing: 2) {
             arrow("chevron.left", delta: -1, enabled: ShootDayStepper.canStepBack(day), help: "Previous shoot day")
-            Text(day.trimmingCharacters(in: .whitespaces).isEmpty ? "Day —" : day)
+            Text(day.trimmingCharacters(in: .whitespaces).isEmpty ? L("Day —") : day)
                 .font(FCType.bodyStrong)
                 .foregroundColor(isEnabled ? FilmCanTheme.textPrimary : FilmCanTheme.textTertiary)
                 .lineLimit(1)
@@ -39,7 +39,7 @@ struct ShootDayStepperView: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .help(help)
-        .accessibilityLabel(help)
+        .help(help.loc)
+        .accessibilityLabel(help.loc)
     }
 }

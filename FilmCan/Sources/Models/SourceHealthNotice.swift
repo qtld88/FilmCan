@@ -16,9 +16,9 @@ struct SourceHealthNotice: Equatable {
 
     var title: String {
         switch level {
-        case .failing: return "Failing card"
-        case .worn: return "Worn card"
-        case .disconnected: return "Card disconnected"
+        case .failing: return L("Failing card")
+        case .worn: return L("Worn card")
+        case .disconnected: return L("Card disconnected")
         }
     }
 
@@ -30,7 +30,7 @@ struct SourceHealthNotice: Equatable {
 
     /// One line for a notification: "Failing card A001: …". Nil when every card was good.
     static func messageLine(for health: [String: SourceHealth]) -> String? {
-        let lines = notices(for: health).map { "\($0.title) \($0.card): \($0.sentence)" }
+        let lines = notices(for: health).map { LF("%@ %@: %@", $0.title, $0.card, $0.sentence) }
         return lines.isEmpty ? nil : lines.joined(separator: " ")
     }
 
@@ -59,27 +59,29 @@ struct SourceHealthNotice: Equatable {
             level = .disconnected
         }
         var facts: [String] = []
-        func add(_ n: Int, _ one: String, _ many: String, _ rest: String) {
-            if n > 0 { facts.append("\(n) \(n == 1 ? one : many) \(rest)") }
-        }
-        add(h.filesReadDifferently, "file", "files", "gave different data when read twice")
-        add(h.spotMismatches, "piece", "pieces", "gave different data when read twice")
-        add(h.failedReads, "read", "reads", "failed every try")
-        add(h.retriedReads, "read", "reads", "worked only after a retry")
-        add(h.slowReads, "read", "reads",
-            "took more than \(Int(SourceReadPolicy.defaultSlowReadSeconds)) seconds")
+        func add(_ n: Int, _ fact: String) { if n > 0 { facts.append(fact) } }
+        add(h.filesReadDifferently, LFPlural(h.filesReadDifferently, "%lld file gave different data when read twice",
+                                             "%lld files gave different data when read twice"))
+        add(h.spotMismatches, LFPlural(h.spotMismatches, "%lld piece gave different data when read twice",
+                                       "%lld pieces gave different data when read twice"))
+        add(h.failedReads, LFPlural(h.failedReads, "%lld read failed every try", "%lld reads failed every try"))
+        add(h.retriedReads, LFPlural(h.retriedReads, "%lld read worked only after a retry",
+                                     "%lld reads worked only after a retry"))
+        add(h.slowReads, LFPlural(h.slowReads, "%lld read took more than %@ seconds",
+                                  "%lld reads took more than %@ seconds",
+                                  String(describing: Int(SourceReadPolicy.defaultSlowReadSeconds))))
 
-        var sentence = facts.isEmpty ? "" : facts.joined(separator: ", ") + ". "
+        var sentence = facts.isEmpty ? "" : facts.joined(separator: clauseSeparator) + sentenceSeparator
         switch level {
         case .failing:
-            sentence += "Do not format this card. Copy it again, with another card reader if you can."
+            sentence += L("Do not format this card. Copy it again, with another card reader if you can.")
         case .worn:
-            sentence += "Every read worked in the end. Stop using this card when you can."
+            sentence += L("Every read worked in the end. Stop using this card when you can.")
         case .disconnected:
-            sentence += "The card was disconnected during the copy. Reconnect it and run the backup again."
+            sentence += L("The card was disconnected during the copy. Reconnect it and run the backup again.")
         }
         if level != .disconnected, h.disconnected {
-            sentence += " It was also disconnected during the copy."
+            sentence += L(" It was also disconnected during the copy.")
         }
         return SourceHealthNotice(card: card, level: level, files: h.files, moreFiles: h.moreFiles,
                                   sentence: sentence)

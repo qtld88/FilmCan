@@ -57,7 +57,7 @@ enum BackupReportWriter {
         var gaveUp: Bool { lock.withLock { stopped } }
         func answered() { lock.withLock { inARow = 0 } }
         func timedOut() { lock.withLock { inARow += 1; if inARow >= 2 { stopped = true } } }
-        static let note = "The drive stopped answering while the pictures were read: some clips have none."
+        static let note = L("The drive stopped answering while the pictures were read: some clips have none.")
     }
 
     /// Stills at 1 s, the middle and the end of the clip; nil when AVFoundation can't
@@ -191,7 +191,7 @@ enum BackupReportWriter {
             let m = BackupReportWriter.margin
             let fy = BackupReportWriter.pageHeight - m + 6
             text(generatedAt, x: m, y: fy, w: 300, size: 8, color: .gray)
-            text("Page \(number)", x: BackupReportWriter.pageWidth - m - 100, y: fy, w: 100,
+            text(LF("Page %@", String(describing: number)), x: BackupReportWriter.pageWidth - m - 100, y: fy, w: 100,
                  size: 8, color: .gray, align: .right)
             ctx.restoreGState()
             ctx.endPDFPage()
@@ -268,7 +268,7 @@ enum BackupReportWriter {
 
     /// "xxh128: <hash>", followed by what this backup says about the file.
     private static func checksumLine(_ clip: BackupReport.Clip, _ sum: String) -> String {
-        let line = "\(clip.checksumAlgorithm ?? "hash"): \(sum)"
+        let line = "\(clip.checksumAlgorithm ?? L("hash")): \(sum)"
         guard let status = clip.status else { return line }
         return "\(line)  ·  \(status.text)"
     }
@@ -281,8 +281,8 @@ enum BackupReportWriter {
 
     private static func noteLine(_ clip: BackupReport.Clip) -> String? {
         switch (clip.status, clip.note) {
-        case (.copiedNotVerified?, let note?): return "Copied, not verified: \(note)"
-        case (.copiedNotVerified?, nil): return "Copied, not verified"
+        case (.copiedNotVerified?, let note?): return L("Copied, not verified") + labelSeparator + note
+        case (.copiedNotVerified?, nil): return L("Copied, not verified")
         case (_, let note?): return note
         default: return nil
         }
@@ -296,7 +296,7 @@ enum BackupReportWriter {
         let color = notice.level == .failing ? red : amber
         var filesLine: String?
         if !notice.files.isEmpty {
-            filesLine = "Files: " + notice.files.joined(separator: ", ") + (notice.moreFiles ? ", and more" : "")
+            filesLine = L("Files") + labelSeparator + notice.files.joined(separator: listSeparator) + (notice.moreFiles ? L(", and more") : "")
         }
         let inner = width - 16
         // Sized from the wrapped text so the advice and the last file are never cut.
@@ -338,27 +338,27 @@ enum BackupReportWriter {
         let df = DateFormatter()
         df.dateStyle = .medium
         df.timeStyle = .short
-        let page = Page(ctx: ctx, generatedAt: "Generated \(df.string(from: Date()))")
+        let page = Page(ctx: ctx, generatedAt: LF("Generated %@", String(describing: df.string(from: Date()))))
         let contentW = pageWidth - 2 * margin
         let maxY = pageHeight - margin - footerHeight
 
         page.begin()
 
         // Header
-        var y = page.text("FilmCan backup report", x: margin, y: page.y, w: contentW, h: 26, size: 20, bold: true)
+        var y = page.text(L("FilmCan backup report"), x: margin, y: page.y, w: contentW, h: 26, size: 20, bold: true)
         y += 4
         y = page.text(report.projectName, x: margin, y: y, w: contentW, h: 18, size: 13, bold: true)
         let shoot = [report.episode, report.day, report.unit].filter { !$0.isEmpty }.joined(separator: " · ")
         if !shoot.isEmpty { y = page.text(shoot, x: margin, y: y, w: contentW, size: 10, color: .darkGray) }
-        y = page.text("Destination: \(report.destinationVolumeName) — \(report.destinationPath)",
+        y = page.text(LF("Destination: %@ — %@", String(describing: report.destinationVolumeName), String(describing: report.destinationPath)),
                       x: margin, y: y, w: contentW, size: 10)
         let secs = max(0, report.endedAt.timeIntervalSince(report.startedAt))
         let red = NSColor(calibratedRed: 0.8, green: 0.1, blue: 0.1, alpha: 1)
         let green = NSColor(calibratedRed: 0.1, green: 0.55, blue: 0.2, alpha: 1)
         let status: (String, NSColor)
         if let recreated = report.recreated {
-            y = page.text("Backed up \(df.string(from: report.startedAt))", x: margin, y: y, w: contentW, size: 10)
-            y = page.text("Report created after the backup, on \(df.string(from: recreated.createdAt)), from what is on the drive.",
+            y = page.text(LF("Backed up %@", String(describing: df.string(from: report.startedAt))), x: margin, y: y, w: contentW, size: 10)
+            y = page.text(LF("Report created after the backup, on %@, from what is on the drive.", String(describing: df.string(from: recreated.createdAt))),
                           x: margin, y: y, w: contentW, size: 10)
             status = (recreated.statusText,
                       recreated.hasProblems ? red : recreated.isFullyRechecked ? green : .darkGray)
@@ -385,7 +385,7 @@ enum BackupReportWriter {
         y += 8
 
         // Summary
-        y = page.text("Summary", x: margin, y: y, w: contentW, h: 16, size: 12, bold: true)
+        y = page.text(L("Summary"), x: margin, y: y, w: contentW, h: 16, size: 12, bold: true)
         for roll in report.rolls {
             let lines: CGFloat = roll.checksumList == nil ? 14 : 14 + 12 + 12
             if y + lines > maxY {
@@ -393,11 +393,11 @@ enum BackupReportWriter {
                 y = page.y
             }
             y = page.text("\(roll.name)  ·  \(roll.mediaKind.displayName)  ·  \(UIStrings.files(roll.clips.count))  ·  \(formatBytes(roll.totalBytes))"
-                          + (roll.outcome.map { "  ·  \($0)" } ?? ""),
+                          + (roll.outcomeText.map { "  ·  \($0)" } ?? ""),
                           x: margin, y: y, w: contentW, size: 10)
             if let list = roll.checksumList {
                 // The full hash on its own line: a truncated one proves nothing.
-                y = page.text("Checksum list \(list.fileName), SHA-256:", x: margin + 12, y: y,
+                y = page.text(LF("Checksum list %@, SHA-256:", String(describing: list.fileName)), x: margin + 12, y: y,
                               w: contentW - 12, h: 12, size: 8, color: .darkGray)
                 y = page.text(list.sha256, x: margin + 12, y: y, w: contentW - 12, h: 12,
                               size: 7, mono: true, color: .darkGray, lineBreak: .byClipping)
@@ -405,7 +405,7 @@ enum BackupReportWriter {
         }
         func fileList(_ title: String, _ names: [String]) {
             guard !names.isEmpty else { return }
-            let shown = names.prefix(12).map { $0 } + (names.count > 12 ? ["and \(names.count - 12) more"] : [])
+            let shown = names.prefix(12).map { $0 } + (names.count > 12 ? [LF("and %@ more", String(describing: names.count - 12))] : [])
             y += 6
             if y + 14 + CGFloat(shown.count) * 14 > maxY {
                 page.end(); page.begin()
@@ -414,10 +414,10 @@ enum BackupReportWriter {
             y = page.text(title, x: margin, y: y, w: contentW, h: 14, size: 10, bold: true, color: red)
             for name in shown { y = page.text(name, x: margin, y: y, w: contentW, size: 8, color: .darkGray) }
         }
-        fileList(report.leftOut.contains(where: LeftOutItem.isLink) ? "Left out of this backup"
-                 : "Could not be read on the card, left out of this backup", report.leftOut)
-        fileList("Not on this drive", report.missingFiles)
-        fileList("In the checksum list, missing from the drive", report.recreated?.missingFiles ?? [])
+        fileList(report.leftOut.contains(where: LeftOutItem.isLink) ? L("Left out of this backup")
+                 : L("Could not be read on the card, left out of this backup"), report.leftOut)
+        fileList(L("Not on this drive"), report.missingFiles)
+        fileList(L("In the checksum list, missing from the drive"), report.recreated?.missingFiles ?? [])
         // Which free tool would give stills of the RAW clips left without one.
         if !notes.isEmpty { y += 4 }
         for note in notes {
@@ -433,7 +433,7 @@ enum BackupReportWriter {
         // Rolls
         for roll in report.rolls {
             func rollTitle(cont: Bool) {
-                page.y = page.text(cont ? "\(roll.name) (cont.)" : roll.name,
+                page.y = page.text(cont ? LF("%@ (cont.)", String(describing: roll.name)) : roll.name,
                                    x: margin, y: page.y, w: contentW, h: 18, size: 13, bold: true) + 2
                 page.line(y: page.y)
                 page.y += 4
@@ -478,9 +478,10 @@ enum BackupReportWriter {
                 page.text(clip.name, x: tx, y: top + 6, w: textW - sideW, size: 10, bold: true)
                 page.text(formatBytes(size), x: tx + textW - sideW, y: top + 6, w: sideW, size: 10, align: .right)
                 if group > 1 {
-                    page.text("to \(row.last.name)", x: tx, y: top + 21, w: textW - sideW, size: 10, bold: true)
+                    page.text(LF("to %@", String(describing: row.last.name)), x: tx, y: top + 21, w: textW - sideW, size: 10, bold: true)
                     let folder = (clip.relPath as NSString).deletingLastPathComponent
-                    page.text("\(group) pictures" + (folder.isEmpty ? "" : " in \(folder)"), x: tx, y: top + 36,
+                    page.text(folder.isEmpty ? LF("%@ pictures", String(describing: group))
+                                : LF("%@ pictures in %@", String(describing: group), folder), x: tx, y: top + 36,
                               w: textW, size: 8, color: .gray)
                 } else {
                     page.text(clip.relPath, x: tx, y: top + 21, w: textW - sideW, size: 8, color: .gray)
@@ -491,7 +492,7 @@ enum BackupReportWriter {
                 }
                 if clip.checksum != nil, group > 1 {
                     let status = clip.status.map { "\($0.text)  ·  " } ?? ""
-                    page.text("\(status)checksums in the CSV file next to this report", x: margin, y: top + stillH + 8,
+                    page.text(status + L("checksums in the CSV file next to this report"), x: margin, y: top + stillH + 8,
                               w: contentW, size: 8, color: .darkGray)
                 } else if let sum = clip.checksum {
                     page.text(checksumLine(clip, sum), x: margin, y: top + stillH + 8,

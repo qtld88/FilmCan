@@ -386,40 +386,40 @@ actor FanOutCopier {
 
         var errorDescription: String? {
             switch self {
-            case .sourceNotFound(let s): return "Source not found: \(s)"
-            case .sourceReadFailed(let s): return "Failed to read source: \(s)"
+            case .sourceNotFound(let s): return LF("Source not found: %@", String(describing: s))
+            case .sourceReadFailed(let s): return LF("Failed to read source: %@", String(describing: s))
             case .filtersKeepNothing(let names):
-                return "The include and exclude patterns leave out every file of \(names.joined(separator: ", ")). Nothing was copied. Check the patterns in the movie settings."
-            case .noDestinations: return "No destinations configured"
+                return LF("The include and exclude patterns leave out every file of %@. Nothing was copied. Check the patterns in the movie settings.", names.joined(separator: listSeparator))
+            case .noDestinations: return L("No destinations configured")
             case .sourceCorruption(let s):
-                return "Source corruption detected during copy — RAM or source drive issue. Retry recommended. (\(s))"
+                return LF("Source corruption detected during copy — RAM or source drive issue. Retry recommended. (%@)", String(describing: s))
             case .insufficientSpace(let path, let available, let required):
                 // Name the drive: two destinations often share a folder name ("m16").
                 let drive = DriveUtilities.volumeRootPath(for: path)
                     .map { ($0 as NSString).lastPathComponent } ?? (path as NSString).lastPathComponent
                 let av = FilmCanFormatters.bytes(available, style: .file)
                 let req = FilmCanFormatters.bytes(required, style: .file)
-                return "Not enough space on \"\(drive)\": needs \(req), only \(av) free. Nothing was copied. Free some space or pick another drive."
+                return LF("Not enough space on \"%@\": needs %@, only %@ free. Nothing was copied. Free some space or pick another drive.", drive, req, av)
             case .destinationUnwritable(let path):
                 if let driveName = DriveUtilities.disconnectedDriveName(for: path) {
                     return DriveUtilities.driveNotConnectedMessage(driveName: driveName)
                 }
-                return "Cannot write to \"\((path as NSString).lastPathComponent)\". Check the drive is connected and not read-only."
+                return LF("Cannot write to \"%@\". Check the drive is connected and not read-only.", String(describing: (path as NSString).lastPathComponent))
             case .duplicateSourceNames(let names):
-                return "Two or more sources resolve to the same destination folder: \(names.joined(separator: ", ")). Rename one so each lands in its own folder."
+                return LF("Two or more sources resolve to the same destination folder: %@. Rename one so each lands in its own folder.", String(describing: names.joined(separator: listSeparator)))
             case .duplicateTargetPaths(let names):
-                return "Two or more files would be copied to the same place: \(names.joined(separator: ", ")). Nothing was copied."
+                return LF("Two or more files would be copied to the same place: %@. Nothing was copied.", String(describing: names.joined(separator: listSeparator)))
             case .sourceInHashListFolder(let names):
-                return "These files would land in the folder where FilmCan keeps its checksum lists: \(names.joined(separator: ", ")). Put the \"ascmhl\" folder inside another folder and pick that one. Nothing was copied."
+                return LF("These files would land in the folder where FilmCan keeps its checksum lists: %@. Put the \"ascmhl\" folder inside another folder and pick that one. Nothing was copied.", names.joined(separator: listSeparator))
             case .sourceAlreadyAtDestination(let names):
-                let more = names.count > 5 ? " and \(names.count - 5) more" : ""
-                return "The source is already in this destination: the copy would land on the original files (\(names.prefix(5).joined(separator: ", "))\(more)). Nothing was copied. Pick another drive or folder."
+                let more = names.count > 5 ? LF(" and %@ more", String(describing: names.count - 5)) : ""
+                return LF("The source is already in this destination: the copy would land on the original files (%@). Nothing was copied. Pick another drive or folder.", names.prefix(5).joined(separator: listSeparator) + more)
             case .destinationInsideSource(let dest, let source):
-                return "The destination \"\((dest as NSString).lastPathComponent)\" is inside the source \"\((source as NSString).lastPathComponent)\". Nothing was copied. Pick another drive or folder."
+                return LF("The destination \"%@\" is inside the source \"%@\". Nothing was copied. Pick another drive or folder.", (dest as NSString).lastPathComponent, (source as NSString).lastPathComponent)
             case .rollFolderBusy(let folder):
-                return "Another backup is copying into the same folder right now: \(folder). Nothing was copied. Run this one again when the other one is done."
+                return LF("Another backup is copying into the same folder right now: %@. Nothing was copied. Run this one again when the other one is done.", String(describing: folder))
             case .verifyAbandoned:
-                return "Verification stopped by the user."
+                return L("Verification stopped by the user.")
             }
         }
     }
@@ -1133,7 +1133,7 @@ actor FanOutCopier {
                 case .simpleHidden:
                     if directoryRoots.contains(rootName), cardHistoryByRoot[src] != nil {
                         notes[destCfg.destPath, default: []].append(CardHistoryPlanner.note(
-                            root: src, reason: "this backup writes the simple hidden hash list, not ASC MHL"))
+                            root: src, reason: L("this backup writes the simple hidden hash list, not ASC MHL")))
                     }
                     writer = try SimpleMHLWriter(destRoot: destCfg.destPath, rollFolder: rollFolder, rollName: rootName,
                                                  unverifiedReason: unverifiedReason)
@@ -1295,12 +1295,12 @@ actor FanOutCopier {
             if let handler = config.unreadableHandler {
                 guard await handler(enumResult.unreadable) else { throw CancellationError() }
             } else {
-                let listed = enumResult.unreadable.prefix(5).joined(separator: ", ")
+                let listed = enumResult.unreadable.prefix(5).joined(separator: listSeparator)
                 for path in config.sources where !fmPre.fileExists(atPath: path) {
                     sourceReads.record(root: path) { $0.disconnected = true }
                 }
                 throw Error.sourceReadFailed(
-                    "Cannot copy \(LeftOutItem.count(enumResult.unreadable)): \(listed)")
+                    LF("Cannot copy %@: %@", LeftOutItem.count(enumResult.unreadable), listed))
             }
         }
 
@@ -1398,7 +1398,7 @@ actor FanOutCopier {
             builders[dest.destPath]?.flatRollFiles = flatRollFiles
             for card in leftOutCards {
                 builders[dest.destPath]?.addHistoryNote(
-                    "Nothing of \(card) was copied: the include and exclude patterns leave out all its files.")
+                    LF("Nothing of %@ was copied: the include and exclude patterns leave out all its files.", String(describing: card)))
             }
         }
 
@@ -1768,7 +1768,7 @@ actor FanOutCopier {
                             if again == nil {
                                 builders[dest.destPath]?.sourceNotRereadFiles.append(name)
                             } else {
-                                let note = "\(name) reads differently on the card than the backed-up copy: the card is not sealed"
+                                let note = LF("%@ reads differently on the card than the backed-up copy: the card is not sealed", String(describing: name))
                                 DebugLog.error(note)
                                 builders[dest.destPath]?.addHistoryError(note)
                             }
@@ -2731,8 +2731,8 @@ actor FanOutCopier {
         // Everything read was written: the source file is not the size it was when the run
         // was planned (still being recorded). Nothing to do with the destination.
         if case DestWriter.WriterError.sizeMismatch(let written, let expected) = error {
-            return (.ioError("\(sourceName) changed size on the source during the backup "
-                + "(\(expected) bytes at the start, \(written) now). Copy it again once it is finished"), true)
+            return (.ioError(LF("%@ changed size on the source during the backup (%@ bytes at the start, %@ now). Copy it again once it is finished",
+                                sourceName, String(describing: expected), String(describing: written))), true)
         }
         let fileOnly: Set<Int32> = [EPERM, EACCES, ENAMETOOLONG, EILSEQ, EINVAL, EFBIG,
                                     EISDIR, ENOTDIR, EEXIST, ENOTEMPTY]
@@ -2843,12 +2843,12 @@ actor FanOutCopier {
 
                 guard let destHasher = XXH128StreamingHasher() else {
                     await channel.finish()
-                    await emitFailed(.ioError("xxhash unavailable"))
+                    await emitFailed(.ioError(L("xxhash unavailable")))
                     return DestWriterResult(
                         destPath: destCfg.destPath, displayName: destCfg.displayName,
                         success: false, bytesTransferred: 0, filesTransferred: 0,
                         durationSec: Date().timeIntervalSince(startTime),
-                        mhlPath: nil, failureReason: .ioError("xxhash unavailable"),
+                        mhlPath: nil, failureReason: .ioError(L("xxhash unavailable")),
                         verifyMode: destCfg.verifyMode, destHashFromStream: nil,
                         writtenFilePath: destFileURL.path
                     )
@@ -3150,7 +3150,7 @@ actor FanOutCopier {
             stampAtOpen = SourceFileStamp.of(fd: sourceHandle.fileDescriptor)
 
             guard let sourceHasher = XXH128StreamingHasher() else {
-                throw Error.sourceReadFailed("xxhash unavailable for \(sourcePath)")
+                throw Error.sourceReadFailed(LF("xxhash unavailable for %@", String(describing: sourcePath)))
             }
 
             #if DEBUG
@@ -3212,7 +3212,7 @@ actor FanOutCopier {
             }
             // Before finishing the channels: writers check this once their
             // channel ends and then discard instead of finalizing.
-            sourceFailure.set("Source read failed for \(sourceName): \(error.localizedDescription)")
+            sourceFailure.set(LF("Source read failed for %@: %@", String(describing: sourceName), String(describing: error.localizedDescription)))
         }
 
         for channel in channels.values { await channel.finish() }
@@ -4105,7 +4105,7 @@ actor FanOutCopier {
             defer { try? handle.close() }
             _ = fcntl(handle.fileDescriptor, F_NOCACHE, 1)
             guard let hasher = XXH128StreamingHasher() else {
-                throw Error.sourceReadFailed("xxhash unavailable for \(url.path)")
+                throw Error.sourceReadFailed(LF("xxhash unavailable for %@", String(describing: url.path)))
             }
             var readSoFar: Int64 = 0
             var lastReported: Int64 = 0

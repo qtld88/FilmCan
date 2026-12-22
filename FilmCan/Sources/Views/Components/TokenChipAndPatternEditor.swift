@@ -27,9 +27,9 @@ struct TokenFields: View {
                 ForEach(tokens, id: \.token) { entry in
                     Button { insert(entry.token) } label: { TokenChip(text: entry.token) }
                         .buttonStyle(.plain)
-                        .help("\(entry.description) Click to insert, or drag it onto the field.")
-                        .accessibilityLabel("Insert \(entry.token)")
-                        .accessibilityHint(entry.description)
+                        .help(LF("%@ Click to insert, or drag it onto the field.", entry.description.loc))
+                        .accessibilityLabel(LF("Insert %@", String(describing: entry.token)))
+                        .accessibilityHint(entry.description.loc)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -42,15 +42,15 @@ struct TokenFields: View {
         let field = fields[index]
         VStack(alignment: .leading, spacing: 3) {
             if let title = field.title {
-                Text(title)
+                Text(title.loc)
                     .font(FCType.meta)
                     .foregroundColor(FilmCanTheme.textSecondary)
             }
-            TextField(field.placeholder, text: field.text)
+            TextField(field.placeholder.loc, text: field.text)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: 12, design: .monospaced))
                 .focused($focused, equals: index)
-                .accessibilityLabel(field.title ?? "Name")
+                .accessibilityLabel(field.title?.loc ?? L("Name"))
                 .onDrop(of: [.text], isTargeted: Binding(
                     get: { dropTarget == index },
                     set: { dropTarget = $0 ? index : (dropTarget == index ? nil : dropTarget) }
@@ -97,7 +97,7 @@ struct TokenChip: View {
     let text: String
 
     var body: some View {
-        Text(text)
+        Text(text.loc)
             .font(.caption)
             .textSelection(.disabled)
             .lineLimit(1)
@@ -127,7 +127,7 @@ struct PatternEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if showsTitle {
-                Text(title)
+                Text(title.loc)
                     .font(.subheadline)
             }
             ZStack(alignment: .topLeading) {
@@ -144,7 +144,7 @@ struct PatternEditor: View {
                 }
 
                 if editorText.isEmpty {
-                    Text(placeholder)
+                    Text(placeholder.loc)
                         .font(.system(.body, design: .monospaced))
                         .foregroundColor(Color(nsColor: .tertiaryLabelColor))
                         .padding(.top, 8)

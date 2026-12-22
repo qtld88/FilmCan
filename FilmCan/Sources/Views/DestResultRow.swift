@@ -19,12 +19,12 @@ struct DestResultRow: View {
                     Text(UIStrings.files(result.filesTransferred))
                     if result.filesSkipped > 0 {
                         Text("•")
-                        Text("\(result.filesSkipped) already there")
+                        Text(LF("%@ already there", String(describing: result.filesSkipped)))
                             .foregroundColor(.secondary)
                     }
                     if result.filesFailedAfterCopy > 0 {
                         Text("•")
-                        Text("\(result.filesFailedAfterCopy) failed")
+                        Text(LF("%@ failed", String(describing: result.filesFailedAfterCopy)))
                             .foregroundColor(.red)
                     }
                 }
@@ -32,13 +32,13 @@ struct DestResultRow: View {
                 .foregroundColor(.secondary)
 
                 if !result.success, let reason = result.failureReason {
-                    Text(reason.displayMessage)
+                    Text(reason.displayMessage.loc)
                         .font(.caption)
                         .foregroundColor(.red)
                 }
 
                 if let mhl = result.mhlPath {
-                    Text("Checksum list: \(mhl)")
+                    Text(LF("Checksum list: %@", String(describing: mhl)))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
@@ -47,7 +47,7 @@ struct DestResultRow: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 2) {
-                Text(result.verifyMode.displayName)
+                Text(result.verifyMode.displayName.loc)
                     .font(.caption2)
                     .foregroundColor(.secondary)
                 Text(String(format: "%.1fs", result.durationSec))

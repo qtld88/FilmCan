@@ -5,7 +5,7 @@ enum CopyError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .sourceNotFound(let path): return "Source not found: \(path)"
+        case .sourceNotFound(let path): return LF("Source not found: %@", String(describing: path))
         }
     }
 }
@@ -150,7 +150,7 @@ class CustomCopierService: ObservableObject, TransferService {
             startTime: startTime,
             endTime: Date(),
             success: failedCount == 0,
-            errorMessage: failedCount > 0 ? "\(failedCount) destination(s) failed" : nil,
+            errorMessage: failedCount > 0 ? LF("%@ destination(s) failed", String(describing: failedCount)) : nil,
             warningMessage: warnings.isEmpty ? nil : warnings.joined(separator: " | "),
             filesTransferred: totalFiles,
             bytesTransferred: totalBytes,

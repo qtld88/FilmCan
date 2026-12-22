@@ -53,13 +53,13 @@ struct OptionsControlRow<Control: View>: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(title)
+                    Text(title.loc)
                         .font(FCType.itemTitle)
                         .foregroundColor(FilmCanTheme.textPrimary)
                     if let info { InfoPopoverButton(content: info) }
                 }
                 if !subtitle.isEmpty {
-                    Text(subtitle)
+                    Text(subtitle.loc)
                         .font(FCType.meta)
                         .foregroundColor(FilmCanTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -86,9 +86,9 @@ struct OptionsToggleRow: View {
         OptionsControlRow(icon: icon, title: title, subtitle: subtitle, info: info, availableWidth: availableWidth) {
             Group {
                 if isSwitch {
-                    Toggle(title, isOn: $isOn).toggleStyle(.switch)
+                    Toggle(title.loc, isOn: $isOn).toggleStyle(.switch)
                 } else {
-                    Toggle(title, isOn: $isOn).toggleStyle(.checkbox)
+                    Toggle(title.loc, isOn: $isOn).toggleStyle(.checkbox)
                 }
             }
             .labelsHidden()
@@ -106,7 +106,7 @@ struct OptionsSectionTitle: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text)
+        Text(text.loc)
             .font(FCType.metaStrong)
             .foregroundColor(FilmCanTheme.textTertiary)
             .padding(.top, 6)
@@ -129,7 +129,7 @@ struct OptionsMenuLabel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(text).lineLimit(1)
+            Text(text.loc).lineLimit(1)
             Image(systemName: "chevron.down").font(.caption)
         }
         .padding(.vertical, 6)
@@ -155,13 +155,13 @@ struct OptionsNumberField: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(title).foregroundColor(FilmCanTheme.textSecondary).frame(width: 84, alignment: .leading)
-            TextField(title, value: clamped, format: .number.grouping(.never))
+            Text(title.loc).foregroundColor(FilmCanTheme.textSecondary).frame(width: 84, alignment: .leading)
+            TextField(title.loc, value: clamped, format: .number.grouping(.never))
                 .textFieldStyle(.roundedBorder)
                 .multilineTextAlignment(.trailing)
                 .labelsHidden()
                 .frame(width: 52)
-            Stepper(title, value: clamped, in: range).labelsHidden()
+            Stepper(title.loc, value: clamped, in: range).labelsHidden()
         }
         .fixedSize()
     }

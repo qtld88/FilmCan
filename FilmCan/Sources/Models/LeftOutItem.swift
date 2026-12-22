@@ -15,31 +15,38 @@ enum LeftOutItem {
         return (items.count - links, links)
     }
 
-    private static func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+    private static func links(_ n: Int) -> String { LFPlural(n, "%lld link", "%lld links") }
 
     /// "2 unreadable items and 1 link"
     static func count(_ items: [String]) -> String {
         let n = split(items)
-        return [n.unreadable > 0 ? plural(n.unreadable, "unreadable item") : nil,
-                n.links > 0 ? plural(n.links, "link") : nil].compactMap { $0 }.joined(separator: " and ")
+        return [n.unreadable > 0 ? LFPlural(n.unreadable, "%lld unreadable item", "%lld unreadable items") : nil,
+                n.links > 0 ? links(n.links) : nil].compactMap { $0 }.joined(separator: L(" and "))
     }
 
     /// What the user reads before choosing to go on without them.
     static func question(_ items: [String]) -> String {
         let n = split(items)
-        if n.links == 0 { return "\(n.unreadable) item(s) could not be read and will be skipped:" }
-        let links = "\(plural(n.links, "link")) to another place will not be copied"
-        return n.unreadable == 0 ? links + ":"
-            : "\(plural(n.unreadable, "item")) could not be read, \(links). They will be skipped:"
+        if n.links == 0 { return LF("%@ item(s) could not be read and will be skipped:", String(describing: n.unreadable)) }
+        if n.unreadable == 0 {
+            return LFPlural(n.links, "%lld link to another place will not be copied:",
+                            "%lld links to another place will not be copied:")
+        }
+        return LFPlural(n.unreadable,
+                        "%lld item could not be read, %@ to another place will not be copied. They will be skipped:",
+                        "%lld items could not be read, %@ to another place will not be copied. They will be skipped:",
+                        links(n.links))
     }
 
     /// Said once the run went on without them.
     static func note(_ items: [String]) -> String {
         let n = split(items)
         if n.links == 0 {
-            return "\(plural(n.unreadable, "item")) could not be read and \(n.unreadable == 1 ? "was" : "were") not copied."
+            return LFPlural(n.unreadable, "%lld item could not be read and was not copied.",
+                            "%lld items could not be read and were not copied.")
         }
-        if n.unreadable == 0 { return "\(plural(n.links, "link")) \(n.links == 1 ? "was" : "were") not copied." }
-        return "\(plural(n.unreadable, "item")) could not be read and \(plural(n.links, "link")): not copied."
+        if n.unreadable == 0 { return LFPlural(n.links, "%lld link was not copied.", "%lld links were not copied.") }
+        return LFPlural(n.unreadable, "%lld item could not be read and %@: not copied.",
+                        "%lld items could not be read and %@: not copied.", links(n.links))
     }
 }

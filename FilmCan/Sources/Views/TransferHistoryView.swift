@@ -58,7 +58,7 @@ struct TransferHistoryView: View {
                                     } else {
                                         Color.clear.frame(width: 12, height: 12)
                                     }
-                                    Text(option.label)
+                                    Text(option.label.loc)
                                 }
                             }
                         }
@@ -66,7 +66,7 @@ struct TransferHistoryView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "line.3.horizontal.decrease.circle")
                                 .font(.system(size: 12, weight: .semibold))
-                            Text(statusFilter.label)
+                            Text(statusFilter.label.loc)
                                 .font(FCType.metaStrong)
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 10, weight: .semibold))
@@ -86,7 +86,7 @@ struct TransferHistoryView: View {
                                     } else {
                                         Color.clear.frame(width: 12, height: 12)
                                     }
-                                    Text(option.label)
+                                    Text(option.label.loc)
                                 }
                             }
                         }
@@ -127,7 +127,7 @@ struct TransferHistoryView: View {
                     }
 
                     if visibleHistoryIsEmpty {
-                        Text(emptyHistoryMessage)
+                        Text(emptyHistoryMessage.loc)
                             .font(FCType.meta)
                             .foregroundColor(FilmCanTheme.textSecondary)
                             .padding(.top, 24)
@@ -143,7 +143,7 @@ struct TransferHistoryView: View {
             HStack {
                 Spacer()
                 Button(action: { showClearConfirmation = true }) {
-                    Text(clearHistoryLabel)
+                    Text(clearHistoryLabel.loc)
                         .font(FCType.metaStrong)
                         .foregroundColor(canClearHistory ? FilmCanTheme.textSecondary : FilmCanTheme.textTertiary)
                         .padding(.horizontal, 10)
@@ -153,7 +153,7 @@ struct TransferHistoryView: View {
                 .background(FilmCanTheme.card)
                 .cornerRadius(8)
                 .disabled(!canClearHistory)
-                .help(clearHistoryHelp)
+                .help(clearHistoryHelp.loc)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
@@ -180,10 +180,10 @@ struct TransferHistoryView: View {
             Text(recallNotes ?? "")
         }
         .confirmationDialog("Clear history?", isPresented: $showClearConfirmation, titleVisibility: .visible) {
-            Button(clearHistoryConfirmLabel, role: .destructive) { performClearHistory() }
+            Button(clearHistoryConfirmLabel.loc, role: .destructive) { performClearHistory() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(clearHistoryWarning)
+            Text(clearHistoryWarning.loc)
         }
         .confirmationDialog(
             "Delete history entry?",
@@ -201,7 +201,7 @@ struct TransferHistoryView: View {
             }
             Button("Cancel", role: .cancel) { deleteCandidate = nil }
         } message: {
-            Text(deleteHistoryMessage)
+            Text(deleteHistoryMessage.loc)
         }
     }
     
@@ -304,7 +304,7 @@ struct TransferHistoryView: View {
         ForEach(entry.results) { result in
             let isChecking = checking.contains(verificationKey(entryId: entry.id, destination: result.destination))
             let reason = checkDisabledReason(entry: entry, result: result, isChecking: isChecking)
-            Button("Check data for \((result.destination as NSString).lastPathComponent)") {
+            Button(LF("Check data for %@", String(describing: (result.destination as NSString).lastPathComponent))) {
                 checkData(entry: entry, result: result)
             }
             .disabled(reason != nil)
@@ -401,7 +401,7 @@ struct TransferHistoryView: View {
     }
 
     private var clearHistoryWarning: String {
-        return "This will delete all history entries for the selected backup. The last run status will be cleared."
+        L("This will delete all history entries for the selected backup. The last run status will be cleared.")
     }
 
     private func performClearHistory() {
@@ -432,12 +432,12 @@ struct TransferHistoryView: View {
                     .fixedSize()
             }
             if let repaired = entry.results.compactMap(\.repairedAt).max() {
-                Text("Repaired \(historyDateLabel(repaired))")
+                Text(LF("Repaired %@", String(describing: historyDateLabel(repaired))))
                     .font(FCType.meta)
                     .foregroundColor(FilmCanTheme.textSecondary)
             }
             if !isSuccess, let error = entryErrorMessage(entry), !error.isEmpty {
-                Text(error)
+                Text(error.loc)
                     .font(FCType.meta)
                     .foregroundColor(FilmCanTheme.textSecondary)
                     .lineLimit(2)
@@ -480,7 +480,7 @@ struct TransferHistoryView: View {
     private var deleteHistoryMessage: String {
         guard let entry = deleteCandidate else { return "" }
         let date = entry.startedAt.formatted(date: .abbreviated, time: .shortened)
-        return "Delete history entry for \(displayConfigName(for: entry)) from \(date)?"
+        return LF("Delete history entry for %@ from %@?", String(describing: displayConfigName(for: entry)), String(describing: date))
     }
 
     private func deleteHistoryEntry(_ entry: TransferHistoryEntry) {
@@ -555,7 +555,7 @@ struct TransferHistoryView: View {
     }
 
     private func sourceLabelText(for sources: [String]) -> String {
-        guard let first = sources.first else { return "No source" }
+        guard let first = sources.first else { return L("No source") }
         let name = (first as NSString).lastPathComponent
         if sources.count > 1 {
             return "\(name) +\(sources.count - 1)"
@@ -565,7 +565,7 @@ struct TransferHistoryView: View {
 
     private func sourceDisplayName(_ item: SourceItem) -> String {
         let name = (item.source as NSString).lastPathComponent
-        return name.isEmpty ? "Unknown source" : name
+        return name.isEmpty ? L("Unknown source") : name
     }
 
     private func displayConfigName(for entry: TransferHistoryEntry) -> String {
@@ -619,11 +619,11 @@ struct TransferHistoryView: View {
 
     private func checkDisabledReason(entry: TransferHistoryEntry, result: TransferResultRecord,
                                      isChecking: Bool) -> String? {
-        if isChecking { return "Verification already running" }
+        if isChecking { return L("Verification already running") }
         let lists = HistoryDataCheck.lists(for: result, entry: entry)
-        if lists.isEmpty { return "No checksum list for this backup" }
+        if lists.isEmpty { return L("No checksum list for this backup") }
         if !lists.contains(where: { FileManager.default.fileExists(atPath: $0) }) {
-            return "The checksum list is no longer on the drive"
+            return L("The checksum list is no longer on the drive")
         }
         return nil
     }
@@ -653,7 +653,7 @@ struct TransferHistoryView: View {
         }
         let totalFiles = fileCounts.max() ?? 0
         let totalBytes = entry.results.map { $0.bytesTransferred }.max() ?? 0
-        let fileLabel = totalFiles == 1 ? "1 file" : "\(totalFiles) files"
+        let fileLabel = LFPlural(totalFiles, "%lld file", "%lld files")
         let bytesLabel = FilmCanFormatters.bytes(totalBytes, style: .decimal)
         return "\(fileLabel) · \(bytesLabel)"
     }
@@ -666,7 +666,7 @@ struct TransferHistoryView: View {
             return ((r.destination as NSString).lastPathComponent, path)
         }
         ForEach(Array(reports.enumerated()), id: \.offset) { _, report in
-            Button(reports.count == 1 ? "Open report" : "Open report — \(report.name)") {
+            Button(reports.count == 1 ? L("Open report") : LF("Open report — %@", String(describing: report.name))) {
                 NSWorkspace.shared.open(URL(fileURLWithPath: report.path))
             }
         }
@@ -676,12 +676,12 @@ struct TransferHistoryView: View {
 
     private func historyDateLabel(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.dateFormat = "dd/MM/yy HH:mm"
+        formatter.dateFormat = localizedDateFormat(english: "dd/MM/yy HH:mm", chinese: "yyyy/MM/dd HH:mm")
         return formatter.string(from: date)
     }
 
     private func historySticker(text: String) -> some View {
-        Text(text)
+        Text(text.loc)
             .font(FCType.metaStrong)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -822,11 +822,11 @@ struct TransferHistoryView: View {
         var label: String {
             switch self {
             case .all:
-                return "All"
+                return L("All")
             case .success:
-                return "Success"
+                return L("Success")
             case .failed:
-                return "Failed"
+                return L("Failed")
             }
         }
     }
@@ -841,11 +841,11 @@ struct TransferHistoryView: View {
         var label: String {
             switch self {
             case .mostRecent:
-                return "Most recent"
+                return L("Most recent")
             case .leastRecent:
-                return "Least recent"
+                return L("Least recent")
             case .alphabetical:
-                return "Alphabetical"
+                return L("Alphabetical")
             }
         }
     }
@@ -860,12 +860,12 @@ struct TransferHistoryView: View {
                     .font(FCType.cardTitle)
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(alert.lines, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
-                    Text("Checked: \((alert.checked as NSString).lastPathComponent)")
+                    Text(LF("Checked: %@", String(describing: (alert.checked as NSString).lastPathComponent)))
                     if !alert.notChecked.isEmpty {
-                        Text("Not checked: \(alert.notChecked.map { ($0 as NSString).lastPathComponent }.joined(separator: ", "))")
+                        Text(LF("Not checked: %@", String(describing: alert.notChecked.map { ($0 as NSString).lastPathComponent }.joined(separator: listSeparator))))
                             .foregroundColor(.secondary)
                     }
-                    Text("Based on last run: \(formatDate(alert.runDate))")
+                    Text(LF("Based on last run: %@", String(describing: formatDate(alert.runDate))))
                         .foregroundColor(.secondary)
                 }
                 HStack {
@@ -889,7 +889,7 @@ struct TransferHistoryView: View {
     private func resumeBackup(for entry: TransferHistoryEntry) {
         guard let configId = entry.configId,
               let config = appState.storage.configurations.first(where: { $0.id == configId }) else {
-            resumeError = "This backup no longer exists."
+            resumeError = L("This backup no longer exists.")
             return
         }
         appState.selectConfig(config)

@@ -61,7 +61,7 @@ private struct FolderTreeRow: View {
         HStack(spacing: 6) {
             Image(systemName: icon).font(.system(size: 10)).frame(width: 14)
             if isEditing, let editing {
-                TextField(line.mediaKind.map { "\($0.displayName) folder name" } ?? "Folder name", text: $text)
+                TextField(line.mediaKind.map { LF("%@ folder name", String(describing: $0.displayName)) } ?? L("Folder name"), text: $text)
                     .font(mono)
                     .textFieldStyle(.plain)
                     .focused($focused)

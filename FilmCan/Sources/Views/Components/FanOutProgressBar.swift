@@ -50,7 +50,7 @@ struct FanOutProgressBar: View {
         .frame(height: 12)
         .accessibilityElement()
         .accessibilityLabel("Backup progress")
-        .accessibilityValue("\(Int(safeCopy * 100)) percent copied, \(Int(safeVerify * 100)) percent verified")
+        .accessibilityValue(LF("%@ percent copied, %@ percent verified", String(describing: Int(safeCopy * 100)), String(describing: Int(safeVerify * 100))))
     }
 }
 

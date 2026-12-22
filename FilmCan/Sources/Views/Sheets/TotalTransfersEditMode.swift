@@ -47,7 +47,7 @@ struct TotalTransfersEditMode: View {
                     HStack {
                         Picker("Verify", selection: $item.verifyMode) {
                             ForEach(VerifyMode.allCases) { mode in
-                                Text(mode.displayName).tag(mode)
+                                Text(mode.displayName.loc).tag(mode)
                             }
                         }
                         .pickerStyle(.segmented)

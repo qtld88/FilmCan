@@ -24,10 +24,10 @@ struct NetflixValidationSheet: View {
                 ForEach(Array(info.issues.enumerated()), id: \.offset) { _, issue in
                     switch issue {
                     case .prohibitedChars(let name, let chars):
-                        Text("• “\(name)” contains prohibited characters: \(chars)")
+                        Text(LF("• “%@” contains prohibited characters: %@", String(describing: name), String(describing: chars)))
                             .font(.callout)
                     case .duplicateRoll(let name):
-                        Text("• Duplicate roll name: “\(name)”")
+                        Text(LF("• Duplicate roll name: “%@”", String(describing: name)))
                             .font(.callout)
                     }
                 }

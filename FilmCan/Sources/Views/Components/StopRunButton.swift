@@ -15,13 +15,13 @@ struct StopRunButton: View {
     @State private var isArmed = false
 
     private var title: String {
-        if isStopping { return "Stopping\u{2026}" }
-        return severalDestinations ? "Stop Backups" : "Stop Backup"
+        if isStopping { return L("Stopping\u{2026}") }
+        return severalDestinations ? L("Stop Backups") : L("Stop Backup")
     }
 
     private var subtitle: String {
-        guard isStopping else { return "Backup in progress" }
-        guard pendingVerifyFiles > 0 else { return "Finishing properly" }
+        guard isStopping else { return L("Backup in progress") }
+        guard pendingVerifyFiles > 0 else { return L("Finishing properly") }
         return DestinationListView.stoppingMessage(pendingVerifyFiles: pendingVerifyFiles, destinationCount: 1)
     }
 

@@ -156,7 +156,7 @@ actor ASCMHLWriter: MHLWriting {
                     if markerCreated { CardHistoryMarker.remove(ascmhlDir: ascmhlDir) }
                     markerCreated = false
                     cardHistoryProblem = CardHistoryProblem(
-                        reason: "its hash lists could not be written (\(error.localizedDescription))",
+                        reason: LF("its hash lists could not be written (%@)", String(describing: error.localizedDescription)),
                         alreadyContinued: false)
                     moveToOwnSequence()
                 }
@@ -216,12 +216,11 @@ actor ASCMHLWriter: MHLWriting {
         }
         let list = CardHistory.shortList
         if !disagree.isEmpty {
-            return ("it records another checksum than FilmCan read from the card for "
-                + "\(disagree.count) file(s): \(list(disagree)). The card's files changed "
-                + "since that history was written; FilmCan's copy matches the card as it is now", true)
+            return (LF("it records another checksum than FilmCan read from the card for %@ file(s): %@. The card's files changed since that history was written; FilmCan's copy matches the card as it is now",
+                       String(describing: disagree.count), list(disagree)), true)
         }
         if !missing.isEmpty {
-            return ("\(missing.count) file(s) it lists were not backed up with a checksum here: \(list(missing))", false)
+            return (LF("%@ file(s) it lists were not backed up with a checksum here: %@", String(describing: missing.count), list(missing)), false)
         }
         return nil
     }

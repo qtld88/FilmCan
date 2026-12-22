@@ -20,12 +20,12 @@ struct DuplicatePromptSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(UIStrings.DuplicatePrompt.title)
+            Text(UIStrings.DuplicatePrompt.title.loc)
                 .font(FilmCanFont.title(18))
                 .foregroundColor(FilmCanTheme.textPrimary)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(UIStrings.DuplicatePrompt.sourceLabel)
+                Text(UIStrings.DuplicatePrompt.sourceLabel.loc)
                     .font(FCType.bodyStrong)
                     .foregroundColor(FilmCanTheme.textSecondary)
                 Text(prompt.sourceName)
@@ -38,7 +38,7 @@ struct DuplicatePromptSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(UIStrings.DuplicatePrompt.destinationLabel)
+                Text(UIStrings.DuplicatePrompt.destinationLabel.loc)
                     .font(FCType.bodyStrong)
                     .foregroundColor(FilmCanTheme.textSecondary)
                 Text(prompt.destinationName)

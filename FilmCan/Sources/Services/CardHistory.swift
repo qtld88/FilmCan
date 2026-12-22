@@ -66,31 +66,31 @@ struct CardHistory: Equatable, Sendable {
     static func load(sourceRoot: URL, limits: Limits = .standard) -> Load {
         let dir = folder(sourceRoot: sourceRoot)
         guard let dirKind = kind(dir) else { return .none }
-        if dirKind == S_IFLNK { return .refused("its ascmhl folder is a link") }
+        if dirKind == S_IFLNK { return .refused(L("its ascmhl folder is a link")) }
         guard dirKind == S_IFDIR else { return .none }
         // Every read goes through this descriptor: a file swapped for a link after
         // the checks is never followed.
         let dirFD = open(dir.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard dirFD >= 0 else { return .refused("its ascmhl folder cannot be opened") }
+        guard dirFD >= 0 else { return .refused(L("its ascmhl folder cannot be opened")) }
         defer { close(dirFD) }
         let chainData: Data
         switch readPlain(chainFileName, in: dirFD, max: limits.chainBytes) {
         case .missing:
             return generationNames(sourceRoot: sourceRoot).isEmpty
-                ? .none : .refused("it has hash lists but no \(chainFileName)")
-        case .notPlain: return .refused("its \(chainFileName) is not a plain file")
-        case .unreadable: return .refused("its \(chainFileName) cannot be read")
+                ? .none : .refused(LF("it has hash lists but no %@", String(describing: chainFileName)))
+        case .notPlain: return .refused(LF("its %@ is not a plain file", String(describing: chainFileName)))
+        case .unreadable: return .refused(LF("its %@ cannot be read", String(describing: chainFileName)))
         case .data(let data): chainData = data
         }
         guard let refs = ASCMHLChain.parse(data: chainData, strict: true) else {
-            return .refused("its \(chainFileName) cannot be read")
+            return .refused(LF("its %@ cannot be read", String(describing: chainFileName)))
         }
         guard !refs.isEmpty else { return .none }
         guard refs.allSatisfy({ sequenceRange.contains($0.seq) }) else {
-            return .refused("a generation number is out of range")
+            return .refused(L("a generation number is out of range"))
         }
         guard refs.map(\.seq) == Array(1...refs.count) else {
-            return .refused("its generations are not numbered 1 to \(refs.count)")
+            return .refused(LF("its generations are not numbered 1 to %@", String(describing: refs.count)))
         }
 
         var generations: [Generation] = []
@@ -99,25 +99,25 @@ struct CardHistory: Equatable, Sendable {
         var total = 0
         for ref in refs {
             guard isPlainGenerationName(ref.path), sequence(inName: ref.path) == ref.seq else {
-                return .refused("generation \(ref.seq) is not a hash list file inside ascmhl")
+                return .refused(LF("generation %@ is not a hash list file inside ascmhl", String(describing: ref.seq)))
             }
             let data: Data
             switch readPlain(ref.path, in: dirFD, max: limits.generationBytes) {
-            case .missing, .notPlain: return .refused("generation \(ref.seq) is missing or is not a plain file")
-            case .unreadable: return .refused("generation \(ref.seq) cannot be read or is too large")
+            case .missing, .notPlain: return .refused(LF("generation %@ is missing or is not a plain file", String(describing: ref.seq)))
+            case .unreadable: return .refused(LF("generation %@ cannot be read or is too large", String(describing: ref.seq)))
             case .data(let d): data = d
             }
             total += data.count
-            guard total <= limits.totalBytes else { return .refused("the history is too large") }
+            guard total <= limits.totalBytes else { return .refused(L("the history is too large")) }
             guard C4Hash.id(of: data) == ref.c4 else {
-                return .refused("generation \(ref.seq) does not match the C4 its chain records")
+                return .refused(LF("generation %@ does not match the C4 its chain records", String(describing: ref.seq)))
             }
             guard let entries = try? ASCMHLReader.read(data: data) else {
-                return .refused("generation \(ref.seq) cannot be read")
+                return .refused(LF("generation %@ cannot be read", String(describing: ref.seq)))
             }
             for e in entries {
                 guard isSafeRelativePath(e.relPath) else {
-                    return .refused("generation \(ref.seq) lists a path outside the card")
+                    return .refused(LF("generation %@ lists a path outside the card", String(describing: ref.seq)))
                 }
                 listed.insert(e.relPath)
                 if e.algorithm == MHLEntry.xxh128 { xxh128[e.relPath] = e.hash }
@@ -187,7 +187,7 @@ struct CardHistory: Equatable, Sendable {
 
     /// Up to five paths, for a message.
     static func shortList(_ paths: [String]) -> String {
-        paths.prefix(5).joined(separator: ", ") + (paths.count > 5 ? ", …" : "")
+        paths.prefix(5).joined(separator: listSeparator) + (paths.count > 5 ? ", …" : "")
     }
 }
 
@@ -367,15 +367,15 @@ enum RefusedCardHistory {
     }
 
     static func notKeptNote(root: String, error: Swift.Error) -> String {
-        "\((root as NSString).lastPathComponent): the card's ascmhl folder could not be kept at this "
-            + "destination (\(error.localizedDescription)). It is still on the card."
+        LF("%@: the card's ascmhl folder could not be kept at this destination (%@). It is still on the card.",
+           (root as NSString).lastPathComponent, error.localizedDescription)
     }
 
     static func note(root: String, kept: URL, rollFolder: URL) -> String {
         let rel = kept.path.hasPrefix(rollFolder.path + "/")
             ? String(kept.path.dropFirst(rollFolder.path.count + 1)) : kept.path
-        return "\((root as NSString).lastPathComponent): the card's ascmhl folder was kept as it is in "
-            + "\(rollFolder.lastPathComponent)/\(rel) (not part of the roll's hash list)."
+        return LF("%@: the card's ascmhl folder was kept as it is in %@ (not part of the roll's hash list).",
+                  (root as NSString).lastPathComponent, "\(rollFolder.lastPathComponent)/\(rel)")
     }
 }
 
@@ -387,9 +387,8 @@ struct CardHistoryRefusal: Error, Equatable { let reason: String }
 enum CardHistoryPlanner {
     /// What the operator reads when a root's own history is not continued.
     static func note(root: String, reason: String) -> String {
-        "\((root as NSString).lastPathComponent): the card's own ASC MHL history (its ascmhl folder) "
-            + "was not continued: \(reason). Its media was backed up and verified as usual; "
-            + "the destination's history starts with FilmCan's own hash list."
+        LF("%@: the card's own ASC MHL history (its ascmhl folder) was not continued: %@. Its media was backed up and verified as usual; the destination's history starts with FilmCan's own hash list.",
+           (root as NSString).lastPathComponent, reason)
     }
 
     /// Whether one destination roll can continue a card's history, checked before any
@@ -402,27 +401,26 @@ enum CardHistoryPlanner {
     ) -> Result<CardHistoryImport, CardHistoryRefusal> {
         func refuse(_ s: String) -> Result<CardHistoryImport, CardHistoryRefusal> { .failure(.init(reason: s)) }
         let list = CardHistory.shortList
-        guard style == .ascMHL else { return refuse("this backup writes the simple hidden hash list, not ASC MHL") }
+        guard style == .ascMHL else { return refuse(L("this backup writes the simple hidden hash list, not ASC MHL")) }
         guard isOneToOne else {
-            return refuse("the folder layout does not keep the card's folders as they are under the roll folder "
-                          + "(\"Copy folder contents\")")
+            return refuse(L("the folder layout does not keep the card's folders as they are under the roll folder (\"Copy folder contents\")"))
         }
         guard history.uncheckablePaths.isEmpty else {
-            return refuse("it records no xxh128 checksum, only another type FilmCan does not compute, for "
-                          + "\(history.uncheckablePaths.count) file(s): \(list(history.uncheckablePaths))")
+            return refuse(LF("it records no xxh128 checksum, only another type FilmCan does not compute, for %@ file(s): %@",
+                             String(describing: history.uncheckablePaths.count), list(history.uncheckablePaths)))
         }
         let absent = history.listedPaths.subtracting(plannedRelPaths).sorted()
         guard absent.isEmpty else {
-            return refuse("\(absent.count) file(s) it lists are not part of this backup (left out or no longer "
-                          + "on the card): \(list(absent))")
+            return refuse(LF("%@ file(s) it lists are not part of this backup (left out or no longer on the card): %@",
+                             String(describing: absent.count), list(absent)))
         }
         let existing: [ASCMHLChain.Ref]
         do { existing = try ASCMHLChain.readStrict(ascmhlDir: ascmhlDir) } catch {
-            return refuse("the destination's own hash list chain cannot be read")
+            return refuse(L("the destination's own hash list chain cannot be read"))
         }
         if !existing.isEmpty {
             guard Set(history.refs).isSubset(of: Set(existing)) else {
-                return refuse("the destination roll already has its own ASC MHL history")
+                return refuse(L("the destination roll already has its own ASC MHL history"))
             }
             return .success(CardHistoryImport(history: history, alreadyImported: true))
         }
@@ -434,7 +432,7 @@ enum CardHistoryPlanner {
             let name = file.url.lastPathComponent
             if superseded.contains(name) { continue }
             if let c4 = cardC4[name], let data = try? Data(contentsOf: file.url), C4Hash.id(of: data) == c4 { continue }
-            return refuse("the destination's ascmhl folder already holds other hash lists")
+            return refuse(L("the destination's ascmhl folder already holds other hash lists"))
         }
         return .success(CardHistoryImport(history: history, alreadyImported: false))
     }
@@ -443,8 +441,7 @@ enum CardHistoryPlanner {
     /// card's generations stay in the destination's chain: say so.
     static func note(root: String, problem: CardHistoryProblem) -> String {
         guard problem.alreadyContinued else { return note(root: root, reason: problem.reason) }
-        return "\((root as NSString).lastPathComponent): the card's own ASC MHL history was already continued "
-            + "at this destination by an earlier backup, but this backup does not agree with it: \(problem.reason). "
-            + "Its media was backed up and verified as usual; this backup's hash list follows the earlier ones."
+        return LF("%@: the card's own ASC MHL history was already continued at this destination by an earlier backup, but this backup does not agree with it: %@. Its media was backed up and verified as usual; this backup's hash list follows the earlier ones.",
+                  (root as NSString).lastPathComponent, problem.reason)
     }
 }

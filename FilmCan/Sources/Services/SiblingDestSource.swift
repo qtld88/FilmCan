@@ -12,11 +12,11 @@ actor SiblingDestSource {
 
         var errorDescription: String? {
             switch self {
-            case .noSiblingFound(let s): return "No verified sibling found for: \(s)"
-            case .siblingVerifyFailed(let s): return "Sibling verification failed: \(s)"
-            case .readFailed(let s): return "Read from sibling failed: \(s)"
+            case .noSiblingFound(let s): return LF("No verified sibling found for: %@", String(describing: s))
+            case .siblingVerifyFailed(let s): return LF("Sibling verification failed: %@", String(describing: s))
+            case .readFailed(let s): return LF("Read from sibling failed: %@", String(describing: s))
             case .hashMismatch(let f, let e, let a):
-                return "Checksum mismatch on \(f): expected \(e), actual \(a)"
+                return LF("Checksum mismatch on %@: expected %@, actual %@", String(describing: f), String(describing: e), String(describing: a))
             }
         }
     }
@@ -32,7 +32,7 @@ actor SiblingDestSource {
             fcntl(handle.fileDescriptor, F_NOCACHE, 1)
 
             guard let hasher = XXH128StreamingHasher() else {
-                throw Error.readFailed("XXH128 unavailable")
+                throw Error.readFailed(L("XXH128 unavailable"))
             }
             // Drain the autorelease pool per chunk: FileHandle.read returns
             // autoreleased Data that would otherwise accumulate for the whole file
@@ -88,7 +88,7 @@ actor SiblingDestSource {
 
         guard let hasher = XXH128StreamingHasher() else {
             try? fm.removeItem(at: tempURL)
-            throw Error.readFailed("XXH128 unavailable")
+            throw Error.readFailed(L("XXH128 unavailable"))
         }
         // Per-chunk autorelease drain (see findVerifiedSibling): repairing a
         // multi-hundred-GB clip would otherwise grow resident memory by the full
@@ -123,7 +123,7 @@ actor SiblingDestSource {
         }
         guard renamed == 0 else {
             try? fm.removeItem(at: tempURL)
-            throw Error.readFailed("rename(2) failed for \(destURL.path) (errno=\(errno))")
+            throw Error.readFailed(LF("rename(2) failed for %@ (errno=%@)", String(describing: destURL.path), String(describing: errno)))
         }
 
         // The streamed hash only proves the bytes we handed to the drive. Read the
@@ -144,7 +144,7 @@ actor SiblingDestSource {
             let handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
             defer { try? handle.close() }
             fcntl(handle.fileDescriptor, F_NOCACHE, 1)
-            guard let hasher = XXH128StreamingHasher() else { throw Error.readFailed("XXH128 unavailable") }
+            guard let hasher = XXH128StreamingHasher() else { throw Error.readFailed(L("XXH128 unavailable")) }
             while try autoreleasepool(invoking: {
                 guard let data = try handle.read(upToCount: chunkSize), !data.isEmpty else { return false }
                 hasher.update(data: data)
@@ -153,7 +153,7 @@ actor SiblingDestSource {
             actual = hasher.finalize().hexString
         } catch {
             try? fm.removeItem(atPath: path)
-            throw Error.readFailed("Read-back of \(fileName) failed: \(error.localizedDescription)")
+            throw Error.readFailed(LF("Read-back of %@ failed: %@", String(describing: fileName), String(describing: error.localizedDescription)))
         }
         guard actual.lowercased() == expectedHash.lowercased() else {
             try? fm.removeItem(atPath: path)

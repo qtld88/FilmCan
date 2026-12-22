@@ -12,12 +12,12 @@ struct OrganizationPreset: Codable, Identifiable, Equatable {
 
         var displayName: String {
             switch self {
-            case .skip: return "Skip"
-            case .overwrite: return "Overwrite"
-            case .increment: return "Add counter"
+            case .skip: return L("Skip")
+            case .overwrite: return L("Overwrite")
+            case .increment: return L("Add counter")
             // An earlier choice that always asked, exactly like `ask`: still readable in
             // saved movies, no longer offered.
-            case .verify, .ask: return "Ask each time"
+            case .verify, .ask: return L("Ask each time")
             }
         }
 

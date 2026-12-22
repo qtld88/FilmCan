@@ -16,7 +16,7 @@ struct InterruptedRunJournal {
     }
 
     static let interruptedMessage =
-        "FilmCan quit before this backup finished. Run it again: files already copied are checked and kept."
+        L("FilmCan quit before this backup finished. Run it again: files already copied are checked and kept.")
 
     let directory: URL
 

@@ -99,7 +99,7 @@ final class VolumesInUse: ObservableObject, @unchecked Sendable {
 /// Refuses Finder (and any other app's) unmount of a volume a copy is using.
 /// Finder's Force Eject is not covered.
 enum FinderEjectGuard {
-    static let busyMessage = "FilmCan is copying to or from this drive. Stop the copy first."
+    static let busyMessage = L("FilmCan is copying to or from this drive. Stop the copy first.")
 
     private static var session: DASession?
     private static let queue = DispatchQueue(label: "com.filmcan.app.eject-guard")
@@ -158,13 +158,13 @@ enum VolumeEjectFlow {
     }
 
     static func unsealedMessage(_ unsealed: [String], listed: Int) -> (title: String, text: String) {
-        let names = unsealed.map { "“\(($0 as NSString).lastPathComponent)”" }.joined(separator: ", ")
+        let names = unsealed.map { "“\(($0 as NSString).lastPathComponent)”" }.joined(separator: listSeparator)
         guard listed > 1 else {
-            return ("This card isn't backed up and verified",
-                    "FilmCan hasn't verified a complete backup of \(names), or its contents changed since the last backup. Eject anyway?")
+            return (L("This card isn't backed up and verified"),
+                    LF("FilmCan hasn't verified a complete backup of %@, or its contents changed since the last backup. Eject anyway?", String(describing: names)))
         }
-        return ("Not everything on this drive is backed up and verified",
-                "FilmCan hasn't verified a complete backup of \(names), or the contents changed since the last backup. Eject anyway?")
+        return (L("Not everything on this drive is backed up and verified"),
+                LF("FilmCan hasn't verified a complete backup of %@, or the contents changed since the last backup. Eject anyway?", String(describing: names)))
     }
 
     /// A sheet, not a modal loop: the copies that run meanwhile keep going.
@@ -174,7 +174,7 @@ enum VolumeEjectFlow {
         alert.messageText = title
         alert.informativeText = text
         alert.addButton(withTitle: button)
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: L("Cancel"))
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? MainWindowTarget.frontmost else {
             return alert.runModal() == .alertFirstButtonReturn
         }
@@ -185,7 +185,7 @@ enum VolumeEjectFlow {
     /// each of them on it must be backed up.
     static func eject(path: String, cards: [String] = []) async -> Outcome {
         guard let root = VolumesInUse.volumeRoot(for: path) else {
-            return .failed("This isn't on an ejectable volume.")
+            return .failed(L("This isn't on an ejectable volume."))
         }
         let others = await Task.detached { DriveEjector.volumesOnSameDisk(as: root) }.value.filter { $0 != root }
         let roots = [root] + others
@@ -196,13 +196,13 @@ enum VolumeEjectFlow {
         let unsealed = await unsealedCards(among: onDisk, on: roots)
         if !unsealed.isEmpty {
             let message = unsealedMessage(unsealed, listed: onDisk.count)
-            guard await confirm(message.title, message.text, button: "Eject Anyway") else { return .cancelled }
+            guard await confirm(message.title, message.text, button: L("Eject Anyway")) else { return .cancelled }
         }
         if !others.isEmpty {
-            let names = others.map { "“\(($0 as NSString).lastPathComponent)”" }.joined(separator: ", ")
-            guard await confirm("Eject the whole disk?",
-                                "“\((root as NSString).lastPathComponent)” shares its disk with \(names). They are ejected together.",
-                                button: "Eject All") else { return .cancelled }
+            let names = others.map { "“\(($0 as NSString).lastPathComponent)”" }.joined(separator: listSeparator)
+            guard await confirm(L("Eject the whole disk?"),
+                                LF("“%@” shares its disk with %@. They are ejected together.", String(describing: (root as NSString).lastPathComponent), String(describing: names)),
+                                button: L("Eject All")) else { return .cancelled }
         }
         // A copy may have started while a question was on screen.
         if roots.contains(where: VolumesInUse.shared.isBusy(path:)) {
@@ -213,7 +213,7 @@ enum VolumeEjectFlow {
             return .ejected
         case .failure(let error):
             DebugLog.warn("Eject failed for \(root): \(error)")
-            return .failed(error.errorDescription ?? "The drive couldn't be ejected.")
+            return .failed(error.errorDescription ?? L("The drive couldn't be ejected."))
         }
     }
 }

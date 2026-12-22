@@ -96,7 +96,7 @@ extension BackupReportWriter {
     private static func rows(_ report: BackupReport) -> [ExportFile] {
         report.rolls.flatMap { roll in
             roll.clips.map { clip in
-                ExportFile(roll: roll.name, path: clip.relPath, size: clip.size, status: clip.status?.text,
+                ExportFile(roll: roll.name, path: clip.relPath, size: clip.size, status: clip.status?.exportText,
                            xxh128: clip.checksumAlgorithm == "xxh128" ? clip.checksum : nil,
                            destination: report.destinationPath, note: clip.note,
                            camera: clip.camera.map(Camera.init))

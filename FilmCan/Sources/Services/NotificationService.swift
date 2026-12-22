@@ -115,13 +115,13 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         )
         if result.success {
             notify(
-                title: "Backup Complete",
-                body: "\(result.configurationName): \(UIStrings.files(summary.filesTransferred)) transferred"
+                title: L("Backup Complete"),
+                body: LF("%@: %@ transferred", result.configurationName, UIStrings.files(summary.filesTransferred))
             )
         } else {
             notify(
-                title: "Backup Failed",
-                body: "\(result.configurationName): \(result.errorMessage ?? "Unknown error")"
+                title: L("Backup Failed"),
+                body: LF("%@: %@", result.configurationName, result.errorMessage ?? L("Unknown error"))
             )
         }
     }

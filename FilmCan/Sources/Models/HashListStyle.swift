@@ -12,22 +12,22 @@ enum HashListStyle: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .ascMHL: return "ASC MHL (Netflix-ready)"
-        case .simpleHidden: return "Simple (hidden)"
+        case .ascMHL: return L("ASC MHL (Netflix-ready)")
+        case .simpleHidden: return L("Simple (hidden)")
         }
     }
 
     var shortName: String {
         switch self {
         case .ascMHL: return "ASC MHL"
-        case .simpleHidden: return "Simple"
+        case .simpleHidden: return L("Simple")
         }
     }
 
     var description: String {
         switch self {
-        case .ascMHL: return "Visible ascmhl/ folder + chain of custody"
-        case .simpleHidden: return "Hidden .filmcan checksum list, no chain"
+        case .ascMHL: return L("Visible ascmhl/ folder + chain of custody")
+        case .simpleHidden: return L("Hidden .filmcan checksum list, no chain")
         }
     }
 }

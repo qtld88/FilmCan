@@ -23,7 +23,7 @@ extension BackupEditorView {
         guard !isPreparingRun else { return }
         // A repair writes to the drives too, and a run cleans up the files it leaves behind.
         guard transferViewModel.repairsRunning == 0 else {
-            viewModel.validationMessage = "A repair is still running. Run the backup once it is done."
+            viewModel.validationMessage = L("A repair is still running. Run the backup once it is done.")
             viewModel.showValidationError = true
             return
         }
@@ -151,15 +151,9 @@ extension BackupEditorView {
                 .filter { ($0 as NSString).lastPathComponent == base }
                 .sorted()
                 .compactMap { map[$0] }
-            return "• \(base) → " + assigned.joined(separator: ", ")
+            return "• \(base) → " + assigned.joined(separator: listSeparator)
         }
-        return """
-        Several sources share the same name. To keep each card separate — its own folder and checksum manifest — they'll be saved as:
-
-        \(lines.joined(separator: "\n"))
-
-        Continue, or cancel to rename them yourself.
-        """
+        return LF("Several sources share the same name. To keep each card separate — its own folder and checksum manifest — they'll be saved as:\n\n%@\n\nContinue, or cancel to rename them yourself.", lines.joined(separator: "\n"))
     }
 
     func presentAddSourcePanel() {
@@ -244,18 +238,12 @@ extension BackupEditorView {
             // caches not usable right now. A real backup needs real bytes.
             if dest.available >= dest.needed && dest.available > dest.writableNow {
                 let finderStr = FilmCanFormatters.bytes(dest.available, style: .file)
-                return """
-                \(name) shows \(finderStr) free, but only \(writableStr) is usable right now.
-
-                The rest is held by local snapshots, caches, or files macOS hasn't released. Finder can "copy" same-disk files instantly by sharing data (a clone), but a backup must write real, independent bytes — so it needs real free space.
-
-                The backup may fail partway. To free space: empty the Trash, run Disk Utility → First Aid, or `tmutil thinlocalsnapshots / 0 4` — or back up to another drive.
-                """
+                return LF("%@ shows %@ free, but only %@ is usable right now.\n\nThe rest is held by local snapshots, caches, or files macOS hasn't released. Finder can \"copy\" same-disk files instantly by sharing data (a clone), but a backup must write real, independent bytes — so it needs real free space.\n\nThe backup may fail partway. To free space: empty the Trash, run Disk Utility → First Aid, or `tmutil thinlocalsnapshots / 0 4` — or back up to another drive.", String(describing: name), String(describing: finderStr), String(describing: writableStr))
             }
-            return "Not enough space on \(name).\n\nNeeded: \(neededStr)\nUsable now: \(writableStr)\n\nThe backup may fail or be incomplete."
+            return LF("Not enough space on %@.\n\nNeeded: %@\nUsable now: %@\n\nThe backup may fail or be incomplete.", String(describing: name), String(describing: neededStr), String(describing: writableStr))
         } else {
-            let names = driveNames.joined(separator: ", ")
-            return "Some destinations may not have enough usable space right now: \(names).\n\nFinder may show more free space than is immediately usable (local snapshots/caches). The backup may fail or be incomplete on these drives."
+            let names = driveNames.joined(separator: listSeparator)
+            return LF("Some destinations may not have enough usable space right now: %@.\n\nFinder may show more free space than is immediately usable (local snapshots/caches). The backup may fail or be incomplete on these drives.", String(describing: names))
         }
     }
 }

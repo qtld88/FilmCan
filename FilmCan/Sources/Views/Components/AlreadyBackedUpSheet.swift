@@ -62,7 +62,7 @@ struct AlreadyBackedUpSheet: View {
             let folder = (path as NSString).lastPathComponent
             let shared = drives.filter { $0 == drive }.count > 1
             return shared && folder != drive ? "\(drive)/\(folder)" : drive
-        }.joined(separator: ", ")
+        }.joined(separator: listSeparator)
     }
 
     var body: some View {
@@ -75,7 +75,10 @@ struct AlreadyBackedUpSheet: View {
                     .font(.headline)
             }
 
-            Text("All \(info.fileCount) file\(info.fileCount == 1 ? "" : "s") are already present at \(destNames). Nothing was copied.")
+            Text(LFPlural(info.fileCount,
+                          "All %lld file are already present at %@. Nothing was copied.",
+                          "All %lld files are already present at %@. Nothing was copied.",
+                          String(describing: destNames)))
                 .font(.callout)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -93,7 +96,7 @@ struct AlreadyBackedUpSheet: View {
                     Image(systemName: ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                         .foregroundColor(ok ? FilmCanTheme.brandGreen : FilmCanTheme.brandRed)
                     if ok {
-                        Text("Verified \(r.total) file\(r.total == 1 ? "" : "s") — all match.")
+                        Text(LFPlural(r.total, "Verified %lld file — all match.", "Verified %lld files — all match."))
                     } else if r.total == 0, r.otherAlgorithm + r.unread > 0 {
                         Text("Nothing could be checked.")
                             .foregroundColor(FilmCanTheme.brandRed)
@@ -101,24 +104,26 @@ struct AlreadyBackedUpSheet: View {
                         Text("No checksum list found for this backup — nothing could be checked.")
                             .foregroundColor(FilmCanTheme.brandRed)
                     } else {
-                        Text("\(r.total) checked · \(r.missing) missing · \(r.mismatched) mismatched.")
+                        Text(LF("%@ checked · %@ missing · %@ mismatched.", String(describing: r.total), String(describing: r.missing), String(describing: r.mismatched)))
                             .foregroundColor(FilmCanTheme.brandRed)
                     }
                 }
                 .font(.callout)
                 if r.unread > 0 {
-                    Text("\(UIStrings.files(r.unread)) could not be read, so not checked. Is \(destNames) still connected?")
+                    Text(LF("%@ could not be read, so not checked. Is %@ still connected?", UIStrings.files(r.unread), String(describing: destNames)))
                         .font(.callout)
                         .foregroundColor(FilmCanTheme.brandRed)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if r.otherAlgorithm > 0 {
-                    Text("\(UIStrings.files(r.otherAlgorithm)) not checked: another tool listed \(r.otherAlgorithm == 1 ? "it" : "them") with a checksum type FilmCan does not compute.")
+                    Text(LFPlural(r.otherAlgorithm,
+                                  "%lld file not checked: another tool listed it with a checksum type FilmCan does not compute.",
+                                  "%lld files not checked: another tool listed them with a checksum type FilmCan does not compute."))
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if r.total > 0, !r.unchecked.isEmpty {
-                    Text("Not checked, no checksum list: \(r.unchecked.joined(separator: ", ")).")
+                    Text(LF("Not checked, no checksum list: %@.", r.unchecked.joined(separator: listSeparator)))
                         .font(.callout)
                         .foregroundColor(FilmCanTheme.brandRed)
                         .fixedSize(horizontal: false, vertical: true)
@@ -136,7 +141,7 @@ struct AlreadyBackedUpSheet: View {
                     if verifying {
                         HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Verifying…") }
                     } else {
-                        Text(result == nil ? "Verify data" : "Verify again")
+                        Text(result == nil ? L("Verify data") : L("Verify again"))
                     }
                 }
                 .disabled(verifying)

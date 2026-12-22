@@ -93,10 +93,10 @@ enum ReportRecreation {
 
     // MARK: - The report (pure)
 
-    static let noteNotListed = "Not in the checksum list"
-    static let noteSizeChanged = "Size changed since the backup"
-    static let noteMismatch = "Does not match the checksum list"
-    static let noteUnread = "Could not be read"
+    static let noteNotListed = L("Not in the checksum list")
+    static let noteSizeChanged = L("Size changed since the backup")
+    static let noteMismatch = L("Does not match the checksum list")
+    static let noteUnread = L("Could not be read")
 
     /// `rechecked`: for a re-check, the checksum read back from each file (relative
     /// path → checksum, nil when the file could not be read). Nil: no re-check.

@@ -71,13 +71,13 @@ struct NewMovieChoice: View {
             action()
             onDone()
         } label: {
-            Label(title, systemImage: icon)
+            Label(title.loc, systemImage: icon)
                 .lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
         .padding(.vertical, 4)
-        .help(help)
+        .help(help.loc)
     }
 
     /// Asks for a `.filmcan-movie` file and creates a new movie from it.
@@ -87,7 +87,7 @@ struct NewMovieChoice: View {
         panel.allowedContentTypes = MovieSettingsFile.importContentTypes
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.message = "Choose a FilmCan movie settings file"
+        panel.message = L("Choose a FilmCan movie settings file")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         importSettingsFile(at: url, appState: appState)
     }
@@ -102,7 +102,7 @@ struct NewMovieChoice: View {
         } catch {
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = "Couldn't create the movie"
+            alert.messageText = L("Couldn't create the movie")
             alert.informativeText = error.localizedDescription
             alert.runModal()
         }

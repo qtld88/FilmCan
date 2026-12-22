@@ -10,9 +10,9 @@ struct QuickCopyFormModel {
         var id: String { rawValue }
         var displayName: String {
             switch self {
-            case .none: return "None"
-            case .dateOnly: return "Date only"
-            case .projectAndDay: return "Project + day"
+            case .none: return L("None")
+            case .dateOnly: return L("Date only")
+            case .projectAndDay: return L("Project + day")
             }
         }
     }
@@ -669,9 +669,9 @@ extension QuickCopyFormModel {
         let missing = missingDestinations
         let left = destinations.count - missing.count
         guard !missing.isEmpty, left > 0 else { return nil }
-        let names = missing.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
-        return "\(names) \(missing.count == 1 ? "is" : "are") not connected. "
-            + "Copying to \(left) drive\(left == 1 ? "" : "s") only."
+        let names = missing.map { ($0 as NSString).lastPathComponent }.joined(separator: listSeparator)
+        return LF(missing.count == 1 ? "%@ is not connected. " : "%@ are not connected. ", names)
+            + LFPlural(left, "Copying to %lld drive only.", "Copying to %lld drives only.")
     }
 
     // MARK: Run blockers
@@ -695,20 +695,22 @@ extension QuickCopyFormModel {
 
         var message: String {
             switch self {
-            case .noSources: return "Nothing to copy."
-            case .noDestination: return "Add a destination to continue."
-            case .noConnectedDestination: return "No destination is connected."
-            case .missingProject: return "Fill in Episode / Project to continue."
+            case .noSources: return L("Nothing to copy.")
+            case .noDestination: return L("Add a destination to continue.")
+            case .noConnectedDestination: return L("No destination is connected.")
+            case .missingProject: return L("Fill in Episode / Project to continue.")
             case .invalidRollName(let name):
                 let chars = String(Array(Set(name.filter { NetflixNameValidator.prohibited.contains($0) })))
-                return "\u{201C}\(name)\u{201D} contains characters Netflix prohibits (\(chars)). Rename the folder first."
+                return LF("“%@” contains characters Netflix prohibits (%@). Rename the folder first.", String(describing: name), String(describing: chars))
             case .missingMediaFolder(let kind):
-                return "Name the \(kind.displayName) folder in the preview below."
+                return LF("Name the %@ folder in the preview below.", String(describing: kind.displayName))
             case .notEnoughSpace(let paths):
-                let names = paths.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
-                return "Not enough space on \(names). Free some space or remove \(paths.count == 1 ? "it" : "them") from Save To."
+                let names = paths.map { ($0 as NSString).lastPathComponent }.joined(separator: listSeparator)
+                return LF(paths.count == 1
+                          ? "Not enough space on %@. Free some space or remove it from Save To."
+                          : "Not enough space on %@. Free some space or remove them from Save To.", names)
             case .multipleFiles:
-                return "Several loose files can't be copied together yet — select a folder, or copy the files one at a time."
+                return L("Several loose files can't be copied together yet — select a folder, or copy the files one at a time.")
             }
         }
     }
@@ -755,16 +757,16 @@ extension QuickCopyFormModel {
     var presetChips: [String]? {
         guard let p = selectedPreset else { return nil }
         let verify = effectiveVerification == .off
-            ? "No verification" : effectiveVerification.displayName
+            ? L("No verification") : effectiveVerification.displayName
         let policy = duplicatePolicyWasMapped ? OrganizationPreset.DuplicatePolicy.skip : p.duplicatePolicy
         let existing: String
         switch policy {
-        case .skip, .ask: existing = "Skip existing files"
-        case .overwrite: existing = "Overwrite existing files"
-        case .increment: existing = "Add counter if exists"
-        case .verify: existing = "Ask if files exist"
+        case .skip, .ask: existing = L("Skip existing files")
+        case .overwrite: existing = L("Overwrite existing files")
+        case .increment: existing = L("Add counter if exists")
+        case .verify: existing = L("Ask if files exist")
         }
-        return [verify, existing, effectiveCopyFolderContents ? "Contents only" : "Whole folder",
+        return [verify, existing, effectiveCopyFolderContents ? L("Contents only") : L("Whole folder"),
                 effectiveHashListStyle.shortName] + movieOnlyChips
     }
 
@@ -772,10 +774,10 @@ extension QuickCopyFormModel {
     private var movieOnlyChips: [String] {
         guard let film = selectedFilm else { return [] }
         var chips: [String] = []
-        if film.rollNumbering.enabled { chips.append("Numbered rolls") }
-        if let date = pickedDate { chips.append("Date \(date.formatted(date: .abbreviated, time: .omitted))") }
-        if film.reVerifyExistingOnResume { chips.append("Re-verify on resume") }
-        if film.forceRecopy { chips.append("Force re-copy") }
+        if film.rollNumbering.enabled { chips.append(L("Numbered rolls")) }
+        if let date = pickedDate { chips.append(LF("Date %@", String(describing: date.formatted(date: .abbreviated, time: .omitted)))) }
+        if film.reVerifyExistingOnResume { chips.append(L("Re-verify on resume")) }
+        if film.forceRecopy { chips.append(L("Force re-copy")) }
         if film.destinationCopyMode != .automatic { chips.append(film.destinationCopyMode.displayName) }
         return chips
     }
@@ -783,7 +785,7 @@ extension QuickCopyFormModel {
     /// Tooltip for the "Ask each time" to Skip mapping (nil when it does not apply).
     var presetChipsHelp: String? {
         guard selectedPreset != nil, duplicatePolicyWasMapped else { return nil }
-        return "The movie says \"Ask each time\"; Quick Copy skips existing files instead."
+        return L("The movie says \"Ask each time\"; Quick Copy skips existing files instead.")
     }
 }
 

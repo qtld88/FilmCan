@@ -311,12 +311,14 @@ enum MediaCatalog {
         let unverified = rolls.filter { $0.coverage == .unverified }.count
         var lines: [String] = []
         if single > 0 {
-            lines.append("\(single) roll\(single == 1 ? " is" : "s are") on one drive only. "
-                         + "Copy \(single == 1 ? "it" : "them") to a second drive before formatting the card.")
+            lines.append(LFPlural(single,
+                                  "%lld roll is on one drive only. Copy it to a second drive before formatting the card.",
+                                  "%lld rolls are on one drive only. Copy them to a second drive before formatting the card."))
         }
         if unverified > 0 {
-            lines.append("\(unverified) roll\(unverified == 1 ? " is" : "s are") not fully verified. "
-                         + "Run the backup again with verification on before formatting the card.")
+            lines.append(LFPlural(unverified,
+                                  "%lld roll is not fully verified. Run the backup again with verification on before formatting the card.",
+                                  "%lld rolls are not fully verified. Run the backup again with verification on before formatting the card."))
         }
         return lines
     }

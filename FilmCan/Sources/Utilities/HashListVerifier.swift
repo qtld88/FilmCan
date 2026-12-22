@@ -204,23 +204,25 @@ struct HistoryDataCheck: Equatable {
         if total > 0 {
             let files = UIStrings.files(total)
             out.append(missing == 0 && mismatched == 0
-                ? "\(files) checked, all match their checksum."
-                : "\(files) checked: \(missing) missing, \(mismatched) different.")
+                ? LF("%@ checked, all match their checksum.", String(describing: files))
+                : LF("%@ checked: %@ missing, %@ different.", String(describing: files), String(describing: missing), String(describing: mismatched)))
         }
         if unread > 0 {
-            out.append("\(UIStrings.files(unread)) could not be read, so not checked. Is \(DestinationSpaceCheck.driveName(for: destination)) still connected?")
+            out.append(LF("%@ could not be read, so not checked. Is %@ still connected?", String(describing: UIStrings.files(unread)), String(describing: DestinationSpaceCheck.driveName(for: destination))))
         }
         if otherAlgorithm > 0 {
-            out.append("\(UIStrings.files(otherAlgorithm)) not checked: another tool listed \(otherAlgorithm == 1 ? "it" : "them") with a checksum type FilmCan does not compute.")
+            out.append(LFPlural(otherAlgorithm,
+                                "%lld file not checked: another tool listed it with a checksum type FilmCan does not compute.",
+                                "%lld files not checked: another tool listed them with a checksum type FilmCan does not compute."))
         }
         if !unreadable.isEmpty {
-            out.append("The checksum list of \(unreadable.joined(separator: ", ")) could not be read: nothing was checked there.")
+            out.append(LF("The checksum list of %@ could not be read: nothing was checked there.", unreadable.joined(separator: listSeparator)))
         }
         if let onlyCard {
-            out.append("Only \(onlyCard) was checked. This older entry does not say where the lists of the other cards are.")
+            out.append(LF("Only %@ was checked. This older entry does not say where the lists of the other cards are.", String(describing: onlyCard)))
         }
         if !recordedSuccess {
-            out.append("This backup did not finish on \(drive): it is incomplete, and the files that were never copied are not in the list. Run the backup again to complete it.")
+            out.append(LF("This backup did not finish on %@: it is incomplete, and the files that were never copied are not in the list. Run the backup again to complete it.", String(describing: drive)))
         }
         return out
     }

@@ -51,7 +51,7 @@ struct BasicOptionsView: View {
                         Button(action: { viewModel.verificationMode = mode }) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(SettingsWording.verification(mode))
-                                Text(mode.description)
+                                Text(mode.description.loc)
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -110,8 +110,8 @@ struct BasicOptionsView: View {
                     ForEach(DestinationCopyMode.allCases) { mode in
                         Button(action: { viewModel.destinationCopyMode = mode }) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(mode.displayName)
-                                Text(mode.description)
+                                Text(mode.displayName.loc)
+                                Text(mode.description.loc)
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -119,7 +119,7 @@ struct BasicOptionsView: View {
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(viewModel.destinationCopyMode.displayName)
+                        Text(viewModel.destinationCopyMode.displayName.loc)
                         Image(systemName: "chevron.down")
                             .font(.caption)
                     }

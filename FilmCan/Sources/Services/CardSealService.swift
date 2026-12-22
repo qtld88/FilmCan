@@ -175,8 +175,8 @@ enum CardSealService {
             }
         }
         let card = (source as NSString).lastPathComponent
-        if failing { return "\(card) is not sealed: the card is failing (do not format it)" }
-        if disconnected { return "\(card) is not sealed: the card was disconnected during the copy" }
+        if failing { return LF("%@ is not sealed: the card is failing (do not format it)", String(describing: card)) }
+        if disconnected { return LF("%@ is not sealed: the card was disconnected during the copy", String(describing: card)) }
         return nil
     }
 

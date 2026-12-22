@@ -142,7 +142,7 @@ enum FilmStarter {
             config.engineOptions.postVerify = entry.options.postVerify
             config.engineOptions.onlyCopyChanged = entry.options.onlyCopyChanged
             config.engineOptions.allowResume = entry.options.allowResume
-            notes.append("This older entry does not say how the copy was verified: the new movie uses Fast check.")
+            notes.append(L("This older entry does not say how the copy was verified: the new movie uses Fast check."))
             if let context = entry.runContext {
                 config.sourceMediaKinds = context.sourceMediaKinds
                 config.hashListStyle = context.hashListStyle
@@ -151,8 +151,8 @@ enum FilmStarter {
                 preset = presets.first { $0.id == context.organizationPresetId }
             }
             notes.append(preset == nil
-                ? "Folders, renaming and filters are not in this entry: set them in Movie settings."
-                : "Folders, renaming and filters are the ones the movie has today.")
+                ? L("Folders, renaming and filters are not in this entry: set them in Movie settings.")
+                : L("Folders, renaming and filters are the ones the movie has today."))
         }
         config.id = UUID()
         config.name = name
@@ -194,11 +194,11 @@ struct MovieSettingsFile: Codable, Equatable {
         var errorDescription: String? {
             switch self {
             case .presetsFile:
-                return "Presets no longer exist. Create a movie and export its settings instead."
+                return L("Presets no longer exist. Create a movie and export its settings instead.")
             case .notAMovieFile:
-                return "This is not a FilmCan movie settings file."
+                return L("This is not a FilmCan movie settings file.")
             case .unsupportedVersion(let version):
-                return "This settings file is version \(version). Update FilmCan to open it."
+                return LF("This settings file is version %@. Update FilmCan to open it.", String(describing: version))
             }
         }
     }

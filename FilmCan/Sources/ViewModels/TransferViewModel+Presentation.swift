@@ -111,7 +111,7 @@ extension TransferViewModel {
             if live.phase == .verifying {
                 let progressText = live.verificationFilesTotal > 0
                     ? "\(live.verificationFilesCompleted) / \(live.verificationFilesTotal)"
-                    : "Verifying…"
+                    : L("Verifying…")
                 return (progressText, "--", verificationEtaValue(live))
             }
             if liveIsActive {
@@ -126,7 +126,7 @@ extension TransferViewModel {
             if progress.phase == .verifying {
                 let progressText = progress.verificationFilesTotal > 0
                     ? progress.formattedVerificationProgress
-                    : "Verifying…"
+                    : L("Verifying…")
                 return (progressText, "--", verificationEtaValue(progress))
             }
             if progress.phase == .finished,
@@ -276,6 +276,6 @@ extension TransferViewModel {
         if let message = result.errorMessage, !message.isEmpty {
             return message
         }
-        return "Failed"
+        return L("Failed")
     }
 }

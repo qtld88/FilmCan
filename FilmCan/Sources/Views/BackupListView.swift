@@ -146,7 +146,7 @@ struct BackupListView: View {
 
     private var deleteTitle: String {
         let name = deleteCandidate?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return "Delete \u{201C}\(name.isEmpty ? "Untitled Movie" : name)\u{201D}?"
+        return LF("Delete \u{201C}%@\u{201D}?", name.isEmpty ? L("Untitled Movie") : name)
     }
 }
 
@@ -242,7 +242,7 @@ private struct MovieTabButton: View {
 
     private var displayName: String {
         let trimmed = config.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Untitled Movie" : trimmed
+        return trimmed.isEmpty ? L("Untitled Movie") : trimmed
     }
 
     private var bindingForName: Binding<String> {
@@ -293,12 +293,12 @@ private struct MovieTabButton: View {
     /// Last run, told by a shape and a tooltip as well as a color.
     private var status: (icon: String, color: Color, label: String)? {
         if isActiveTransfer {
-            return ("arrow.down.circle.fill", FilmCanTheme.brandGreen, "Copying")
+            return ("arrow.down.circle.fill", FilmCanTheme.brandGreen, L("Copying"))
         }
         guard let lastEntry else { return nil }
         return lastEntry.success
-            ? ("checkmark", FilmCanTheme.brandGreen.opacity(0.8), "Last backup succeeded")
-            : ("exclamationmark.triangle.fill", FilmCanTheme.brandRed, "Last backup did not finish")
+            ? ("checkmark", FilmCanTheme.brandGreen.opacity(0.8), L("Last backup succeeded"))
+            : ("exclamationmark.triangle.fill", FilmCanTheme.brandRed, L("Last backup did not finish"))
     }
 
     private var activeTransferProgress: Double {
@@ -387,14 +387,14 @@ private func exportSettings(of config: BackupConfiguration) {
     let panel = NSSavePanel()
     panel.allowedContentTypes = [MovieSettingsFile.contentType]
     panel.nameFieldStringValue = "\(config.name).\(MovieSettingsFile.fileExtension)"
-    panel.message = "Save this movie's settings"
+    panel.message = L("Save this movie's settings")
     guard panel.runModal() == .OK, let url = panel.url else { return }
     do {
         try AppState.shared.settingsFileData(for: config).write(to: url, options: .atomic)
     } catch {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Couldn't export the settings"
+        alert.messageText = L("Couldn't export the settings")
         alert.informativeText = error.localizedDescription
         alert.runModal()
     }

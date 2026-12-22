@@ -153,16 +153,16 @@ struct QuickTourView: View {
     private func tourCard(step: QuickTourStep) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(step.title)
+                Text(step.title.loc)
                     .font(FilmCanFont.title(20))
                     .foregroundColor(FilmCanTheme.textPrimary)
                 Spacer()
-                Text("Step \(currentIndex + 1) of \(steps.count)")
+                Text(LF("Step %@ of %@", String(describing: currentIndex + 1), String(describing: steps.count)))
                     .font(FCType.meta)
                     .foregroundColor(FilmCanTheme.textSecondary)
             }
 
-            Text(step.message)
+            Text(step.message.loc)
                 .font(FilmCanFont.body(14))
                 .foregroundColor(FilmCanTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

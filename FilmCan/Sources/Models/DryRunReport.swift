@@ -59,7 +59,7 @@ struct DryRunReport: Codable, Identifiable {
             let fast = sorted[i + 1]
             let ratio = fast.estimatedSpeedMBps / max(slow.estimatedSpeedMBps, 1)
             let warn: String? = ratio >= Constants.speedDisparityWarnRatio
-                ? "\(slow.displayName) is \(String(format: "%.1f", ratio))× slower than \(fast.displayName). Consider removing slow destinations for this transfer."
+                ? LF("%@ is %@× slower than %@. Consider removing slow destinations for this transfer.", String(describing: slow.displayName), String(describing: String(format: "%.1f", ratio)), String(describing: fast.displayName))
                 : nil
             disparities.append(SpeedDisparity(
                 fastest: fast.displayName,
@@ -73,20 +73,20 @@ struct DryRunReport: Codable, Identifiable {
 
     var formattedSummary: String {
         var lines: [String] = [
-            "Dry Run: \(sourceName)",
+            LF("Dry Run: %@", String(describing: sourceName)),
             "─────────────────",
-            "Files: \(totalFiles)  Total: \(ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file))",
+            LF("Files: %@  Total: %@", String(describing: totalFiles), String(describing: ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file))),
             ""
         ]
         if !warnings.isEmpty {
-            lines.append("⚠ Warnings:")
+            lines.append(L("⚠ Warnings:"))
             for w in warnings {
                 lines.append("  \(w)")
             }
             lines.append("")
         }
         if !blockingErrors.isEmpty {
-            lines.append("✖ Blocking Errors:")
+            lines.append(L("✖ Blocking Errors:"))
             for e in blockingErrors {
                 lines.append("  \(e)")
             }
@@ -96,7 +96,7 @@ struct DryRunReport: Codable, Identifiable {
             let cls = dest.classLabel
             let speed = String(format: "%.0f", dest.estimatedSpeedMBps)
             let sec = String(format: "%.0f", dest.estimatedTotalSec)
-            lines.append("  \(dest.displayName) [\(cls) ~\(speed) MB/s] ~\(sec)s")
+            lines.append(LF("  %@ [%@ ~%@ MB/s] ~%@s", String(describing: dest.displayName), String(describing: cls), String(describing: speed), String(describing: sec)))
             if !dest.greenImplication.isEmpty {
                 lines.append("    ⚡ \(dest.greenImplication)")
             }
@@ -104,7 +104,7 @@ struct DryRunReport: Codable, Identifiable {
         let disparities = speedDisparities
         if !disparities.isEmpty {
             lines.append("")
-            lines.append("⚠ Speed Disparities:")
+            lines.append(L("⚠ Speed Disparities:"))
             for d in disparities {
                 if let w = d.warning { lines.append("  \(w)") }
             }

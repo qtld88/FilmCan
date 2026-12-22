@@ -108,8 +108,8 @@ struct DriveCapacityBar: View {
         .accessibilityElement()
         .accessibilityLabel("Drive space")
         .accessibilityValue(info.hasTotal
-            ? "\(info.usedPercent) percent used, \(info.heldPercent) percent already there, \(info.backupPercent) percent to copy, \(info.freePercent) percent free after"
-            : "Capacity unknown")
+            ? LF("%@ percent used, %@ percent already there, %@ percent to copy, %@ percent free after", String(describing: info.usedPercent), String(describing: info.heldPercent), String(describing: info.backupPercent), String(describing: info.freePercent))
+            : L("Capacity unknown"))
     }
 }
 

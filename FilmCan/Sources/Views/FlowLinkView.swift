@@ -615,8 +615,7 @@ struct FlowColorKey: View {
     var title: String? = nil
     var bytes: Bytes? = nil
 
-    static let accessibilityText = "Grey: used by other files. Striped green: already on the drive. "
-        + "Solid: to copy, green fits, orange tight, red not enough space. Dark: free."
+    static let accessibilityText = L("Grey: used by other files. Striped green: already on the drive. Solid: to copy, green fits, orange tight, red not enough space. Dark: free.")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -659,10 +658,10 @@ struct FlowColorKey: View {
                     (Text(FilmCanFormatters.bytes(amount)).fontWeight(.semibold) + Text(" " + label.lowercased()))
                         .foregroundStyle(.primary)
                 } else {
-                    Text(label).foregroundStyle(.primary)
+                    Text(label.loc).foregroundStyle(.primary)
                 }
                 if let detail {
-                    Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text(detail.loc).font(.system(size: 10)).foregroundStyle(.secondary)
                 }
             }
         }

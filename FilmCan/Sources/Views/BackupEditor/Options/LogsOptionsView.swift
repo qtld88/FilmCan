@@ -129,7 +129,7 @@ struct LogsOptionsView: View {
            let preset = presets.first(where: { $0.id == id }) {
             return preset.name
         }
-        return "Off"
+        return L("Off")
     }
 
     private var hashListStyleLocked: Bool {

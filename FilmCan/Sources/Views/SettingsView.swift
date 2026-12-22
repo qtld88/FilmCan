@@ -79,7 +79,7 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             List(selection: selectedPage) {
                 ForEach(SettingsPage.allCases) { page in
-                    Label(page.title, systemImage: page.icon).tag(page)
+                    Label(page.title.loc, systemImage: page.icon).tag(page)
                 }
             }
             .listStyle(.sidebar)
@@ -120,13 +120,13 @@ enum SecretField {
         case .value(let text): return (text, nil)
         case .empty: return ("", nil)
         case .refused:
-            return ("", "macOS refused to give back the value saved here, so nothing is sent with it. Enter it again.")
+            return ("", L("macOS refused to give back the value saved here, so nothing is sent with it. Enter it again."))
         }
     }
 
     static func save(_ text: String, for account: String, store: SecretStore = KeychainStore()) -> String? {
         store.set(text, for: account) ? nil
-            : "macOS refused to save this in the keychain. Backups will be announced without it."
+            : L("macOS refused to save this in the keychain. Backups will be announced without it.")
     }
 }
 
@@ -246,7 +246,7 @@ struct AppearanceSettingsView: View {
     ) -> some View {
         let showReset = shouldShowReset(binding.wrappedValue, defaultHex: defaultHex)
         return HStack {
-            Text(title)
+            Text(title.loc)
             Spacer()
             if showReset && !isDisabled {
                 Button("Reset") { binding.wrappedValue = defaultHex }
@@ -258,7 +258,7 @@ struct AppearanceSettingsView: View {
             Text((binding.wrappedValue.isEmpty ? defaultHex : binding.wrappedValue).uppercased())
                 .font(.system(.caption, design: .monospaced))
                 .foregroundColor(.secondary)
-            ColorPicker(title, selection: colorBinding(binding, fallback: defaultHex), supportsOpacity: false)
+            ColorPicker(title.loc, selection: colorBinding(binding, fallback: defaultHex), supportsOpacity: false)
                 .labelsHidden()
                 .disabled(isDisabled)
                 .overlay(
@@ -355,8 +355,8 @@ struct NotificationsSettingsView: View {
         WebhookService.sendNtfy(
             urlString: target.url,
             bearerToken: target.sendsToken ? ntfyBearerToken : nil,
-            title: "FilmCan test",
-            message: "If you can read this, FilmCan can reach your phone.",
+            title: L("FilmCan test"),
+            message: L("If you can read this, FilmCan can reach your phone."),
             fields: [:],
             retries: false
         ) { outcome in
@@ -375,7 +375,7 @@ struct NotificationsSettingsView: View {
         WebhookService.sendJSON(
             urlString: webhookURL,
             headers: WebhookService.parseHeaders(from: webhookHeaders),
-            payload: ["title": "FilmCan test", "message": "If you can read this, FilmCan can reach this address.",
+            payload: ["title": L("FilmCan test"), "message": L("If you can read this, FilmCan can reach this address."),
                       "fields": [String: String]()],
             retries: false
         ) { outcome in
@@ -403,13 +403,13 @@ struct NotificationsSettingsView: View {
                     .tint(FilmCanTheme.toggleTint)
                 Button("Send a Test") {
                     NotificationService.shared.notify(
-                        title: "FilmCan Test",
-                        body: "If you can read this, banners are working."
+                        title: L("FilmCan Test"),
+                        body: L("If you can read this, banners are working.")
                     )
                     refreshBannersBlocked()
                 }
                 if bannersBlocked {
-                    warning("macOS blocks FilmCan's banners. Allow them in System Settings › Notifications › FilmCan.")
+                    warning(L("macOS blocks FilmCan's banners. Allow them in System Settings › Notifications › FilmCan."))
                     Button("Open System Settings") { NSWorkspace.shared.open(NotificationService.systemSettingsURL) }
                 }
             } header: {
@@ -438,14 +438,14 @@ struct NotificationsSettingsView: View {
                     Button("Create my QR code") { PhonePush.ensureTopic() }
                 }
                 HStack(spacing: 10) {
-                    Button(ntfyTesting ? "Sending…" : "Send a Test") { sendNtfyTest() }
+                    Button(ntfyTesting ? L("Sending…") : L("Send a Test")) { sendNtfyTest() }
                         .disabled(!ntfyEnabled || ntfyTesting || ntfyTarget == nil)
                     if let outcome = ntfyTestResult { testResult(outcome, outcome.userMessage) }
                 }
                 if ntfyEnabled, !ntfyFailure.isEmpty { warning(ntfyFailure) }
                 Text(useCustomServer
-                     ? "FilmCan sends a message to your own ntfy address (see Own ntfy server) when a backup finishes or fails."
-                     : "FilmCan sends a message to your phone when a backup finishes or fails. No account needed: it uses the free ntfy app and a private channel name that only this Mac and your phone know.")
+                     ? L("FilmCan sends a message to your own ntfy address (see Own ntfy server) when a backup finishes or fails.")
+                     : L("FilmCan sends a message to your phone when a backup finishes or fails. No account needed: it uses the free ntfy app and a private channel name that only this Mac and your phone know."))
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -466,8 +466,7 @@ struct NotificationsSettingsView: View {
                 // The field is secure, so a bad paste is invisible. Say so.
                 if useCustomServer, !WebhookService.looksLikeNtfyToken(ntfyBearerToken) {
                     Label(
-                        "This does not look like an ntfy access token. They start with "
-                        + "tk_ and contain no spaces.",
+                        L("This does not look like an ntfy access token. They start with tk_ and contain no spaces."),
                         systemImage: "exclamationmark.triangle.fill"
                     )
                     .font(FCType.meta)
@@ -523,7 +522,7 @@ struct NotificationsSettingsView: View {
                 .tint(FilmCanTheme.toggleTint)
                 .disabled(!webhookEnabled)
                 HStack(spacing: 10) {
-                    Button(webhookTesting ? "Sending…" : "Send a Test") { sendWebhookTest() }
+                    Button(webhookTesting ? L("Sending…") : L("Send a Test")) { sendWebhookTest() }
                         .disabled(!webhookEnabled || webhookTesting || !WebhookService.isAllowedURL(webhookURL))
                     if let outcome = webhookTestResult { testResult(outcome, outcome.webhookMessage) }
                 }
@@ -575,7 +574,7 @@ struct NotificationsSettingsView: View {
                     TokenFlowLayout(spacing: 4) {
                         ForEach(tokenList, id: \.token) { entry in
                             NotificationTokenChip(text: entry.token)
-                                .help(entry.description)
+                                .help(entry.description.loc)
                         }
                     }
                 }
@@ -605,14 +604,14 @@ struct NotificationsSettingsView: View {
     }
 
     private func warning(_ text: String) -> some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
+        Label(text.loc, systemImage: "exclamationmark.triangle.fill")
             .font(FCType.meta)
             .foregroundColor(.orange)
             .fixedSize(horizontal: false, vertical: true)
     }
 
     private func footnote(_ text: String) -> some View {
-        Text(text)
+        Text(text.loc)
             .font(.caption)
             .foregroundColor(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -658,7 +657,7 @@ private struct NotificationTokenChip: View {
     let text: String
 
     var body: some View {
-        Text(text)
+        Text(text.loc)
             .font(.caption)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
@@ -709,7 +708,9 @@ struct GeneralSettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Backups to keep in History, per movie")
                         if leaving > 0 {
-                            Text("The next backup removes the \(leaving) oldest entr\(leaving == 1 ? "y" : "ies") over this limit.")
+                            Text(LFPlural(leaving,
+                                          "The next backup removes the %lld oldest entry over this limit.",
+                                          "The next backup removes the %lld oldest entries over this limit."))
                                 .font(FCType.meta)
                                 .foregroundColor(.orange)
                         }
@@ -747,7 +748,7 @@ struct GeneralSettingsView: View {
                     Button("Export…") {
                         let movies = storage.configurations
                         guard !movies.isEmpty else {
-                            importErrorMessage = "No movies available to export."
+                            importErrorMessage = L("No movies available to export.")
                             return
                         }
                         historyExportSelection = Set(movies.map(\.id))
@@ -766,7 +767,7 @@ struct GeneralSettingsView: View {
             defaultFilename: "filmcan-movies-history"
         ) { result in
             if case .failure(let error) = result {
-                importErrorMessage = "Failed to export movies and history: \(error.localizedDescription)"
+                importErrorMessage = LF("Failed to export movies and history: %@", String(describing: error.localizedDescription))
             }
         }
         .fileImporter(
@@ -779,7 +780,7 @@ struct GeneralSettingsView: View {
                     let data = try Data(contentsOf: url)
                     let configs = try storage.decodeMoviesHistoryConfigurations(from: data)
                     guard !configs.isEmpty else {
-                        importErrorMessage = "No movies found in the import file."
+                        importErrorMessage = L("No movies found in the import file.")
                         return
                     }
                     historyImportData = data
@@ -788,10 +789,10 @@ struct GeneralSettingsView: View {
                         .subtracting(storage.moviesAlreadyHere(among: configs))
                     showHistoryImportPicker = true
                 } catch {
-                    importErrorMessage = "Failed to import movies and history: \(error.localizedDescription)"
+                    importErrorMessage = LF("Failed to import movies and history: %@", String(describing: error.localizedDescription))
                 }
             case .failure(let error):
-                importErrorMessage = "Failed to import movies and history: \(error.localizedDescription)"
+                importErrorMessage = LF("Failed to import movies and history: %@", String(describing: error.localizedDescription))
             }
         }
         .sheet(isPresented: $showHistoryExportPicker) {
@@ -808,7 +809,7 @@ struct GeneralSettingsView: View {
                     showHistoryExport = true
                     showHistoryExportPicker = false
                 } catch {
-                    importErrorMessage = "Failed to export movies and history: \(error.localizedDescription)"
+                    importErrorMessage = LF("Failed to export movies and history: %@", String(describing: error.localizedDescription))
                 }
             } onCancel: {
                 showHistoryExportPicker = false
@@ -836,7 +837,7 @@ struct GeneralSettingsView: View {
                     historyImportConfigurations = []
                     showHistoryImportPicker = false
                 } catch {
-                    importErrorMessage = "Failed to import movies and history: \(error.localizedDescription)"
+                    importErrorMessage = LF("Failed to import movies and history: %@", String(describing: error.localizedDescription))
                 }
             } onCancel: {
                 historyImportData = nil
@@ -866,7 +867,7 @@ private struct MovieSelectionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title)
+            Text(title.loc)
                 .font(.headline)
 
             HStack(spacing: 8) {
@@ -895,7 +896,7 @@ private struct MovieSelectionSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { onCancel() }
-                Button(primaryActionTitle) { onPrimary() }
+                Button(primaryActionTitle.loc) { onPrimary() }
                     .disabled(selection.isEmpty)
             }
         }
@@ -949,9 +950,9 @@ struct HotkeyRow: View {
 
     var body: some View {
         HStack {
-            Text(title)
+            Text(title.loc)
             Spacer()
-            Text(shortcut)
+            Text(shortcut.loc)
                 .font(.system(.body, design: .monospaced))
                 .foregroundColor(FilmCanTheme.textSecondary)
         }
@@ -979,7 +980,7 @@ struct AboutView: View {
             Text("FilmCan")
                 .font(.title)
 
-            Text(buildNumber.map { "Version \(appVersion) (\($0))" } ?? "Version \(appVersion)")
+            Text(buildNumber.map { LF("Version %@ (%@)", String(describing: appVersion), String(describing: $0)) } ?? LF("Version %@", String(describing: appVersion)))
                 .font(.caption)
                 .foregroundColor(.secondary)
 
@@ -1040,7 +1041,7 @@ struct AboutView: View {
     }
 
     private func donationButton(title: String, url: String) -> some View {
-        Button(title) {
+        Button(title.loc) {
             guard let target = URL(string: url) else { return }
             openURL(target)
         }

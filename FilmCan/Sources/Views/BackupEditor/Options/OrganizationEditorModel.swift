@@ -121,11 +121,11 @@ final class OrganizationEditorModel: ObservableObject {
         let structure = folderTreeState.structure
         if isNetflixPresetSelected {
             let model = FolderStructure.startingPoints.first { $0.id == FolderStructure.netflixStartingPointId }
-            return structure == model?.structure ? "Netflix Ingest" : "Netflix Ingest (edited)"
+            return structure == model?.structure ? L("Netflix Ingest") : L("Netflix Ingest (edited)")
         }
         return FolderStructure.startingPoints.first {
             $0.id != FolderStructure.netflixStartingPointId && $0.structure == structure
-        }?.title ?? "Custom"
+        }?.title ?? L("Custom")
     }
 
     var canStartFrom: Bool { folderTreeState != .setAside }

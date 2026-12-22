@@ -35,14 +35,14 @@ enum EarlierCopyWarning {
                 guard let m = merged[name] else { continue }
                 let clips = m.matching >= m.total
                     ? "“\(card.plannedName)”"
-                    : "\(m.matching) of \(m.total) clips of “\(card.plannedName)”"
-                lines.append("\(clips) already copied as “\(name)” on "
-                             + "\(orderedUnique(m.drives).joined(separator: ", ")) (\(formatDate(m.latest))).")
+                    : LF("%@ of %@ clips of “%@”", String(describing: m.matching), String(describing: m.total), String(describing: card.plannedName))
+                lines.append(LF("%@ already copied as “%@” on ", String(describing: clips), String(describing: name))
+                             + LF("%@ (%@).", String(describing: orderedUnique(m.drives).joined(separator: listSeparator)), String(describing: formatDate(m.latest))))
             }
         }
         guard !lines.isEmpty else { return nil }
         return lines.joined(separator: "\n")
-            + "\n\nThe folders on your drives will have different names for the same card."
+            + L("\n\nThe folders on your drives will have different names for the same card.")
     }
 
     private static func orderedUnique(_ values: [String]) -> [String] {

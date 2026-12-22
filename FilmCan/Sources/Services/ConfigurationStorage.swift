@@ -356,8 +356,8 @@ class ConfigurationStorage: ObservableObject {
 
     private func noteLoadFailure(_ name: String) {
         saveIsBlocked = true
-        let message = "\(name) could not be read and was set aside. Nothing was deleted — "
-            + "quit FilmCan and check ~/Library/Application Support/FilmCan before continuing."
+        let message = LF("%@ could not be read and was set aside. Nothing was deleted — ", String(describing: name))
+            + L("quit FilmCan and check ~/Library/Application Support/FilmCan before continuing.")
         lastLoadError = [lastLoadError, message].compactMap { $0 }.joined(separator: "\n")
         DebugLog.error("ConfigurationStorage: \(name) failed to decode; quarantined")
     }
@@ -376,9 +376,9 @@ class ConfigurationStorage: ObservableObject {
                     ("history.json", "Your history")]
         let messages = lost.compactMap { name, what -> String? in
             guard let file = setAsideFiles(name).last else { return nil }
-            let rebuilt = name == "presets.json" ? " They were rebuilt from each movie: check them before you copy, above all the sound folder." : ""
-            return "\(what) could not be read and were set aside in \(file).\(rebuilt) "
-                + "Move that file out of ~/Library/Application Support/FilmCan to stop this message."
+            let rebuilt = name == "presets.json" ? L(" They were rebuilt from each movie: check them before you copy, above all the sound folder.") : ""
+            return LF("%@ could not be read and were set aside in %@.%@ Move that file out of ~/Library/Application Support/FilmCan to stop this message.",
+                      L(what), file, rebuilt)
         }
         if !messages.isEmpty { lastLoadError = messages.joined(separator: "\n") }
     }

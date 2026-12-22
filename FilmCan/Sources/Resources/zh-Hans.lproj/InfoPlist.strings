@@ -1,0 +1,8 @@
+"NSDesktopFolderUsageDescription" = "FilmCan 会拷贝并校验您选择为来源或目标的“桌面”文件夹中的文件。";
+"NSDocumentsFolderUsageDescription" = "FilmCan 会拷贝并校验您选择为来源或目标的“文稿”文件夹中的文件。";
+"NSDownloadsFolderUsageDescription" = "FilmCan 会拷贝并校验您选择为来源或目标的“下载”文件夹中的文件。";
+"NSNetworkVolumesUsageDescription" = "FilmCan 会拷贝并校验您选择为来源或目标的网络驱动器上的文件。";
+"NSRemovableVolumesUsageDescription" = "FilmCan 会读取您的摄影机存储卡，并将校验后的副本写入备份硬盘。所有数据都不会离开您的 Mac。";
+"NSUserNotificationsUsageDescription" = "备份完成或出错时，FilmCan 会发送通知，方便您处理其他工作而无需一直盯着传输进度。";
+"NSHumanReadableCopyright" = "版权所有 © 2026。依据 GPL-3.0 授权。";
+"Files and Folders" = "文件和文件夹";

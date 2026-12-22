@@ -33,14 +33,14 @@ actor DestWriter {
 
         var errorDescription: String? {
             switch self {
-            case .createFailed(let code): return "could not be created (\(Self.text(code)))"
-            case .writeFailed(let s): return "Write failed: \(s)"
+            case .createFailed(let code): return LF("could not be created (%@)", String(describing: Self.text(code)))
+            case .writeFailed(let s): return LF("Write failed: %@", String(describing: s))
             case .finalizeFailed(let code):
                 return code == EPERM || code == EACCES
-                    ? "could not be put in place: the file already there may be locked"
-                    : "could not be put in place (\(Self.text(code)))"
+                    ? L("could not be put in place: the file already there may be locked")
+                    : LF("could not be put in place (%@)", String(describing: Self.text(code)))
             case .sizeMismatch(let written, let expected):
-                return "Incomplete file: \(written) bytes written, \(expected) expected"
+                return LF("Incomplete file: %@ bytes written, %@ expected", String(describing: written), String(describing: expected))
             }
         }
 
@@ -157,7 +157,7 @@ actor DestWriter {
     /// Append a data chunk to the temp file.
     func write(data: Data) throws {
         guard let handle = writeHandle else {
-            throw WriterError.writeFailed("No write handle (already finalized?)")
+            throw WriterError.writeFailed(L("No write handle (already finalized?)"))
         }
         // Own pool: called from an async loop that may not suspend between chunks,
         // so anything the write bridges or autoreleases must not pile up for the run.

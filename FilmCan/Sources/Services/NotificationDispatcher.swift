@@ -35,15 +35,15 @@ enum NotificationDispatcher {
     /// The copy is suspended on a question. Every active channel says so: with "One
     /// destination at a time" it can come hours after Run, with nobody at the Mac.
     static func sendWaiting(movie: String, question: String, settings: NotificationSettings) {
-        let title = "FilmCan is waiting for your answer: \(movie)"
-        let message = question + "\nThe copy goes on once you answer on the Mac."
+        let title = LF("FilmCan is waiting for your answer: %@", String(describing: movie))
+        let message = question + "\n" + L("The copy goes on once you answer on the Mac.")
         if settings.notifyOnComplete || settings.notifyOnError {
             NotificationService.shared.notify(title: title, body: message)
         }
         if settings.sendsNtfy { sendNtfy(title: title, message: message, settings) }
         if settings.sendsWebhook {
             sendWebhook(["title": title, "message": message,
-                         "fields": webhookFields(["{movie}": movie, "{backupStatus}": "Waiting for an answer.",
+                         "fields": webhookFields([L("{movie}"): movie, L("{backupStatus}"): L("Waiting for an answer."),
                                                   "{backupDetails}": question])], settings)
         }
     }
@@ -150,8 +150,8 @@ enum NotificationDispatcher {
             let mark = r.success ? "✓" : "✗"
             let name = NotificationSummaryBuilder.placeName(r.destination)
             return "\(name) \(mark)"
-        }.joined(separator: ", ")
-        let status = anyFailed ? "Done with failures" : "Done"
+        }.joined(separator: listSeparator)
+        let status = anyFailed ? L("Done with failures") : L("Done")
         // Every result of one pass carries the same health; merge across passes.
         var health: [String: SourceHealth] = [:]
         for r in results {
@@ -166,7 +166,7 @@ enum NotificationDispatcher {
         var alerts: [String] = []
         for a in results.compactMap(\.alertMessage) where !a.isEmpty && !alerts.contains(a) { alerts.append(a) }
         if !alerts.isEmpty { body += "\n" + alerts.joined(separator: " ") }
-        return AggregatedMessage(title: "\(sourceName) → \(config.name): \(status)", body: body,
+        return AggregatedMessage(title: LF("%@ → %@: %@", sourceName, config.name, status), body: body,
                                  destSummary: destSummary,
                                  verdict: SourceHealthNotice.label(for: health), cardHealth: cardHealth)
     }

@@ -42,7 +42,7 @@ struct PhonePushQRBlock: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
-                    Button(copied ? "Copied" : "Copy Channel") {
+                    Button(copied ? L("Copied") : "Copy Channel") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(topic, forType: .string)
                         copied = true

@@ -11,7 +11,7 @@ final class CatalogWindowController {
             let hosting = NSHostingController(
                 rootView: CatalogWindowRoot().environmentObject(MediaCatalogStore.shared))
             let w = NSWindow(contentViewController: hosting)
-            w.title = "Catalog"
+            w.title = L("Catalog")
             w.styleMask = [.titled, .closable, .resizable, .miniaturizable]
             w.setContentSize(NSSize(width: 760, height: 560))
             w.isReleasedWhenClosed = false
@@ -42,6 +42,6 @@ private struct CatalogWindowRoot: View {
     var body: some View {
         let scope = CatalogScope.selected(in: appState)
         CatalogView(scope: scope)
-            .navigationTitle(scope.map { "Catalog — \($0.movieName)" } ?? "Catalog")
+            .navigationTitle(scope.map { LF("Catalog — %@", String(describing: $0.movieName)) } ?? L("Catalog"))
     }
 }

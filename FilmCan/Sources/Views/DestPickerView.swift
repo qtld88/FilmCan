@@ -25,7 +25,7 @@ struct DestPickerView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: "externaldrive.badge.checkmark")
-                Text("Destinations (\(selected.count) selected)")
+                Text(LF("Destinations (%@ selected)", String(describing: selected.count)))
                     .font(.headline)
                 Spacer()
                 if !selected.isEmpty {
@@ -57,7 +57,7 @@ struct DestPickerView: View {
                     }
                     Spacer()
                     HStack(spacing: 4) {
-                        Text(item.speedClass)
+                        Text(item.speedClass.loc)
                             .font(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)

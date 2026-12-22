@@ -48,7 +48,7 @@ struct ReportArchiveSettingsSection: View {
     }
 
     private func warning(_ text: String) -> some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
+        Label(text.loc, systemImage: "exclamationmark.triangle.fill")
             .font(.caption)
             .foregroundColor(.orange)
             .fixedSize(horizontal: false, vertical: true)
@@ -61,7 +61,7 @@ struct ReportArchiveSettingsSection: View {
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         panel.directoryURL = baseURL.deletingLastPathComponent()
-        panel.prompt = "Choose"
+        panel.prompt = L("Choose")
         if panel.runModal() == .OK, let url = panel.url {
             folder = url.path
         }

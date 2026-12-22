@@ -17,9 +17,9 @@ enum RawStillFormat: String, CaseIterable {
     /// One short line in the report when the tool for this format is not installed.
     var installHint: String {
         switch self {
-        case .r3d: return "R3D stills: install REDCINE-X PRO (free from RED, includes REDline)"
-        case .arriraw: return "ARRIRAW stills: install ARRI Reference Tool CMD (art-cmd, free from ARRI)"
-        case .braw: return "BRAW stills: build FilmCan's braw-still helper with the free Blackmagic RAW SDK"
+        case .r3d: return L("R3D stills: install REDCINE-X PRO (free from RED, includes REDline)")
+        case .arriraw: return L("ARRIRAW stills: install ARRI Reference Tool CMD (art-cmd, free from ARRI)")
+        case .braw: return L("BRAW stills: build FilmCan's braw-still helper with the free Blackmagic RAW SDK")
         }
     }
 
@@ -32,7 +32,7 @@ enum RawStillFormat: String, CaseIterable {
             case .braw: return ("BRAW", "braw-still")
             }
         }()
-        return "\(label) stills: \(tool) did not answer for \(RawToolBreaker.limit) clips in a row; the other \(label) clips have no still."
+        return LF("%@ stills: %@ did not answer for %@ clips in a row; the other %@ clips have no still.", String(describing: label), String(describing: tool), String(describing: RawToolBreaker.limit), String(describing: label))
     }
 
     /// The RAW format of a file by its name; nil for anything else (an MXF only when it is
@@ -267,7 +267,7 @@ final class RawToolSession {
         let s = status.status
         let code: Int32 = (s & 0x7f) == 0 ? (s >> 8) & 0xff : 128 + (s & 0x7f)
         if code != 0 {
-            let last = lastOutput.split(whereSeparator: \.isNewline).last.map(String.init) ?? "no message"
+            let last = lastOutput.split(whereSeparator: \.isNewline).last.map(String.init) ?? L("no message")
             DebugLog.warn("Report stills: \(tool.lastPathComponent) failed (\(code)): \(last.prefix(300))")
         }
         return code

@@ -39,7 +39,7 @@ struct DonationPromptView: View {
     private var introCopy: some View {
         VStack(alignment: .leading, spacing: 8) {
             if transferCount > 0 {
-                Text("You have completed \(transferCount) backups.")
+                Text(LF("You have completed %@ backups.", String(describing: transferCount)))
                     .font(FCType.cardTitle)
                     .foregroundColor(FilmCanTheme.textPrimary)
             }
@@ -133,11 +133,11 @@ struct DonationPromptView: View {
 
     private func labeledLine(label: String, value: String, monospaced: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(label + ":")
+            Text(label.loc + ":")
                 .font(FCType.body)
                 .foregroundColor(FilmCanTheme.textSecondary)
                 .frame(width: 70, alignment: .leading)
-            Text(value)
+            Text(value.loc)
                 .font(monospaced ? .system(.body, design: .monospaced) : FilmCanFont.body(13))
                 .foregroundColor(FilmCanTheme.textPrimary)
         }
@@ -157,10 +157,10 @@ private struct DonationLinkRow: View {
             openURL(target)
         } label: {
             HStack {
-                Text(title)
+                Text(title.loc)
                     .font(FCType.itemTitle)
                 Spacer()
-                Text(subtitle)
+                Text(subtitle.loc)
                     .font(FCType.meta)
                     .foregroundColor(FilmCanTheme.textSecondary)
             }

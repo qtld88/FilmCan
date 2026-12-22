@@ -27,14 +27,14 @@ enum DestFailureReason: Equatable {
 
     var displayMessage: String {
         switch self {
-        case .timeout: return "Destination stopped responding"
-        case .ioError(let msg): return "I/O error: \(msg)"
-        case .full: return "Destination is full"
-        case .verify: return "Verification mismatch"
-        case .userCancel: return "Cancelled by user"
-        case .sourceUnavailable: return "Source unavailable"
-        case .conflict: return "A different file with the same name is already there"
-        case .driveDisconnected(let name): return "Drive \"\(name)\" was disconnected"
+        case .timeout: return L("Destination stopped responding")
+        case .ioError(let msg): return LF("I/O error: %@", String(describing: msg))
+        case .full: return L("Destination is full")
+        case .verify: return L("Verification mismatch")
+        case .userCancel: return L("Cancelled by user")
+        case .sourceUnavailable: return L("Source unavailable")
+        case .conflict: return L("A different file with the same name is already there")
+        case .driveDisconnected(let name): return LF("Drive \"%@\" was disconnected", String(describing: name))
         case .notStarted(let message): return message
         }
     }
@@ -42,11 +42,11 @@ enum DestFailureReason: Equatable {
     /// What to do next, shown under the failure on a drive card.
     var nextStep: String? {
         switch self {
-        case .timeout, .ioError: return "Check that the card and the drive are connected, then run again."
-        case .full: return "Free some space or pick another drive, then run again."
-        case .verify: return "Run again to copy the files that did not match."
-        case .driveDisconnected: return "Reconnect the drive, then run again."
-        case .sourceUnavailable: return "Reconnect the card, then run again."
+        case .timeout, .ioError: return L("Check that the card and the drive are connected, then run again.")
+        case .full: return L("Free some space or pick another drive, then run again.")
+        case .verify: return L("Run again to copy the files that did not match.")
+        case .driveDisconnected: return L("Reconnect the drive, then run again.")
+        case .sourceUnavailable: return L("Reconnect the card, then run again.")
         case .conflict, .userCancel, .notStarted: return nil
         }
     }

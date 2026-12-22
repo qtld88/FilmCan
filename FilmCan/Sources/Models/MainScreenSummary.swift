@@ -55,32 +55,32 @@ enum RunSubtitle {
     /// `forceRecopy`: every file is copied again, so the "skipped" sentence would lie.
     static func text(sourceCount: Int, driveCount: Int, newFoldersPerDrive: [Int], isRunning: Bool,
                      dayMissing: Bool = false, forceRecopy: Bool = false) -> String {
-        if isRunning { return "Backup in progress" }
-        if sourceCount == 0 { return "Add a card or a folder to copy" }
-        if driveCount == 0 { return "Add a drive to save to" }
+        if isRunning { return L("Backup in progress") }
+        if sourceCount == 0 { return L("Add a card or a folder to copy") }
+        if driveCount == 0 { return L("Add a drive to save to") }
         if dayMissing { return dayMissingSubtitle }
-        if forceRecopy { return "Every file is copied again" }
+        if forceRecopy { return L("Every file is copied again") }
         let counts = newFoldersPerDrive.filter { $0 > 0 }
         guard let first = counts.first else {
             // Also true of an empty folder: nothing is new, nothing is there yet.
-            return "Into existing folders: files already there are skipped"
+            return L("Into existing folders: files already there are skipped")
         }
         let sameOnEveryDrive = counts.count == newFoldersPerDrive.count && counts.allSatisfy { $0 == first }
         if newFoldersPerDrive.count > 1 && sameOnEveryDrive {
-            return first == 1 ? "1 folder per drive will be created"
-                              : "\(first) folders per drive will be created"
+            return first == 1 ? L("1 folder per drive will be created")
+                              : LF("%@ folders per drive will be created", String(describing: first))
         }
         let total = counts.reduce(0, +)
-        let noun = total == 1 ? "1 folder" : "\(total) folders"
+        let noun = total == 1 ? L("1 folder") : LF("%@ folders", String(describing: total))
         if newFoldersPerDrive.count > 1 {
-            let drives = counts.count == 1 ? "1 drive" : "\(counts.count) drives"
-            return "\(noun) will be created on \(drives)"
+            let drives = counts.count == 1 ? L("1 drive") : LF("%@ drives", String(describing: counts.count))
+            return LF("%@ will be created on %@", String(describing: noun), String(describing: drives))
         }
-        return "\(noun) will be created"
+        return LF("%@ will be created", String(describing: noun))
     }
 
-    static let dayMissingSubtitle = "Set the shoot day first"
-    static let dayMissingMessage = "This movie's folders or file names use the shoot day, but no day is set. Set it with the arrows next to the movie name, or in Movie settings › Destinations › Naming."
+    static let dayMissingSubtitle = L("Set the shoot day first")
+    static let dayMissingMessage = L("This movie's folders or file names use the shoot day, but no day is set. Set it with the arrows next to the movie name, or in Movie settings › Destinations › Naming.")
 
     /// Folders that do not exist yet, among the lines of one drive's preview.
     static func newFolderCount(in lines: [FolderTreeLine]) -> Int {

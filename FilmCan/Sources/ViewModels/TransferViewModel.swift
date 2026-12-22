@@ -475,7 +475,7 @@ class TransferViewModel: ObservableObject {
                                 result: result, config: reportConfig, preset: reportPreset,
                                 sources: reportSources, plan: runPlan, mediaKinds: effectiveKinds)
                             let problem = pdf == nil
-                                ? "The PDF report for \(dest.displayName) could not be written."
+                                ? LF("The PDF report for %@ could not be written.", String(describing: dest.displayName))
                                 : ReportArchive.archive(pdfPath: pdf, result: result, config: reportConfig).problem
                             if let problem { problems.append(problem) }
                             await reportStorage.recordReport(path: pdf, problem: problem,
@@ -928,16 +928,17 @@ class TransferViewModel: ObservableObject {
     }
 
     func resolveRollIdentity(prompt: RollIdentityPrompt) async -> Bool {
-        await whileWaiting(on: "Another card named \"\(prompt.rollName)\" is already there.") {
+        await whileWaiting(on: LF("Another card named \"%@\" is already there.", String(describing: prompt.rollName))) {
             await duplicates.resolveRollIdentity(prompt: prompt)
         }
     }
 
     func resolveUnreadable(paths: [String]) async -> Bool {
         guard !paths.isEmpty else { return true }
-        let items = paths.count == 1 ? "1 item" : "\(paths.count) items"
-        let what = paths.contains(where: LeftOutItem.isLink) ? "cannot be copied" : "cannot be read"
-        let goOn = await whileWaiting(on: "\(items) on the card \(what).") {
+        let question = paths.contains(where: LeftOutItem.isLink)
+            ? LFPlural(paths.count, "%lld item on the card cannot be copied.", "%lld items on the card cannot be copied.")
+            : LFPlural(paths.count, "%lld item on the card cannot be read.", "%lld items on the card cannot be read.")
+        let goOn = await whileWaiting(on: question) {
             await withCheckedContinuation { continuation in
                 duplicates.setUnreadableContinuation(continuation, paths: paths)
             }
@@ -958,7 +959,7 @@ class TransferViewModel: ObservableObject {
 
     func resolveDuplicate(prompt: DuplicatePrompt) async -> DuplicateResolution {
         let place = DestinationSpaceCheck.driveName(for: prompt.destinationPath)
-        return await whileWaiting(on: "\"\(prompt.destinationName)\" is already on \(place) and is different.") {
+        return await whileWaiting(on: LF("\"%@\" is already on %@ and is different.", String(describing: prompt.destinationName), String(describing: place))) {
             await duplicates.resolveDuplicate(prompt: prompt)
         }
     }
@@ -1201,7 +1202,7 @@ class TransferViewModel: ObservableObject {
                 if let report = HashListVerifier.verify(entries: Array(entries.values), base: folder) { add(report) }
             }
             let drive = (dest as NSString).lastPathComponent
-            check.unchecked += unread.map { "\($0) on \(drive)" }
+            check.unchecked += unread.map { LF("%@ on %@", String(describing: $0), String(describing: drive)) }
         }
         return check
     }
@@ -1294,22 +1295,22 @@ class TransferViewModel: ObservableObject {
     }
 
     private static func firstNames(_ files: [String]) -> String {
-        files.prefix(5).joined(separator: ", ") + (files.count > 5 ? ", and \(files.count - 5) more" : "")
+        files.prefix(5).joined(separator: listSeparator)
+            + (files.count > 5 ? LF(", and %@ more", String(describing: files.count - 5)) : "")
     }
 
     /// Paranoid kept these copies: the card could not be read again to check them.
     static func keptUnverifiedWarning(_ files: [String]) -> String? {
         guard !files.isEmpty else { return nil }
-        return "The card could not be read again after the copy. \(UIStrings.files(files.count)) kept on this drive but "
-            + "not verified: \(firstNames(files)). Connect the card and run again to check."
+        return LF("The card could not be read again after the copy. %@ kept on this drive but not verified: %@. Connect the card and run again to check.",
+                  UIStrings.files(files.count), firstNames(files))
     }
 
     /// Fast kept these files: the card failed its second read, the destination matched.
     static func notRereadWarning(_ files: [String]) -> String? {
         guard !files.isEmpty else { return nil }
-        let shown = firstNames(files)
-        return "The card could not be read a second time for \(files.count) file(s): \(shown). "
-            + "Each copy matches the checksum read during the copy."
+        return LF("The card could not be read a second time for %@ file(s): %@. Each copy matches the checksum read during the copy.",
+                  String(describing: files.count), firstNames(files))
     }
 
     func explodeFanOutResult(_ fanOut: TransferResult, configName: String) -> [TransferResult] {
@@ -1330,8 +1331,8 @@ class TransferViewModel: ObservableObject {
                 bytesTransferred: dr.bytesTransferred,
                 totalBytes: max(dr.bytesPlanned, dr.bytesTransferred),
                 filesSkipped: dr.filesSkipped,
-                errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? "Failed"]
-                    + dr.keptUnverifiedFiles.map { "Kept, not verified: \($0)" },
+                errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? L("Failed")]
+                    + dr.keptUnverifiedFiles.map { LF("Kept, not verified: %@", String(describing: $0)) },
                 hashListPath: dr.mhlPath,
                 // Fast and Paranoid both read every destination file back from disk.
                 wasVerified: dr.success && dr.verifyMode != .off
@@ -1528,7 +1529,7 @@ class TransferViewModel: ObservableObject {
             }
         }
         return destinations.map { destination in
-            let text = (culprit == nil || culprit == destination) ? message : "Not started: \(message)"
+            let text = (culprit == nil || culprit == destination) ? message : LF("Not started: %@", String(describing: message))
             return failedRunResult(message: text, configName: configName, destination: destination,
                                    startedAt: startedAt, sourceHealth: sourceHealth)
         }
@@ -1540,7 +1541,7 @@ class TransferViewModel: ObservableObject {
             guard let result = results.first(where: { $0.destination == row.id }) else { return row }
             var row = row
             let cancelled = result.destinationResults.first?.failureReason == .userCancel
-            let reason: DestFailureReason = cancelled ? .userCancel : .notStarted(result.errorMessage ?? "Not started")
+            let reason: DestFailureReason = cancelled ? .userCancel : .notStarted(result.errorMessage ?? L("Not started"))
             row.status = mergedStatus(previous: row.status, incoming: .failed(reason))
             return row
         }

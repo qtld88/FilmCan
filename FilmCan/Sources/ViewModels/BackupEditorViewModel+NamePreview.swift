@@ -2,7 +2,7 @@ import Foundation
 
 /// The real names the movie's naming settings give, with its first card and drive.
 extension BackupEditorViewModel {
-    static let previewNeedsDrives = "Add a card and a drive to see the real name."
+    static let previewNeedsDrives = L("Add a card and a drive to see the real name.")
 
     private func resolvedPreview(for source: String) -> OrganizationTemplate.ResolvedDestination? {
         guard let preset = runPreset, let destination = destinations.first else { return nil }
@@ -18,16 +18,16 @@ extension BackupEditorViewModel {
         guard let source, let destination = destinations.first, let resolved = resolvedPreview(for: source) else {
             return kind == .camera ? Self.previewNeedsDrives : nil
         }
-        return "Goes to " + Self.shown((destination as NSString).appendingPathComponent(resolved.folderPath))
+        return LF("Goes to %@", Self.shown((destination as NSString).appendingPathComponent(resolved.folderPath)))
     }
 
     func renamePreview() -> String {
-        if rollNumbering.enabled { return "Not used for cards: their rolls are numbered automatically." }
+        if rollNumbering.enabled { return L("Not used for cards: their rolls are numbered automatically.") }
         guard let source = sourcePaths.first, let resolved = resolvedPreview(for: source) else {
             return Self.previewNeedsDrives
         }
         let name = (source as NSString).lastPathComponent
-        return resolved.renamedItem == name ? "\(name) keeps its name" : "\(name) becomes \(resolved.renamedItem)"
+        return resolved.renamedItem == name ? LF("%@ keeps its name", String(describing: name)) : LF("%@ becomes %@", String(describing: name), String(describing: resolved.renamedItem))
     }
 
     func logPreview() -> String {

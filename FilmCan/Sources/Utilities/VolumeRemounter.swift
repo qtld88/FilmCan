@@ -16,10 +16,10 @@ enum VolumeRemounter {
 
         var errorDescription: String? {
             switch self {
-            case .sessionUnavailable: return "Couldn't reach the disk subsystem. Try again."
-            case .diskLookupFailed:   return "Couldn't identify the drive for this path."
-            case .unmountRefused(let why): return "The drive is in use and couldn't be remounted. \(why)"
-            case .mountRefused(let why):   return "The drive was unmounted but couldn't be remounted. \(why)"
+            case .sessionUnavailable: return L("Couldn't reach the disk subsystem. Try again.")
+            case .diskLookupFailed:   return L("Couldn't identify the drive for this path.")
+            case .unmountRefused(let why): return LF("The drive is in use and couldn't be remounted. %@", String(describing: why))
+            case .mountRefused(let why):   return LF("The drive was unmounted but couldn't be remounted. %@", String(describing: why))
             }
         }
     }
@@ -78,7 +78,7 @@ enum VolumeRemounter {
 
     private static func dissenterMessage(_ dissenter: DADissenter) -> String {
         if let s = DADissenterGetStatusString(dissenter) { return s as String }
-        return "(error \(String(format: "0x%08X", DADissenterGetStatus(dissenter))))"
+        return LF("(error %@)", String(format: "0x%08X", DADissenterGetStatus(dissenter)))
     }
 
     // Unmount done → mount the same disk with/without rdonly.

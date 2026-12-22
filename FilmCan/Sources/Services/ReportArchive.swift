@@ -137,7 +137,7 @@ enum ReportArchive {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
             DebugLog.warn("Report copy: cannot create \(folder.path): \(error.localizedDescription)")
-            out.problem = "No copy of the report on this Mac: \(folder.path) cannot be written."
+            out.problem = LF("No copy of the report on this Mac: %@ cannot be written.", String(describing: folder.path))
             return out
         }
         for item in items {
@@ -154,7 +154,7 @@ enum ReportArchive {
             } catch {
                 try? fm.removeItem(at: temp)
                 DebugLog.warn("Report copy: \(item.name) not copied: \(error.localizedDescription)")
-                out.problem = "The copy of the report on this Mac is not complete: \(item.name) could not be written in \(folder.path)."
+                out.problem = LF("The copy of the report on this Mac is not complete: %@ could not be written in %@.", String(describing: item.name), String(describing: folder.path))
             }
         }
         return out
@@ -210,7 +210,7 @@ enum ReportArchive {
         let base = baseURL(defaults: defaults, home: home)
         guard base.path != defaultBaseURL(home: home).path,
               !FileManager.default.fileExists(atPath: base.path) else { return nil }
-        return "Folder not found: reports are not copied to this Mac until it is back."
+        return L("Folder not found: reports are not copied to this Mac until it is back.")
     }
 
     static func setLastProblem(_ problem: String?, now: Date = Date(), defaults: UserDefaults = .standard) {
@@ -231,7 +231,7 @@ enum ReportArchive {
             return copy(pdfPath: pdfPath, hashLists: hashLists(for: result, style: config.hashListStyle), into: own)
         } catch {
             DebugLog.warn("Report copy: cannot create \(target.path): \(error.localizedDescription)")
-            return Outcome(problem: "No copy of the report on this Mac: \(base.path) cannot be written.")
+            return Outcome(problem: LF("No copy of the report on this Mac: %@ cannot be written.", String(describing: base.path)))
         }
     }
 }

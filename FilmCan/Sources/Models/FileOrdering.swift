@@ -10,10 +10,10 @@ enum FileOrdering: String, Codable, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .defaultOrder: return "Default order"
-        case .smallFirst: return "Small files first"
-        case .largeFirst: return "Large files first"
-        case .creationDate: return "Creation date (oldest first)"
+        case .defaultOrder: return L("Default order")
+        case .smallFirst: return L("Small files first")
+        case .largeFirst: return L("Large files first")
+        case .creationDate: return L("Creation date (oldest first)")
         }
     }
 }

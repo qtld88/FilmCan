@@ -16,7 +16,7 @@ struct RecognitionSettingsView: View {
                         .foregroundColor(.secondary)
                 }
                 if !corrections.isEmpty {
-                    Text(RecognitionGuide.forgetCorrectionHelp)
+                    Text(RecognitionGuide.forgetCorrectionHelp.loc)
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -26,7 +26,7 @@ struct RecognitionSettingsView: View {
                             Text(item.title)
                             Text(detail(for: item)).font(.caption).foregroundColor(.secondary)
                         }
-                        .help("Volume ID: \(item.volumeUUID)")
+                        .help(LF("Volume ID: %@", String(describing: item.volumeUUID)))
                         Spacer()
                         Button("Forget") {
                             CardRoleOverrides.set(nil, forVolumeUUID: item.volumeUUID)
@@ -41,7 +41,7 @@ struct RecognitionSettingsView: View {
                     Text("None yet. A card gets a roll name when roll numbering is on for the movie, or when its own name is generic (Untitled).")
                         .foregroundColor(.secondary)
                 } else {
-                    Text(RecognitionGuide.forgetRollHelp)
+                    Text(RecognitionGuide.forgetRollHelp.loc)
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -129,8 +129,8 @@ struct RecognitionSettingsView: View {
 
     private func detail(for item: RecognitionMemory.Correction) -> String {
         var parts = [item.roleLabel]
-        if let date = item.date { parts.append("corrected " + Self.dateFormatter.string(from: date)) }
-        if !item.isConnected { parts.append("not connected") }
+        if let date = item.date { parts.append(LF("corrected %@", Self.dateFormatter.string(from: date))) }
+        if !item.isConnected { parts.append(L("not connected")) }
         return parts.joined(separator: " · ")
     }
 
@@ -142,9 +142,9 @@ struct RecognitionSettingsView: View {
     }
 
     private func summary(for movie: RecognitionMemory.MovieRolls) -> String {
-        let count = movie.rolls.count == 1 ? "1 card" : "\(movie.rolls.count) cards"
+        let count = movie.rolls.count == 1 ? L("1 card") : LF("%@ cards", String(describing: movie.rolls.count))
         guard let lastRun = movie.lastRun else { return count }
-        return count + " · last backup " + Self.dateFormatter.string(from: lastRun)
+        return LF("%@ · last backup %@", count, Self.dateFormatter.string(from: lastRun))
     }
 
     private static let dateFormatter: DateFormatter = {

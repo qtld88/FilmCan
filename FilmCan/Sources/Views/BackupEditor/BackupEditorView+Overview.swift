@@ -413,7 +413,7 @@ extension BackupEditorView {
             let nodes = order.map { id in
                 FlowLinkView.FlowNode(
                     id: id,
-                    name: names[id] ?? "Drive",
+                    name: names[id] ?? L("Drive"),
                     sizeBytes: sizes[id] ?? 0,
                     totalBytes: totals[id],
                     availableBytes: available[id]
@@ -455,7 +455,7 @@ extension BackupEditorView {
             return order.map { id in
                 FlowLinkView.FlowNode(
                     id: id,
-                    name: names[id] ?? "Drive",
+                    name: names[id] ?? L("Drive"),
                     sizeBytes: 0,
                     totalBytes: totals[id],
                     availableBytes: available[id] ?? 0,

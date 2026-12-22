@@ -19,6 +19,6 @@ struct NotificationSettings {
     var sendsNtfy: Bool { ntfyEnabled && !ntfyURL.isEmpty }
     var sendsWebhook: Bool { webhookEnabled && !webhookURL.isEmpty }
 
-    static let defaultTitleTemplate = "{source}'s backup to {destination} for {movie} : {backupStatus}"
-    static let defaultMessageTemplate = "{bytes} ({files} files) from {source} has been {backupAction} to {destination} in {duration}.\n{backupDetails}"
+    static let defaultTitleTemplate = L("{source}'s backup to {destination} for {movie} : {backupStatus}")
+    static let defaultMessageTemplate = L("{bytes} ({files} files) from {source} has been {backupAction} to {destination} in {duration}.\n{backupDetails}")
 }

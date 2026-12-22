@@ -38,7 +38,7 @@ struct SpeedAdviceSection: View {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "speedometer")
                             .foregroundColor(FilmCanTheme.textSecondary)
-                        Text(note)
+                        Text(note.loc)
                             .font(FCType.meta)
                             .foregroundColor(FilmCanTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -84,16 +84,16 @@ struct SpeedAdviceBand: View {
                 .foregroundColor(FilmCanTheme.brandOrange)
                 .font(.system(size: 12, weight: .semibold))
             VStack(alignment: .leading, spacing: 4) {
-                Text(advice.title)
+                Text(advice.title.loc)
                     .font(FCType.bodyStrong)
                     .foregroundColor(FilmCanTheme.textPrimary)
-                Text(advice.detail)
+                Text(advice.detail.loc)
                     .font(FCType.meta)
                     .foregroundColor(FilmCanTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     if let action = advice.action, case .copyFirst(_, let name) = action {
-                        Button("Copy to \(name) first") { onAction(action) }
+                        Button(LF("Copy to %@ first", String(describing: name))) { onAction(action) }
                             .controlSize(.small)
                     }
                     Button("Dismiss", action: onDismiss)

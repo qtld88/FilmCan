@@ -19,8 +19,8 @@ enum CameraBrand: String, Codable, CaseIterable {
         case .gopro: return "GoPro"
         case .insta360: return "Insta360"
         case .avchd: return "AVCHD"
-        case .genericDCIM: return "Camera"
-        case .soundRecorder: return "Sound recorder"
+        case .genericDCIM: return L("Camera")
+        case .soundRecorder: return L("Sound recorder")
         }
     }
 
@@ -29,18 +29,18 @@ enum CameraBrand: String, Codable, CaseIterable {
     /// One plain sentence: what on the card makes FilmCan recognise this family.
     var recognisedBy: String {
         switch self {
-        case .arri: return "ARRIRAW or ARRI-named MXF clips"
-        case .red: return "an .RDM reel folder"
-        case .sony: return "the M4ROOT or XDROOT folder"
-        case .canon: return "CONTENTS/CLIPS folders, or a CANON folder in DCIM"
-        case .panasonic: return "the PANA_GRP folder, a _PANA folder in DCIM, or a P2 CONTENTS folder"
-        case .blackmagic: return "Blackmagic RAW clips"
-        case .dji: return "DJI folders or DJI-named files in DCIM"
-        case .gopro: return "a GOPRO folder in DCIM"
-        case .insta360: return "Insta360 clips (.insv) or a Camera01 folder in DCIM"
-        case .avchd: return "the AVCHD folder written by many camcorders"
-        case .genericDCIM: return "a DCIM folder that holds at least one video file"
-        case .soundRecorder: return "WAV files and no video"
+        case .arri: return L("ARRIRAW or ARRI-named MXF clips")
+        case .red: return L("an .RDM reel folder")
+        case .sony: return L("the M4ROOT or XDROOT folder")
+        case .canon: return L("CONTENTS/CLIPS folders, or a CANON folder in DCIM")
+        case .panasonic: return L("the PANA_GRP folder, a _PANA folder in DCIM, or a P2 CONTENTS folder")
+        case .blackmagic: return L("Blackmagic RAW clips")
+        case .dji: return L("DJI folders or DJI-named files in DCIM")
+        case .gopro: return L("a GOPRO folder in DCIM")
+        case .insta360: return L("Insta360 clips (.insv) or a Camera01 folder in DCIM")
+        case .avchd: return L("the AVCHD folder written by many camcorders")
+        case .genericDCIM: return L("a DCIM folder that holds at least one video file")
+        case .soundRecorder: return L("WAV files and no video")
         }
     }
 }
