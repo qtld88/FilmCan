@@ -153,7 +153,7 @@ struct QuickTourView: View {
     private func tourCard(step: QuickTourStep) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(step.title)
+                Text(step.title.loc)
                     .font(FilmCanFont.title(20))
                     .foregroundColor(FilmCanTheme.textPrimary)
                 Spacer()
@@ -162,7 +162,7 @@ struct QuickTourView: View {
                     .foregroundColor(FilmCanTheme.textSecondary)
             }
 
-            Text(step.message)
+            Text(step.message.loc)
                 .font(FilmCanFont.body(14))
                 .foregroundColor(FilmCanTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

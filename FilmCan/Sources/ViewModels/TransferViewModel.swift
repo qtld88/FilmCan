@@ -10,8 +10,8 @@ class TransferViewModel: ObservableObject {
     @AppStorage("notifyOnError") private var notifyOnError: Bool = true
     @AppStorage("ntfyEnabled") private var ntfyEnabled: Bool = false
     @AppStorage("ntfyURL") private var ntfyURL: String = ""
-    @AppStorage("ntfyTitleTemplate") private var ntfyTitleTemplate: String = "{source}'s backup to {destinations} for {movie} : {backupStatus}"
-    @AppStorage("ntfyMessageTemplate") private var ntfyMessageTemplate: String = "{bytes} ({files} files) from {source} has been {backupAction} to {destination} in {duration}.\n{backupDetails}"
+    @AppStorage("ntfyTitleTemplate") private var ntfyTitleTemplate: String = L("{source}'s backup to {destinations} for {movie} : {backupStatus}")
+    @AppStorage("ntfyMessageTemplate") private var ntfyMessageTemplate: String = L("{bytes} ({files} files) from {source} has been {backupAction} to {destination} in {duration}.\n{backupDetails}")
     @AppStorage("webhookEnabled") private var webhookEnabled: Bool = false
     @AppStorage("webhookURL") private var webhookURL: String = ""
     @AppStorage("webhookIncludeFullPaths") private var webhookIncludeFullPaths: Bool = false

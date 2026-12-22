@@ -48,19 +48,18 @@ struct TransferResultSummary {
     }
 
     var durationText: String {
-        guard let duration else { return "N/A" }
+        guard let duration else { return L("N/A") }
         return FilmCanFormatters.durationCompact(duration)
     }
 
     var historySummaryLine: String {
         var parts: [String] = []
-        let fileLabel = filesTransferred == 1 ? "file" : "files"
-        parts.append("\(filesTransferred) \(fileLabel) copied")
+        parts.append(LFPlural(filesTransferred, "%lld file copied", "%lld files copied"))
         if logCreated {
-            parts.append("1 log created")
+            parts.append(L("1 log created"))
         }
         if filesSkipped > 0 {
-            parts.append("\(filesSkipped) already there")
+            parts.append(LF("%@ already there", String(describing: filesSkipped)))
         }
         parts.append(bytesText)
         return parts.joined(separator: " · ")

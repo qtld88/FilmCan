@@ -28,10 +28,10 @@ struct BackupReport: Equatable {
 
             var text: String {
                 switch self {
-                case .verifiedThisRun: return "Verified this run"
-                case .copiedNotVerified: return "Copied, not verified"
-                case .fromEarlierBackup: return "From an earlier backup, checksum list"
-                case .noProof: return "No checksum"
+                case .verifiedThisRun: return L("Verified this run")
+                case .copiedNotVerified: return L("Copied, not verified")
+                case .fromEarlierBackup: return L("From an earlier backup, checksum list")
+                case .noProof: return L("No checksum")
                 }
             }
         }
@@ -100,26 +100,26 @@ struct BackupReport: Equatable {
         /// The status line. Never says "verified": only a backup's own check does.
         var statusText: String {
             var notes: [String] = []
-            if !missingFiles.isEmpty { notes.append("\(missingFiles.count) missing") }
-            if sizeChanged > 0 { notes.append("\(sizeChanged) changed size") }
-            if let recheck, recheck.mismatched > 0 { notes.append("\(recheck.mismatched) do not match") }
-            if notListed > 0 { notes.append("\(notListed) not in the list") }
-            if unreadableLists > 0 { notes.append("\(unreadableLists) checksum list\(unreadableLists == 1 ? "" : "s") could not be read") }
+            if !missingFiles.isEmpty { notes.append(LF("%@ missing", String(describing: missingFiles.count))) }
+            if sizeChanged > 0 { notes.append(LF("%@ changed size", String(describing: sizeChanged))) }
+            if let recheck, recheck.mismatched > 0 { notes.append(LF("%@ do not match", String(describing: recheck.mismatched))) }
+            if notListed > 0 { notes.append(LF("%@ not in the list", String(describing: notListed))) }
+            if unreadableLists > 0 { notes.append(LFPlural(unreadableLists, "%lld checksum list could not be read", "%lld checksum lists could not be read")) }
             guard hasChecksumList else {
-                return (["No ASC MHL checksum list on this drive: files listed without checksums, nothing re-read"]
-                        + notes.filter { $0.contains("could not be read") }).joined(separator: ". ")
+                return ([L("No ASC MHL checksum list on this drive: files listed without checksums, nothing re-read")]
+                        + notes.filter { $0.contains(L("could not be read")) }).joined(separator: sentenceSeparator)
             }
             let lead: String
             if let recheck {
-                lead = "Re-checked: \(recheck.checked - recheck.mismatched) of \(recheck.checked) listed files match the checksum list"
+                lead = LF("Re-checked: %@ of %@ listed files match the checksum list", String(describing: recheck.checked - recheck.mismatched), String(describing: recheck.checked))
             } else {
-                lead = "Checksums from the backup's list. Files were not re-read"
+                lead = L("Checksums from the backup's list. Files were not re-read")
             }
-            return notes.isEmpty ? lead : lead + ". " + notes.joined(separator: ", ")
+            return notes.isEmpty ? lead : lead + sentenceSeparator + notes.joined(separator: clauseSeparator)
         }
     }
 
-    static let noteWrittenUnchecked = "Written with Verification Off: never checked"
+    static let noteWrittenUnchecked = L("Written with Verification Off: never checked")
 
     static let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "mxf", "avi", "mts", "m2ts", "braw", "r3d", "crm", "ari", "insv", "lrv"]
     static let audioExtensions: Set<String> = ["wav", "bwf", "aif", "aiff", "mp3", "m4a"]
@@ -175,12 +175,12 @@ struct BackupReport: Equatable {
         let verifiedNow = count(.verifiedThisRun), earlier = count(.fromEarlierBackup)
         let notVerified = count(.copiedNotVerified), noProof = count(.noProof)
         var parts: [String] = []
-        if verifiedNow > 0 { parts.append("\(verifiedNow) verified this run") }
-        if earlier > 0 { parts.append("\(earlier) from an earlier backup") }
-        if notVerified > 0 { parts.append("\(notVerified) copied, not verified") }
-        if noProof > 0 { parts.append("\(noProof) without checksum") }
+        if verifiedNow > 0 { parts.append(LF("%@ verified this run", String(describing: verifiedNow))) }
+        if earlier > 0 { parts.append(LF("%@ from an earlier backup", String(describing: earlier))) }
+        if notVerified > 0 { parts.append(LF("%@ copied, not verified", String(describing: notVerified))) }
+        if noProof > 0 { parts.append(LF("%@ without checksum", String(describing: noProof))) }
         let detail = parts.joined(separator: " · ")
-        let lead = !success ? "Failed" : verified ? "Verified ✓" : "Not everything is verified"
+        let lead = !success ? L("Failed") : verified ? L("Verified ✓") : L("Not everything is verified")
         return detail.isEmpty ? lead : "\(lead) — \(detail)"
     }
 

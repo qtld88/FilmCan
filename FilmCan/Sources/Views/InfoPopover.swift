@@ -61,10 +61,10 @@ struct InfoPopoverBody: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(content.title)
+            Text(content.title.loc)
                 .font(.headline)
             if !content.description.isEmpty {
-                Text(content.description)
+                Text(content.description.loc)
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -72,7 +72,7 @@ struct InfoPopoverBody: View {
             if !content.options.isEmpty {
                 ForEach(content.options) { option in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(option.label)
+                        Text(option.label.loc)
                             .font(.caption.bold())
                         ForEach(option.good, id: \.self) { ProConLine($0, isPro: true) }
                         ForEach(option.bad, id: \.self) { ProConLine($0, isPro: false) }
@@ -109,7 +109,7 @@ private struct ProConLine: View {
             Image(systemName: isPro ? "checkmark" : "xmark")
                 .font(.caption2.bold())
                 .foregroundColor(isPro ? FilmCanTheme.brandGreen : FilmCanTheme.brandRed)
-            Text(text)
+            Text(text.loc)
                 .font(.caption)
                 .foregroundColor(.secondary)
         }
@@ -128,7 +128,7 @@ struct BulletList: View {
             ForEach(items, id: \.self) { item in
                 HStack(alignment: .top, spacing: 6) {
                     Text("•")
-                    Text(item)
+                    Text(item.loc)
                         .font(.caption)
                 }
             }

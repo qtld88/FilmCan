@@ -573,7 +573,7 @@ class BackupEditorViewModel: ObservableObject {
         let assigned = Array(state.assignments.values)
         let cam = RollNumberer.nextName(kind: .camera, settings: config.rollNumbering, assigned: assigned)
         let snd = RollNumberer.nextName(kind: .sound, settings: config.rollNumbering, assigned: assigned)
-        return "Next camera roll: \(cam) · next sound roll: \(snd)"
+        return LF("Next camera roll: %@ · next sound roll: %@", String(describing: cam), String(describing: snd))
     }
 
     /// Shoot day a run started now would use — same computation as
@@ -1017,13 +1017,13 @@ class BackupEditorViewModel: ObservableObject {
             refreshAutoDetectedCards()
         }
         if config.includedSourcePaths.isEmpty {
-            validationMessage = "Please add at least one source file or folder"
+            validationMessage = L("Please add at least one source file or folder")
             showValidationError = true
             return false
         }
         
         if config.includedDestinationPaths.isEmpty {
-            validationMessage = "Please add at least one destination folder"
+            validationMessage = L("Please add at least one destination folder")
             showValidationError = true
             return false
         }
@@ -1033,14 +1033,14 @@ class BackupEditorViewModel: ObservableObject {
         // Validate sources exist and are accessible
         for src in config.includedSourcePaths {
             if !fm.fileExists(atPath: src) {
-                validationMessage = "Source does not exist: \(src)"
+                validationMessage = LF("Source does not exist: %@", String(describing: src))
                 showValidationError = true
                 return false
             }
             
             // Check if source is readable
             if !fm.isReadableFile(atPath: src) {
-                validationMessage = "Permission denied: Cannot read source \((src as NSString).lastPathComponent)"
+                validationMessage = LF("Permission denied: Cannot read source %@", String(describing: (src as NSString).lastPathComponent))
                 showValidationError = true
                 return false
             }
@@ -1054,7 +1054,7 @@ class BackupEditorViewModel: ObservableObject {
             return fm.fileExists(atPath: path, isDirectory: &isDir) && !isDir.boolValue
         }
         if looseFiles.count > 1 {
-            validationMessage = "Several loose files can't be copied together yet — put them in a folder and add the folder, or copy the files one at a time."
+            validationMessage = L("Several loose files can't be copied together yet — put them in a folder and add the folder, or copy the files one at a time.")
             showValidationError = true
             return false
         }
@@ -1076,13 +1076,13 @@ class BackupEditorViewModel: ObservableObject {
             let sourcePrefix = sourcePath.hasSuffix("/") ? sourcePath : sourcePath + "/"
             for destPath in normalizedDestinations {
                 if destPath == sourcePath {
-                    validationMessage = "Source and destination are the same: \(sourceName)"
+                    validationMessage = LF("Source and destination are the same: %@", String(describing: sourceName))
                     showValidationError = true
                     return false
                 }
                 if isDirectory.boolValue, destPath.hasPrefix(sourcePrefix) {
                     let destName = (destPath as NSString).lastPathComponent
-                    validationMessage = "Destination “\(destName)” is inside source “\(sourceName)”. Choose a destination outside the source folder."
+                    validationMessage = LF("Destination “%@” is inside source “%@”. Choose a destination outside the source folder.", String(describing: destName), String(describing: sourceName))
                     showValidationError = true
                     return false
                 }
@@ -1101,7 +1101,7 @@ class BackupEditorViewModel: ObservableObject {
             let summary = DriveUtilities.summary(for: dest)
             if summary.isReadOnly == true {
                 let formatLabel = summary.formatLabel.map { " (\($0))" } ?? ""
-                validationMessage = "Destination is read-only\(formatLabel): \(dest)"
+                validationMessage = LF("Destination is read-only%@: %@", String(describing: formatLabel), String(describing: dest))
                 showValidationError = true
                 return false
             }
@@ -1110,7 +1110,7 @@ class BackupEditorViewModel: ObservableObject {
                 do {
                     try fm.createDirectory(atPath: dest, withIntermediateDirectories: true)
                 } catch {
-                    validationMessage = "Cannot create destination folder: \(dest)\n\(error.localizedDescription)"
+                    validationMessage = LF("Cannot create destination folder: %@\n%@", String(describing: dest), String(describing: error.localizedDescription))
                     showValidationError = true
                     return false
                 }
@@ -1118,7 +1118,7 @@ class BackupEditorViewModel: ObservableObject {
             
             // Check if destination is writable
             if !fm.isWritableFile(atPath: dest) {
-                validationMessage = "Permission denied: Cannot write to \((dest as NSString).lastPathComponent)"
+                validationMessage = LF("Permission denied: Cannot write to %@", String(describing: (dest as NSString).lastPathComponent))
                 showValidationError = true
                 return false
             }

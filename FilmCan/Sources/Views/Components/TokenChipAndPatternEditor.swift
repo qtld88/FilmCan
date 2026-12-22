@@ -4,7 +4,7 @@ struct TokenChip: View {
     let text: String
 
     var body: some View {
-        Text(text)
+        Text(text.loc)
             .font(.caption)
             .textSelection(.disabled)
             .lineLimit(1)
@@ -34,7 +34,7 @@ struct PatternEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if showsTitle {
-                Text(title)
+                Text(title.loc)
                     .font(.subheadline)
             }
             ZStack(alignment: .topLeading) {
@@ -50,7 +50,7 @@ struct PatternEditor: View {
                 }
 
                 if editorText.isEmpty {
-                    Text(placeholder)
+                    Text(placeholder.loc)
                         .font(.system(.body, design: .monospaced))
                         .foregroundColor(Color(nsColor: .tertiaryLabelColor))
                         .padding(.top, 8)

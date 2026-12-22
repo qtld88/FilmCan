@@ -43,10 +43,10 @@ struct FolderStructureEditor: View {
                         if structure == FolderStructure() { onChange(point.structure) } else { pendingStart = point }
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(point.title)
+                            Text(point.title.loc)
                                 .font(FCType.bodyStrong)
                                 .foregroundColor(FilmCanTheme.textPrimary)
-                            Text(point.detail)
+                            Text(point.detail.loc)
                                 .font(FCType.meta)
                                 .foregroundColor(FilmCanTheme.textSecondary)
                                 .lineLimit(2)
@@ -163,12 +163,12 @@ struct FolderStructureEditor: View {
         Button("Folder with a name…") { edit { $0.addFolder("New folder", inside: row) } }
         Divider()
         ForEach(FolderStructure.knownTokens, id: \.token) { known in
-            Button(known.label) { edit { $0.addFolder(known.token, inside: row) } }
+            Button(known.label.loc) { edit { $0.addFolder(known.token, inside: row) } }
         }
     }
 
     private func landingBadge(_ text: String) -> some View {
-        Text(text)
+        Text(text.loc)
             .font(.system(size: 10, weight: .semibold))
             .foregroundColor(.black)
             .padding(.horizontal, 6)

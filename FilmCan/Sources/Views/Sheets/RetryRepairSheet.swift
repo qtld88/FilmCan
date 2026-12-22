@@ -26,7 +26,7 @@ struct RetryRepairSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(failedDest.displayName).font(.headline)
                 if let reason = failedDest.failureReason {
-                    Text(reason.displayMessage)
+                    Text(reason.displayMessage.loc)
                         .font(.caption)
                         .foregroundColor(.red)
                 }
@@ -43,7 +43,7 @@ struct RetryRepairSheet: View {
                 Picker("", selection: $selection) {
                     Text("Source (card stays attached, slower if card is far)")
                         .tag(RepairChoice.fromSource)
-                    Text("Sibling: \(siblingDest.displayName) (faster, releases source)")
+                    Text(LF("Sibling: %@ (faster, releases source)", String(describing: siblingDest.displayName)))
                         .tag(RepairChoice.fromSibling)
                 }
                 .pickerStyle(.radioGroup)
@@ -51,7 +51,7 @@ struct RetryRepairSheet: View {
             } else {
                 HStack(spacing: 8) {
                     Image(systemName: "info.circle.fill").foregroundColor(.blue)
-                    Text("Source unavailable. Repairing from sibling: \(siblingDest.displayName).")
+                    Text(LF("Source unavailable. Repairing from sibling: %@.", String(describing: siblingDest.displayName)))
                         .font(.callout)
                 }
                 .onAppear { selection = .fromSibling }

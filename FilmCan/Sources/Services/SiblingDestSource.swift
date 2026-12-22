@@ -10,11 +10,11 @@ actor SiblingDestSource {
 
         var errorDescription: String? {
             switch self {
-            case .noSiblingFound(let s): return "No verified sibling found for: \(s)"
-            case .siblingVerifyFailed(let s): return "Sibling verification failed: \(s)"
-            case .readFailed(let s): return "Read from sibling failed: \(s)"
+            case .noSiblingFound(let s): return LF("No verified sibling found for: %@", String(describing: s))
+            case .siblingVerifyFailed(let s): return LF("Sibling verification failed: %@", String(describing: s))
+            case .readFailed(let s): return LF("Read from sibling failed: %@", String(describing: s))
             case .hashMismatch(let f, let e, let a):
-                return "Hash mismatch on \(f): expected \(e), actual \(a)"
+                return LF("Hash mismatch on %@: expected %@, actual %@", String(describing: f), String(describing: e), String(describing: a))
             }
         }
     }

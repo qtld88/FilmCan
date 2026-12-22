@@ -20,14 +20,14 @@ enum EarlierCopyWarning {
                 let latest = hit.roll.copies.map(\.date).max() ?? hit.roll.firstBackedUp
                 let clips = hit.matchingClips >= hit.cardClips
                     ? "“\(card.plannedName)”"
-                    : "\(hit.matchingClips) of \(hit.cardClips) clips of “\(card.plannedName)”"
-                lines.append("\(clips) already copied as “\(hit.roll.rollName)” on "
-                             + "\(drives.joined(separator: ", ")) (\(formatDate(latest))).")
+                    : LF("%@ of %@ clips of “%@”", String(describing: hit.matchingClips), String(describing: hit.cardClips), String(describing: card.plannedName))
+                lines.append(LF("%@ already copied as “%@” on ", String(describing: clips), String(describing: hit.roll.rollName))
+                             + LF("%@ (%@).", String(describing: drives.joined(separator: listSeparator)), String(describing: formatDate(latest))))
             }
         }
         guard !lines.isEmpty else { return nil }
         return lines.joined(separator: "\n")
-            + "\n\nThe folders on your drives will have different names for the same card."
+            + L("\n\nThe folders on your drives will have different names for the same card.")
     }
 
     private static func orderedUnique(_ values: [String]) -> [String] {

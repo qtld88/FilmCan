@@ -55,7 +55,7 @@ func optionsRow(
             .frame(width: OptionsLayout.iconWidth)
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text(title)
+                Text(title.loc)
                     .font(FCType.itemTitle)
                     .foregroundColor(FilmCanTheme.textPrimary)
                 if let info {
@@ -63,7 +63,7 @@ func optionsRow(
                 }
             }
             if !subtitle.isEmpty {
-                Text(subtitle)
+                Text(subtitle.loc)
                     .font(FCType.meta)
                     .foregroundColor(FilmCanTheme.textSecondary)
             }
@@ -78,7 +78,7 @@ func optionsRow(
             .frame(width: OptionsLayout.toggleWidth, alignment: .leading)
     }
     if let helpText {
-        AnyView(row.help(helpText))
+        AnyView(row.help(helpText.loc))
     } else {
         AnyView(row)
     }

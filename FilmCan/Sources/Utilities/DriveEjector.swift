@@ -20,15 +20,15 @@ enum DriveEjector {
         var errorDescription: String? {
             switch self {
             case .notAnEjectableVolume:
-                return "This isn't on an ejectable volume."
+                return L("This isn't on an ejectable volume.")
             case .sessionUnavailable:
-                return "Couldn't reach the disk subsystem. Try again."
+                return L("Couldn't reach the disk subsystem. Try again.")
             case .diskLookupFailed:
-                return "Couldn't identify the drive for this path."
+                return L("Couldn't identify the drive for this path.")
             case .unmountRefused(let why):
-                return "The drive is still in use and couldn't be unmounted. \(why)"
+                return LF("The drive is still in use and couldn't be unmounted. %@", String(describing: why))
             case .ejectRefused(let why):
-                return "The drive was unmounted but couldn't be ejected. \(why)"
+                return LF("The drive was unmounted but couldn't be ejected. %@", String(describing: why))
             }
         }
     }

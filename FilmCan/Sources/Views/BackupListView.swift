@@ -245,7 +245,7 @@ private struct MovieTabButton: View {
 
     private var displayName: String {
         let trimmed = config.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Untitled Movie" : trimmed
+        return trimmed.isEmpty ? L("Untitled Movie") : trimmed
     }
 
     private var bindingForName: Binding<String> {
@@ -381,14 +381,14 @@ private func exportSettings(of config: BackupConfiguration) {
     let panel = NSSavePanel()
     panel.allowedContentTypes = [MovieSettingsFile.contentType]
     panel.nameFieldStringValue = "\(config.name).\(MovieSettingsFile.fileExtension)"
-    panel.message = "Save this movie's settings"
+    panel.message = L("Save this movie's settings")
     guard panel.runModal() == .OK, let url = panel.url else { return }
     do {
         try AppState.shared.settingsFileData(for: config).write(to: url, options: .atomic)
     } catch {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Couldn't export the settings"
+        alert.messageText = L("Couldn't export the settings")
         alert.informativeText = error.localizedDescription
         alert.runModal()
     }

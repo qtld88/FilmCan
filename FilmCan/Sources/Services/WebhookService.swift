@@ -47,25 +47,23 @@ enum NtfyOutcome: Equatable {
     var userMessage: String {
         switch self {
         case .sent(let status):
-            return "Push delivered (HTTP \(status))."
+            return LF("Push delivered (HTTP %@).", String(describing: status))
         case .rejectedURL:
-            return "Topic URL rejected. It must start with https:// (http:// only for localhost)."
+            return L("Topic URL rejected. It must start with https:// (http:// only for localhost).")
         case .transportFailure(let reason):
-            return "Could not reach the server: \(reason)"
+            return LF("Could not reach the server: %@", String(describing: reason))
         case .httpFailure(401, _):
-            return "HTTP 401 — the server refused the token. Check that you pasted the "
-                 + "access token itself (ntfy tokens start with tk_), not a label or URL."
+            return L("HTTP 401 — the server refused the token. Check that you pasted the access token itself (ntfy tokens start with tk_), not a label or URL.")
         case .httpFailure(403, let tokenWasSent):
             return tokenWasSent
-                ? "HTTP 403 — the token is valid but not allowed to publish to this topic. "
-                  + "Grant it write access, or use a token that has it."
-                : "HTTP 403 — this topic requires a token and none is set. Enter the bearer token."
+                ? L("HTTP 403 — the token is valid but not allowed to publish to this topic. Grant it write access, or use a token that has it.")
+                : L("HTTP 403 — this topic requires a token and none is set. Enter the bearer token.")
         case .httpFailure(404, _):
-            return "HTTP 404 — no such topic at that URL. Check the topic name."
+            return L("HTTP 404 — no such topic at that URL. Check the topic name.")
         case .httpFailure(429, _):
-            return "HTTP 429 — too many notifications were sent from this network. Wait a while and try again."
+            return L("HTTP 429 — too many notifications were sent from this network. Wait a while and try again.")
         case .httpFailure(let status, _):
-            return "HTTP \(status) — the server rejected the push."
+            return LF("HTTP %@ — the server rejected the push.", String(describing: status))
         }
     }
 }

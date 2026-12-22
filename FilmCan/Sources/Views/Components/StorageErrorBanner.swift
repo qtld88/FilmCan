@@ -35,11 +35,11 @@ struct StorageErrorBanner: View {
                     .foregroundColor(tint)
                     .font(.system(size: 12, weight: .semibold))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(headline)
+                    Text(headline.loc)
                         .font(FCType.bodyStrong)
                         .foregroundColor(FilmCanTheme.textPrimary)
                     ForEach(Array(details.enumerated()), id: \.offset) { _, detail in
-                        Text(detail)
+                        Text(detail.loc)
                             .font(FCType.meta)
                             .foregroundColor(FilmCanTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)

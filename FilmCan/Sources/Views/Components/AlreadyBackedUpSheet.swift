@@ -30,7 +30,7 @@ struct AlreadyBackedUpSheet: View {
     @State private var result: (total: Int, missing: Int, mismatched: Int)?
 
     private var destNames: String {
-        info.destinations.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+        info.destinations.map { ($0 as NSString).lastPathComponent }.joined(separator: listSeparator)
     }
 
     var body: some View {
@@ -43,7 +43,10 @@ struct AlreadyBackedUpSheet: View {
                     .font(.headline)
             }
 
-            Text("All \(info.fileCount) file\(info.fileCount == 1 ? "" : "s") are already present at \(destNames). Nothing was copied.")
+            Text(LFPlural(info.fileCount,
+                          "All %lld file are already present at %@. Nothing was copied.",
+                          "All %lld files are already present at %@. Nothing was copied.",
+                          String(describing: destNames)))
                 .font(.callout)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -54,12 +57,14 @@ struct AlreadyBackedUpSheet: View {
                     Image(systemName: ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                         .foregroundColor(ok ? FilmCanTheme.brandGreen : FilmCanTheme.brandRed)
                     if ok {
-                        Text("Verified \(r.total) file\(r.total == 1 ? "" : "s") — all match.")
+                        Text(LFPlural(r.total,
+                                      "Verified %lld file — all match.",
+                                      "Verified %lld files — all match."))
                     } else if r.total == 0 {
-                        Text("No hash list found for this backup — nothing could be checked.")
+                        Text(L("No hash list found for this backup — nothing could be checked."))
                             .foregroundColor(FilmCanTheme.brandRed)
                     } else {
-                        Text("\(r.total) checked · \(r.missing) missing · \(r.mismatched) mismatched.")
+                        Text(LF("%@ checked · %@ missing · %@ mismatched.", String(describing: r.total), String(describing: r.missing), String(describing: r.mismatched)))
                             .foregroundColor(FilmCanTheme.brandRed)
                     }
                 }
@@ -77,7 +82,7 @@ struct AlreadyBackedUpSheet: View {
                     if verifying {
                         HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Verifying…") }
                     } else {
-                        Text(result == nil ? "Verify data" : "Verify again")
+                        Text(result == nil ? L("Verify data") : L("Verify again"))
                     }
                 }
                 .disabled(verifying)

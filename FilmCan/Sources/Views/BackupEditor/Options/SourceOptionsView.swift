@@ -385,17 +385,17 @@ private struct CardsAndRollsSection: View {
                         labeled("Sound prefix") {
                             TextField("S", text: prefixBinding(\.soundPrefix)).frame(width: 44)
                         }
-                        Stepper("Digits: \(viewModel.rollNumbering.digits)",
+                        Stepper(LF("Digits: %@", String(describing: viewModel.rollNumbering.digits)),
                                 value: $viewModel.rollNumbering.digits, in: 2...4)
                     }
                     HStack(spacing: 14) {
-                        Stepper("Camera start: \(viewModel.rollNumbering.cameraStart)",
+                        Stepper(LF("Camera start: %@", String(describing: viewModel.rollNumbering.cameraStart)),
                                 value: $viewModel.rollNumbering.cameraStart, in: 1...9999)
-                        Stepper("Sound start: \(viewModel.rollNumbering.soundStart)",
+                        Stepper(LF("Sound start: %@", String(describing: viewModel.rollNumbering.soundStart)),
                                 value: $viewModel.rollNumbering.soundStart, in: 1...9999)
                     }
                     Toggle("ARRI and RED keep their reel name", isOn: $viewModel.rollNumbering.keepCameraReelNames)
-                    Text(viewModel.nextRollSummary)
+                    Text(viewModel.nextRollSummary.loc)
                         .font(FCType.meta)
                         .foregroundColor(FilmCanTheme.textSecondary)
                     Button("Reset numbering…") { showResetAlert = true }
@@ -451,7 +451,7 @@ private struct CardsAndRollsSection: View {
 
     private func labeled<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 6) {
-            Text(title).foregroundColor(FilmCanTheme.textSecondary)
+            Text(title.loc).foregroundColor(FilmCanTheme.textSecondary)
             content()
         }
     }

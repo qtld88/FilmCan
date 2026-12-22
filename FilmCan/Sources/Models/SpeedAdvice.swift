@@ -69,11 +69,11 @@ struct SpeedDrive: Equatable {
 
     /// Plain words for the drive kind, for sentences.
     var kindLabel: String {
-        if info.isNetwork { return "network drive" }
+        if info.isNetwork { return L("network drive") }
         if info.bus == .usb2 { return "USB 2" }
-        if isRotational == true { return "hard drive" }
-        if role == .source { return "card or card reader" }
-        return info.isSSD ? "SSD" : "drive"
+        if isRotational == true { return L("hard drive") }
+        if role == .source { return L("card or card reader") }
+        return info.isSSD ? "SSD" : L("drive")
     }
 }
 
@@ -138,8 +138,8 @@ enum SpeedAdvisor {
             let cost = mb / 35 - mb / onUSB3
             out.append(SpeedAdvice(
                 kind: .usb2, volumeKeys: [drive.volumeKey],
-                title: "\u{2018}\(drive.name)\u{2019} is connected over USB 2",
-                detail: "USB 2 copies at about 35 MB/s at most. A USB 3 or Thunderbolt port and cable would be much faster.",
+                title: LF("‘%@’ is connected over USB 2", String(describing: drive.name)),
+                detail: L("USB 2 copies at about 35 MB/s at most. A USB 3 or Thunderbolt port and cable would be much faster."),
                 action: nil, costSeconds: max(cost, 0)))
         }
 
@@ -154,8 +154,8 @@ enum SpeedAdvisor {
             let slowest = drives.compactMap(\.typicalMBps).min() ?? 100
             out.append(SpeedAdvice(
                 kind: .sharedHub, volumeKeys: drives.map(\.volumeKey),
-                title: "\(listNames(drives.map(\.name))) share one USB hub",
-                detail: "A hub splits its speed between the drives plugged into it. Plug one of them straight into the Mac.",
+                title: LF("%@ share one USB hub", String(describing: listNames(drives.map(\.name)))),
+                detail: L("A hub splits its speed between the drives plugged into it. Plug one of them straight into the Mac."),
                 action: nil, costSeconds: mb / slowest * 0.5))
         }
 
@@ -167,8 +167,8 @@ enum SpeedAdvisor {
             guard freeAfter < nearlyFullFraction else { continue }
             out.append(SpeedAdvice(
                 kind: .nearlyFullSSD, volumeKeys: [drive.volumeKey],
-                title: "\u{2018}\(drive.name)\u{2019} will be over 90\u{2009}% full after this copy",
-                detail: "Many SSDs write more slowly when they are nearly full.",
+                title: LF("‘%@’ will be over 90 %% full after this copy", String(describing: drive.name)),
+                detail: L("Many SSDs write more slowly when they are nearly full."),
                 action: nil, costSeconds: mb / (drive.typicalMBps ?? 400) * 0.25))
         }
 
@@ -204,8 +204,8 @@ enum SpeedAdvisor {
             let verb = fastDrives.count == 1 ? "waits" : "wait"
             return SpeedAdvice(
                 kind: .slowDriveFirst, volumeKeys: dests.map(\.volumeKey),
-                title: "\(fastNames) \(verb) behind \(listNames(slowBefore.map(\.name)))",
-                detail: "Drives are copied one at a time, in the Save To order. Copying to \(fastNames) first gives you a first checked copy \(sooner(by: waited)).",
+                title: LF("%@ %@ behind %@", String(describing: fastNames), String(describing: verb), String(describing: listNames(slowBefore.map(\.name)))),
+                detail: LF("Drives are copied one at a time, in the Save To order. Copying to %@ first gives you a first checked copy %@.", String(describing: fastNames), String(describing: sooner(by: waited))),
                 action: .copyFirst(paths: fastPaths, name: fastNames),
                 costSeconds: waited)
         }
@@ -214,8 +214,8 @@ enum SpeedAdvisor {
         let alone = mb / fastest.mbps
         return SpeedAdvice(
             kind: .slowAndFastAtOnce, volumeKeys: dests.map(\.volumeKey),
-            title: "\u{2018}\(slowest.drive.name)\u{2019} sets the pace for every drive",
-            detail: "All drives are written at the same time, so the copy goes at the speed of the slowest (\(slowest.drive.kindLabel)). Copying to \(fastNames) first gives you a first checked copy in about \(duration(alone)) instead of \(duration(atSlowPace)). The card is then read once per drive, so the whole copy takes longer.",
+            title: LF("‘%@’ sets the pace for every drive", String(describing: slowest.drive.name)),
+            detail: LF("All drives are written at the same time, so the copy goes at the speed of the slowest (%@). Copying to %@ first gives you a first checked copy in about %@ instead of %@. The card is then read once per drive, so the whole copy takes longer.", String(describing: slowest.drive.kindLabel), String(describing: fastNames), String(describing: duration(alone)), String(describing: duration(atSlowPace))),
             action: .copyFirst(paths: fastPaths, name: fastNames),
             costSeconds: max(atSlowPace - alone, 0))
     }
@@ -230,24 +230,24 @@ enum SpeedAdvisor {
     // MARK: Words
 
     static func listNames(_ names: [String]) -> String {
-        let quoted = names.map { "\u{2018}\($0)\u{2019}" }
+        let quoted = names.map { LF("‘%@’", String(describing: $0)) }
         switch quoted.count {
         case 0: return ""
         case 1: return quoted[0]
-        default: return quoted.dropLast().joined(separator: ", ") + " and " + quoted.last!
+        default: return quoted.dropLast().joined(separator: listSeparator) + L(" and ") + quoted.last!
         }
     }
 
     static func duration(_ seconds: Double) -> String {
         let minutes = Int((seconds / 60).rounded())
-        if minutes < 1 { return "a minute" }
-        if minutes < 60 { return minutes == 1 ? "1 min" : "\(minutes) min" }
+        if minutes < 1 { return L("a minute") }
+        if minutes < 60 { return minutes == 1 ? L("1 min") : LF("%@ min", String(describing: minutes)) }
         let hours = minutes / 60, rest = minutes % 60
-        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
+        return rest == 0 ? LF("%@ h", String(describing: hours)) : LF("%@ h %@ min", String(describing: hours), String(describing: rest))
     }
 
     private static func sooner(by seconds: Double) -> String {
-        seconds < 60 ? "sooner" : "about \(duration(seconds)) sooner"
+        seconds < 60 ? L("sooner") : LF("about %@ sooner", String(describing: duration(seconds)))
     }
 
     private static func uniqueByVolume(_ drives: [SpeedDrive]) -> [SpeedDrive] {
@@ -289,7 +289,7 @@ enum SpeedNote {
               run.destinations.allSatisfy({ $0.success }) else { return nil }
         let copied = run.destinations.map(\.bytes).max() ?? 0
         guard copied >= minBytes else { return nil }
-        let check = run.rereads ? ", read-back check included" : ""
+        let check = run.rereads ? L(", read-back check included") : ""
 
         if run.sequential {
             let measured = run.destinations.filter { $0.bytes >= minBytes && $0.seconds >= minSeconds }
@@ -298,7 +298,7 @@ enum SpeedNote {
             guard let slow = speeds.min(by: { $0.mbps < $1.mbps }),
                   let fast = speeds.max(by: { $0.mbps < $1.mbps }),
                   fast.mbps >= slow.mbps * 1.5 else { return nil }
-            return "\u{2018}\(slow.name)\u{2019} was the slowest drive: \(mbps(slow.mbps)), against \(mbps(fast.mbps)) for \u{2018}\(fast.name)\u{2019}."
+            return LF("‘%@’ was the slowest drive: %@, against %@ for ‘%@’.", String(describing: slow.name), String(describing: mbps(slow.mbps)), String(describing: mbps(fast.mbps)), String(describing: fast.name))
         }
 
         guard run.wallSeconds >= minSeconds else { return nil }
@@ -309,12 +309,12 @@ enum SpeedNote {
         // Writing then re-reading roughly halves what a drive gives to the copy.
         let allowed = slowest.mbps * (run.rereads ? 0.5 : 1.0)
         if overall >= allowed * 0.6 {
-            return "This copy ran at \(mbps(overall))\(check). The slowest link was \u{2018}\(slowest.drive.name)\u{2019} (\(slowest.drive.kindLabel))."
+            return LF("This copy ran at %@%@. The slowest link was ‘%@’ (%@).", String(describing: mbps(overall)), String(describing: check), String(describing: slowest.drive.name), String(describing: slowest.drive.kindLabel))
         }
         // Only claim "slower than the drives allow" when every drive's speed is known.
         let all = run.sources + run.destinations.map(\.drive)
         if all.allSatisfy(\.kindKnown), overall < allowed * 0.3 {
-            return "This copy ran at \(mbps(overall))\(check), slower than these drives allow. A shared hub, a long cable or a busy Mac may have held it back."
+            return LF("This copy ran at %@%@, slower than these drives allow. A shared hub, a long cable or a busy Mac may have held it back.", String(describing: mbps(overall)), String(describing: check))
         }
         return nil
     }

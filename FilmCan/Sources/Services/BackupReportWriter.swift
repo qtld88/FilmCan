@@ -132,7 +132,7 @@ enum BackupReportWriter {
             let m = BackupReportWriter.margin
             let fy = BackupReportWriter.pageHeight - m + 6
             text(generatedAt, x: m, y: fy, w: 300, size: 8, color: .gray)
-            text("Page \(number)", x: BackupReportWriter.pageWidth - m - 100, y: fy, w: 100,
+            text(LF("Page %@", String(describing: number)), x: BackupReportWriter.pageWidth - m - 100, y: fy, w: 100,
                  size: 8, color: .gray, align: .right)
             ctx.restoreGState()
             ctx.endPDFPage()
@@ -184,15 +184,15 @@ enum BackupReportWriter {
 
     /// "xxh128: <hash>", followed by what this backup says about the file.
     private static func checksumLine(_ clip: BackupReport.Clip, _ sum: String) -> String {
-        let line = "\(clip.checksumAlgorithm ?? "hash"): \(sum)"
+        let line = "\(clip.checksumAlgorithm ?? L("hash")): \(sum)"
         guard let status = clip.status else { return line }
         return "\(line)  ·  \(status.text)"
     }
 
     private static func noteLine(_ clip: BackupReport.Clip) -> String? {
         switch (clip.status, clip.note) {
-        case (.copiedNotVerified?, let note?): return "Copied, not verified: \(note)"
-        case (.copiedNotVerified?, nil): return "Copied, not verified"
+        case (.copiedNotVerified?, let note?): return L("Copied, not verified") + labelSeparator + note
+        case (.copiedNotVerified?, nil): return L("Copied, not verified")
         case (_, let note?): return note
         default: return nil
         }
@@ -209,27 +209,27 @@ enum BackupReportWriter {
         let df = DateFormatter()
         df.dateStyle = .medium
         df.timeStyle = .short
-        let page = Page(ctx: ctx, generatedAt: "Generated \(df.string(from: Date()))")
+        let page = Page(ctx: ctx, generatedAt: LF("Generated %@", String(describing: df.string(from: Date()))))
         let contentW = pageWidth - 2 * margin
         let maxY = pageHeight - margin - footerHeight
 
         page.begin()
 
         // Header
-        var y = page.text("FilmCan backup report", x: margin, y: page.y, w: contentW, h: 26, size: 20, bold: true)
+        var y = page.text(L("FilmCan backup report"), x: margin, y: page.y, w: contentW, h: 26, size: 20, bold: true)
         y += 4
         y = page.text(report.projectName, x: margin, y: y, w: contentW, h: 18, size: 13, bold: true)
         let shoot = [report.episode, report.day, report.unit].filter { !$0.isEmpty }.joined(separator: " · ")
         if !shoot.isEmpty { y = page.text(shoot, x: margin, y: y, w: contentW, size: 10, color: .darkGray) }
-        y = page.text("Destination: \(report.destinationVolumeName) — \(report.destinationPath)",
+        y = page.text(LF("Destination: %@ — %@", String(describing: report.destinationVolumeName), String(describing: report.destinationPath)),
                       x: margin, y: y, w: contentW, size: 10)
         let secs = max(0, report.endedAt.timeIntervalSince(report.startedAt))
         let red = NSColor(calibratedRed: 0.8, green: 0.1, blue: 0.1, alpha: 1)
         let green = NSColor(calibratedRed: 0.1, green: 0.55, blue: 0.2, alpha: 1)
         let status: (String, NSColor)
         if let recreated = report.recreated {
-            y = page.text("Backed up \(df.string(from: report.startedAt))", x: margin, y: y, w: contentW, size: 10)
-            y = page.text("Report created after the backup, on \(df.string(from: recreated.createdAt)), from what is on the drive.",
+            y = page.text(LF("Backed up %@", String(describing: df.string(from: report.startedAt))), x: margin, y: y, w: contentW, size: 10)
+            y = page.text(LF("Report created after the backup, on %@, from what is on the drive.", String(describing: df.string(from: recreated.createdAt))),
                           x: margin, y: y, w: contentW, size: 10)
             status = (recreated.statusText,
                       recreated.hasProblems ? red : recreated.isFullyRechecked ? green : .darkGray)
@@ -249,20 +249,20 @@ enum BackupReportWriter {
         y += 8
 
         // Summary
-        y = page.text("Summary", x: margin, y: y, w: contentW, h: 16, size: 12, bold: true)
+        y = page.text(L("Summary"), x: margin, y: y, w: contentW, h: 16, size: 12, bold: true)
         for roll in report.rolls {
-            y = page.text("\(roll.name)  ·  \(roll.mediaKind.displayName)  ·  \(roll.clips.count) files  ·  \(formatBytes(roll.totalBytes))",
+            y = page.text(LF("%@  ·  %@  ·  %@ files  ·  %@", String(describing: roll.name), String(describing: roll.mediaKind.displayName), String(describing: roll.clips.count), String(describing: formatBytes(roll.totalBytes))),
                           x: margin, y: y, w: contentW, size: 10)
         }
         if let missing = report.recreated?.missingFiles, !missing.isEmpty {
             y += 6
-            y = page.text("In the checksum list, missing from the drive", x: margin, y: y, w: contentW,
+            y = page.text(L("In the checksum list, missing from the drive"), x: margin, y: y, w: contentW,
                           h: 14, size: 10, bold: true, color: red)
             for name in missing.prefix(12) {
                 y = page.text(name, x: margin, y: y, w: contentW, size: 8, color: .darkGray)
             }
             if missing.count > 12 {
-                y = page.text("and \(missing.count - 12) more", x: margin, y: y, w: contentW, size: 8, color: .darkGray)
+                y = page.text(LF("and %@ more", String(describing: missing.count - 12)), x: margin, y: y, w: contentW, size: 8, color: .darkGray)
             }
         }
         y += 10
@@ -271,7 +271,7 @@ enum BackupReportWriter {
         // Rolls
         for roll in report.rolls {
             func rollTitle(cont: Bool) {
-                page.y = page.text(cont ? "\(roll.name) (cont.)" : roll.name,
+                page.y = page.text(cont ? LF("%@ (cont.)", String(describing: roll.name)) : roll.name,
                                    x: margin, y: page.y, w: contentW, h: 18, size: 13, bold: true) + 2
                 page.line(y: page.y)
                 page.y += 4

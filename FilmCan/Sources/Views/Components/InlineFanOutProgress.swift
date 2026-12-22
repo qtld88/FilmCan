@@ -79,9 +79,9 @@ struct InlineFanOutProgress: View {
             return "—"
         }
         let secs = Int(eta.rounded())
-        if secs < 60 { return "\(secs)s left" }
-        if secs < 3600 { return String(format: "%dm left", (secs + 30) / 60) }
-        return String(format: "%dh %02dm left", secs / 3600, (secs % 3600) / 60)
+        if secs < 60 { return LF("%@s left", String(describing: secs)) }
+        if secs < 3600 { return String(format: L("%dm left"), (secs + 30) / 60) }
+        return String(format: L("%dh %02dm left"), secs / 3600, (secs % 3600) / 60)
     }
 
     /// This destination already has every file (nothing to copy this run).
@@ -96,21 +96,27 @@ struct InlineFanOutProgress: View {
     /// otherwise some files are skipped and the rest are copying.
     static func skipText(for progress: DestProgress, multiDestination: Bool) -> String {
         let n = progress.filesSkipped
-        let unit = n == 1 ? "file" : "files"
         if isFullyUpToDate(progress) {
-            return "Already backed up — \(n) \(unit) here, nothing to copy"
+            return LFPlural(n,
+                            "Already backed up — %lld file here, nothing to copy",
+                            "Already backed up — %lld files here, nothing to copy")
         }
         switch progress.status {
-        case .complete, .failed: return "\(n) \(unit) already here before this run"
+        case .complete, .failed:
+            return LFPlural(n, "%lld file already here before this run", "%lld files already here before this run")
         case .pending, .preparing, .active: break
         }
         // While this destination is still waiting for its first needed file (no
         // current file yet), explain why; once it's actively copying, drop the note.
         let waiting = progress.currentFile.isEmpty
         if multiDestination && waiting {
-            return "Resuming — \(n) \(unit) already here, copying the rest in step with the other destinations (the source is read once)"
+            return LFPlural(n,
+                            "Resuming — %lld file already here, copying the rest in step with the other destinations (the source is read once)",
+                            "Resuming — %lld files already here, copying the rest in step with the other destinations (the source is read once)")
         }
-        return "Resuming — \(n) \(unit) already here, copying the rest"
+        return LFPlural(n,
+                        "Resuming — %lld file already here, copying the rest",
+                        "Resuming — %lld files already here, copying the rest")
     }
 
     var body: some View {
@@ -120,7 +126,7 @@ struct InlineFanOutProgress: View {
                                   verifyFraction: verifyFraction,
                                   status: progress.status)
                     .frame(maxWidth: .infinity)
-                Text(percentText)
+                Text(percentText.loc)
                     .font(FCType.figure)
                     .foregroundColor(FilmCanTheme.textPrimary)
                     .monospacedDigit()
@@ -184,7 +190,7 @@ struct InlineFanOutProgress: View {
             Image(systemName: icon)
                 .font(FCType.metaStrong)
                 .foregroundColor(FilmCanTheme.textTertiary)
-            Text(text)
+            Text(text.loc)
                 .font(FCType.metaStrong)
                 .foregroundColor(FilmCanTheme.textSecondary)
                 .monospacedDigit()
@@ -223,7 +229,7 @@ struct InlineFanOutProgress: View {
     private func badge(icon: String, text: String, color: Color) -> some View {
         HStack(spacing: 4) {
             Image(systemName: icon).font(FCType.metaStrong).foregroundColor(color)
-            Text(text).font(FCType.metaStrong).foregroundColor(color).lineLimit(1)
+            Text(text.loc).font(FCType.metaStrong).foregroundColor(color).lineLimit(1)
         }
     }
 }

@@ -7,7 +7,7 @@ struct FolderPickerSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(UIStrings.FolderPicker.title)
+            Text(UIStrings.FolderPicker.title.loc)
                 .font(.headline)
                 .padding()
 

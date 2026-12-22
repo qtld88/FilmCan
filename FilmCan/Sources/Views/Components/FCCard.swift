@@ -79,12 +79,12 @@ struct FCCardHeader: View {
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(accent ?? FilmCanTheme.textTertiary)
                 }
-                Text(title)
+                Text(title.loc)
                     .font(FCType.itemTitle)
                     .foregroundColor(role == .data ? FilmCanTheme.textPrimary : FilmCanTheme.textSecondary)
                 Spacer()
                 if let trailing {
-                    Text(trailing)
+                    Text(trailing.loc)
                         .font(FCType.metaStrong)
                         .foregroundColor(FilmCanTheme.textSecondary)
                 }

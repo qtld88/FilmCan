@@ -13,14 +13,14 @@ enum NotificationSummaryBuilder {
     }
 
     static func formatQuotedList(_ paths: [String]) -> String {
-        let names = paths.map { "\"\(($0 as NSString).lastPathComponent)\"" }
-        if names.isEmpty { return "No items" }
+        let names = paths.map { LF("\"%@\"", String(describing: ($0 as NSString).lastPathComponent)) }
+        if names.isEmpty { return L("No items") }
         if names.count == 1 { return names[0] }
-        if names.count == 2 { return "\(names[0]) and \(names[1])" }
-        let head = names.prefix(3).joined(separator: ", ")
+        if names.count == 2 { return LF("%@ and %@", String(describing: names[0]), String(describing: names[1])) }
+        let head = names.prefix(3).joined(separator: listSeparator)
         let remaining = names.count - 3
         if remaining > 0 {
-            return "\(head), and \(remaining) others"
+            return LF("%@, and %@ others", String(describing: head), String(describing: remaining))
         }
         return head
     }
@@ -31,9 +31,9 @@ enum NotificationSummaryBuilder {
         let hours = Int(total) / 3600
         let minutes = (Int(total) % 3600) / 60
         let seconds = Int(total) % 60
-        if hours > 0 { return String(format: "%dh %dm %ds", hours, minutes, seconds) }
-        if minutes > 0 { return String(format: "%dm %ds", minutes, seconds) }
-        return String(format: "%ds", seconds)
+        if hours > 0 { return String(format: L("%dh %dm %ds"), hours, minutes, seconds) }
+        if minutes > 0 { return String(format: L("%dm %ds"), minutes, seconds) }
+        return String(format: L("%ds"), seconds)
     }
 
     static func applyTemplate(_ template: String, replacements: [String: String]) -> String {
@@ -50,37 +50,38 @@ enum NotificationSummaryBuilder {
         settings: NotificationSettings
     ) -> DestinationNotificationSummary {
         let wasPaused = result.wasPaused
-        let isCancelled = (result.errorMessage ?? "").lowercased().contains("cancelled")
+        let message = (result.errorMessage ?? "").lowercased()
+        let isCancelled = message.contains("cancelled") || message.contains(L("cancelled").lowercased())
         let allSuccess = result.success && !isCancelled
         let sourceName = (source as NSString).lastPathComponent
         let destinationName = (result.destination as NSString).lastPathComponent
         let bytesText = FilmCanFormatters.bytes(totalBytes, style: .decimal)
-        let durationText = Self.durationString(durations: result.duration.map { [$0] } ?? []) ?? "0s"
+        let durationText = Self.durationString(durations: result.duration.map { [$0] } ?? []) ?? L("0s")
 
         let backupAction: String
         if !result.success || isCancelled {
-            backupAction = "failed to back up"
+            backupAction = L("failed to back up")
         } else if result.isAlreadyAtDestination {
-            backupAction = "already in place"
+            backupAction = L("already in place")
         } else {
-            backupAction = "backed up"
+            backupAction = L("backed up")
         }
 
         let backupStatus: String
         let backupDetails: String
         if result.success && !isCancelled {
-            backupStatus = "Done."
-            backupDetails = "No backup failed."
+            backupStatus = L("Done.")
+            backupDetails = L("No backup failed.")
         } else if isCancelled {
-            backupStatus = "Cancelled by user."
-            backupDetails = "1 destination(s) failed. 1 cancelled by user."
+            backupStatus = L("Cancelled by user.")
+            backupDetails = L("1 destination(s) failed. 1 cancelled by user.")
         } else {
-            backupStatus = "Failed."
-            backupDetails = result.errorMessage ?? "Backup failed."
+            backupStatus = L("Failed.")
+            backupDetails = result.errorMessage ?? L("Backup failed.")
         }
 
-        let title = "\(sourceName)'s backup for \(config.name): \(backupStatus)"
-        let body = "\(bytesText) (\(totalFiles) files) from \(sourceName) has been \(backupAction) to \(destinationName) in \(durationText)."
+        let title = LF("%@'s backup for %@: %@", String(describing: sourceName), String(describing: config.name), String(describing: backupStatus))
+        let body = LF("%@ (%@ files) from %@ has been %@ to %@ in %@.", String(describing: bytesText), String(describing: totalFiles), String(describing: sourceName), String(describing: backupAction), String(describing: destinationName), String(describing: durationText))
 
         let sourcesText = Self.formatQuotedList([source])
         let destinationsText = Self.formatQuotedList(config.destinationPaths)

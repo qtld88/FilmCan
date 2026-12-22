@@ -84,7 +84,7 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 620),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
-        window.title = "FilmCan Copy"
+        window.title = L("FilmCan Copy")
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.appearance = NSAppearance(named: .darkAqua)
@@ -116,11 +116,11 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard let session = session(for: sender), session.isRunning else { return true }
         let alert = NSAlert()
-        alert.messageText = "Stop the copy?"
-        alert.informativeText = "Closing this window stops the copy. Run Quick Copy again to resume — only what is missing is copied."
+        alert.messageText = L("Stop the copy?")
+        alert.informativeText = L("Closing this window stops the copy. Run Quick Copy again to resume — only what is missing is copied.")
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Continue")
-        alert.addButton(withTitle: "Stop")
+        alert.addButton(withTitle: L("Continue"))
+        alert.addButton(withTitle: L("Stop"))
         if alert.runModal() == .alertSecondButtonReturn {
             session.stop()
             return true

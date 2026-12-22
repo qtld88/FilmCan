@@ -5,7 +5,7 @@ enum CopyError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .sourceNotFound(let path): return "Source not found: \(path)"
+        case .sourceNotFound(let path): return LF("Source not found: %@", String(describing: path))
         }
     }
 }

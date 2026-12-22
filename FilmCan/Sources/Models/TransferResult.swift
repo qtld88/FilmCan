@@ -56,16 +56,14 @@ struct TransferResult: Identifiable {
     }
     
     var formattedDuration: String {
-        guard let dur = duration else { return "N/A" }
+        guard let dur = duration else { return L("N/A") }
         return FilmCanFormatters.durationCompact(dur)
     }
     
     var summary: String {
         if success {
-            let noun = filesTransferred == 1 ? "file" : "files"
-            return "Transferred \(filesTransferred) \(noun)"
-        } else {
-            return "Failed: \(errorMessage ?? "Unknown error")"
+            return LFPlural(filesTransferred, "%lld file transferred", "%lld files transferred")
         }
+        return LF("Failed: %@", String(describing: errorMessage ?? L("Unknown error")))
     }
 }

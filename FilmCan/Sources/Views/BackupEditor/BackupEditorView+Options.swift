@@ -43,8 +43,8 @@ extension BackupEditorView {
     private var customDateStatusText: String? {
         guard let preset = effectiveOrganizationPreset, preset.useCustomDate else { return nil }
         let formatter = DateFormatter()
-        formatter.dateFormat = "dd/MM/yyyy HH:mm"
-        return "Custom date is set on \(formatter.string(from: preset.customDate))"
+        formatter.dateFormat = localizedDateFormat(english: "dd/MM/yyyy HH:mm", chinese: "yyyy/MM/dd HH:mm")
+        return LF("Custom date is set on %@", String(describing: formatter.string(from: preset.customDate)))
     }
 
     private var isLocalOrganizationPreset: Bool {
@@ -78,7 +78,7 @@ extension BackupEditorView {
                 .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(title)
+                    Text(title.loc)
                         .font(FCType.itemTitle)
                         .foregroundColor(FilmCanTheme.textPrimary)
                     if let info {
@@ -86,7 +86,7 @@ extension BackupEditorView {
                     }
                 }
                 if !subtitle.isEmpty {
-                    Text(subtitle)
+                    Text(subtitle.loc)
                         .font(FCType.meta)
                         .foregroundColor(FilmCanTheme.textSecondary)
                 }
@@ -101,7 +101,7 @@ extension BackupEditorView {
                 .frame(width: optionToggleWidth, alignment: .leading)
         }
         if let helpText {
-            return AnyView(row.help(helpText))
+            return AnyView(row.help(helpText.loc))
         }
         return AnyView(row)
     }
@@ -123,7 +123,7 @@ extension BackupEditorView {
                     Image(systemName: icon)
                         .foregroundColor(iconColor)
                 }
-                Text(title)
+                Text(title.loc)
                     .font(icon == nil ? FCType.cardTitle : FCType.itemTitle)
                     .foregroundColor(FilmCanTheme.textPrimary)
                 Spacer()
@@ -175,7 +175,7 @@ extension BackupEditorView {
                         .foregroundColor(FilmCanTheme.textTertiary)
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .frame(width: 12)
-                    Text(tab.shortTitle)
+                    Text(tab.shortTitle.loc)
                         .font(FCType.itemTitle)
                         .foregroundColor(open ? FilmCanTheme.textPrimary : FilmCanTheme.textSecondary)
                     Spacer(minLength: 0)
@@ -185,9 +185,9 @@ extension BackupEditorView {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(tab.shortTitle)
-            .accessibilityValue(open ? "Open" : "Closed")
-            .help(open ? "Close \(tab.shortTitle)" : "Open \(tab.shortTitle)")
+            .accessibilityLabel(tab.shortTitle.loc)
+            .accessibilityValue(open ? L("Open") : L("Closed"))
+            .help(open ? LF("Close %@", String(describing: tab.shortTitle)) : LF("Open %@", String(describing: tab.shortTitle)))
 
             groupContent(tab)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -257,7 +257,7 @@ extension BackupEditorView {
             defaultFilename: viewModel.config.name
         ) { result in
             if case .failure(let error) = result {
-                viewModel.validationMessage = "Failed to export settings: \(error.localizedDescription)"
+                viewModel.validationMessage = LF("Failed to export settings: %@", String(describing: error.localizedDescription))
                 viewModel.showValidationError = true
             }
         }
@@ -277,7 +277,7 @@ extension BackupEditorView {
                 data: try AppState.shared.settingsFileData(for: viewModel.config))
             showSettingsExport = true
         } catch {
-            viewModel.validationMessage = "Failed to export settings: \(error.localizedDescription)"
+            viewModel.validationMessage = LF("Failed to export settings: %@", String(describing: error.localizedDescription))
             viewModel.showValidationError = true
         }
     }
@@ -335,7 +335,7 @@ extension BackupEditorView {
                     // A bare TextField takes all the free width and pushes the day
                     // stepper to the far right. Size it to its text instead, using a
                     // hidden copy of the name, so the stepper stays next to the title.
-                    Text(viewModel.name.isEmpty ? "Movie name" : viewModel.name)
+                    Text(viewModel.name.isEmpty ? L("Movie name") : viewModel.name)
                         .font(FilmCanFont.title(24))
                         .lineLimit(1)
                         .padding(.trailing, 12)
@@ -353,7 +353,7 @@ extension BackupEditorView {
                                 }
                         }
                 } else {
-                    Text(viewModel.name.isEmpty ? "Untitled Movie" : viewModel.name)
+                    Text(viewModel.name.isEmpty ? L("Untitled Movie") : viewModel.name)
                         .font(FilmCanFont.title(24))
                         .foregroundColor(viewModel.name.isEmpty ? FilmCanTheme.textTertiary : FilmCanTheme.textPrimary)
                         .textSelection(.disabled)
@@ -374,7 +374,7 @@ extension BackupEditorView {
             Spacer()
 
             if let customDateStatusText {
-                Text(customDateStatusText)
+                Text(customDateStatusText.loc)
                     .font(FCType.meta)
                     .foregroundColor(.accentColor)
             }
@@ -400,7 +400,7 @@ extension BackupEditorView {
             Button(action: { startTransfer() }) {
                 VStack(spacing: 1) {
                     Text("Run Now")
-                    Text(runSubtitle)
+                    Text(runSubtitle.loc)
                         .font(FilmCanFont.body(10))
                         .opacity(0.75)
                         .lineLimit(2)
@@ -451,11 +451,11 @@ extension BackupEditorView {
             ? "--"
             : (previewInfo.totalBytes > 0 ? FilmCanFormatters.bytes(previewInfo.totalBytes, style: .decimal) : "--")
         let fileLabel = previewInfo.isLoading
-            ? "-- files"
-            : "\(fileCount) file" + (fileCount == 1 ? "" : "s")
+            ? L("-- files")
+            : LFPlural(fileCount, "%lld file", "%lld files")
         let folderLabel = previewInfo.isLoading
-            ? "-- folders"
-            : "\(folderCount) folder" + (folderCount == 1 ? "" : "s")
+            ? L("-- folders")
+            : LFPlural(folderCount, "%lld folder", "%lld folders")
         return AnyView(
             VStack(alignment: .leading, spacing: 6) {
                 Divider()

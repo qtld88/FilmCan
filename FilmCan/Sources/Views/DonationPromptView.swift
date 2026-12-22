@@ -137,7 +137,7 @@ struct DonationPromptView: View {
                 .font(FCType.body)
                 .foregroundColor(FilmCanTheme.textSecondary)
                 .frame(width: 70, alignment: .leading)
-            Text(value)
+            Text(value.loc)
                 .font(monospaced ? .system(.body, design: .monospaced) : FilmCanFont.body(13))
                 .foregroundColor(FilmCanTheme.textPrimary)
         }
@@ -157,10 +157,10 @@ private struct DonationLinkRow: View {
             openURL(target)
         } label: {
             HStack {
-                Text(title)
+                Text(title.loc)
                     .font(FCType.itemTitle)
                 Spacer()
-                Text(subtitle)
+                Text(subtitle.loc)
                     .font(FCType.meta)
                     .foregroundColor(FilmCanTheme.textSecondary)
             }

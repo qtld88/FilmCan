@@ -12,7 +12,7 @@ enum FolderPick {
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         panel.message = message
-        panel.prompt = "Choose"
+        panel.prompt = L("Choose")
         panel.directoryURL = URL(fileURLWithPath: path, isDirectory: true)
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         let picked = url.standardizedFileURL.path

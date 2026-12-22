@@ -41,7 +41,7 @@ enum DriveUtilities {
         let fileSystemType = values?.allValues[volumeFileSystemTypeKey] as? String
         
         let id = values?.volumeUUIDString ?? volumeRootPath(for: path) ?? values?.volumeName ?? path
-        let name = values?.volumeName ?? unmountedVolumeName(for: path) ?? "Drive"
+        let name = values?.volumeName ?? unmountedVolumeName(for: path) ?? L("Drive")
         let isExternal = (values?.volumeIsInternal == false) || (values?.volumeIsRemovable == true)
         let isRoot = isDriveRoot(path: path, volumeName: values?.volumeName)
         return Summary(
@@ -223,7 +223,7 @@ enum DriveUtilities {
 
     /// User-facing sentence for a destination whose drive is not connected.
     static func driveNotConnectedMessage(driveName: String) -> String {
-        "The drive \"\(driveName)\" is not connected. Connect it, or untick it in Save To."
+        LF("The drive \"%@\" is not connected. Connect it, or untick it in Save To.", String(describing: driveName))
     }
 
     static func volumeRootPath(for path: String) -> String? {

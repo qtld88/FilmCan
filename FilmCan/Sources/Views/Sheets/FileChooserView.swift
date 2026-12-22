@@ -9,9 +9,9 @@ struct FileChooserView: View {
     var body: some View {
         VStack {
             HStack {
-                TextField(UIStrings.FolderPicker.pathPlaceholder, text: $path)
+                TextField(UIStrings.FolderPicker.pathPlaceholder.loc, text: $path)
                     .textFieldStyle(.roundedBorder)
-                Button(UIStrings.FolderPicker.chooseButton) {
+                Button(UIStrings.FolderPicker.chooseButton.loc) {
                     let panel = NSOpenPanel()
                     panel.canChooseFiles = false
                     panel.canChooseDirectories = true
@@ -27,14 +27,14 @@ struct FileChooserView: View {
             Spacer()
 
             HStack {
-                Button(UIStrings.FolderPicker.cancel) {
+                Button(UIStrings.FolderPicker.cancel.loc) {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
 
                 Spacer()
 
-                Button(UIStrings.FolderPicker.select) {
+                Button(UIStrings.FolderPicker.select.loc) {
                     onSelect(path)
                 }
                 .keyboardShortcut(.defaultAction)

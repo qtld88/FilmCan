@@ -23,13 +23,13 @@ enum DestFailureReason: Equatable {
 
     var displayMessage: String {
         switch self {
-        case .timeout: return "Destination stopped responding"
-        case .ioError(let msg): return "I/O error: \(msg)"
-        case .full: return "Destination is full"
-        case .verify: return "Verification mismatch"
-        case .userCancel: return "Cancelled by user"
-        case .sourceUnavailable: return "Source unavailable"
-        case .conflict: return "A different file with the same name is already there"
+        case .timeout: return L("Destination stopped responding")
+        case .ioError(let msg): return LF("I/O error: %@", String(describing: msg))
+        case .full: return L("Destination is full")
+        case .verify: return L("Verification mismatch")
+        case .userCancel: return L("Cancelled by user")
+        case .sourceUnavailable: return L("Source unavailable")
+        case .conflict: return L("A different file with the same name is already there")
         }
     }
 

@@ -125,7 +125,7 @@ enum FolderTreeBuilder {
                 }
             }
             if rollName != nil {
-                lines.append(FolderTreeLine(depth: components.count, name: "contents of \(source.name)",
+                lines.append(FolderTreeLine(depth: components.count, name: LF("contents of %@", String(describing: source.name)),
                                             isNew: true, role: .contents))
             }
         }
