@@ -103,4 +103,24 @@ enum MainScreenChrome {
     static func treeStartsCollapsed(_ lines: [FolderTreeLine]) -> Bool {
         !lines.isEmpty && !lines.contains { $0.isNew }
     }
+
+    /// The lines that lead to something new (the new folders and their parents); the
+    /// branches already on the drive are left out. `hidden` counts what was left out.
+    static func newBranches(_ lines: [FolderTreeLine]) -> (lines: [FolderTreeLine], hidden: Int) {
+        var keep = [Bool](repeating: false, count: lines.count)
+        for (index, line) in lines.enumerated() where line.isNew {
+            keep[index] = true
+            var depth = line.depth
+            var parent = index - 1
+            while parent >= 0, depth > 0 {
+                if lines[parent].depth < depth {
+                    keep[parent] = true
+                    depth = lines[parent].depth
+                }
+                parent -= 1
+            }
+        }
+        let kept = lines.indices.filter { keep[$0] }.map { lines[$0] }
+        return (kept, lines.count - kept.count)
+    }
 }
