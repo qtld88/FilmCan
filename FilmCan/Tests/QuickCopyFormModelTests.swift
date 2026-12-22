@@ -918,4 +918,28 @@ final class QuickCopyFormModelTests: XCTestCase {
         form.refreshGenericRollNames()
         XCTAssertEqual(form.rollNameOverrides, ["/Volumes/CARD/Untitled 1": "Untitled_01"])
     }
+
+    func test_destinationsShortOfSpace_blocksOnlyDrivesTooSmall() {
+        let caps: [String: (total: Int64?, available: Int64?)] = [
+            "/Volumes/BIG": (total: 1_000, available: 600),
+            "/Volumes/SMALL": (total: 1_000, available: 100),
+            "/Volumes/HELD": (total: 1_000, available: 10),
+            "/Volumes/UNKNOWN": (total: nil, available: nil),
+        ]
+        let short = QuickCopyFormModel.destinationsShortOfSpace(
+            ["/Volumes/BIG", "/Volumes/SMALL", "/Volumes/HELD", "/Volumes/UNKNOWN"],
+            totalBytes: 500, capacities: caps, holdsBackup: { $0 == "/Volumes/HELD" })
+        XCTAssertEqual(short, ["/Volumes/SMALL"])
+
+        XCTAssertEqual(QuickCopyFormModel.destinationsShortOfSpace(
+            ["/Volumes/SMALL"], totalBytes: 0, capacities: caps, holdsBackup: { _ in false }), [],
+            "sizes still being read: never block")
+        XCTAssertEqual(QuickCopyFormModel.destinationsShortOfSpace(
+            ["/Volumes/BIG"], totalBytes: 600, capacities: caps, holdsBackup: { _ in false }), [],
+            "exactly enough space is enough")
+
+        let blocker = QuickCopyFormModel.Blocker.notEnoughSpace(short)
+        XCTAssertFalse(blocker.isNextStep)
+        XCTAssertTrue(blocker.message.contains("SMALL"))
+    }
 }
