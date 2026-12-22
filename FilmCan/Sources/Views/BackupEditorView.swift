@@ -309,7 +309,7 @@ struct BackupEditorView: View {
             if !showsSettings || sideBySide {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
-                        overviewSection(isWide: isOverviewWide)
+                        overviewSection(isWide: isOverviewWide, isNarrow: contentWidth < 460)
                     }
                     .padding(contentPadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
