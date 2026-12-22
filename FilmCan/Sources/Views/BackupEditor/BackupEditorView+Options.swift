@@ -324,6 +324,8 @@ extension BackupEditorView {
                 } else {
                     Text(viewModel.name.isEmpty ? "Untitled Movie" : viewModel.name)
                         .font(FilmCanFont.title(24))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                         .foregroundColor(viewModel.name.isEmpty ? FilmCanTheme.textTertiary : FilmCanTheme.textPrimary)
                         .textSelection(.disabled)
                         .highPriorityGesture(
@@ -351,11 +353,16 @@ extension BackupEditorView {
             Button(action: {
                 refreshAllDriveData(force: true)
             }) {
-                HStack(spacing: 6) {
-                    Text("Refresh Drives")
-                        .font(FCType.bodyStrong)
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .semibold))
+                // A narrow window keeps only the icon rather than breaking the words.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        Text("Refresh Drives")
+                            .font(FCType.bodyStrong)
+                            .lineLimit(1)
+                            .fixedSize()
+                        refreshDrivesIcon
+                    }
+                    refreshDrivesIcon
                 }
                 .foregroundColor(FilmCanTheme.textSecondary)
                 .padding(.horizontal, 10)
@@ -390,6 +397,11 @@ extension BackupEditorView {
         .frame(maxWidth: .infinity)
     }
     
+    private var refreshDrivesIcon: some View {
+        Image(systemName: "arrow.clockwise")
+            .font(.system(size: 12, weight: .semibold))
+    }
+
     func startEditingName() {
         isEditingName = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
