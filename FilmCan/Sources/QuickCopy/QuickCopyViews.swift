@@ -385,6 +385,12 @@ struct QuickCopySetupView: View {
             .help("A movie loads its folder settings and files this copy under it in history and the catalog. A change made here is for this copy only.")
             if let chips = session.form.presetChips {
                 QCChipFlow(chips: chips).help(session.form.presetChipsHelp ?? "")
+                if let note = session.form.presetChipsHelp {
+                    Text(note)
+                        .font(FCType.meta)
+                        .foregroundColor(FilmCanTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Button("Edit in FilmCan") { QuickCopyCoordinator.shared.showMainWindow() }
                     .buttonStyle(.link)
             } else {
