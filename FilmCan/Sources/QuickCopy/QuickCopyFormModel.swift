@@ -530,6 +530,7 @@ extension QuickCopyFormModel {
         case noDestination
         case noConnectedDestination
         case missingProject
+        case missingDay
         case invalidRollName(String)
         case multipleFiles
         case missingMediaFolder(SourceMediaKind)
@@ -537,7 +538,7 @@ extension QuickCopyFormModel {
         /// Something still to fill in, not a mistake.
         var isNextStep: Bool {
             switch self {
-            case .noSources, .noDestination, .missingProject, .missingMediaFolder: return true
+            case .noSources, .noDestination, .missingProject, .missingDay, .missingMediaFolder: return true
             case .noConnectedDestination, .invalidRollName, .multipleFiles: return false
             }
         }
@@ -548,6 +549,7 @@ extension QuickCopyFormModel {
             case .noDestination: return "Add a destination to continue."
             case .noConnectedDestination: return "No destination is connected."
             case .missingProject: return "Fill in Episode / Project to continue."
+            case .missingDay: return "Fill in Shoot day to continue."
             case .invalidRollName(let name):
                 let chars = String(Array(Set(name.filter { NetflixNameValidator.prohibited.contains($0) })))
                 return "\u{201C}\(name)\u{201D} contains characters Netflix prohibits (\(chars)). Rename the folder first."
@@ -564,6 +566,7 @@ extension QuickCopyFormModel {
         if destinations.isEmpty { return .noDestination }
         if connectedDestinations.isEmpty { return .noConnectedDestination }
         if showsProjectField, sanitizedProject.isEmpty, rootFolderOverride == nil { return .missingProject }
+        if showsDayField, sanitizedDay.isEmpty, rootFolderOverride == nil { return .missingDay }
         if let kind = missingMediaFolderKind { return .missingMediaFolder(kind) }
         if selectedPreset?.name == OrganizationPreset.netflixIngestName {
             for issue in NetflixNameValidator.validate(rollNames: items.map { rollNameOverrides[$0.path] ?? $0.name }) {

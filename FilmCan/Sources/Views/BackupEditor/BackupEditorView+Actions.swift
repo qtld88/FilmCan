@@ -22,6 +22,11 @@ extension BackupEditorView {
         // A pre-run check is still reading the cards: a second click must not start twice.
         guard !isPreparingRun else { return }
         guard viewModel.validate() else { return }
+        if isShootDayMissing {
+            viewModel.validationMessage = RunSubtitle.dayMissingMessage
+            viewModel.showValidationError = true
+            return
+        }
 
         if !skipNetflixValidation && isNetflixPresetSelected {
             // Names as they will be written: an auto-fix already chosen counts.
