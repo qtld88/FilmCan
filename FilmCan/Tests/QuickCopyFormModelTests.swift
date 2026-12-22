@@ -595,6 +595,24 @@ final class QuickCopyFormModelTests: XCTestCase {
         XCTAssertTrue(form.organizationActive)
     }
 
+    func test_noMovie_dropsTheMoviesProjectAndDay_butKeepsTypedOnes() {
+        var form = QuickCopyFormModel(items: [dir("A001")])
+        let f = film(preset: nil)
+        form.savedFilms = [f]
+        form.selectFilm(f.id)
+        form.selectFilm(nil)
+        XCTAssertEqual(form.project, "")
+        XCTAssertEqual(form.day, "")
+        XCTAssertNotEqual(form.makeConfiguration().name, "TLF")
+
+        form.selectFilm(f.id)
+        form.project = "Mine"
+        form.day = "DAY09"
+        form.selectFilm(nil)
+        XCTAssertEqual(form.project, "Mine")
+        XCTAssertEqual(form.day, "DAY09")
+    }
+
     func test_selectFilm_ignoresARecordOwnedByAnotherMovie_andNoMovieMeansNoRecord() {
         var form = QuickCopyFormModel(items: [dir("A001")])
         var foreign = OrganizationPreset.netflixIngest()

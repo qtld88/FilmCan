@@ -175,8 +175,16 @@ struct QuickCopyFormModel {
         destinations.removeAll { filmAddedDestinations.contains($0) }
         filmAddedSources = []
         filmAddedDestinations = []
+        let previous = selectedFilm
         selectedFilmId = id
-        guard let film = selectedFilm else { return }
+        guard let film = selectedFilm else {
+            // The project and day loaded from the previous movie are not this copy's.
+            if let previous {
+                if project == previous.episode { project = "" }
+                if day == previous.day { day = "" }
+            }
+            return
+        }
         filmOfferedPaths = []
         addNewlyOffered(drives)
         project = film.episode
