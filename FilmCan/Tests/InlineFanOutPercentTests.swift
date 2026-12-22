@@ -45,4 +45,9 @@ final class InlineFanOutPercentTests: XCTestCase {
         let p = dest(copied: 20_000_000_000, verified: 5_000_000_000, total: 43_000_000_000)
         XCTAssertEqual(InlineFanOutProgress.bytesText(for: p), "20 / 43 GB")
     }
+
+    func test_bytesText_usesWholeMBUnderOneGB() {
+        let p = dest(copied: 220_000_000, verified: 0, total: 491_500_000)
+        XCTAssertEqual(InlineFanOutProgress.bytesText(for: p), "220 / 491 MB")
+    }
 }
