@@ -297,106 +297,135 @@ extension BackupEditorView {
         return min(base, maxForMenu)
     }
 
-    func nameRow(runSubtitle: String) -> some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 8) {
-                if isEditingName {
-                    // A bare TextField takes all the free width and pushes the day
-                    // stepper to the far right. Size it to its text instead, using a
-                    // hidden copy of the name, so the stepper stays next to the title.
-                    Text(viewModel.name.isEmpty ? "Movie name" : viewModel.name)
-                        .font(FilmCanFont.title(24))
-                        .lineLimit(1)
-                        .padding(.trailing, 12)
-                        .hidden()
-                        .overlay(alignment: .leading) {
-                            TextField("Movie name", text: $viewModel.name)
-                                .textFieldStyle(.plain)
-                                .focused($isNameFocused)
-                                .font(FilmCanFont.title(24))
-                                .foregroundColor(FilmCanTheme.textPrimary)
-                                .multilineTextAlignment(.leading)
-                                .onSubmit { confirmEditingName(shouldAdvanceTour: true) }
-                                .onChange(of: isNameFocused) { focused in
-                                    if !focused { confirmEditingName() }
-                                }
-                        }
-                } else {
-                    Text(viewModel.name.isEmpty ? "Untitled Movie" : viewModel.name)
-                        .font(FilmCanFont.title(24))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .foregroundColor(viewModel.name.isEmpty ? FilmCanTheme.textTertiary : FilmCanTheme.textPrimary)
-                        .textSelection(.disabled)
-                        .highPriorityGesture(
-                            TapGesture(count: 2).onEnded { startEditingName() }
-                        )
+    /// `stacked`: the editor column is too narrow for one line, so the title and
+    /// day go on top and the buttons under them, instead of truncating the title.
+    @ViewBuilder
+    func nameRow(runSubtitle: String, stacked: Bool = false) -> some View {
+        if stacked {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    nameTitle
+                    nameRowShootDay
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 12) {
+                    Spacer(minLength: 0)
+                    nameRowControls(runSubtitle: runSubtitle)
                 }
             }
-            .tourAnchor("backupName")
-
-            if ShootDayStepper.usesShootDay(previewOrganizationPreset) {
-                ShootDayStepperView(day: viewModel.effectiveShootDay()) { newDay in
-                    viewModel.setShootDay(newDay)
-                }
-                .disabled(transferViewModel.isTransferActive(for: viewModel.config.id))
+            .frame(maxWidth: .infinity)
+        } else {
+            HStack(spacing: 12) {
+                nameTitle
+                nameRowShootDay
+                Spacer()
+                nameRowControls(runSubtitle: runSubtitle)
             }
+            .frame(maxWidth: .infinity)
+        }
+    }
 
-            Spacer()
-
-            if let customDateStatusText {
-                Text(customDateStatusText)
-                    .font(FCType.meta)
-                    .foregroundColor(.accentColor)
-            }
-
-            Button(action: {
-                refreshAllDriveData(force: true)
-            }) {
-                // A narrow window keeps only the icon rather than breaking the words.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) {
-                        Text("Refresh Drives")
-                            .font(FCType.bodyStrong)
-                            .lineLimit(1)
-                            .fixedSize()
-                        refreshDrivesIcon
+    private var nameTitle: some View {
+        HStack(spacing: 8) {
+            if isEditingName {
+                // A bare TextField takes all the free width and pushes the day
+                // stepper to the far right. Size it to its text instead, using a
+                // hidden copy of the name, so the stepper stays next to the title.
+                Text(viewModel.name.isEmpty ? "Movie name" : viewModel.name)
+                    .font(FilmCanFont.title(24))
+                    .lineLimit(1)
+                    .padding(.trailing, 12)
+                    .hidden()
+                    .overlay(alignment: .leading) {
+                        TextField("Movie name", text: $viewModel.name)
+                            .textFieldStyle(.plain)
+                            .focused($isNameFocused)
+                            .font(FilmCanFont.title(24))
+                            .foregroundColor(FilmCanTheme.textPrimary)
+                            .multilineTextAlignment(.leading)
+                            .onSubmit { confirmEditingName(shouldAdvanceTour: true) }
+                            .onChange(of: isNameFocused) { focused in
+                                if !focused { confirmEditingName() }
+                            }
                     }
-                    refreshDrivesIcon
-                }
-                .foregroundColor(FilmCanTheme.textSecondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-            }
-            .buttonStyle(.plain)
-            .background(FilmCanTheme.card)
-            .cornerRadius(8)
-            .help("Refresh Drives")
-
-            if transferViewModel.isTransferActive(for: viewModel.config.id) {
-                StopRunButton(isStopping: transferViewModel.isCancellingAll,
-                              severalDestinations: viewModel.destinations.count > 1) {
-                    transferViewModel.cancelAll(for: viewModel.config.id)
-                }
             } else {
-                Button(action: { startTransfer() }) {
-                    VStack(spacing: 1) {
-                        Text("Run Now")
-                        Text(runSubtitle)
-                            .font(FilmCanFont.body(10))
-                            .opacity(0.75)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .buttonStyle(FCPrimaryButtonStyle())
-                .help(runSubtitle)
+                Text(viewModel.name.isEmpty ? "Untitled Movie" : viewModel.name)
+                    .font(FilmCanFont.title(24))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundColor(viewModel.name.isEmpty ? FilmCanTheme.textTertiary : FilmCanTheme.textPrimary)
+                    .textSelection(.disabled)
+                    .highPriorityGesture(
+                        TapGesture(count: 2).onEnded { startEditingName() }
+                    )
             }
         }
-        .frame(maxWidth: .infinity)
+        .tourAnchor("backupName")
     }
-    
+
+    @ViewBuilder
+    private var nameRowShootDay: some View {
+        if ShootDayStepper.usesShootDay(previewOrganizationPreset) {
+            ShootDayStepperView(day: viewModel.effectiveShootDay()) { newDay in
+                viewModel.setShootDay(newDay)
+            }
+            .disabled(transferViewModel.isTransferActive(for: viewModel.config.id))
+        }
+    }
+
+    @ViewBuilder
+    private func nameRowControls(runSubtitle: String) -> some View {
+        if let customDateStatusText {
+            Text(customDateStatusText)
+                .font(FCType.meta)
+                .foregroundColor(.accentColor)
+        }
+
+        Button(action: {
+            refreshAllDriveData(force: true)
+        }) {
+            // A narrow window keeps only the icon rather than breaking the words.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    Text("Refresh Drives")
+                        .font(FCType.bodyStrong)
+                        .lineLimit(1)
+                        .fixedSize()
+                    refreshDrivesIcon
+                }
+                refreshDrivesIcon
+            }
+            .foregroundColor(FilmCanTheme.textSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(.plain)
+        .background(FilmCanTheme.card)
+        .cornerRadius(8)
+        .help("Refresh Drives")
+
+        if transferViewModel.isTransferActive(for: viewModel.config.id) {
+            StopRunButton(isStopping: transferViewModel.isCancellingAll,
+                          severalDestinations: viewModel.destinations.count > 1) {
+                transferViewModel.cancelAll(for: viewModel.config.id)
+            }
+        } else {
+            Button(action: { startTransfer() }) {
+                VStack(spacing: 1) {
+                    Text("Run Now")
+                    Text(runSubtitle)
+                        .font(FilmCanFont.body(10))
+                        .opacity(0.75)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .buttonStyle(FCPrimaryButtonStyle())
+            .help(runSubtitle)
+        }
+    }
+
     private var refreshDrivesIcon: some View {
         Image(systemName: "arrow.clockwise")
             .font(.system(size: 12, weight: .semibold))

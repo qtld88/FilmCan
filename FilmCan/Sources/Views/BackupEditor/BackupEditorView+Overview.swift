@@ -2,9 +2,9 @@ import SwiftUI
 import Foundation
 
 extension BackupEditorView {
-    func overviewSection(isWide: Bool) -> some View {
+    func overviewSection(isWide: Bool, isNarrow: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            nameRow(runSubtitle: runSubtitle())
+            nameRow(runSubtitle: runSubtitle(), stacked: isNarrow)
 
             if isWide {
                 overviewRowLayout
