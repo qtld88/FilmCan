@@ -1,6 +1,31 @@
 # Audit FilmCan, 2026-12-22 : bilan de la nuit du 23 décembre
 
-Branche `qt1/audit-corrections-195dd8`. Tenu à jour après chaque lot.
+Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné dans `main`. État au 23 décembre, 06:45, tenu à jour après chaque lot d'essais.
+
+## En bref
+
+| | |
+|---|---|
+| Constats corrigés | **172 sur 197**, dont 27 par les branches réunies. Les 25 autres attendent ta décision. |
+| Joués dans l'app de test | **77** : 71 passent, 5 passent en partie, 1 en échec |
+| Documentation relue (rien à jouer) | 22 |
+| Lignes graves ou bloquantes pas encore jouées | MHL-01, VER-02, EJC-01, EJC-02, EJC-03, HIS-07, HIS-09, HIS-11, MHL-09, MOV-11, NOT-01, NOT-06, PDF-06, QCK-01, QCK-02, QCK-03, QCK-04, QCK-05, WIN-06, WIN-08 |
+| Autres lignes pas jouées (gênes, cosmétiques) | 53, couvertes par les tests seulement |
+| Dernière suite complète | 1 322 tests, 0 échec, 5 sautés, à 06:05, dans la copie de travail du moteur. **Pas encore rejouée sur le dernier commit de la branche.** |
+
+**Échecs vus dans l'app cette nuit.** Tous sont corrigés ; WIN-09 reste à revoir à l'écran.
+
+- WIN-09 (06:35) : après 3 clips ajoutés à une carte copiée, Save To disait encore « 180,2 MB already there ». Corrigé dans `4041174`.
+- VER-03 : un disque arraché donnait « I/O error » au lieu de « disconnected ». Corrigé, rejoué, passe.
+- HIS-12 : une copie refusée affichait « Estimating… » sans dire pourquoi. Corrigé, rejoué, passe.
+- PDF-01 : le journal texte disait « SUCCESS » sans nommer les éléments illisibles. Corrigé, rejoué, passe.
+- HIS-09 : après une réparation, le disque était listé deux fois dans le Catalog. Corrigé, pas encore rejoué.
+
+## À décider ensemble
+
+Les 25 questions sont à la fin de [plan.md](plan.md), chacune avec ma recommandation. Réponds « tout comme recommandé », ou donne les numéros à changer.
+
+Constats concernés : VER-01, ENG-03, VER-09, MHL-03, VER-11, VER-14, VER-17, DOC-01, MHL-10, EJC-10, MOV-01, MOV-04, MOV-07, QCK-09, SET-01, SET-05, QCK-18, SET-06, QCK-08, QCK-11, MHL-11, NOT-05, NOT-13, EJC-09, DOC-05. Plus deux questions de branches : le sondage de la carte en mode Fast (n° 24), et `audit-ui-cleanup` (n° 25).
 
 ## Chrono : même copie avant et après
 
@@ -10,9 +35,9 @@ Branche `qt1/audit-corrections-195dd8`. Tenu à jour après chaque lot.
 |---|---|---|---|
 | `main` 29a7c5a | 13,53 s | 13,89 s | 13,57 s |
 | `main`, contrôle rejoué après la branche | 13,93 s | | |
-| Branche, avec les trois branches réunies (sondage de la carte compris) | 14,04 s | 14,69 s | 13,98 s |
+| Branche après le lot 0 (sondage de la carte compris) | 14,04 s | 14,69 s | 13,98 s |
 
-Médianes : 13,7 s contre 14,0 s, soit **+2 %** (+4 % en moyenne, tirée par un essai lent). À la limite du bruit de mesure. Disques virtuels sur le SSD du Mac, build Debug : à confirmer sur de vrais disques avant une release.
+Médianes : 13,7 s contre 14,0 s, soit **+2 %**, à la limite du bruit de mesure. Disques virtuels sur le SSD du Mac, build Debug : à confirmer sur de vrais disques avant une release. **Mesure prise avant les corrections du moteur ; à refaire sur le dernier commit.**
 
 ## Lot 0, base
 
@@ -21,28 +46,181 @@ Médianes : 13,7 s contre 14,0 s, soit **+2 %** (+4 % en moyenne, tirée par un 
 - Trois défauts nés de la fusion, corrigés avec elle : un disque en échec recevait « safe and verified » ; avec « Copy folder contents only », la liste d'une carte serait entrée dans le dossier partagé, et ce dossier aurait pris la date de la carte.
 - À savoir : après un Stop simple sur une carte déjà jugée mauvaise, les fichiers en attente sont encore relus en entier. Stop Now coupe court.
 
-## Constats corrigés
+## Détail par constat
 
-« Unité » : test écrit avant la correction, vert après. « App » : ligne de la checklist jouée dans l'app de test.
+« Correction » : commit sur cette branche, ou « branches réunies » si le correctif vient de la fusion. Les corrections de code ont leurs tests, verts à leur commit. « Dans l'app » : ce que j'ai vu dans l'app de test sur disques virtuels, parfois sur un commit plus ancien que le dernier.
 
-| Constat | Commit | Ce qui marche maintenant | Unité | App |
-|---|---|---|---|---|
-| WIN-06 | `a6259df` | fix(storage): history and movie settings survive an unreadable movies file | oui | à jouer |
-| MOV-10 | `16e88ff` | fix(storage): lost folder settings are rebuilt and the alert stays | oui | à jouer |
-| MOV-09 | `fc482fe` | fix(movies): a movie made like another starts without its custom date | oui | à jouer |
-| MOV-11 | `2a6783a` | fix(movies): Duplicate gives the copy its own settings record | oui | à jouer |
-| WIN-08 | `1e6820a` | fix(sources): a Camera/Sound tag goes with its card, not with the path | oui | à jouer |
-| MOV-03 | `b0e4852` | fix(sources): Camera picked by hand wins and the run follows the screen | oui | à jouer |
-| MOV-12 | `8514dd2` | fix(sources): the Camera/Sound switch agrees with the card label | oui | à jouer |
-| SET-13 | `b73e849` | refactor(settings): drop the unused defaultLogLocation | oui | à jouer |
-| SET-10 | `a137290` | fix(settings): the color picker no longer offers an opacity it drops | oui | à jouer |
-| SET-11 | `9dc2608` | fix(settings): list every menu shortcut | oui | à jouer |
-| SET-12 | `ec3d66b` | fix(settings): the backup count leaves out failed and stopped runs | oui | à jouer |
-| SET-03 | `84f1bb5` | fix(settings): say when the keychain refuses a token or headers | oui | à jouer |
-| SET-08 | `291a3e0` | fix(secrets): emptied webhook headers stay empty | oui | à jouer |
-| SET-02 | `bd63287` | fix(settings): dark windows whatever the Mac's appearance | oui | à jouer |
-| NOT-20 | `2538efe` | fix(webhook): a rejected URL is logged without its path | oui | à jouer |
-| NOT-15 | `7ce3e92` | fix(notifications): retry a message that did not arrive and show the failure | oui | à jouer |
-| NOT-04 | `95089f3` | fix(webhook): warn about an unusable address, add Send a Test | oui | à jouer |
-
-Les constats que les branches fusionnées disent corriger (lot 0) sont encore à jouer dans l'app : EJC-02, ENG-07 09 12 13, HIS-07 08 12 13 16 17 19 20 21, MHL-01 06 13 14, NOT-18, PDF-08 18, QCK-19, VER-03 05 06 16, WIN-11.
+| Constat | Gravité | Correction | Dans l'app |
+|---|---|---|---|
+| ENG-01 | bloquant | `aa66d04` | passe en partie (a) |
+| ENG-02 | bloquant | `bff12cd` | passe en partie (a) |
+| ENG-04 | bloquant | `bec514c` | **passe** |
+| HIS-03 | bloquant | `fbc4a0c` | **passe** |
+| MHL-01 | bloquant | branches réunies | pas jouée |
+| MHL-02 | bloquant | `f1c93e0` | **passe** |
+| MHL-04 | bloquant | `1ccfd06` | **passe** |
+| VER-02 | bloquant | `aa1ca84` | pas jouée |
+| EJC-01 | grave | `440b133` | pas jouée |
+| EJC-02 | grave | branches réunies | pas jouée |
+| EJC-03 | grave | `ea848bb` | pas jouée |
+| EJC-04 | grave | `ea848bb` | **passe** |
+| ENG-05 | grave | `89bd665` | **passe** |
+| ENG-06 | grave | `813bca1` | **passe** |
+| ENG-07 | grave | branches réunies | **passe** |
+| ENG-08 | grave | `2250519` | **passe** |
+| ENG-09 | grave | branches réunies | **passe** |
+| ENG-10 | grave | `9333f99` | **passe** |
+| HIS-01 | grave | `fd815d1` | passe en partie (b) |
+| HIS-02 | grave | `fd815d1` | **passe** |
+| HIS-04 | grave | branches réunies | **passe** |
+| HIS-05 | grave | branches réunies | **passe** |
+| HIS-06 | grave | `58f986b` | **passe** |
+| HIS-07 | grave | branches réunies | pas jouée |
+| HIS-08 | grave | branches réunies | **passe** |
+| HIS-09 | grave | `58f986b` `ce3bd34` | pas jouée |
+| HIS-10 | grave | `58f986b` | **passe** |
+| HIS-11 | grave | `58f986b` | pas jouée |
+| MHL-05 | grave | `898f3f1` `06fe266` | **passe** |
+| MHL-06 | grave | branches réunies | **passe** |
+| MHL-07 | grave | `bbed430` `697d394` | **passe** |
+| MHL-08 | grave | `1d5b010` | **passe** |
+| MHL-09 | grave | `58f986b` | pas jouée |
+| MHL-12 | grave | `2051e78` | **passe** |
+| MOV-02 | grave | `58f986b` `bfc85d6` | **passe** |
+| MOV-03 | grave | `b0e4852` | **passe** |
+| MOV-05 | grave | `6db4a3e` | passe en partie (nombre de fichiers lu, pas leurs noms) |
+| MOV-11 | grave | `2a6783a` | pas jouée |
+| MOV-12 | grave | `8514dd2` | **passe** |
+| NOT-01 | grave | `dbd19b0` | pas jouée |
+| NOT-02 | grave | `dbd19b0` `bda2c22` | **passe** |
+| NOT-03 | grave | `dbd19b0` | **passe** |
+| NOT-04 | grave | `95089f3` | **passe** |
+| NOT-06 | grave | `dbd19b0` | pas jouée |
+| PDF-01 | grave | `f02f5e1` `9ef56c4` | **passe** |
+| PDF-02 | grave | `26f3e19` `f02f5e1` `286767f` | **passe** |
+| PDF-03 | grave | `f02f5e1` | **passe** |
+| PDF-04 | grave | `f02f5e1` | **passe** |
+| PDF-05 | grave | `f02f5e1` | **passe** |
+| PDF-06 | grave | `f02f5e1` | pas jouée |
+| QCK-01 | grave | `440b133` | pas jouée |
+| QCK-02 | grave | `440b133` | pas jouée |
+| QCK-03 | grave | `440b133` | pas jouée |
+| QCK-04 | grave | `440b133` | pas jouée |
+| QCK-05 | grave | `440b133` | pas jouée |
+| VER-03 | grave | `6603f5c` `fa9b0ea` | **passe** |
+| VER-04 | grave | `3ecb9d7` | **passe** |
+| VER-05 | grave | branches réunies | **passe** |
+| VER-06 | grave | branches réunies | **passe** |
+| VER-07 | grave | `58f986b` | **passe** |
+| VER-08 | grave | `7f80c99` `0bc907f` `ce3bd34` | **passe** |
+| VER-10 | grave | `58f986b` | **passe** |
+| WIN-01 | grave | `ea848bb` | **passe** |
+| WIN-02 | grave | `ea848bb` | **passe** |
+| WIN-03 | grave | `ea848bb` | **passe** |
+| WIN-04 | grave | `ea848bb` | **passe** |
+| WIN-06 | grave | `a6259df` | pas jouée |
+| WIN-08 | grave | `1e6820a` | pas jouée |
+| WIN-09 | grave | `ea848bb` `4041174` | **échec** à 06:35, corrigé, à rejouer |
+| DOC-02 | gêne | `4092208` | relu |
+| DOC-04 | gêne | `2750f9c` | relu |
+| DOC-06 | gêne | `2750f9c` | relu |
+| DOC-07 | gêne | `2750f9c` | relu |
+| DOC-08 | gêne | `2750f9c` | relu |
+| DOC-09 | gêne | `2750f9c` | relu |
+| DOC-10 | gêne | `2750f9c` | relu |
+| DOC-11 | gêne | `87f41d3` | relu |
+| DOC-12 | gêne | `87f41d3` | relu |
+| DOC-13 | gêne | `87f41d3` | relu |
+| DOC-14 | gêne | `4092208` | relu |
+| DOC-15 | gêne | `4092208` | relu |
+| DOC-16 | gêne | `87f41d3` | relu |
+| DOC-21 | gêne | `2750f9c` | relu |
+| EJC-05 | gêne | `58f986b` `d952ed3` `ea848bb` `b50e655` | pas jouée |
+| EJC-06 | gêne | `ea848bb` | pas jouée |
+| EJC-07 | gêne | `ea848bb` | pas jouée |
+| EJC-08 | gêne | `ea848bb` | pas jouée |
+| ENG-11 | gêne | `ed6d67a` | pas jouée |
+| ENG-12 | gêne | branches réunies | **passe** |
+| ENG-13 | gêne | branches réunies | **passe** |
+| ENG-14 | gêne | `6c6b548` `bbcb922` | pas jouée |
+| ENG-15 | gêne | `8f6b747` | **passe** |
+| HIS-12 | gêne | `8f3bf3f` | **passe** |
+| HIS-13 | gêne | branches réunies | **passe** |
+| HIS-14 | gêne | `58f986b` | pas jouée |
+| HIS-15 | gêne | `58f986b` | **passe** |
+| HIS-16 | gêne | branches réunies | **passe** |
+| HIS-17 | gêne | branches réunies | pas jouée |
+| HIS-18 | gêne | `fd815d1` | pas jouée |
+| HIS-19 | gêne | `fa9b0ea` | **passe** |
+| HIS-20 | gêne | branches réunies | **passe** |
+| MHL-13 | gêne | branches réunies | **passe** |
+| MHL-14 | gêne | branches réunies | **passe** |
+| MOV-06 | gêne | `bfc85d6` `ea848bb` | **passe** |
+| MOV-08 | gêne | `ea848bb` | pas jouée |
+| MOV-09 | gêne | `fc482fe` | pas jouée |
+| MOV-10 | gêne | `16e88ff` | pas jouée |
+| NOT-07 | gêne | `dbd19b0` | pas jouée |
+| NOT-08 | gêne | `dbd19b0` | **passe** |
+| NOT-09 | gêne | `8f3bf3f` | **passe** |
+| NOT-10 | gêne | `dbd19b0` | **passe** |
+| NOT-11 | gêne | `dbd19b0` | **passe** |
+| NOT-12 | gêne | `440b133` | pas jouée |
+| NOT-14 | gêne | `0c1a1d6` | pas jouée |
+| NOT-15 | gêne | `7ce3e92` | pas jouée |
+| NOT-16 | gêne | `dbd19b0` | **passe** |
+| NOT-17 | gêne | `28c5a25` | pas jouée |
+| NOT-18 | gêne | branches réunies | **passe** |
+| NOT-19 | gêne | `2750f9c` | relu |
+| NOT-20 | gêne | `2538efe` | pas jouée |
+| PDF-07 | gêne | `f02f5e1` | passe en partie (a) |
+| PDF-08 | gêne | branches réunies | pas jouée |
+| PDF-09 | gêne | `f02f5e1` | pas jouée |
+| PDF-10 | gêne | `f02f5e1` | pas jouée |
+| PDF-11 | gêne | `f02f5e1` | pas jouée |
+| PDF-12 | gêne | `f02f5e1` | pas jouée |
+| PDF-13 | gêne | `f02f5e1` | **passe** |
+| PDF-14 | gêne | `f02f5e1` | pas jouée |
+| PDF-15 | gêne | `f02f5e1` | **passe** |
+| PDF-16 | gêne | `26f3e19` `f02f5e1` `286767f` | **passe** |
+| QCK-06 | gêne | `440b133` | pas jouée |
+| QCK-07 | gêne | `440b133` | pas jouée |
+| QCK-10 | gêne | `440b133` | pas jouée |
+| QCK-12 | gêne | `440b133` | pas jouée |
+| QCK-13 | gêne | `440b133` | pas jouée |
+| QCK-14 | gêne | `440b133` | pas jouée |
+| QCK-15 | gêne | `440b133` | pas jouée |
+| QCK-16 | gêne | `440b133` | pas jouée |
+| QCK-17 | gêne | `0c1a1d6` | pas jouée |
+| QCK-19 | gêne | branches réunies | pas jouée |
+| SET-02 | gêne | `bd63287` `727d298` | **passe** |
+| SET-03 | gêne | `84f1bb5` | pas jouée |
+| SET-04 | gêne | `f02f5e1` | pas jouée |
+| SET-07 | gêne | `0c1a1d6` | pas jouée |
+| SET-08 | gêne | `291a3e0` | pas jouée |
+| SET-09 | gêne | `0c1a1d6` | pas jouée |
+| TST-01 | gêne | `3f7fdec` | **passe** |
+| VER-12 | gêne | `bb28300` `bbcb922` | pas jouée |
+| VER-13 | gêne | `ea848bb` | **passe** |
+| VER-15 | gêne | `58f986b` | pas jouée |
+| VER-16 | gêne | branches réunies | **passe** |
+| VER-18 | gêne | `2750f9c` | relu |
+| WIN-10 | gêne | `ea848bb` | pas jouée |
+| WIN-11 | gêne | branches réunies | pas jouée |
+| WIN-12 | gêne | `ea848bb` | pas jouée |
+| WIN-13 | gêne | `ea848bb` | pas jouée |
+| WIN-14 | gêne | `ea848bb` | pas jouée |
+| DOC-17 | cosmétique | `87f41d3` | relu |
+| DOC-18 | cosmétique | `4092208` | relu |
+| DOC-19 | cosmétique | `4092208` | relu |
+| DOC-20 | cosmétique | `4092208` | relu |
+| HIS-21 | cosmétique | branches réunies | pas jouée |
+| MHL-15 | cosmétique | `87f41d3` | relu |
+| NOT-21 | cosmétique | `dbd19b0` `bdd6e49` | pas jouée |
+| PDF-17 | cosmétique | `58f986b` | pas jouée |
+| PDF-18 | cosmétique | branches réunies | **passe** |
+| PDF-19 | cosmétique | `58f986b` | pas jouée |
+| QCK-20 | cosmétique | branches réunies | relu |
+| SET-10 | cosmétique | `a137290` | pas jouée |
+| SET-11 | cosmétique | `9dc2608` | **passe** |
+| SET-12 | cosmétique | `ec3d66b` | pas jouée |
+| SET-13 | cosmétique | `b73e849` | pas jouée |
