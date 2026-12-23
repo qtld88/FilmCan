@@ -123,7 +123,10 @@ final class ReportRecreationTests: XCTestCase {
         XCTAssertNil(clips[1].checksum)
         XCTAssertEqual(clips[1].note, ReportRecreation.noteMismatch)
         XCTAssertNil(clips[2].checksum, "a file that could not be read does not match")
-        XCTAssertEqual(report.recreated?.recheck, .init(checked: 3, mismatched: 2))
+        XCTAssertEqual(clips[2].note, ReportRecreation.noteUnread)
+        XCTAssertEqual(report.recreated?.recheck, .init(checked: 3, mismatched: 1, unread: 1))
+        XCTAssertEqual(report.recreated?.statusText,
+                       "Re-checked: 1 of 3 listed files match the checksum list. 1 do not match, 1 could not be read")
         XCTAssertEqual(report.recreated?.hasProblems, true)
     }
 

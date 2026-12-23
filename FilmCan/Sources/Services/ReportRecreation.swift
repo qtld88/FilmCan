@@ -96,6 +96,7 @@ enum ReportRecreation {
     static let noteNotListed = "Not in the checksum list"
     static let noteSizeChanged = "Size changed since the backup"
     static let noteMismatch = "Does not match the checksum list"
+    static let noteUnread = "Could not be read"
 
     /// `rechecked`: for a re-check, the checksum read back from each file (relative
     /// path → checksum, nil when the file could not be read). Nil: no re-check.
@@ -109,7 +110,7 @@ enum ReportRecreation {
                       unverified: UnverifiedLedger? = nil,
                       now: Date, appVersion: String) -> BackupReport {
         var clips: [BackupReport.Clip] = []
-        var sizeChanged = 0, notListed = 0, checked = 0, mismatched = 0
+        var sizeChanged = 0, notListed = 0, checked = 0, mismatched = 0, unread = 0
         let onDisk = Set(filesOnDisk.map(\.relPath))
         // A Verification-Off write was never checked: its list entry proves nothing.
         let unverified = unverified ?? UnverifiedLedger.load(rollFolder: rollFolder)
@@ -130,7 +131,11 @@ enum ReportRecreation {
                     clip.note = noteSizeChanged
                 } else if let rechecked {
                     checked += 1
-                    if let actual = rechecked[file.relPath] ?? nil, actual.lowercased() == listed.hash.lowercased() {
+                    let actual = rechecked[file.relPath] ?? nil
+                    if actual == nil {
+                        unread += 1
+                        clip.note = noteUnread
+                    } else if actual?.lowercased() == listed.hash.lowercased() {
                         clip.checksum = listed.hash
                     } else {
                         mismatched += 1
@@ -152,7 +157,7 @@ enum ReportRecreation {
         let recreated = BackupReport.Recreated(
             createdAt: now, hasChecksumList: checksums.found, missingFiles: missing,
             sizeChanged: sizeChanged, notListed: notListed,
-            recheck: rechecked == nil ? nil : .init(checked: checked, mismatched: mismatched),
+            recheck: rechecked == nil ? nil : .init(checked: checked, mismatched: mismatched, unread: unread),
             unreadableLists: checksums.unreadableLists)
 
         return BackupReport(

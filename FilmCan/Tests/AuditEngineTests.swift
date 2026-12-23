@@ -650,9 +650,25 @@ final class AuditEngineTests: XCTestCase {
                       MHLEntry(relPath: "good.mov", size: 8192, hash: hash, mtime: nil),
                       MHLEntry(relPath: "gone.mov", size: 1, hash: hash, mtime: nil)],
             base: tmp.appendingPathComponent("d/A001").path)
-        XCTAssertEqual(report?.total, 3)
-        XCTAssertEqual(report?.mismatched, 1, "the check goes on after the unreadable file")
-        XCTAssertEqual(report?.missing, 1)
+        XCTAssertEqual(report?.total, 2)
+        XCTAssertEqual(report?.unread, 1, "a file that cannot be read is not a different file")
+        XCTAssertEqual(report?.mismatched, 0)
+        XCTAssertEqual(report?.missing, 1, "the check goes on after the unreadable file")
+    }
+
+    /// A drive pulled during "Check data" said "3 missing, 1 different": the copy looked damaged.
+    func test_VER02_drivePulledDuringTheCheck_leavesFilesUnread_notMissing() {
+        let entries = ["a.mov", "b.mov"].map { MHLEntry(relPath: $0, size: 1, hash: "00", mtime: nil) }
+        let report = HashListVerifier.verify(entries: entries, base: "/Volumes/QA_NOT_THERE_\(UUID().uuidString)/A001")
+        XCTAssertEqual([report?.total, report?.missing, report?.mismatched, report?.unread], [0, 0, 0, 2])
+
+        var check = HistoryDataCheck(destination: "/Volumes/BK1", recordedSuccess: true)
+        check.total = 1
+        check.unread = 4
+        XCTAssertFalse(check.isConfirmed)
+        XCTAssertEqual(check.lines, [
+            "1 file checked, all match their checksum.",
+            "4 files could not be read, so not checked. Is BK1 still connected?"])
     }
 
     // MARK: MOV-06, MOV-02

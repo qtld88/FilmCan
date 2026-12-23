@@ -1128,6 +1128,7 @@ class TransferViewModel: ObservableObject {
             check.missing += report.missing
             check.mismatched += report.mismatched
             check.otherAlgorithm += report.otherAlgorithm
+            check.unread += report.unread
         }
         for dest in info.destinations {
             var unread: [String] = []

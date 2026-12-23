@@ -9,6 +9,9 @@ enum HashListVerifier {
         /// Files present whose checksum is of a type FilmCan does not compute (md5, xxh64…,
         /// kept from another tool's list): not compared, and not in `total`.
         var otherAlgorithm = 0
+        /// Files that could not be read, or whose drive is gone: neither missing nor
+        /// different, and not in `total`.
+        var unread = 0
     }
 
     /// The directory the manifest's relPaths are relative to.
@@ -105,20 +108,25 @@ enum HashListVerifier {
     /// Verify entries whose paths are relative to `base`. Nil when there are none.
     static func verify(entries: [MHLEntry], base: String) -> Report? {
         guard !entries.isEmpty else { return nil }
-        var missing = 0, mismatched = 0, otherAlgorithm = 0
+        var missing = 0, mismatched = 0, otherAlgorithm = 0, unread = 0
+        let volume = DriveUtilities.volumeRootPath(for: base)
+        func driveIsGone() -> Bool { volume.map { !DriveUtilities.volumeIsMounted($0) } ?? false }
         for e in entries {
             let filePath = e.relPath.hasPrefix("/")
                 ? e.relPath
                 : (base as NSString).appendingPathComponent(e.relPath)
-            guard FileManager.default.fileExists(atPath: filePath) else { missing += 1; continue }
+            guard FileManager.default.fileExists(atPath: filePath) else {
+                if driveIsGone() { unread += 1 } else { missing += 1 }
+                continue
+            }
             guard e.algorithm == MHLEntry.xxh128 else { otherAlgorithm += 1; continue }
             guard let actual = Hashing.hash(for: URL(fileURLWithPath: filePath), algorithm: .xxh128) else {
-                mismatched += 1; continue
+                unread += 1; continue
             }
             if actual.lowercased() != e.hash.lowercased() { mismatched += 1 }
         }
-        return Report(total: entries.count - otherAlgorithm, missing: missing,
-                      mismatched: mismatched, otherAlgorithm: otherAlgorithm)
+        return Report(total: entries.count - otherAlgorithm - unread, missing: missing,
+                      mismatched: mismatched, otherAlgorithm: otherAlgorithm, unread: unread)
     }
 
     /// ASC MHL first (the default style); fall back to the simple hidden format.
@@ -144,12 +152,14 @@ struct HistoryDataCheck: Equatable {
     var mismatched = 0
     /// Files listed with a checksum type of another tool only (see `HashListVerifier.Report`).
     var otherAlgorithm = 0
+    /// Files that could not be read (see `HashListVerifier.Report`).
+    var unread = 0
     /// Cards whose list could not be read.
     var unreadable: [String] = []
     /// The one card checked, when an older entry kept a single list for several cards.
     var onlyCard: String?
 
-    var filesMatch: Bool { total > 0 && missing == 0 && mismatched == 0 && unreadable.isEmpty }
+    var filesMatch: Bool { total > 0 && missing == 0 && mismatched == 0 && unread == 0 && unreadable.isEmpty }
     /// Green only when the backup itself succeeded: a list never names the files that failed.
     var isConfirmed: Bool { recordedSuccess && filesMatch }
 
@@ -172,6 +182,7 @@ struct HistoryDataCheck: Equatable {
             check.missing += report.missing
             check.mismatched += report.mismatched
             check.otherAlgorithm += report.otherAlgorithm
+            check.unread += report.unread
         }
         if result.hashListPaths.isEmpty, entry.sources.count > 1, let path = lists.first {
             check.onlyCard = cardName(ofList: path)
@@ -195,6 +206,9 @@ struct HistoryDataCheck: Equatable {
             out.append(missing == 0 && mismatched == 0
                 ? "\(files) checked, all match their checksum."
                 : "\(files) checked: \(missing) missing, \(mismatched) different.")
+        }
+        if unread > 0 {
+            out.append("\(UIStrings.files(unread)) could not be read, so not checked. Is \(DestinationSpaceCheck.driveName(for: destination)) still connected?")
         }
         if otherAlgorithm > 0 {
             out.append("\(UIStrings.files(otherAlgorithm)) not checked: another tool listed \(otherAlgorithm == 1 ? "it" : "them") with a checksum type FilmCan does not compute.")

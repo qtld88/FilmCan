@@ -33,10 +33,12 @@ struct BackedUpCheck: Equatable {
     var mismatched = 0
     /// Listed only with another tool's checksum type: not compared, not in `total`.
     var otherAlgorithm = 0
+    /// Files that could not be read (see `HashListVerifier.Report`).
+    var unread = 0
     /// "A001 on SSD_B": rolls without a readable checksum list, so not checked.
     var unchecked: [String] = []
 
-    var allMatch: Bool { total > 0 && missing == 0 && mismatched == 0 && unchecked.isEmpty }
+    var allMatch: Bool { total > 0 && missing == 0 && mismatched == 0 && unread == 0 && unchecked.isEmpty }
 }
 
 struct AlreadyBackedUpSheet: View {
@@ -92,7 +94,7 @@ struct AlreadyBackedUpSheet: View {
                         .foregroundColor(ok ? FilmCanTheme.brandGreen : FilmCanTheme.brandRed)
                     if ok {
                         Text("Verified \(r.total) file\(r.total == 1 ? "" : "s") — all match.")
-                    } else if r.total == 0, r.otherAlgorithm > 0 {
+                    } else if r.total == 0, r.otherAlgorithm + r.unread > 0 {
                         Text("Nothing could be checked.")
                             .foregroundColor(FilmCanTheme.brandRed)
                     } else if r.total == 0 {
@@ -104,6 +106,12 @@ struct AlreadyBackedUpSheet: View {
                     }
                 }
                 .font(.callout)
+                if r.unread > 0 {
+                    Text("\(UIStrings.files(r.unread)) could not be read, so not checked. Is \(destNames) still connected?")
+                        .font(.callout)
+                        .foregroundColor(FilmCanTheme.brandRed)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if r.otherAlgorithm > 0 {
                     Text("\(UIStrings.files(r.otherAlgorithm)) not checked: another tool listed \(r.otherAlgorithm == 1 ? "it" : "them") with a checksum type FilmCan does not compute.")
                         .font(.callout)

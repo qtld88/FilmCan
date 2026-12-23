@@ -139,6 +139,8 @@ struct BackupReport: Equatable {
         struct Recheck: Equatable {
             var checked: Int
             var mismatched: Int
+            /// Listed files that could not be read again, counted in `checked`.
+            var unread = 0
         }
         var createdAt: Date
         var hasChecksumList: Bool
@@ -152,7 +154,8 @@ struct BackupReport: Equatable {
         var unreadableLists: Int = 0
 
         var hasProblems: Bool {
-            !missingFiles.isEmpty || sizeChanged > 0 || (recheck?.mismatched ?? 0) > 0 || unreadableLists > 0
+            !missingFiles.isEmpty || sizeChanged > 0 || (recheck?.mismatched ?? 0) > 0
+                || (recheck?.unread ?? 0) > 0 || unreadableLists > 0
         }
 
         /// Every file on the drive was re-read and matches the list, and nothing is unaccounted for.
@@ -166,6 +169,7 @@ struct BackupReport: Equatable {
             if !missingFiles.isEmpty { notes.append("\(missingFiles.count) missing") }
             if sizeChanged > 0 { notes.append("\(sizeChanged) changed size") }
             if let recheck, recheck.mismatched > 0 { notes.append("\(recheck.mismatched) do not match") }
+            if let recheck, recheck.unread > 0 { notes.append("\(recheck.unread) could not be read") }
             if notListed > 0 { notes.append("\(notListed) not in the list") }
             if unreadableLists > 0 { notes.append("\(unreadableLists) checksum list\(unreadableLists == 1 ? "" : "s") could not be read") }
             guard hasChecksumList else {
@@ -174,7 +178,7 @@ struct BackupReport: Equatable {
             }
             let lead: String
             if let recheck {
-                lead = "Re-checked: \(recheck.checked - recheck.mismatched) of \(recheck.checked) listed files match the checksum list"
+                lead = "Re-checked: \(recheck.checked - recheck.mismatched - recheck.unread) of \(recheck.checked) listed files match the checksum list"
             } else {
                 lead = "Checksums from the backup's list. Files were not re-read"
             }
