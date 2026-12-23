@@ -1459,4 +1459,68 @@ final class AuditEngineTests: XCTestCase {
         try save("<hash><path size=\"8192\">a.mov</path><xxh128>00</xxh128></hash>" + others)
         XCTAssertEqual(HashListVerifier.verify(hashListPath: list.path)?.mismatched, 1)
     }
+
+    // MARK: MOV-05
+
+    private func copied(_ card: String, include: [String] = [], copyOnly: [String] = [],
+                        exclude: [String] = []) -> Set<String> {
+        var p = OrganizationPreset()
+        p.includePatterns = include; p.copyOnlyPatterns = copyOnly; p.excludePatterns = exclude
+        return Set(FileEnumerator.walk(sources: [tmp.appendingPathComponent(card).path], preset: p)
+            .entries.map(\.relativePath))
+    }
+
+    /// Each example shown in Movie settings › Sources, on one card.
+    func test_MOV05_everyExampleOfTheHelp_doesWhatItSays() throws {
+        let all: Set<String> = [
+            "A001C001_240101_0010.MOV", "B002.txt", "take.tmp", "CLIPS/x.ari", "CLIPS/x_proxy.MOV",
+            "CLIPS/PROXIES/p.mov", "PROXIES/deep/q.mov", "Cache/k.bin", "CLIPS/Cache/k2.bin",
+            "CLIPS/NotCache/n.bin", "PROXIES.mov"
+        ]
+        for f in all { try write("A001/\(f)", bytes: 10) }
+        XCTAssertEqual(copied("A001"), all)
+        XCTAssertEqual(copied("A001", exclude: ["*/PROXIES/"]),
+                       all.subtracting(["CLIPS/PROXIES/p.mov", "PROXIES/deep/q.mov"]))
+        XCTAssertEqual(copied("A001", exclude: ["*/Cache/"]),
+                       all.subtracting(["Cache/k.bin", "CLIPS/Cache/k2.bin"]))
+        XCTAssertEqual(copied("A001", exclude: ["*_proxy.MOV"]), all.subtracting(["CLIPS/x_proxy.MOV"]))
+        XCTAssertEqual(copied("A001", exclude: ["*.tmp", ".DS_Store"]), all.subtracting(["take.tmp"]))
+        XCTAssertEqual(copied("A001", copyOnly: ["CLIPS/*.ari"]), ["CLIPS/x.ari"])
+        XCTAssertEqual(copied("A001", copyOnly: ["*.ari"]), ["CLIPS/x.ari"])
+        XCTAssertEqual(copied("A001", include: ["A*"]), ["A001C001_240101_0010.MOV"])
+        XCTAssertEqual(copied("A001", include: ["A001C001_240101_0010.MOV"]), ["A001C001_240101_0010.MOV"])
+        // The same rule for the two lists that choose what is copied.
+        XCTAssertEqual(copied("A001", copyOnly: ["*/PROXIES/"]), ["CLIPS/PROXIES/p.mov", "PROXIES/deep/q.mov"])
+        XCTAssertEqual(copied("A001", exclude: ["Cache/"]),
+                       all.subtracting(["Cache/k.bin", "CLIPS/Cache/k2.bin"]))
+    }
+
+    /// Patterns that already worked keep their effect, and one that names no folder skips nothing.
+    func test_MOV05_otherPatterns_keepTheirEffect() throws {
+        let all: Set<String> = ["PROXIES/a.mov", "CLIPS/PROXIES/b.mov", "CLIPS/c.mov"]
+        for f in all { try write("A001/\(f)", bytes: 10) }
+        XCTAssertEqual(copied("A001", exclude: ["*/PROXIES/*"]), all.subtracting(["CLIPS/PROXIES/b.mov"]))
+        XCTAssertEqual(copied("A001", exclude: ["PROXIES/*"]), all.subtracting(["PROXIES/a.mov"]))
+        for harmless in ["PROXIES", "*/PROXIES", "/", "*/", "**/", "A001/", "A*/CLIPS/"] {
+            XCTAssertEqual(copied("A001", exclude: [harmless]), all, harmless)
+        }
+    }
+
+    /// A card sealed when `*/PROXIES/` skipped nothing holds those files in its seal.
+    func test_MOV05_sealWrittenBeforeFolderPatternsWorked_staysValid() async throws {
+        try write("A001/CLIPS/c.mov"); try write("A001/PROXIES/p.mov")
+        let card = tmp.appendingPathComponent("A001")
+        var p = OrganizationPreset()
+        let everything = FileEnumerator.walk(sources: [card.path], preset: p).entries.map {
+            CardSeal.Entry(relPath: $0.relativePath, size: $0.logicalSize, modified: $0.modified)
+        }
+        p.excludePatterns = ["*/PROXIES/"]
+        try await CardSealService.seal(source: card, entries: everything, preset: p,
+                                       destinationsVerified: ["d"], mhlRef: nil)
+        let valid = await CardSealService.evaluate(source: card)
+        XCTAssertEqual(valid, .sealed)
+        try fm.removeItem(at: card.appendingPathComponent("PROXIES/p.mov"))
+        let gone = await CardSealService.evaluate(source: card)
+        XCTAssertEqual(gone, .broken(added: [], missing: ["PROXIES/p.mov"], modified: []))
+    }
 }

@@ -115,7 +115,13 @@ enum CardSealService {
                 added.append(rel)
             }
         }
-        for rel in sealByRel.keys where currentByRel[rel] == nil {
+        for (rel, stamp) in sealByRel where currentByRel[rel] == nil {
+            // Sealed when its folder pattern ("*/PROXIES/") still skipped nothing: the file
+            // was backed up, and it counts as long as it is there unchanged.
+            let url = source.appendingPathComponent(rel)
+            if let v = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+               let size = v.fileSize, let date = v.contentModificationDate,
+               Stamp(size: Int64(size), modified: Int64(date.timeIntervalSince1970)) == stamp { continue }
             missing.append(rel)
         }
 

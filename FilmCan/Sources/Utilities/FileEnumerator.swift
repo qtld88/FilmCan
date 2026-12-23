@@ -217,10 +217,33 @@ enum FileEnumerator {
 
     private static func matchesAny(patterns: [String], relativePath: String, fileName: String) -> Bool {
         for pattern in patterns {
+            if namesAFolder(pattern) {
+                if liesInFolder(relativePath, pattern: pattern) { return true }
+                continue
+            }
             let target = pattern.contains("/") ? relativePath : fileName
             if matches(target, pattern: pattern) {
                 return true
             }
+        }
+        return false
+    }
+
+    /// A pattern that ends with "/" stands for everything in the folder it names. One that
+    /// names none ("/", "*/") matches nothing.
+    private static func namesAFolder(_ pattern: String) -> Bool {
+        pattern.hasSuffix("/") && pattern.contains { $0 != "/" && $0 != "*" }
+    }
+
+    /// "Cache/" and "*/Cache/": any folder of that name, at the top of the card too.
+    /// "CLIPS/Cache/": the path from the top of the card.
+    private static func liesInFolder(_ relativePath: String, pattern: String) -> Bool {
+        let isPath = pattern.dropLast().contains("/")
+        var folder = (relativePath as NSString).deletingLastPathComponent
+        while !folder.isEmpty, folder != "/" {
+            let targets = isPath ? [folder + "/", "/" + folder + "/"] : [(folder as NSString).lastPathComponent + "/"]
+            if targets.contains(where: { matches($0, pattern: pattern) }) { return true }
+            folder = (folder as NSString).deletingLastPathComponent
         }
         return false
     }
