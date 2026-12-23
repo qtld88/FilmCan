@@ -100,6 +100,10 @@ enum FileEnumerator {
                             continue
                         }
                         guard values?.isRegularFile == true else { continue }
+                        if enumerator.level == 1, fileURL.lastPathComponent == SpotlightIndexing.markerName,
+                           values?.fileSize == 0, !historyListsIndexingMarker(root: walkRoot) {
+                            continue
+                        }
 
                         guard let relative = relativePath(roots: [walkRoot, source], fileURL: fileURL),
                               !relative.isEmpty else {
@@ -160,6 +164,17 @@ enum FileEnumerator {
         }
 
         return EnumerationResult(entries: entries, unreadable: unreadable)
+    }
+
+    /// FilmCan leaves an empty `.metadata_never_index` at the root of a card: never media.
+    /// Except in a roll whose own ASC MHL history lists it (an earlier version copied it):
+    /// it goes on with that roll, or its history could not be continued.
+    private static func historyListsIndexingMarker(root: String) -> Bool {
+        let ascmhl = URL(fileURLWithPath: root).appendingPathComponent(CardHistory.folderName)
+        return ASCMHLChain.manifestFilesOnDisk(ascmhlDir: ascmhl).contains {
+            (try? ASCMHLReader.read(url: $0.url))?
+                .contains { $0.relPath == SpotlightIndexing.markerName } == true
+        }
     }
 
     /// The file's path below the first root it lies under; the file's own canonical

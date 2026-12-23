@@ -1589,4 +1589,92 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertEqual(read("d/A001/a.mov"), clip)
         XCTAssertEqual(chain("d/A001").count, 0)
     }
+
+    // MARK: ENG-15
+
+    private func mark(_ rel: String) throws {
+        XCTAssertTrue(SpotlightIndexing.writeMarker(atVolumeRoot: tmp.appendingPathComponent(rel).path))
+    }
+
+    func test_ENG15_indexingMarker_isNotCopiedCountedOrListed() async throws {
+        for i in 1...6 { try write("c/A001/CLIPS/c\(i).mov") }
+        try mark("c/A001"); _ = try dir("d")
+        for style in [HashListStyle.ascMHL, .simpleHidden] {
+            _ = try dir("d-\(style)")
+            var cfg = config(["c/A001"], ["d-\(style)"])
+            cfg.hashListStyle = style
+            let copier = FanOutCopier(config: cfg)
+            let r = try await copier.run()
+            XCTAssertEqual(r.first?.success, true)
+            XCTAssertEqual(r.first?.filesTransferred, 6)
+            let plan = await copier.runPlan
+            XCTAssertEqual(plan.files.count, 6)
+            XCTAssertNil(read("d-\(style)/A001/.metadata_never_index"))
+            let list = URL(fileURLWithPath: try XCTUnwrap(r.first?.mhlPaths.first))
+            XCTAssertEqual(HashListVerifier.readEntries(url: list)?.count, 6)
+        }
+        // Not ours: a file of that name with something in it, or deeper, is copied.
+        try write("c/B001/.metadata_never_index", bytes: 5); try write("c/B001/x/y.mov")
+        try mark("c/B001/x")
+        XCTAssertEqual(copied("c/B001"), [".metadata_never_index", "x/y.mov", "x/.metadata_never_index"])
+    }
+
+    /// A roll that lists the marker (written before) keeps resuming, and its list stays right.
+    func test_ENG15_olderRollThatListsTheMarker_resumes() async throws {
+        try write("c/A001/a.mov"); _ = try dir("d")
+        let cfg = config(["c/A001"], ["d"])
+        _ = try await FanOutCopier(config: cfg).run()
+        // What an earlier version left: the marker on the card, at the drive and in the list.
+        try mark("c/A001"); try mark("d/A001")
+        let w = try ASCMHLWriter(ascmhlDir: ascDir("d/A001"), rollName: "A001")
+        await w.seed(FanOutCopier.loadManifestEntries(destPath: tmp.appendingPathComponent("d").path, rootName: "A001",
+                                                      rollFolder: tmp.appendingPathComponent("d/A001").path))
+        let empty = try XCTUnwrap(Hashing.hash(
+            for: tmp.appendingPathComponent("d/A001/.metadata_never_index"), algorithm: .xxh128))
+        try await w.append(relPath: ".metadata_never_index", size: 0, hash: empty, mtime: nil)
+        try await w.seal()
+
+        let same = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(same.first?.success, true)
+        XCTAssertEqual(same.first?.filesTransferred, 0)
+        XCTAssertEqual(chain("d/A001").map(\.seq), [1, 2])
+        try write("c/A001/b.mov")
+        let more = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(more.first?.success, true)
+        XCTAssertEqual(more.first?.filesTransferred, 1)
+        XCTAssertEqual(try chainedNames("d/A001"), ["a.mov", "b.mov", ".metadata_never_index"])
+        let list = ascDir("d/A001").appendingPathComponent(try XCTUnwrap(chain("d/A001").last?.path))
+        let report = try XCTUnwrap(HashListVerifier.verify(hashListPath: list.path))
+        XCTAssertEqual([report.total, report.missing, report.mismatched], [3, 0, 0])
+
+        // That roll backed up in turn: its history lists the marker, so it goes with it.
+        _ = try dir("e")
+        let onward = try await FanOutCopier(config: config(["d/A001"], ["e"])).run()
+        XCTAssertEqual(onward.first?.success, true)
+        XCTAssertEqual(onward.first?.historyNotes, [])
+        XCTAssertEqual(chain("e/A001").map(\.seq), [1, 2, 3, 4])
+        XCTAssertNotNil(read("e/A001/.metadata_never_index"))
+    }
+
+    func test_ENG15_seals_withOrWithoutTheMarker_stayValid() async throws {
+        try write("A001/a.mov")
+        let card = tmp.appendingPathComponent("A001")
+        func entries() -> [CardSeal.Entry] {
+            FileEnumerator.walk(sources: [card.path], preset: nil).entries.map {
+                CardSeal.Entry(relPath: $0.relativePath, size: $0.logicalSize, modified: $0.modified)
+            }
+        }
+        let clips = entries()
+        try mark("A001")
+        let marker = CardSeal.Entry(relPath: ".metadata_never_index", size: 0, modified: 1_700_000_000)
+        for sealed in [clips, clips + [marker]] {
+            try await CardSealService.seal(source: card, entries: sealed, preset: nil,
+                                           destinationsVerified: ["d"], mhlRef: nil)
+            let state = await CardSealService.evaluate(source: card)
+            XCTAssertEqual(state, .sealed, "\(sealed.count) entries")
+        }
+        try write("A001/new.mov")
+        let state = await CardSealService.evaluate(source: card)
+        XCTAssertEqual(state, .broken(added: ["new.mov"], missing: [], modified: []))
+    }
 }

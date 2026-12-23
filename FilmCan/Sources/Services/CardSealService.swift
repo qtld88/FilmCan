@@ -97,11 +97,12 @@ enum CardSealService {
 
         let current = await enumerate(source: source, preset: filter)
         struct Stamp: Equatable { let size: Int64; let modified: Int64 }
-        let currentByRel = Dictionary(current.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
+        let currentByRel = Dictionary(current.filter { !isIndexingMarker($0) }.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
                                       uniquingKeysWith: { a, _ in a })
         // A seal written before the root's own ascmhl/ stopped being media lists it;
-        // the walk no longer does. That history is not the card's media.
-        let sealEntries = seal.entries.filter { !isRootHistory($0.relPath) }
+        // the walk no longer does. That history is not the card's media, nor is the empty
+        // marker FilmCan leaves on the card, which older seals list too.
+        let sealEntries = seal.entries.filter { !isRootHistory($0.relPath) && !isIndexingMarker($0) }
         let sealByRel = Dictionary(sealEntries.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
                                    uniquingKeysWith: { a, _ in a })
 
@@ -186,6 +187,10 @@ enum CardSealService {
     private static func isRootHistory(_ relPath: String) -> Bool {
         relPath.split(separator: "/").first?.lowercased() == CardHistory.folderName
             && relPath.contains("/")
+    }
+
+    private static func isIndexingMarker(_ entry: CardSeal.Entry) -> Bool {
+        entry.relPath == SpotlightIndexing.markerName && entry.size == 0
     }
 
     private static func enumerate(source: URL, preset: OrganizationPreset?) async -> [CardSeal.Entry] {
