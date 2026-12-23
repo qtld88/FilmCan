@@ -174,9 +174,9 @@ class ConfigurationStorage: ObservableObject {
     /// The one-time "movies only" migration (see `FilmPresetOwnership.migrateToFilmsOnly`).
     /// Writes nothing; returns whether anything changed.
     @discardableResult
-    func migrateToFilmsOnly() -> Bool {
+    func migrateToFilmsOnly(keepingOrphans: Bool = false) -> Bool {
         let result = FilmPresetOwnership.migrateToFilmsOnly(
-            configurations: configurations, presets: organizationPresets)
+            configurations: configurations, presets: organizationPresets, keepingOrphans: keepingOrphans)
         guard result.changed else { return false }
         organizationPresets = result.presets
         configurations = result.configurations
@@ -225,15 +225,8 @@ class ConfigurationStorage: ObservableObject {
     }
     
     func load() {
-        let hasConfig = fileManager.fileExists(atPath: configFileURL.path)
-            || fileManager.fileExists(atPath: configBackupFileURL.path)
-        guard hasConfig else {
-            configurations = []
-            organizationPresets = []
-            transferHistory = []
-            return
-        }
-
+        // The three files are read on their own: a missing movies file (first launch, or
+        // one set aside by an earlier launch) says nothing about the other two.
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         var configsLoaded = false
@@ -296,7 +289,12 @@ class ConfigurationStorage: ObservableObject {
         // movies that no longer exist. Skipped when the movies did not load: every
         // record would look orphaned. `save` refuses to write while a quarantined file
         // is unresolved.
-        if configsLoaded, migrateToFilmsOnly() { save() }
+        if configsLoaded {
+            // A movies file set aside earlier may still be put back: keep its records.
+            let waiting = !setAsideFiles("configs.json").isEmpty
+            if migrateToFilmsOnly(keepingOrphans: waiting) { save() }
+        }
+        noteFilesStillSetAside()
 
         // Load last used
         if let lastUsedIdString = userDefaults.string(forKey: lastUsedKey),
@@ -352,6 +350,27 @@ class ConfigurationStorage: ObservableObject {
             + "quit FilmCan and check ~/Library/Application Support/FilmCan before continuing."
         lastLoadError = [lastLoadError, message].compactMap { $0 }.joined(separator: "\n")
         DebugLog.error("ConfigurationStorage: \(name) failed to decode; quarantined")
+    }
+
+    /// Names of the unreadable copies of `name` set aside in the storage folder.
+    private func setAsideFiles(_ name: String) -> [String] {
+        let folder = configFileURL.deletingLastPathComponent().path
+        return ((try? fileManager.contentsOfDirectory(atPath: folder)) ?? [])
+            .filter { $0.hasPrefix(name + ".corrupt-") }.sorted()
+    }
+
+    /// The alert outlives the launch that set a file aside: it goes when the file does.
+    private func noteFilesStillSetAside() {
+        guard !saveIsBlocked else { return }
+        let lost = [("configs.json", "Your movies"), ("presets.json", "Folder and naming settings"),
+                    ("history.json", "Your history")]
+        let messages = lost.compactMap { name, what -> String? in
+            guard let file = setAsideFiles(name).last else { return nil }
+            let rebuilt = name == "presets.json" ? " They were rebuilt from each movie: check them before you copy, above all the sound folder." : ""
+            return "\(what) could not be read and were set aside in \(file).\(rebuilt) "
+                + "Move that file out of ~/Library/Application Support/FilmCan to stop this message."
+        }
+        if !messages.isEmpty { lastLoadError = messages.joined(separator: "\n") }
     }
 
     func markAsUsed(_ config: BackupConfiguration) {

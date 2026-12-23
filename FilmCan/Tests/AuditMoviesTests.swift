@@ -1,0 +1,187 @@
+import XCTest
+@testable import FilmCan
+
+/// Audit 2026-12-22, lot 4: movies, folders and storage. One test per finding, named by its ID.
+@MainActor
+final class AuditMoviesTests: XCTestCase {
+    private var dir: URL!
+    private let fm = FileManager.default
+
+    override func setUpWithError() throws {
+        dir = fm.temporaryDirectory.appendingPathComponent("audit-movies-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? fm.removeItem(at: dir) }
+
+    // MARK: Helpers
+
+    private func card(_ name: String, _ files: [String]) throws -> String {
+        let url = dir.appendingPathComponent("cards/\(name)")
+        try? fm.removeItem(at: url)
+        for file in files {
+            let target = url.appendingPathComponent(file)
+            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data([1, 2, 3]).write(to: target)
+        }
+        return url.path
+    }
+
+    private func store() throws -> URL {
+        let url = dir.appendingPathComponent("store")
+        try fm.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private func editor(_ config: BackupConfiguration = BackupConfiguration()) throws -> BackupEditorViewModel {
+        let storage = ConfigurationStorage(baseDirectory: try store())
+        storage.add(config)
+        return BackupEditorViewModel(config: config, storage: storage)
+    }
+
+    private func historyEntry(_ configId: UUID) -> TransferHistoryEntry {
+        TransferHistoryEntry(
+            configId: configId, configName: "Film A", startedAt: Date(), endedAt: Date(), success: true,
+            sources: [], destinations: [], results: [],
+            options: TransferOptionsSnapshot(config: BackupConfiguration(), presetName: nil),
+            hashListPath: nil)
+    }
+
+    private func movieWithFolders(_ name: String) -> (BackupConfiguration, OrganizationPreset) {
+        var movie = BackupConfiguration(); movie.name = name
+        var record = OrganizationPreset(); record.ownerFilmId = movie.id
+        record.useFolderTemplate = true
+        record.folderTemplate = "{movie}/{day}/Camera"
+        record.excludePatterns = ["*.tmp"]
+        movie.selectedOrganizationPresetId = record.id
+        movie.mirrorOrganization(from: record)
+        return (movie, record)
+    }
+
+    // MARK: WIN-06
+
+    func test_WIN06_historyAndRecordsSurviveALostMoviesFile() throws {
+        let base = try store()
+        let first = ConfigurationStorage(baseDirectory: base)
+        let (movie, record) = movieWithFolders("Film A")
+        first.organizationPresets = [record]
+        first.add(movie)
+        first.appendHistory(historyEntry(movie.id), retentionLimit: 0)
+        for name in ["configs.json", "configs.json.bak"] {
+            try Data("{ nope".utf8).write(to: base.appendingPathComponent(name))
+        }
+
+        XCTAssertNotNil(ConfigurationStorage(baseDirectory: base).lastLoadError)
+        let second = ConfigurationStorage(baseDirectory: base)
+        XCTAssertEqual(second.transferHistory.count, 1, "the healthy history must be read without configs.json")
+        XCTAssertEqual(second.organizationPresets.count, 1)
+        XCTAssertNotNil(second.lastLoadError, "the lost movies must still be announced")
+
+        second.add(BackupConfiguration())
+        second.add(BackupConfiguration())
+        let third = ConfigurationStorage(baseDirectory: base)
+        XCTAssertEqual(third.transferHistory.count, 1)
+        XCTAssertEqual(third.organizationPresets.map(\.id), [record.id],
+                       "a lost movie's settings wait for it to be put back")
+    }
+
+    // MARK: MOV-10
+
+    func test_MOV10_lostRecordsAreRebuiltAndStillAnnounced() throws {
+        let base = try store()
+        let first = ConfigurationStorage(baseDirectory: base)
+        let (movie, record) = movieWithFolders("Film A")
+        first.organizationPresets = [record]
+        first.add(movie)
+        for name in ["presets.json", "presets.json.bak"] {
+            try Data("{ nope".utf8).write(to: base.appendingPathComponent(name))
+        }
+
+        for launch in 1...3 {
+            let storage = ConfigurationStorage(baseDirectory: base)
+            XCTAssertNotNil(storage.lastLoadError, "launch \(launch): the alert must stay")
+            let id = try XCTUnwrap(storage.configurations.first?.selectedOrganizationPresetId)
+            let back = try XCTUnwrap(storage.organizationPresets.first { $0.id == id }, "launch \(launch)")
+            XCTAssertEqual(back.folderTemplate, "{movie}/{day}/Camera")
+            XCTAssertTrue(back.useFolderTemplate)
+            XCTAssertEqual(back.excludePatterns, ["*.tmp"])
+            XCTAssertEqual(back.ownerFilmId, movie.id)
+        }
+    }
+
+    // MARK: WIN-08
+
+    func test_WIN08_soundChoiceIsForgottenWithTheCard() throws {
+        let vm = try editor()
+        let path = try card("NO NAME", ["T01.WAV", "T02.WAV"])
+        vm.addSource(path)
+        XCTAssertEqual(vm.mediaKind(for: path), .sound)
+        vm.removeSource(at: 0)
+        _ = try card("NO NAME", ["A001C001.MOV", "A001C002.MOV"])
+        vm.addSource(path)
+        XCTAssertEqual(vm.mediaKind(for: path), .camera)
+    }
+
+    func test_WIN08_soundChoiceIsForgotten_throughTheListBinding() throws {
+        let vm = try editor()
+        let path = try card("NO NAME", ["T01.WAV"])
+        vm.sourcePaths = [path]
+        vm.setMediaKind(.sound, for: path)
+        vm.sourcePaths = []
+        _ = try card("NO NAME", ["A001C001.MOV"])
+        vm.sourcePaths = [path]
+        XCTAssertEqual(vm.mediaKind(for: path), .camera)
+    }
+
+    // MARK: MOV-03
+
+    func test_MOV03_cameraPickedByHandIsKept() throws {
+        let vm = try editor()
+        let path = try card("SOUNDSTAGE_A", ["A001C001.MOV"])
+        vm.addSource(path)
+        vm.setMediaKind(.camera, for: path)
+        XCTAssertEqual(vm.config.sourceMediaKinds[path], .camera, "saved as a choice, not as no choice")
+    }
+
+    // MARK: MOV-12
+
+    func test_MOV12_switchAgreesWithTheRecorderLabel() throws {
+        let files = (1...6).map { "T\($0).WAV" } + (1...8).map { "T\($0).hprj" }
+        let path = try card("ZOOM", files)
+        XCTAssertEqual(CameraCardDetector.detect(rootPath: path)?.brand, .soundRecorder)
+        XCTAssertEqual(MediaKindGuesser.guess(path: path), .sound)
+    }
+
+    func test_MOV12_cardAlreadyListedGetsItsKind_andAChoiceStays() throws {
+        let files = (1...6).map { "T\($0).WAV" } + (1...8).map { "T\($0).hprj" }
+        let path = try card("ZOOM", files)
+        var config = BackupConfiguration()
+        config.sourcePaths = [path]
+        let vm = try editor(config)
+        vm.drivesDidChange()
+        XCTAssertEqual(vm.mediaKind(for: path), .sound)
+        vm.setMediaKind(.camera, for: path)
+        vm.drivesDidChange()
+        XCTAssertEqual(vm.mediaKind(for: path), .camera)
+    }
+
+    // MARK: MOV-09
+
+    func test_MOV09_newMovieLikeAnotherHasNoCustomDate() throws {
+        var (movie, record) = movieWithFolders("Film A")
+        record.useCustomDate = true
+        record.customDate = Date(timeIntervalSince1970: 0)
+        movie.mirrorOrganization(from: record)
+        movie.offOrganizationUseCustomDate = true
+
+        let like = FilmStarter.like(movie, name: "Film B", presets: [record])
+        XCTAssertEqual(like.preset?.useCustomDate, false)
+        XCTAssertFalse(like.config.organizationUseCustomDate)
+        XCTAssertFalse(like.config.offOrganizationUseCustomDate)
+
+        let file = try MovieSettingsFile.export(movie: movie, presets: [record])
+        let made = try MovieSettingsFile.makeMovie(from: file, name: "Film C", existingNames: [])
+        XCTAssertEqual(made.preset?.useCustomDate, false)
+        XCTAssertFalse(made.config.organizationUseCustomDate)
+    }
+}

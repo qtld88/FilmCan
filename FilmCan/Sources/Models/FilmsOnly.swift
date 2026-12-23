@@ -8,13 +8,16 @@ extension FilmPresetOwnership {
     /// One-time migration at load: every movie gets its own copy of the shared preset
     /// it pointed at, then every shared record goes, then own copies whose movie no
     /// longer exists. Running it again on its own result changes nothing.
+    /// `keepingOrphans`: records of movies that are not in the list stay (the movies
+    /// file could not be read and may still be put back).
     static func migrateToFilmsOnly(configurations: [BackupConfiguration],
-                                   presets: [OrganizationPreset]) -> Adoption {
+                                   presets: [OrganizationPreset],
+                                   keepingOrphans: Bool = false) -> Adoption {
         let adopted = adopt(configurations: configurations, presets: presets)
         let movieIds = Set(adopted.configurations.map(\.id))
         let kept = adopted.presets.filter { preset in
             guard let owner = preset.ownerFilmId else { return false }
-            return movieIds.contains(owner)
+            return keepingOrphans || movieIds.contains(owner)
         }
         let back = bringBackSetAside(configurations: adopted.configurations, presets: kept)
         return Adoption(configurations: back.configurations, presets: back.presets,
