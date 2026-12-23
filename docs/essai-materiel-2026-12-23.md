@@ -25,7 +25,7 @@ Règle de l'utilisateur : aucun débranchement sans éjecter.
 | Démontage demandé pendant la copie (`diskutil unmount`) | carte | refusé avec une explication | refusé : « FilmCan is copying to or from this drive. Stop the copy first. » | réussi |
 | Bandeau « Keep this drive connected » | SSD, disque dur | visible, nomme les disques | visible, mais nomme les dossiers : « full, full » | défaut D1 |
 | Rapport PDF, CSV, JSON, checksum list, catalogue | SSD, disque dur | disent ce qui s'est passé | empreintes et état justes, carte usée citée dans le PDF, deux copies au catalogue | réussi (fichiers lus, pas l'écran) |
-| Copies comparées à la carte, empreintes calculées hors de FilmCan | SSD, disque dur | identiques | calcul en cours | à faire |
+| Copies comparées à la carte, empreintes calculées hors de FilmCan | SSD, disque dur | identiques | 12 fichiers sur 12 identiques sur chaque disque (xxh128sum), avant éjection | réussi |
 | Deuxième run sur la même carte | les trois | rien de recopié, message juste | | à faire |
 | Paranoid sur 3 petits clips (3,4 Go) | les trois | copié, vérifié, scellé | | à faire |
 | Stop, Stop Now, relance | les trois | pas de fichier incomplet, reprise | | à faire |
