@@ -232,7 +232,7 @@ struct AppearanceSettingsView: View {
             Text((binding.wrappedValue.isEmpty ? defaultHex : binding.wrappedValue).uppercased())
                 .font(.system(.caption, design: .monospaced))
                 .foregroundColor(.secondary)
-            ColorPicker(title, selection: colorBinding(binding, fallback: defaultHex))
+            ColorPicker(title, selection: colorBinding(binding, fallback: defaultHex), supportsOpacity: false)
                 .labelsHidden()
                 .disabled(isDisabled)
                 .overlay(
