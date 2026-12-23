@@ -618,7 +618,8 @@ actor FanOutCopier {
     /// "DJI") get a deterministic "-N" suffix assigned in sorted-path order, so the
     /// same card always resolves to the same folder across runs (resume-safe). The
     /// suffix is collision-checked against names already taken, so a literal root
-    /// named "DJI-2" never gets double-assigned.
+    /// named "DJI-2" never gets double-assigned. Names compare as folders do on APFS and
+    /// exFAT: "CARD" and "Card" are one folder there.
     nonisolated static func disambiguatedRootNames(
         sourceRoots: [String], overrides: [String: String] = [:]
     ) -> [String: String] {
@@ -628,11 +629,10 @@ actor FanOutCopier {
             let base = overrides[root] ?? (root as NSString).lastPathComponent
             var name = base
             var n = 2
-            while used.contains(name) {
+            while !used.insert(TakenNames.key(name)).inserted {
                 name = "\(base)-\(n)"
                 n += 1
             }
-            used.insert(name)
             result[root] = name
         }
         return result
@@ -672,8 +672,9 @@ actor FanOutCopier {
 
     /// Next free "base-N" (N ≥ 2) not already taken in this run.
     nonisolated static func nextFreeName(base: String, avoiding: Set<String>) -> String {
+        let taken = Set(avoiding.map(TakenNames.key))
         var n = 2
-        while avoiding.contains("\(base)-\(n)") { n += 1 }
+        while taken.contains(TakenNames.key("\(base)-\(n)")) { n += 1 }
         return "\(base)-\(n)"
     }
 

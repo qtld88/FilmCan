@@ -1060,4 +1060,34 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertEqual(r.map(\.filesTransferred), [0, 1])
         XCTAssertFalse(asked.isSet)
     }
+
+    // MARK: MHL-12
+
+    func test_MHL12_cardNamesDifferingOnlyByCase_getTwoFolders() async throws {
+        for style in [HashListStyle.ascMHL, .simpleHidden] {
+            for flat in [false, true] {
+                let base = "\(style)\(flat)"
+                let a = try write("\(base)/x/CARD/A.mov"); let b = try write("\(base)/y/Card/B.mov")
+                let e = try write("\(base)/z/Caf\u{e9}/C.mov"); let f = try write("\(base)/zz/Cafe\u{301}/D.mov")
+                _ = try dir("\(base)/d")
+                var cfg = config(["x/CARD", "y/Card", "z/Caf\u{e9}", "zz/Cafe\u{301}"].map { "\(base)/\($0)" }, ["\(base)/d"])
+                cfg.hashListStyle = style
+                cfg.copyFolderContents = flat
+                for run in 1...2 {
+                    let r = try await FanOutCopier(config: cfg).run()
+                    XCTAssertEqual(r.first?.success, true)
+                    XCTAssertEqual(r.first?.filesTransferred, run == 1 ? 4 : 0, base)
+                    guard run == 1 else { continue }
+                    let listed = (r.first?.mhlPaths ?? []).flatMap {
+                        HashListVerifier.readEntries(url: URL(fileURLWithPath: $0))?.map(\.relPath) ?? []
+                    }
+                    XCTAssertEqual(listed.sorted(), ["A.mov", "B.mov", "C.mov", "D.mov"], "\(base): no checksum is lost")
+                }
+                XCTAssertEqual(read("\(base)/d/\(flat ? "" : "CARD/")A.mov"), a)
+                XCTAssertEqual(read("\(base)/d/Card-2/B.mov"), b)
+                XCTAssertEqual(read("\(base)/d/\(flat ? "" : "Caf\u{e9}/")C.mov"), e)
+                XCTAssertEqual(read("\(base)/d/Cafe\u{301}-2/D.mov"), f)
+            }
+        }
+    }
 }
