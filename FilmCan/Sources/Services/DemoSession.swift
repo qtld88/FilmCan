@@ -155,11 +155,11 @@ enum DemoSession {
                 // Not the demo any more: forget the pointer, touch nothing of that movie.
                 defaults.removeObject(forKey: defaultsKey)
             } else {
-                let runs = storage.transferHistory.filter { $0.configId == id }.count
-                if runs > 0 {
+                let runs = storage.transferHistory.filter { $0.configId == id }
+                if !runs.isEmpty {
                     storage.clearHistory(for: id)
                     // Demo runs do not count as backups made with FilmCan.
-                    storage.totalTransferCount = max(0, storage.totalTransferCount - runs)
+                    storage.totalTransferCount = max(0, storage.totalTransferCount - runs.filter(\.success).count)
                 }
                 catalog.forget(configId: id)
                 rollStore.remove(configId: id)

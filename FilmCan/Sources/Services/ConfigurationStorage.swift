@@ -525,7 +525,8 @@ class ConfigurationStorage: ObservableObject {
         if retentionLimit > 0, transferHistory.count > retentionLimit {
             transferHistory = Array(transferHistory.prefix(retentionLimit))
         }
-        incrementTotalTransferCount()
+        // "You have completed N backups": a failed or stopped run is not one.
+        if entry.success { incrementTotalTransferCount() }
         save()
     }
 
@@ -559,6 +560,6 @@ class ConfigurationStorage: ObservableObject {
         // actually performed, so importing history or trimming retention must not
         // inflate or reset it — it only moves via incrementTotalTransferCount().
         guard userDefaults.object(forKey: totalTransferCountKey) == nil else { return }
-        totalTransferCount = transferHistory.count
+        totalTransferCount = transferHistory.filter(\.success).count
     }
 }
