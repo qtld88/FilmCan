@@ -165,7 +165,8 @@ struct MainView: View {
                 topBar
                 StorageErrorBanner(
                     loadError: storage.lastLoadError,
-                    saveError: storage.lastSaveError
+                    saveError: storage.lastSaveError,
+                    savingIsBlocked: storage.saveIsBlocked
                 )
             }
         }

@@ -72,6 +72,46 @@ enum FilmPresetOwnership {
         return (out, copy)
     }
 
+    /// Records for movies whose own one is gone (`presets.json` lost, or deleted with the
+    /// movie this one was duplicated from), made from the copy of the folder, naming and
+    /// filter settings each movie carries. Without them the next run would silently copy
+    /// to the root of the drive. A movie that carries no such setting is left alone.
+    static func rebuiltLostRecords(configurations: [BackupConfiguration],
+                                   presets: [OrganizationPreset]) -> [OrganizationPreset] {
+        let known = Set(presets.map(\.id))
+        return configurations.compactMap { film in
+            guard let id = film.selectedOrganizationPresetId, !known.contains(id),
+                  film.organizationUseFolderTemplate || film.organizationUseRenameTemplate
+                    || !film.organizationIncludePatterns.isEmpty || !film.organizationExcludePatterns.isEmpty
+                    || !film.organizationCopyOnlyPatterns.isEmpty else { return nil }
+            var record = OrganizationPreset()
+            let netflix = OrganizationPreset.netflixIngest()
+            if film.organizationFolderTemplate == netflix.folderTemplate { record = netflix } else { record.name = "Custom" }
+            record.id = id
+            record.ownerFilmId = film.id
+            record.useFolderTemplate = film.organizationUseFolderTemplate
+            record.folderTemplate = film.organizationFolderTemplate
+            record.useRenameTemplate = film.organizationUseRenameTemplate
+            record.renameTemplate = film.organizationRenameTemplate
+            record.renameOnlyPatterns = film.organizationRenameOnlyPatterns
+            record.includePatterns = film.organizationIncludePatterns
+            record.excludePatterns = film.organizationExcludePatterns
+            record.copyOnlyPatterns = film.organizationCopyOnlyPatterns
+            record.useCustomDate = film.organizationUseCustomDate
+            record.customDate = film.organizationCustomDate
+            record.copyFolderContents = film.copyFolderContents
+            record.runInParallel = film.runInParallel
+            record.engineOptions = film.engineOptions
+            record.logEnabled = film.logEnabled
+            record.logLocation = film.logLocation
+            record.customLogPath = film.customLogPath
+            record.logFileNameTemplate = film.logFileNameTemplate
+            record.duplicatePolicy = film.duplicatePolicy
+            record.duplicateCounterTemplate = film.duplicateCounterTemplate
+            return record
+        }
+    }
+
     /// Presets left once a film is deleted: its own copies go with it.
     static func removingCopies(ownedBy filmId: UUID,
                                from presets: [OrganizationPreset]) -> [OrganizationPreset] {

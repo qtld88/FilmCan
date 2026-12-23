@@ -13,7 +13,7 @@ class ConfigurationStorage: ObservableObject {
     @Published private(set) var lastLoadError: String?
     /// Set when a file existed but could not be decoded. Blocks `save()` so a
     /// recoverable file is never overwritten with an empty set behind the user's back.
-    private var saveIsBlocked = false
+    @Published private(set) var saveIsBlocked = false
     
     private let fileManager = FileManager.default
     private let configFileURL: URL
@@ -292,6 +292,8 @@ class ConfigurationStorage: ObservableObject {
         if configsLoaded {
             // A movies file set aside earlier may still be put back: keep its records.
             let waiting = !setAsideFiles("configs.json").isEmpty
+            organizationPresets += FilmPresetOwnership.rebuiltLostRecords(
+                configurations: configurations, presets: organizationPresets)
             if migrateToFilmsOnly(keepingOrphans: waiting) { save() }
         }
         noteFilesStillSetAside()
