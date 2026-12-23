@@ -26,20 +26,47 @@ final class TakenNames: @unchecked Sendable {
 /// then atomically renames to the final destination on finalize.
 actor DestWriter {
     enum WriterError: Swift.Error, LocalizedError {
-        case createFailed(String)
+        case createFailed(errno: Int32)
         case writeFailed(String)
-        case finalizeFailed(String)
+        case finalizeFailed(errno: Int32)
         case sizeMismatch(written: Int64, expected: Int64)
 
         var errorDescription: String? {
             switch self {
-            case .createFailed(let s): return "Create failed: \(s)"
+            case .createFailed(let code): return "could not be created (\(Self.text(code)))"
             case .writeFailed(let s): return "Write failed: \(s)"
-            case .finalizeFailed(let s): return "Finalize failed: \(s)"
+            case .finalizeFailed(let code):
+                return code == EPERM || code == EACCES
+                    ? "could not be put in place: the file already there may be locked"
+                    : "could not be put in place (\(Self.text(code)))"
             case .sizeMismatch(let written, let expected):
                 return "Incomplete file: \(written) bytes written, \(expected) expected"
             }
         }
+
+        private static func text(_ code: Int32) -> String { String(cString: strerror(code)) }
+    }
+
+    /// The POSIX code behind an error, however Foundation wrapped it.
+    static func posixCode(_ error: any Swift.Error) -> Int32? {
+        switch error {
+        case WriterError.createFailed(let code), WriterError.finalizeFailed(let code): return code
+        default: break
+        }
+        var next: NSError? = error as NSError
+        while let e = next {
+            if e.domain == NSPOSIXErrorDomain { return Int32(e.code) }
+            next = e.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return nil
+    }
+
+    /// The temp name of a file being written. Cut to the 255 bytes a name can have, or a
+    /// long name that is valid on the card could never be created.
+    static func tempName(for fileName: String) -> String {
+        var name = ".filmcan-\(UUID().uuidString)-\(fileName)"
+        while name.utf8.count > 255 { name.removeLast() }
+        return name
     }
 
     /// Thrown from `finalize` when `conflictPolicy == .skip` and the destination
@@ -90,20 +117,19 @@ actor DestWriter {
         let parent = destURL.deletingLastPathComponent()
         try fm.createDirectory(at: parent, withIntermediateDirectories: true)
 
-        let uuid = UUID().uuidString
-        let tempName = ".filmcan-\(uuid)-\(destURL.lastPathComponent)"
+        let tempName = Self.tempName(for: destURL.lastPathComponent)
         let tempURL = parent.appendingPathComponent(tempName)
 
         // Register the name BEFORE the file exists on disk, so a concurrent run's
         // OrphanCleaner can never see this temp un-registered and delete it
         // mid-write (TOCTOU). Unregister on the create-failure path.
         await OrphanCleaner.shared.registerActive(tempName)
-        let created = IOPerfProbe.shared.measure(.tempCreate, key: displayName) {
-            fm.createFile(atPath: tempURL.path, contents: nil)
+        let failure: Int32? = IOPerfProbe.shared.measure(.tempCreate, key: displayName) {
+            fm.createFile(atPath: tempURL.path, contents: nil) ? nil : errno
         }
-        guard created else {
+        if let failure {
             await OrphanCleaner.shared.unregisterActive(tempName)
-            throw WriterError.createFailed(tempURL.path)
+            throw WriterError.createFailed(errno: failure)
         }
         tempFileURL = tempURL
         self.tempName = tempName
@@ -241,18 +267,15 @@ actor DestWriter {
         writeHandle = nil
 
         // POSIX rename(2) — atomic within the same volume
-        let ok = IOPerfProbe.shared.measure(.rename, key: displayName) {
+        let failure: Int32? = IOPerfProbe.shared.measure(.rename, key: displayName) {
             tempURL.withUnsafeFileSystemRepresentation { tRep in
                 effectiveDestURL.withUnsafeFileSystemRepresentation { dRep in
-                    guard let t = tRep, let d = dRep else { return false }
-                    return Darwin.rename(t, d) == 0
+                    guard let t = tRep, let d = dRep else { return EINVAL }
+                    return Darwin.rename(t, d) == 0 ? nil : errno
                 }
             }
         }
-
-        guard ok else {
-            throw WriterError.finalizeFailed("rename(2) failed for \(effectiveDestURL.path)")
-        }
+        if let failure { throw WriterError.finalizeFailed(errno: failure) }
     }
 
     /// The first free name for `base` in the counter style, nil when all 999 are taken:

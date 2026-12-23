@@ -54,7 +54,7 @@ actor SiblingDestSource {
     func copyFromSibling(fileName: String, from sourcePath: String, to destPath: String, expectedHash: String, requiresFullFsync: Bool, chunkSize: Int = 4 * 1024 * 1024) async throws {
         // Registered before the file exists, as in `DestWriter`: a run that starts on this
         // drive meanwhile sweeps the unregistered temps of its folders.
-        let tempName = ".filmcan-\(UUID().uuidString)-\((destPath as NSString).lastPathComponent)"
+        let tempName = DestWriter.tempName(for: (destPath as NSString).lastPathComponent)
         await OrphanCleaner.shared.registerActive(tempName)
         do {
             try copy(fileName: fileName, from: sourcePath, to: destPath, tempName: tempName,

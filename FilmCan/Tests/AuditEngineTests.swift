@@ -786,4 +786,118 @@ final class AuditEngineTests: XCTestCase {
         try await simple.seal()
         XCTAssertEqual(try SimpleMHLReader.read(url: URL(fileURLWithPath: simple.manifestPath)).map(\.hash), ["11"])
     }
+
+    // MARK: ENG-05
+
+    /// Files under a folder, hidden ones left out, as "folder/name".
+    private func visible(_ rel: String) -> Set<String> {
+        Set((fm.enumerator(atPath: tmp.appendingPathComponent(rel).path)?.allObjects as? [String] ?? [])
+            .filter { $0.hasSuffix(".mov") && !$0.contains("/.") && !$0.hasPrefix(".") })
+    }
+
+    func test_ENG05_oneLockedFile_failsAlone_andIsNamed() async throws {
+        for i in 1...6 { try write("A001/c\(i).mov") }
+        _ = try dir("d1"); _ = try dir("d2")
+        _ = try await FanOutCopier(config: config(["A001"], ["d1", "d2"])).run()
+        var new: [String: Data] = [:]
+        for i in 1...6 { new["c\(i).mov"] = try write("A001/c\(i).mov", bytes: 9000) }
+        let locked = tmp.appendingPathComponent("d1/A001/c2.mov")
+        let before = try Data(contentsOf: locked)
+        try fm.setAttributes([.immutable: true], ofItemAtPath: locked.path)
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: locked.path) }
+
+        var cfg = config(["A001"], ["d1", "d2"])
+        cfg.duplicatePolicy = .overwrite
+        let results = try await FanOutCopier(config: cfg).run()
+
+        XCTAssertFalse(results[0].success)
+        XCTAssertEqual(results[0].filesTransferred, 5)
+        XCTAssertEqual(results[0].filesFailedAfterCopy, 1)
+        XCTAssertTrue(results[0].failureReason?.displayMessage.contains("c2.mov") == true,
+                      String(describing: results[0].failureReason))
+        for (name, data) in new where name != "c2.mov" { XCTAssertEqual(read("d1/A001/\(name)"), data, name) }
+        XCTAssertEqual(try Data(contentsOf: locked), before, "the locked file is untouched")
+        XCTAssertTrue(results[1].success)
+        for (name, data) in new { XCTAssertEqual(read("d2/A001/\(name)"), data, name) }
+
+        // Unlocked, the next run copies that file only and closes the roll.
+        try fm.setAttributes([.immutable: false], ofItemAtPath: locked.path)
+        let again = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(again.map(\.success), [true, true])
+        XCTAssertEqual(again.map(\.filesTransferred), [1, 0])
+        XCTAssertEqual(read("d1/A001/c2.mov"), new["c2.mov"])
+        XCTAssertEqual(unchained("d1/A001"), [])
+    }
+
+    func test_ENG05_longFileNames_areCopied() async throws {
+        let long = String(repeating: "n", count: 251) + ".mov"
+        let accents = String(repeating: "\u{e9}", count: 110) + ".mov"
+        for name in ["a.mov", long, accents, "z.mov"] { try write("A001/\(name)") }
+        _ = try dir("d1"); _ = try dir("d2")
+        let results = try await FanOutCopier(config: config(["A001"], ["d1", "d2"], mode: .paranoid)).run()
+        XCTAssertEqual(results.map(\.success), [true, true])
+        for d in ["d1", "d2"] {
+            for name in ["a.mov", long, accents, "z.mov"] {
+                XCTAssertEqual(read("\(d)/A001/\(name)"), read("A001/\(name)"), "\(d) \(name.prefix(8))")
+            }
+        }
+    }
+
+    func test_ENG05_repairFromSibling_acceptsALongName() async throws {
+        let long = String(repeating: "n", count: 251) + ".mov"
+        try write("s/\(long)"); _ = try dir("d")
+        let source = tmp.appendingPathComponent("s/\(long)")
+        let hash = try XCTUnwrap(Hashing.hash(for: source, algorithm: .xxh128))
+        try await SiblingDestSource().copyFromSibling(
+            fileName: long, from: source.path, to: tmp.appendingPathComponent("d/\(long)").path,
+            expectedHash: hash, requiresFullFsync: false)
+        XCTAssertEqual(read("d/\(long)"), read("s/\(long)"))
+    }
+
+    func test_ENG05_folderWithoutWriteAccess_failsOnlyItsFiles() async throws {
+        for i in 1...3 { try write("A001/LOCKED/c\(i).mov"); try write("A001/OPEN/c\(i).mov") }
+        let locked = try dir("d1/A001/LOCKED")
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        let results = try await FanOutCopier(config: config(["A001"], ["d1"])).run()
+        XCTAssertEqual(results[0].success, false)
+        XCTAssertEqual(visible("d1/A001"), ["OPEN/c1.mov", "OPEN/c2.mov", "OPEN/c3.mov"])
+        XCTAssertEqual(results[0].filesFailedAfterCopy, 3)
+        XCTAssertEqual(chain("d1/A001").count, 0, "an incomplete card is never closed")
+    }
+
+    /// A destination that cannot be written at all is still given up at the first file.
+    func test_ENG05_destinationThatTurnsReadOnly_isGivenUp() async throws {
+        for i in 1...6 { try write("A001/c\(i).mov") }
+        let d1 = try dir("d1"); _ = try dir("d2")
+        let roll = d1.appendingPathComponent("A001").path
+        defer { for p in [d1.path, roll] { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: p) } }
+        var cfg = config(["A001"], ["d1", "d2"])
+        cfg._testSourceReadAttempt = { path, _, _ in
+            guard path.hasSuffix(".mov") else { return }
+            for p in [roll, d1.path] {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: p)
+            }
+        }
+        let results = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(results.map(\.success), [false, true])
+        XCTAssertEqual(results[0].filesFailedAfterCopy, 1, "the other files are not even tried")
+        XCTAssertEqual(results[1].filesTransferred, 6)
+    }
+
+    func test_ENG05_theCauseShown_isWhatStoppedTheDrive() {
+        func result(_ text: String, usable: Bool) -> DestWriterResult {
+            DestWriterResult(destPath: "/d", displayName: "d", success: false, bytesTransferred: 0,
+                             filesTransferred: 0, durationSec: 0, mhlPath: nil, failureReason: .ioError(text),
+                             verifyMode: .fast, destHashFromStream: nil, writtenFilePath: "/d/x",
+                             destinationStillUsable: usable)
+        }
+        var b = DestResultBuilder(destPath: "/d", displayName: "d", verifyMode: .fast)
+        b.incorporate(result("c1 locked", usable: true))
+        b.incorporate(result("c2 locked", usable: true))
+        XCTAssertEqual(b.build().failureReason, .ioError("c1 locked"))
+        b.incorporate(result("disk full", usable: false))
+        XCTAssertEqual(b.build().failureReason, .ioError("disk full"))
+        XCTAssertEqual(b.build().filesFailedAfterCopy, 3)
+    }
 }

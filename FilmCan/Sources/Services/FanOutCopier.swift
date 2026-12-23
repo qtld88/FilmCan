@@ -38,6 +38,10 @@ struct DestWriterResult: Sendable {
     /// settle). Nil when this run did not write it. The Paranoid settle counts from here.
     var finalizedAt: TimeInterval? = nil
 
+    /// The failure is about this file only (locked, folder without write access…): the
+    /// destination still takes the other files.
+    var destinationStillUsable: Bool = false
+
     /// True only for a file this run actually wrote to disk.
     var wroteFileThisRun: Bool { success && filesTransferred > 0 && !adoptedExisting }
 }
@@ -99,7 +103,13 @@ struct DestResultBuilder {
         if !result.success {
             success = false
             if let reason = result.failureReason {
-                failures.append(reason)
+                // What stopped the destination is the cause to read, before any file
+                // that only failed itself.
+                if case .ioError = reason, !result.destinationStillUsable {
+                    failures.insert(reason, at: 0)
+                } else {
+                    failures.append(reason)
+                }
             }
         }
         if let mhl = result.mhlPath, !mhl.isEmpty, !mhlPaths.contains(mhl) {
@@ -1934,14 +1944,15 @@ actor FanOutCopier {
                 while inFlight > 0 {
                     guard let copyResult = try await group.next() else { break }
                     inFlight -= 1
-                    // A dest that failed to WRITE this file (e.g. ENOSPC) is dead
-                    // for the rest of the job — mark it so enqueueNext stops
-                    // sending it further files.
+                    // A dest that can take nothing more (full, gone, read-only, I/O
+                    // error) is dead for the rest of the job — mark it so enqueueNext
+                    // stops sending it further files. A file that only fails itself
+                    // does not cost the others their copy.
                     // A source read failure is not the destination's fault: keep
                     // sending it the remaining files.
                     for w in copyResult.writerResults
-                    where copyResult.sourceReadError == nil
-                        && !w.success && w.failureReason != nil && w.failureReason != .conflict {
+                    where !w.success && !w.destinationStillUsable
+                        && w.failureReason != nil && w.failureReason != .conflict {
                         if deadDestPaths.insert(w.destPath).inserted {
                             DebugLog.warn("FanOutCopier: destination fatally failed, skipping remaining files: \(w.destPath)")
                         }
@@ -2376,6 +2387,29 @@ actor FanOutCopier {
         }
     }
 
+    /// What one failed write means: the cause the user reads (it names the file) and
+    /// whether the destination can still take the other files. A refused name, folder or
+    /// replacement, or a file too big for the drive's format, is that file's own problem,
+    /// unless the destination itself takes no file any more. Any other error (full, I/O
+    /// error, drive gone) condemns the destination. Runs only after a failure.
+    nonisolated static func writeFailure(_ error: any Swift.Error, sourceName: String,
+                                         destPath: String) -> (reason: DestFailureReason, usable: Bool) {
+        let fileOnly: Set<Int32> = [EPERM, EACCES, ENAMETOOLONG, EILSEQ, EINVAL, EFBIG,
+                                    EISDIR, ENOTDIR, EEXIST, ENOTEMPTY]
+        let usable = DestWriter.posixCode(error).map(fileOnly.contains) == true && canStillWrite(to: destPath)
+        DebugLog.error("FanOutCopier: \(sourceName) not written to \(destPath): \(error)")
+        let text = error.localizedDescription
+        return (.ioError(usable ? "\(sourceName): \(text)" : text), usable)
+    }
+
+    /// The write probe of the pre-flight, again.
+    private nonisolated static func canStillWrite(to destPath: String) -> Bool {
+        let probe = (destPath as NSString).appendingPathComponent(".filmcan-writeprobe")
+        guard FileManager.default.createFile(atPath: probe, contents: nil) else { return false }
+        try? FileManager.default.removeItem(atPath: probe)
+        return true
+    }
+
     /// Distinguish source paths by their volume UUID (falling back to path)
     /// so files on the same physical drive get the same concurrency slot.
     private nonisolated func distinctSourceDriveCount(forPaths paths: [String]) -> Int {
@@ -2446,7 +2480,7 @@ actor FanOutCopier {
             let task = Task<DestWriterResult, Never> {
                 let startTime = Date()
                 var totalBytes: Int64 = 0
-                var writeFailed: DestFailureReason? = nil
+                var writeFailed: (reason: DestFailureReason, usable: Bool)? = nil
                 // Flip this destination's card to a red failed state immediately so a
                 // mid-copy failure (e.g. this drive disconnects) is visible while the
                 // other destinations keep going.
@@ -2490,14 +2524,16 @@ actor FanOutCopier {
                     )
                 } catch {
                     await channel.finish()
-                    await emitFailed(.ioError(error.localizedDescription))
+                    let (reason, usable) = Self.writeFailure(error, sourceName: sourceName, destPath: destCfg.destPath)
+                    await emitFailed(reason)
                     return DestWriterResult(
                         destPath: destCfg.destPath, displayName: destCfg.displayName,
                         success: false, bytesTransferred: 0, filesTransferred: 0,
                         durationSec: Date().timeIntervalSince(startTime),
-                        mhlPath: nil, failureReason: .ioError(error.localizedDescription),
+                        mhlPath: nil, failureReason: reason,
                         verifyMode: destCfg.verifyMode, destHashFromStream: nil,
-                        writtenFilePath: destFileURL.path
+                        writtenFilePath: destFileURL.path,
+                        destinationStillUsable: usable
                     )
                 }
 
@@ -2551,7 +2587,7 @@ actor FanOutCopier {
                                     progressHandler?(prog)
                                 }
                             } catch {
-                                writeFailed = .ioError(error.localizedDescription)
+                                writeFailed = Self.writeFailure(error, sourceName: sourceName, destPath: destCfg.destPath)
                                 DebugLog.error("FanOutCopier: write failed on \(destCfg.destPath) for \(sourceName) after \(totalBytes / (1024 * 1024)) MB: \(error.localizedDescription)")
                                 await channel.finish()
                             }
@@ -2586,11 +2622,12 @@ actor FanOutCopier {
                         durationSec: Date().timeIntervalSince(startTime),
                         mhlPath: nil, failureReason: reason,
                         verifyMode: destCfg.verifyMode, destHashFromStream: nil,
-                        writtenFilePath: destFileURL.path
+                        writtenFilePath: destFileURL.path,
+                        destinationStillUsable: true
                     )
                 }
 
-                if let reason = writeFailed {
+                if let (reason, usable) = writeFailed {
                     await emitFailed(reason)
                     return DestWriterResult(
                         destPath: destCfg.destPath, displayName: destCfg.displayName,
@@ -2598,7 +2635,8 @@ actor FanOutCopier {
                         durationSec: Date().timeIntervalSince(startTime),
                         mhlPath: nil, failureReason: reason,
                         verifyMode: destCfg.verifyMode, destHashFromStream: nil,
-                        writtenFilePath: destFileURL.path
+                        writtenFilePath: destFileURL.path,
+                        destinationStillUsable: usable
                     )
                 }
 
@@ -2638,14 +2676,16 @@ actor FanOutCopier {
                     actualWrittenPath = destFileURL.path
                     adoptedExisting = true
                 } catch {
-                    await emitFailed(.ioError(error.localizedDescription))
+                    let (reason, usable) = Self.writeFailure(error, sourceName: sourceName, destPath: destCfg.destPath)
+                    await emitFailed(reason)
                     return DestWriterResult(
                         destPath: destCfg.destPath, displayName: destCfg.displayName,
                         success: false, bytesTransferred: totalBytes, filesTransferred: 0,
                         durationSec: Date().timeIntervalSince(startTime),
-                        mhlPath: nil, failureReason: .ioError(error.localizedDescription),
+                        mhlPath: nil, failureReason: reason,
                         verifyMode: destCfg.verifyMode, destHashFromStream: destHash,
-                        writtenFilePath: destFileURL.path
+                        writtenFilePath: destFileURL.path,
+                        destinationStillUsable: usable
                     )
                 }
 
