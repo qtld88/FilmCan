@@ -121,6 +121,6 @@ User page: `docs/features/quick-copy.md`.
 
 **Secrets** (ntfy token, webhook headers and secret) are in the keychain via `KeychainStore`. The phone-push topic is a weak secret kept in preferences on purpose, so it survives updates.
 
-**App Sandbox is intentionally disabled.** FilmCan reads and writes arbitrary user-selected removable volumes (camera cards, external drives) and must follow symbolic links across arbitrary mount points. Sandboxing this with security-scoped bookmarks would require a significant redesign and is tracked as future work.
+**App Sandbox is intentionally disabled.** FilmCan reads and writes arbitrary user-selected removable volumes (camera cards, external drives) and must follow symbolic links across arbitrary mount points (a source or destination that is a link; a link inside a source folder is reported, not followed). Sandboxing this with security-scoped bookmarks would require a significant redesign and is tracked as future work.
 
 **`libxxhash.0.dylib` is bundled** inside `Contents/Resources/rsync/lib/<arch>/` and loaded at runtime via `dlopen` by `XXHash.swift`. The rsync binary is also bundled (arm64 + x86_64, lipo-merged for distribution) solely as the carrier for libxxhash — the rsync copy engine was removed in 1.2.x. `package_release.sh` re-signs all nested binaries and dylibs with the release identity (self-signed `FilmCan Release`, ad-hoc fallback). The DMG is **not notarized** — see `docs/release.md`.

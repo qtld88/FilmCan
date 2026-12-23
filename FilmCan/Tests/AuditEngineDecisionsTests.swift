@@ -386,6 +386,23 @@ final class AuditEngineDecisionsTests: XCTestCase {
         XCTAssertFalse(MediaCatalogStore.isProven(o.first, sourcePath: url("cards/shoot").path, plan: o.plan))
     }
 
+    /// Nobody is asked during a repair: the link was accepted when the run started.
+    func test_VER11_repairFromTheCard_isNotStoppedByALink() async throws {
+        let a = try write("cards/shoot/a.mov")
+        try dir("elsewhere"); try dir("d1")
+        try fm.createSymbolicLink(at: url("cards/shoot/L"), withDestinationURL: url("elsewhere"))
+        var cfg = config(["cards/shoot"], ["d1"])
+        cfg.unreadableHandler = { _ in true }
+        cfg._testDestWriteFailsFileNames = ["a.mov"]
+        let failed = try await run(cfg)
+        XCTAssertFalse(failed.first.success)
+        let outcome = await RepairCoordinator.repairFromSource(
+            failed: failed.first, sources: [url("cards/shoot").path], organizationPreset: nil,
+            copyFolderContents: false, duplicatePolicy: .ask, sourceMediaKinds: [:], hashListStyle: .ascMHL)
+        XCTAssertTrue(outcome.allOK)
+        XCTAssertEqual(read("d1/shoot/a.mov"), a)
+    }
+
     func test_VER11_wording() {
         let link = LeftOutItem.link("/c/A001/L"), file = "/c/A001/LOCKED"
         XCTAssertEqual(LeftOutItem.note([file]), "1 item could not be read and was not copied.")
