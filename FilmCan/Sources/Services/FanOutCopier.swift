@@ -377,6 +377,8 @@ actor FanOutCopier {
         /// These files would be "copied" onto themselves: no second copy would exist.
         case sourceAlreadyAtDestination([String])
         case destinationInsideSource(destPath: String, sourcePath: String)
+        /// Another run of this app is writing into this roll folder.
+        case rollFolderBusy(String)
         /// The user pressed Stop Now during a verification re-read.
         case verifyAbandoned
 
@@ -410,6 +412,8 @@ actor FanOutCopier {
                 return "The source is already in this destination: the copy would land on the original files (\(names.prefix(5).joined(separator: ", "))\(more)). Nothing was copied. Pick another drive or folder."
             case .destinationInsideSource(let dest, let source):
                 return "The destination \"\((dest as NSString).lastPathComponent)\" is inside the source \"\((source as NSString).lastPathComponent)\". Nothing was copied. Pick another drive or folder."
+            case .rollFolderBusy(let folder):
+                return "Another backup is copying into the same folder right now: \(folder). Nothing was copied. Run this one again when the other one is done."
             case .verifyAbandoned:
                 return "Verification stopped by the user."
             }
@@ -1349,6 +1353,21 @@ actor FanOutCopier {
         func rootPath(for rootName: String) -> String {
             allPlannedFiles.first(where: { $0.rootName == rootName })?.rootPath ?? rootName
         }
+        func rollFolder(of root: String, at dest: DestWriter.Config) -> String {
+            let path = rootPath(for: root)
+            return Self.resolveRollFolder(
+                destRoot: dest.destPath, rootName: root, rootPath: path,
+                isDirectoryRoot: directoryRoots.contains(root),
+                preset: config.organizationPreset, copyFolderContents: config.copyFolderContents,
+                date: jobStartTime, metadata: config.shootMetadata,
+                mediaKind: mediaKind(forRoot: path), rollNameIsAssigned: isAssignedRoll(path))
+        }
+        // Before the lists are read: another run may be adding to them.
+        let claim = UUID()
+        let rollFolders = Set(config.destinations.flatMap { dest in allRootNames.map { rollFolder(of: $0, at: dest) } })
+        if let busy = RollFoldersInUse.shared.claim(rollFolders, for: claim) { throw Error.rollFolderBusy(busy) }
+        defer { RollFoldersInUse.shared.release(claim) }
+
         var existingMHLByDest: [String: [String: [(fileName: String, hash: String, size: Int64, mtime: Int64?)]]] = [:]
         // Every entry of the same manifests (any algorithm), carried into the new one.
         var carriedMHLByDest: [String: [String: [MHLEntry]]] = [:]
@@ -1361,12 +1380,7 @@ actor FanOutCopier {
         for dest in config.destinations {
             var byRoot: [String: [(fileName: String, hash: String, size: Int64, mtime: Int64?)]] = [:]
             for root in allRootNames {
-                let rf = Self.resolveRollFolder(
-                    destRoot: dest.destPath, rootName: root, rootPath: rootPath(for: root),
-                    isDirectoryRoot: directoryRoots.contains(root),
-                    preset: config.organizationPreset, copyFolderContents: config.copyFolderContents,
-                    date: jobStartTime, metadata: config.shootMetadata,
-                    mediaKind: mediaKind(forRoot: rootPath(for: root)), rollNameIsAssigned: isAssignedRoll(rootPath(for: root)))
+                let rf = rollFolder(of: root, at: dest)
                 let rp = rootPath(for: root)
                 let flat = directoryRoots.contains(root) && Self.isFlatRoll(
                     rootName: root, rootPath: rp, copyFolderContents: config.copyFolderContents,

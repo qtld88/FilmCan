@@ -695,4 +695,87 @@ final class AuditEngineDecisionsTests: XCTestCase {
         try await waitForEnd(main, config)
         XCTAssertEqual(log.all, ["false false", "true true"], "the destination, then the sealed card")
     }
+
+    // MARK: MHL-11 — two runs into one roll folder
+
+    /// Holds a run at its first source read until `open` is called.
+    private final class Gate: @unchecked Sendable {
+        private let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        private let lock = NSLock()
+        private var passed = false
+        func hold() {
+            guard lock.withLock({ defer { passed = true }; return !passed }) else { return }
+            entered.signal()
+            release.wait()
+        }
+        func waitUntilHeld() async { await withCheckedContinuation { c in
+            DispatchQueue.global().async { self.entered.wait(); c.resume() }
+        } }
+        func open() { release.signal() }
+    }
+
+    func test_MHL11_secondRunIntoTheSameFolder_isRefusedBeforeAnyWrite() async throws {
+        try write("cards/A001/a.mov"); try write("cards/B001/b.mov"); try write("loose/l.mov")
+        try dir("d1"); try dir("d2")
+        try fm.createSymbolicLink(at: url("alias"), withDestinationURL: url("d1"))
+        func contents(_ card: String, _ dests: [String]) -> FanOutCopier.Configuration {
+            var c = config([card], dests)
+            c.copyFolderContents = true
+            return c
+        }
+        let gate = Gate()
+        var first = contents("cards/A001", ["d1"])
+        first._testSourceReadAttempt = { _, _, _ in gate.hold() }
+        let running = Task { [first] in try await self.run(first) }
+        await gate.waitUntilHeld()
+
+        for (source, dests) in [("cards/B001", ["d1"]), ("cards/B001", ["d2", "d1"]), ("cards/B001", ["alias"]), ("loose/l.mov", ["d1"])] {
+            do {
+                _ = try await run(contents(source, dests))
+                XCTFail("\(source) → \(dests) must be refused")
+            } catch let error as FanOutCopier.Error {
+                guard case .rollFolderBusy(let folder) = error else { XCTFail("\(error)"); continue }
+                XCTAssertTrue(error.localizedDescription.contains(folder))
+            }
+        }
+        XCTAssertNil(read("d1/b.mov")); XCTAssertNil(read("d1/l.mov"))
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: url("d2").path), [], "refused before any write, everywhere")
+
+        // Another folder of the same drive is nobody's business.
+        let other = try await run(config(["cards/B001"], ["d1"]))
+        XCTAssertTrue(other.first.success)
+
+        gate.open()
+        let done = try await running.value
+        XCTAssertTrue(done.first.success)
+        let after = try await run(contents("cards/B001", ["d1"]))
+        XCTAssertTrue(after.first.success)
+        XCTAssertEqual(ASCMHLChain.read(ascmhlDir: url("d1/ascmhl")).map(\.seq), [1, 2])
+        XCTAssertEqual(listed("d1", "").union(Set(FanOutCopier.loadManifestEntries(
+            destPath: url("d1").path, rootName: "B001", rollFolder: url("d1").path).map(\.relPath))), ["a.mov", "b.mov"])
+    }
+
+    func test_MHL11_theFolderIsFreeAgain_howeverTheRunEnds() async throws {
+        try write("cards/A001/a.mov"); try dir("d1")
+        var thrown = config(["cards/A001"], ["d1"], mode: .paranoid)
+        thrown._testCorruptSourceRereadFileNames = ["a.mov"]
+        do { _ = try await run(thrown); XCTFail("corruption") } catch FanOutCopier.Error.sourceCorruption {}
+        var failed = config(["cards/A001"], ["d1"])
+        failed._testDestWriteFailsFileNames = ["a.mov"]
+        _ = try? await run(failed)
+        var stopped = config(["cards/A001"], ["d1"])
+        stopped.shouldCancel = { true }
+        _ = try? await run(stopped)
+        let o = try await run(config(["cards/A001"], ["d1"]))
+        XCTAssertTrue(o.first.success)
+        XCTAssertNil(RollFoldersInUse.shared.claim([url("d1/A001").path], for: UUID()))
+    }
+
+    func test_MHL11_theRefusedMovie_saysWhy() {
+        let results = TransferViewModel.failedRunResults(
+            error: FanOutCopier.Error.rollFolderBusy("/Volumes/BK1/Day 1"), configName: "m",
+            destinations: ["/Volumes/BK1", "/Volumes/BK2"], startedAt: Date())
+        XCTAssertTrue(results[0].errorMessage?.contains("/Volumes/BK1/Day 1") == true)
+        XCTAssertTrue(results[1].errorMessage?.hasPrefix("Not started") == true)
+    }
 }

@@ -104,6 +104,7 @@
 		4D0738537E214256C3EBF257 /* PartialHeldStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 097EE3D2304EAE45A3D49A93 /* PartialHeldStore.swift */; };
 		4DC7A4714FDB09DEE3D0880F /* FanOutCopierSpotCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4B087EEBAE972E266CFDE5A /* FanOutCopierSpotCheckTests.swift */; };
 		4E3F4192B4F29DD714EC6682 /* DestWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2314F69E3FD8DCE91282F1FA /* DestWriter.swift */; };
+		5131815D2B5FC4435337CB8C /* RollFoldersInUse.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2599F83FC74431EF398530A /* RollFoldersInUse.swift */; };
 		513CC93966E9BF3EB6F46E6C /* CopyEnginePersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CDC23E435829755245312C4 /* CopyEnginePersistenceTests.swift */; };
 		51776212C81ABD56B5A84C41 /* SpeedAdviceBand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 295924EFB3FC11BAA67AB4CC /* SpeedAdviceBand.swift */; };
 		523BFEA726A6D65C296C65DC /* ShootDayStepperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90D93E855CD7B58FB8D5B2F3 /* ShootDayStepperView.swift */; };
@@ -630,6 +631,7 @@
 		BDB48C13D2B5471B52154DE8 /* CardFingerprint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardFingerprint.swift; sourceTree = "<group>"; };
 		C0317734201A6D2FEBC7A76F /* PerfSignpost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfSignpost.swift; sourceTree = "<group>"; };
 		C10B204014C9C5F4C12050AA /* OrganizationPresetDecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrganizationPresetDecodingTests.swift; sourceTree = "<group>"; };
+		C2599F83FC74431EF398530A /* RollFoldersInUse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollFoldersInUse.swift; sourceTree = "<group>"; };
 		C52D0096DF4C754581380449 /* SourceOptionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceOptionsView.swift; sourceTree = "<group>"; };
 		C639F55EAD692B4FDA94F547 /* TransferHistoryEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferHistoryEntry.swift; sourceTree = "<group>"; };
 		C6B85F2C3736A9CE8AB9E8BA /* FanOutProgressBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanOutProgressBar.swift; sourceTree = "<group>"; };
@@ -833,6 +835,7 @@
 				CE789DBFBCCC89E8F4705009 /* ReportArchive.swift */,
 				2F94E55BB51944C7CE1B03F1 /* ReportJobs.swift */,
 				6E8A3C6FB74EC378DA1663BF /* ReportRecreation.swift */,
+				C2599F83FC74431EF398530A /* RollFoldersInUse.swift */,
 				E05E5FD114BB68B69929612A /* RollNumberer.swift */,
 				FCFC863B70589C3A7F58ED95 /* SecretsMigration.swift */,
 				FF50D74C080DB0D6C4A8A93C /* SiblingDestSource.swift */,
@@ -1637,6 +1640,7 @@
 				735A31124821EEE873F9988F /* ReportRecreation.swift in Sources */,
 				C82897983E4544827E6DC81A /* RetryRepairSheet.swift in Sources */,
 				D069F149207D3A7743780846 /* RollFolderField.swift in Sources */,
+				5131815D2B5FC4435337CB8C /* RollFoldersInUse.swift in Sources */,
 				3F41BCBD65ED74CD2F01C425 /* RollIdentity.swift in Sources */,
 				EF7CA3F082BDAD3652FC2D86 /* RollIdentitySheet.swift in Sources */,
 				80C2C6AD6FD5BDC9881CDFDA /* RollNumberer.swift in Sources */,
