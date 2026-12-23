@@ -109,10 +109,12 @@ actor ASCMHLWriter: MHLWriting {
             indexByRelPath[relPath] = entries.count
             entries.append(entry)
         }
-        if entries.count % Constants.mhlFlushEveryFiles == 0 { try render() }
+        if entries.count % Constants.mhlFlushEveryFiles == 0 { try flush() }
     }
 
-    func flush() throws { try render() }
+    /// A checkpoint. Marked partial: if the app dies here, the next run replaces this
+    /// file and closes the roll instead of taking it for a finished generation.
+    func flush() throws { try render(partialReason: "Backup in progress") }
 
     /// Finalize this generation: write the manifest and record it (with its C4) in
     /// the chain index.
@@ -172,6 +174,11 @@ actor ASCMHLWriter: MHLWriting {
     func cardHistoryContinued() -> Bool {
         guard cardImport != nil else { return false }
         return cardHistoryProblem.map(\.alreadyContinued) ?? true
+    }
+
+    /// The newest generation in this roll's `ascmhl/`, nil when there is none.
+    nonisolated func newestManifestOnDisk() -> String? {
+        ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: ascmhlDir).first?.path
     }
 
     /// The roll folder this writer's `ascmhl/` sits in.

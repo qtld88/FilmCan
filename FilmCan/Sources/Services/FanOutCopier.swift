@@ -432,6 +432,10 @@ actor FanOutCopier {
     /// Listed names the card still could not confirm this run (read failure or mismatch).
     private var notRereadFailedByRollFolder: [String: Set<String>] = [:]
 
+    /// Files inscribed in a hash list this run, per destination and root name. A roll
+    /// is complete at a destination when this equals the files it needed there.
+    private var inscribedByDestRoot: [String: [String: Int]] = [:]
+
     private var completedFilesByDest: [String: Int] = [:]
     private var verifiedFilesByDest: [String: Int] = [:]
     private var verifiedBytesByDest: [String: Int64] = [:]
@@ -900,25 +904,34 @@ actor FanOutCopier {
         return []
     }
 
+    /// ASC MHL for this run? Netflix delivery always needs it; otherwise the config style.
+    private nonisolated var writesASCMHL: Bool {
+        config.organizationPreset?.name == OrganizationPreset.netflixIngestName
+            || config.hashListStyle == .ascMHL
+    }
+
+    /// One writer per roll to write to, at each destination. `closingByDest`: rolls with
+    /// nothing to copy whose list is still open, at that destination only.
     private func buildSharedMHLs(
         forRootNames rootNames: Set<String>,
         directoryRoots: Set<String>,
         rootPaths: [String: String],
         jobStartTime: Date,
         cardHistoryByRoot: [String: CardHistory] = [:],
-        plannedRelPathsByRoot: [String: Set<String>] = [:]
+        plannedRelPathsByRoot: [String: Set<String>] = [:],
+        closingByDest: [String: Set<String>] = [:]
     ) throws -> (writers: [String: [String: any MHLWriting]], notes: [String: [String]]) {
         var notes: [String: [String]] = [:]
         // Netflix delivery always needs ASC MHL; otherwise honor the config style.
         let isNetflix = config.organizationPreset?.name == OrganizationPreset.netflixIngestName
-        let style: HashListStyle = isNetflix ? .ascMHL : config.hashListStyle
+        let style: HashListStyle = writesASCMHL ? .ascMHL : .simpleHidden
         var result: [String: [String: any MHLWriting]] = [:]
         for destCfg in config.destinations {
             var byRoot: [String: any MHLWriting] = [:]
             // Several flat rolls ("Copy folder contents only") can land in one folder:
             // they share its ascmhl/, so they share one writer (one generation).
             var ascWriterByFolder: [String: any MHLWriting] = [:]
-            for rootName in rootNames.sorted() {
+            for rootName in rootNames.union(closingByDest[destCfg.destPath] ?? []).sorted() {
                 let src = rootPaths[rootName] ?? rootName
                 let rollFolder = Self.resolveRollFolder(
                     destRoot: destCfg.destPath, rootName: rootName, rootPath: src,
@@ -1074,6 +1087,7 @@ actor FanOutCopier {
         notRereadAddedByRollFolder.removeAll()
         notRereadClearedByRollFolder.removeAll()
         notRereadFailedByRollFolder.removeAll()
+        inscribedByDestRoot.removeAll()
         completedFilesByDest.removeAll()
         verifiedFilesByDest.removeAll()
         verifiedBytesByDest.removeAll()
@@ -1495,8 +1509,6 @@ actor FanOutCopier {
             let clashes = TargetPathValidator.collisions(targets: targets, destRoot: dest.destPath)
             if !clashes.isEmpty { throw Error.duplicateTargetPaths(clashes) }
 
-            let writesASCMHL = config.organizationPreset?.name == OrganizationPreset.netflixIngestName
-                || config.hashListStyle == .ascMHL
             guard writesASCMHL else { continue }
             var rollFolderByRoot: [String: String] = [:]
             let placed = zip(allPlannedFiles, targets).map { (f, t) -> (target: String, rollFolder: String) in
@@ -1529,12 +1541,14 @@ actor FanOutCopier {
         var neededBytesByDest: [String: Int64] = [:]
         var plannedFiles: [PlannedFile] = []
         var neededDestsByPlan: [[DestWriter.Config]] = []
+        var neededCountByDestRoot: [String: [String: Int]] = [:]
         for f in allPlannedFiles {
             let needed = await destsNeeding(f)
             let neededSet = Set(needed.map { $0.destPath })
             for dest in config.destinations {
                 if neededSet.contains(dest.destPath) {
                     neededBytesByDest[dest.destPath, default: 0] += f.size
+                    neededCountByDestRoot[dest.destPath, default: [:]][f.rootName, default: 0] += 1
                 } else {
                     skippedByDest[dest.destPath, default: 0] += 1
                     skippedBytesByDest[dest.destPath, default: 0] += f.size
@@ -1590,8 +1604,25 @@ actor FanOutCopier {
             config.progressHandler?(prog)
         }
 
-        // Nothing to copy to any destination.
-        guard !plannedFiles.isEmpty else {
+        // Rolls already complete at a destination whose latest list was never closed: a
+        // stopped or failed run left it partial, outside the chain. Nothing is copied, so
+        // only this run can close it (it is sealed below, with the entries it carries).
+        var closingByDest: [String: Set<String>] = [:]
+        if writesASCMHL {
+            for dest in config.destinations {
+                var isOpenByFolder: [String: Bool] = [:]
+                for (rootName, rollFolder) in rollFolderByDestRoot[dest.destPath] ?? [:]
+                where (neededCountByDestRoot[dest.destPath]?[rootName] ?? 0) == 0 {
+                    let isOpen = isOpenByFolder[rollFolder] ?? !ASCMHLChain.planGeneration(
+                        ascmhlDir: Self.ascMHLDir(rollFolder: rollFolder)).superseded.isEmpty
+                    isOpenByFolder[rollFolder] = isOpen
+                    if isOpen { closingByDest[dest.destPath, default: []].insert(rootName) }
+                }
+            }
+        }
+
+        // Nothing to copy to any destination, no list to close.
+        guard !plannedFiles.isEmpty || !closingByDest.isEmpty else {
             persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
             persistNotRereadLedgers()
             return config.destinations.compactMap { builders[$0.destPath]?.build(skipped: skippedByDest[$0.destPath] ?? 0) }
@@ -1660,7 +1691,8 @@ actor FanOutCopier {
             rootPaths: rootPathsByName,
             jobStartTime: jobStartTime,
             cardHistoryByRoot: cardHistoryByRoot,
-            plannedRelPathsByRoot: plannedRelPathsByRoot)
+            plannedRelPathsByRoot: plannedRelPathsByRoot,
+            closingByDest: closingByDest)
         for (destPath, notes) in planNotes {
             for note in notes { DebugLog.warn(note); builders[destPath]?.addHistoryNote(note) }
         }
@@ -1859,17 +1891,26 @@ actor FanOutCopier {
         await verifyChannel.finish()
         let outcomes = await verifyOutcomes
 
-        // Run aborts: still finalize every manifest as PARTIAL so the files
-        // verified so far are recorded (resume can trust them) without
-        // certifying the interrupted generation in the chain.
+        let listStates = listStates(sharedMHLsByDest, needed: neededCountByDestRoot)
+        // A thrown run returns no result to carry a note: a card that brings its own
+        // history stays open, and the next run closes it and says what it found.
+        let rootsWithHistory = Set(rootPathsByName.filter {
+            cardHistoryByRoot[$0.value] != nil || cardHistoryRefusedRoots.contains($0.value)
+        }.keys)
+
+        // Run aborts: the rolls already complete are sealed, every other manifest is
+        // finalized as PARTIAL so the files verified so far are recorded (resume can
+        // trust them) without certifying the interrupted generation in the chain.
         if let copyError {
-            await finalizeManifestsAsPartial(sharedMHLsByDest, reason: "Run failed: \(copyError.localizedDescription)")
+            await finalizeManifestsOfAbortedRun(
+                sharedMHLsByDest, states: listStates, keepOpen: rootsWithHistory, reason: "Run failed: \(copyError.localizedDescription)")
             persistNotRereadLedgers()
             applyRecordedFolderDates()
             throw copyError
         }
         if let corrupt = outcomes.first(where: { $0.sourceCorrupted }) {
-            await finalizeManifestsAsPartial(sharedMHLsByDest, reason: "Source corruption detected")
+            await finalizeManifestsOfAbortedRun(
+                sharedMHLsByDest, states: listStates, keepOpen: rootsWithHistory, reason: "Source corruption detected")
             persistNotRereadLedgers()
             applyRecordedFolderDates()
             throw Error.sourceCorruption(corrupt.sourcePath)
@@ -1900,9 +1941,9 @@ actor FanOutCopier {
             }
         }
 
-        // Finalize each shared MHL. A cancelled run writes a PARTIAL manifest (no
-        // chain entry) so it never certifies an interrupted generation; a clean run
-        // seals and records the generation in the chain.
+        // Finalize each shared MHL. A roll whose every file was copied and checked at a
+        // destination is sealed and recorded in the chain, whatever happened to the other
+        // rolls; an interrupted one gets a PARTIAL manifest (no chain entry).
         // A Stop pressed once every destination had copied its whole plan, whose
         // drain then verified every file, cut nothing: that run completes and seals.
         let planCut = config.destinations.contains {
@@ -1934,14 +1975,21 @@ actor FanOutCopier {
             return try refusedSnapshots[rootPath]!.get()
         }
         for (destPath, destMHLs) in sharedMHLsByDest {
-            // A destination that failed (a file missing, a verify mismatch, a lost
-            // drive) never seals a generation: its list would look complete.
             let destFailed = builders[destPath].map { !$0.success || $0.verificationFailed } ?? false
-            let partial = wasCancelled || destFailed
             for (rootName, writer) in destMHLs {
+                // A roll that misses a file here (Stop, failed copy or check, lost drive)
+                // never seals: its list would look complete. The other rolls do.
+                let state = listStates[ObjectIdentifier(writer)] ?? ListState()
+                let partial = !state.complete
                 var sealed = false
                 do {
-                    if partial {
+                    if partial, state.inscribed == 0 {
+                        // Nothing new: the list already on disk says as much. No stray
+                        // partial beside a valid chain.
+                        if let onDisk = (writer as? ASCMHLWriter)?.newestManifestOnDisk() {
+                            builders[destPath]?.replaceManifestPath(writer.manifestPath, with: onDisk)
+                        }
+                    } else if partial {
                         try await writer.finalizeAsPartial(reason: wasCancelled
                             ? "Run cancelled or failed before completion"
                             : "Destination failed before completion")
@@ -1979,8 +2027,8 @@ actor FanOutCopier {
                     }
                 }
                 // A card history refused here is kept as it is, never lost (only where
-                // the backup itself did not fail).
-                if !partial,
+                // this roll is complete: no later run comes back to it).
+                if !partial, sealed || !destFailed,
                    let rootPath = rootPathsByName[rootName], directoryRoots.contains(rootName) {
                     let asc = writer as? ASCMHLWriter
                     let continued = sealed ? (await asc?.cardHistoryContinued() ?? false) : false
@@ -2005,7 +2053,11 @@ actor FanOutCopier {
         }
 
         for (destPath, destMHLs) in sharedMHLsByDest {
-            builders[destPath]?.rollManifestPaths = Set(destMHLs.values.map { $0.manifestPath }).sorted()
+            builders[destPath]?.rollManifestPaths = Set(destMHLs.values.map { writer -> String in
+                let state = listStates[ObjectIdentifier(writer)] ?? ListState()
+                guard !state.complete, state.inscribed == 0 else { return writer.manifestPath }
+                return (writer as? ASCMHLWriter)?.newestManifestOnDisk() ?? writer.manifestPath
+            }).sorted()
         }
         persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
         persistNotRereadLedgers()
@@ -2020,17 +2072,46 @@ actor FanOutCopier {
         return results
     }
 
-    /// Finalize every shared hash list as a partial generation (no chain entry).
+    /// What this run did for one hash list. Rolls that share a list (flat rolls, loose
+    /// files) share its state: it is complete only when each of them is.
+    private struct ListState {
+        var complete = true
+        var inscribed = 0
+    }
+
+    private func listStates(_ sharedMHLsByDest: [String: [String: any MHLWriting]],
+                            needed: [String: [String: Int]]) -> [ObjectIdentifier: ListState] {
+        var states: [ObjectIdentifier: ListState] = [:]
+        for (destPath, byRoot) in sharedMHLsByDest {
+            for (rootName, writer) in byRoot {
+                let done = inscribedByDestRoot[destPath]?[rootName] ?? 0
+                var state = states[ObjectIdentifier(writer)] ?? ListState()
+                state.inscribed += done
+                if done < (needed[destPath]?[rootName] ?? 0) { state.complete = false }
+                states[ObjectIdentifier(writer)] = state
+            }
+        }
+        return states
+    }
+
+    /// Close the hash lists of a run that throws: a complete roll is sealed (unless it
+    /// is one of `keepOpen`), any other gets a partial generation (no chain entry).
     /// Errors are logged, never thrown: the caller is already failing the run.
-    private func finalizeManifestsAsPartial(
-        _ sharedMHLsByDest: [String: [String: any MHLWriting]], reason: String
+    private func finalizeManifestsOfAbortedRun(
+        _ sharedMHLsByDest: [String: [String: any MHLWriting]],
+        states: [ObjectIdentifier: ListState], keepOpen: Set<String>, reason: String
     ) async {
         for (destPath, destMHLs) in sharedMHLsByDest {
             for (rootName, writer) in destMHLs {
+                let state = states[ObjectIdentifier(writer)] ?? ListState()
                 do {
-                    try await writer.finalizeAsPartial(reason: reason)
+                    if state.complete, !keepOpen.contains(rootName) {
+                        try await writer.seal()
+                    } else if state.inscribed > 0 {
+                        try await writer.finalizeAsPartial(reason: reason)
+                    }
                 } catch {
-                    DebugLog.error("MHL partial-finalize failed for \(rootName) at \(destPath): \(error.localizedDescription)")
+                    DebugLog.error("MHL finalize failed for \(rootName) at \(destPath): \(error.localizedDescription)")
                 }
             }
         }
@@ -2101,6 +2182,7 @@ actor FanOutCopier {
                                 relPath: r.transferredRelPath ?? c.sourceName, size: c.sourceLogicalSize,
                                 hash: r.destHashFromStream ?? c.verifiedSourceHash,
                                 mtime: c.srcMtime)
+                            inscribedByDestRoot[r.destPath, default: [:]][c.rootName, default: 0] += 1
                             noteManifestEntry(
                                 destPath: r.destPath, rootName: c.rootName,
                                 name: r.transferredRelPath ?? c.sourceName,
