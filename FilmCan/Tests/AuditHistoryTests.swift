@@ -322,4 +322,19 @@ final class AuditHistoryTests: XCTestCase {
         let text = try String(contentsOfFile: log, encoding: .utf8)
         XCTAssertTrue(text.contains("Start: \(formatter.string(from: start))\n"), text)
     }
+
+    /// Seen in the app: the drive is pulled out, the write fails, and `/Volumes/<name>` is
+    /// still there as a plain folder. That is a lost drive, not "The file couldn't be saved".
+    func test_VER03_folderLeftBehindByALostDrive_isNotAMountedDrive() throws {
+        let volumes = FileManager.default.temporaryDirectory.appendingPathComponent("ver03-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: volumes) }
+        let left = volumes.appendingPathComponent("SSD_A")
+        try FileManager.default.createDirectory(at: left, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: volumes.appendingPathComponent("Startup").path,
+                                                   withDestinationPath: "/")
+        XCTAssertFalse(DriveUtilities.volumeIsMounted(left.path, volumesFolder: volumes.path))
+        XCTAssertFalse(DriveUtilities.volumeIsMounted(volumes.path + "/Gone", volumesFolder: volumes.path))
+        XCTAssertTrue(DriveUtilities.volumeIsMounted(volumes.path + "/Startup", volumesFolder: volumes.path))
+        XCTAssertTrue(DriveUtilities.volumeIsMounted("/dev", volumesFolder: volumes.path), "another device is a mounted drive")
+    }
 }

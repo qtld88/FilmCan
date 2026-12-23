@@ -230,6 +230,17 @@ enum DriveUtilities {
         return (root as NSString).lastPathComponent
     }
 
+    /// Whether a drive is really mounted at `/Volumes/<name>`. Its folder can outlive the
+    /// drive for a moment after it is pulled out: then it is a plain folder of the startup
+    /// disk, on the same device as `/Volumes`. A link (the startup disk's own name) counts.
+    static func volumeIsMounted(_ root: String, volumesFolder: String = "/Volumes") -> Bool {
+        var entry = stat(), parent = stat()
+        guard lstat(root, &entry) == 0 else { return false }
+        if entry.st_mode & S_IFMT == S_IFLNK { return true }
+        guard stat(volumesFolder, &parent) == 0 else { return true }
+        return entry.st_dev != parent.st_dev
+    }
+
     /// User-facing sentence for a destination whose drive is not connected.
     static func driveNotConnectedMessage(driveName: String) -> String {
         "The drive \"\(driveName)\" is not connected. Connect it, or untick it in Save To."

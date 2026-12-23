@@ -126,7 +126,7 @@ struct DestResultBuilder {
     /// verify re-read that failed after it is only a symptom.
     static func failureCause(failures: [DestFailureReason], verificationFailed: Bool,
                              destPath: String,
-                             exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) })
+                             exists: (String) -> Bool = { DriveUtilities.volumeIsMounted($0) })
         -> DestFailureReason? {
         if let drive = DriveUtilities.disconnectedDriveName(for: destPath, exists: exists) {
             return .driveDisconnected(drive)
@@ -2958,7 +2958,7 @@ actor FanOutCopier {
     /// that could not finish on a drive that is gone is a lost drive, the same cause
     /// history reports; a hash that differs is always a mismatch.
     static func liveVerifyFailure(hashRead: Bool, destPath: String,
-                                  exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) })
+                                  exists: (String) -> Bool = { DriveUtilities.volumeIsMounted($0) })
         -> DestFailureReason {
         if hashRead { return .verify }
         return DestResultBuilder.failureCause(failures: [], verificationFailed: true,
