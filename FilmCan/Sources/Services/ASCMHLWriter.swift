@@ -29,6 +29,7 @@ actor ASCMHLWriter: MHLWriting {
     private var entries: [MHLEntry] = []
     private var indexByRelPath: [String: Int] = [:]
     private var finalized = false
+    private var pace: MHLSavePace
     private let creationDate: String
     /// Unchained FilmCan partial generations this one replaces (same number).
     private let supersededPartials: [URL]
@@ -43,7 +44,10 @@ actor ASCMHLWriter: MHLWriting {
     /// `cardHistory`: this generation follows the card's highest number, so neither a
     /// partial nor the sealed generation ever takes a number the card's history uses.
     init(ascmhlDir: URL, rollName: String, unverifiedReason: String? = nil,
-         cardHistory: CardHistoryImport? = nil) throws {
+         cardHistory: CardHistoryImport? = nil,
+         saveInterval: TimeInterval = Constants.mhlSaveInterval,
+         now: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
+        self.pace = MHLSavePace(interval: saveInterval, now: now)
         self.ascmhlDir = ascmhlDir
         self.rollName = rollName
         self.unverifiedReason = unverifiedReason
@@ -111,7 +115,7 @@ actor ASCMHLWriter: MHLWriting {
             indexByRelPath[relPath] = entries.count
             entries.append(entry)
         }
-        if entries.count % Constants.mhlFlushEveryFiles == 0 { try flush() }
+        if pace.isDue { try flush() }
     }
 
     func forget(relPath: String) {
@@ -122,7 +126,10 @@ actor ASCMHLWriter: MHLWriting {
 
     /// A checkpoint. Marked partial: if the app dies here, the next run replaces this
     /// file and closes the roll instead of taking it for a finished generation.
-    func flush() throws { try render(partialReason: "Backup in progress") }
+    func flush() throws {
+        try render(partialReason: "Backup in progress")
+        pace.saved()
+    }
 
     /// Finalize this generation: write the manifest and record it (with its C4) in
     /// the chain index.

@@ -2404,13 +2404,12 @@ actor FanOutCopier {
                                             name: r.transferredRelPath ?? c.sourceName)
                         }
                         do {
-                            // No per-file flush: `append` already renders a checkpoint
-                            // every `Constants.mhlFlushEveryFiles` files and `seal()`
-                            // writes the complete manifest at the end. Flushing every
-                            // file rewrote the entire growing manifest N times — O(N²)
-                            // disk writes on rolls with thousands of clips. A crash now
-                            // costs at most a few already-copied files being re-copied
-                            // on resume (safe), not data loss.
+                            // No per-file flush: `append` saves the list at most every
+                            // `Constants.mhlSaveInterval`, and `seal()` writes the
+                            // complete manifest at the end. Each save rewrites the whole
+                            // list, so saving by number of files cost O(N²) disk writes on
+                            // image sequences. A crash costs the files of the last seconds:
+                            // checked or copied again on resume, never trusted.
                             try await writer.append(
                                 relPath: r.transferredRelPath ?? c.sourceName, size: c.sourceLogicalSize,
                                 hash: r.destHashFromStream ?? c.verifiedSourceHash,

@@ -12,6 +12,7 @@ actor SimpleMHLWriter: MHLWriting {
     private var entries: [MHLEntry] = []
     private var indexByRelPath: [String: Int] = [:]
     private var finalized = false
+    private var pace: MHLSavePace
     /// Verification Off: see `ASCMHLWriter.unverifiedReason`.
     private let unverifiedReason: String?
 
@@ -41,7 +42,10 @@ actor SimpleMHLWriter: MHLWriting {
     }
 
     /// `rollFolder`: the folder the listed paths start from; the destination when nil.
-    init(destRoot: String, rollFolder: String? = nil, rollName: String, unverifiedReason: String? = nil) throws {
+    init(destRoot: String, rollFolder: String? = nil, rollName: String, unverifiedReason: String? = nil,
+         saveInterval: TimeInterval = Constants.mhlSaveInterval,
+         now: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
+        self.pace = MHLSavePace(interval: saveInterval, now: now)
         self.unverifiedReason = unverifiedReason
         // Directory is created lazily in render(), so a roll with nothing copied
         // this run leaves no hidden hash-list folder behind.
@@ -71,7 +75,7 @@ actor SimpleMHLWriter: MHLWriting {
             indexByRelPath[relPath] = entries.count
             entries.append(entry)
         }
-        if entries.count % Constants.mhlFlushEveryFiles == 0 { try render() }
+        if pace.isDue { try flush() }
     }
 
     func forget(relPath: String) {
@@ -80,7 +84,10 @@ actor SimpleMHLWriter: MHLWriting {
         indexByRelPath = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.relPath, $0) })
     }
 
-    func flush() throws { try render() }
+    func flush() throws {
+        try render()
+        pace.saved()
+    }
 
     func seal() async throws {
         guard !finalized else { return }

@@ -536,4 +536,70 @@ final class AuditEngineDecisionsTests: XCTestCase {
         } catch {}
         XCTAssertEqual(read("d1/A001/z.mov"), damaged)
     }
+
+    // MARK: MHL-10 — how often the checksum list is saved
+
+    /// A clock the test moves by hand.
+    private final class Clock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var seconds: TimeInterval = 100
+        var now: TimeInterval { lock.withLock { seconds } }
+        func advance(_ s: TimeInterval) { lock.withLock { seconds += s } }
+    }
+
+    private func namesOnDisk(_ writer: any MHLWriting) -> Int {
+        guard let text = try? String(contentsOfFile: writer.manifestPath, encoding: .utf8) else { return 0 }
+        return text.components(separatedBy: ".ari").count - 1
+    }
+
+    func test_MHL10_listIsSavedByTime_notByNumberOfFiles() async throws {
+        let clock = Clock()
+        let writers: [any MHLWriting] = [
+            try ASCMHLWriter(ascmhlDir: url("roll/ascmhl"), rollName: "roll", saveInterval: 2, now: { clock.now }),
+            try SimpleMHLWriter(destRoot: url("d1").path, rollName: "roll", saveInterval: 2, now: { clock.now }),
+        ]
+        for writer in writers {
+            var saves = 0, onDisk = 0
+            // 1000 images, 100 a second: 10 s.
+            for i in 0..<1000 {
+                try await writer.append(relPath: "\(i).ari", size: 1, hash: String(repeating: "a", count: 32), mtime: 1)
+                clock.advance(0.01)
+                let now = namesOnDisk(writer)
+                if now != onDisk { saves += 1; onDisk = now }
+                XCTAssertGreaterThanOrEqual(onDisk, i - 201, "a crash now costs more than 2 s of files")
+            }
+            XCTAssertLessThanOrEqual(saves, 6)
+            XCTAssertGreaterThanOrEqual(saves, 5)
+            try await writer.seal()
+            XCTAssertEqual(namesOnDisk(writer), 1000, "the final list is whole")
+        }
+    }
+
+    /// "Force re-copy" keeps the number of entries: that number must not decide.
+    func test_MHL10_replacedEntries_areSavedAtTheSamePace() async throws {
+        let clock = Clock()
+        let w = try ASCMHLWriter(ascmhlDir: url("roll/ascmhl"), rollName: "roll", saveInterval: 2, now: { clock.now })
+        await w.seed((0..<7).map { MHLEntry(relPath: "\($0).ari", size: 1, hash: "old\($0)", mtime: 1) })
+        func saved() -> String { (try? String(contentsOfFile: w.manifestPath, encoding: .utf8)) ?? "" }
+        try await w.append(relPath: "0.ari", size: 1, hash: "new0", mtime: 1)
+        XCTAssertTrue(saved().contains("new0"))
+        try await w.append(relPath: "1.ari", size: 1, hash: "new1", mtime: 1)
+        XCTAssertFalse(saved().contains("new1"))
+        clock.advance(2)
+        try await w.append(relPath: "2.ari", size: 1, hash: "new2", mtime: 1)
+        XCTAssertTrue(saved().contains("new1") && saved().contains("new2"))
+    }
+
+    func test_MHL10_aStoppedRun_leavesACompletePartialList() async throws {
+        for i in 1...30 { try write("cards/A001/\(String(format: "%02d", i)).ari") }
+        try dir("d1")
+        let started = Log()
+        var cfg = config(["cards/A001"], ["d1"])
+        cfg._testSourceReadAttempt = { path, _, _ in started.add(path) }
+        cfg.shouldCancel = { started.count("/20.ari") > 0 }
+        _ = try? await run(cfg)
+        let copied = try fm.contentsOfDirectory(atPath: url("d1/A001").path).filter { $0.hasSuffix(".ari") && !$0.hasPrefix(".") }
+        XCTAssertGreaterThan(copied.count, 10)
+        XCTAssertEqual(listed("d1", "A001"), Set(copied))
+    }
 }
