@@ -119,6 +119,24 @@ enum FilmStarter {
         return Result(config: config, preset: copy)
     }
 
+    /// "Duplicate": the same movie, cards and drives included, with its own settings
+    /// record. Two movies on one record would change each other's folders, and deleting
+    /// one would take the other's settings away.
+    static func duplicate(of source: BackupConfiguration, presets: [OrganizationPreset]) -> Result {
+        var config = source
+        config.id = UUID()
+        config.name = source.name + " Copy"
+        config.createdAt = Date()
+        config.lastUsedAt = nil
+        guard let id = source.selectedOrganizationPresetId,
+              let preset = presets.first(where: { $0.id == id }) else {
+            return Result(config: config, preset: nil)
+        }
+        let copy = FilmPresetOwnership.ownCopy(of: preset, for: config.id)
+        config.selectedOrganizationPresetId = copy.id
+        return Result(config: config, preset: copy)
+    }
+
     /// "Movie 3": numbered after the existing ones, skipping names already taken.
     static func nextName(existing: [String]) -> String {
         let taken = Set(existing)

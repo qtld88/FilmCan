@@ -69,6 +69,12 @@ class AppState: ObservableObject {
         add(FilmStarter.like(source, name: nextMovieName, presets: storage.organizationPresets))
     }
 
+    /// "Duplicate" in the movie list: same cards and drives, its own settings record.
+    @discardableResult
+    func duplicateConfig(_ source: BackupConfiguration) -> BackupConfiguration {
+        add(FilmStarter.duplicate(of: source, presets: storage.organizationPresets))
+    }
+
     /// A new movie from a `.filmcan-movie` file. Always a new movie, never an overwrite.
     @discardableResult
     func createNewConfig(fromSettingsFile data: Data, fileName: String?) throws -> BackupConfiguration {

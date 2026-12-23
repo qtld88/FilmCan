@@ -184,4 +184,25 @@ final class AuditMoviesTests: XCTestCase {
         XCTAssertEqual(made.preset?.useCustomDate, false)
         XCTAssertFalse(made.config.organizationUseCustomDate)
     }
+
+    // MARK: MOV-11
+
+    func test_MOV11_duplicateMovieGetsItsOwnRecord() throws {
+        let storage = ConfigurationStorage(baseDirectory: try store())
+        let (movie, record) = movieWithFolders("Film A")
+        storage.organizationPresets = [record]
+        storage.add(movie)
+
+        let made = FilmStarter.duplicate(of: movie, presets: storage.organizationPresets)
+        let own = try XCTUnwrap(made.preset)
+        XCTAssertNotEqual(own.id, record.id)
+        XCTAssertEqual(own.ownerFilmId, made.config.id)
+        XCTAssertEqual(made.config.selectedOrganizationPresetId, own.id)
+        XCTAssertEqual(made.config.name, "Film A Copy")
+
+        storage.organizationPresets.append(own)
+        storage.add(made.config)
+        storage.delete(movie)
+        XCTAssertEqual(storage.organizationPresets.first { $0.id == own.id }?.folderTemplate, "{movie}/{day}/Camera")
+    }
 }

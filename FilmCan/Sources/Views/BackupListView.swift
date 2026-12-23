@@ -42,13 +42,7 @@ struct BackupListView: View {
                                 }
                             },
                             onDuplicate: {
-                                var newConfig = config
-                                newConfig.id = UUID()
-                                newConfig.name = config.name + " Copy"
-                                newConfig.createdAt = Date()
-                                newConfig.lastUsedAt = nil
-                                appState.storage.add(newConfig)
-                                appState.selectedConfigId = newConfig.id
+                                appState.duplicateConfig(config)
                             },
                             onDelete: {
                                 deleteCandidate = config
