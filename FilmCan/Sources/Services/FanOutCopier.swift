@@ -342,6 +342,9 @@ actor FanOutCopier {
         case duplicateSourceNames([String])
         case duplicateTargetPaths([String])
         case sourceInHashListFolder([String])
+        /// These files would be "copied" onto themselves: no second copy would exist.
+        case sourceAlreadyAtDestination([String])
+        case destinationInsideSource(destPath: String, sourcePath: String)
         /// The user pressed Stop Now during a verification re-read.
         case verifyAbandoned
 
@@ -370,6 +373,11 @@ actor FanOutCopier {
                 return "Two or more files would be copied to the same place: \(names.joined(separator: ", ")). Nothing was copied."
             case .sourceInHashListFolder(let names):
                 return "These files would land in the folder where FilmCan keeps its checksum lists: \(names.joined(separator: ", ")). Put the \"ascmhl\" folder inside another folder and pick that one. Nothing was copied."
+            case .sourceAlreadyAtDestination(let names):
+                let more = names.count > 5 ? " and \(names.count - 5) more" : ""
+                return "The source is already in this destination: the copy would land on the original files (\(names.prefix(5).joined(separator: ", "))\(more)). Nothing was copied. Pick another drive or folder."
+            case .destinationInsideSource(let dest, let source):
+                return "The destination \"\((dest as NSString).lastPathComponent)\" is inside the source \"\((source as NSString).lastPathComponent)\". Nothing was copied. Pick another drive or folder."
             case .verifyAbandoned:
                 return "Verification stopped by the user."
             }
@@ -1125,6 +1133,15 @@ actor FanOutCopier {
             }
         }
 
+        // A destination inside a source folder would back the card up onto itself.
+        for path in config.sources {
+            if let dest = config.destinations.first(where: {
+                SelfCopyValidator.isInside($0.destPath, sourceFolder: path)
+            }) {
+                throw Error.destinationInsideSource(destPath: dest.destPath, sourcePath: path)
+            }
+        }
+
         // Expand every source root into its constituent files. A flat-file root
         // yields one PlannedFile with relPath == "" and rootName == basename.
         // A directory root yields one PlannedFile per regular file under it.
@@ -1186,6 +1203,31 @@ actor FanOutCopier {
                 size: entry.allocatedSize,
                 logicalSize: entry.logicalSize
             )
+        }
+
+        // Self-copy preflight: a folder already sitting in the destination resolves to its
+        // own path there. Skip would then "verify" each file against itself and announce a
+        // copy that does not exist. Before anything touches the roll folder: it is the source.
+        let firstFileByRoot = Dictionary(allPlannedFiles.map { ($0.rootPath, $0) }, uniquingKeysWith: { a, _ in a })
+        for dest in config.destinations {
+            func target(_ f: PlannedFile) -> String {
+                Self.resolveDestFilePath(
+                    destRoot: dest.destPath, rootName: f.rootName, rootPath: f.rootPath,
+                    relPath: f.relPath, preset: config.organizationPreset,
+                    copyFolderContents: config.copyFolderContents, date: jobStartTime,
+                    metadata: config.shootMetadata, mediaKind: mediaKind(forRoot: f.rootPath),
+                    rollNameIsAssigned: isAssignedRoll(f.rootPath))
+            }
+            let overlapping = Set(firstFileByRoot.values.filter { f in
+                let t = target(f)
+                let top = f.relPath.isEmpty ? t : String(t.dropLast(f.relPath.count + 1))
+                return SelfCopyValidator.treesOverlap(top, sources: config.sources)
+            }.map(\.rootPath))
+            guard !overlapping.isEmpty else { continue }
+            let clashes = SelfCopyValidator.filesOntoASource(
+                targets: allPlannedFiles.filter { overlapping.contains($0.rootPath) }.map(target),
+                sourceFiles: allPlannedFiles.map(\.absPath), destRoot: dest.destPath)
+            if !clashes.isEmpty { throw Error.sourceAlreadyAtDestination(clashes) }
         }
 
         var flatRollFiles: [String: [String]] = [:]

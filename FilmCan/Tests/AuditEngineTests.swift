@@ -269,4 +269,74 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertEqual(chain("d2/A001").map(\.seq), [1, 2])
         XCTAssertEqual(unchained("d2/A001"), [])
     }
+
+    // MARK: ENG-01
+
+    /// Every file and folder under the test folder: a refusal must change nothing.
+    private func tree() -> Set<String> {
+        Set((fm.enumerator(atPath: tmp.path)?.allObjects as? [String]) ?? [])
+    }
+
+    private func assertSelfCopyRefused(_ cfg: FanOutCopier.Configuration, _ what: String,
+                                       line: UInt = #line) async {
+        let before = tree()
+        do {
+            let r = try await FanOutCopier(config: cfg).run()
+            XCTFail("\(what): not refused, success=\(r.map(\.success))", line: line)
+        } catch FanOutCopier.Error.sourceAlreadyAtDestination(let names) {
+            XCTAssertFalse(names.isEmpty, line: line)
+        } catch FanOutCopier.Error.destinationInsideSource {
+        } catch { XCTFail("\(what): \(error)", line: line) }
+        XCTAssertEqual(tree(), before, "\(what): nothing is written", line: line)
+    }
+
+    func test_ENG01_sourceFolderAlreadyInTheDestination_isRefused() async throws {
+        let clip = try write("BK1/A001/DCIM/clip.mov")
+        _ = try dir("BK2")
+        for policy in [OrganizationPreset.DuplicatePolicy.skip, .overwrite, .increment, .ask] {
+            var cfg = config(["BK1/A001"], ["BK2", "BK1"])
+            cfg.duplicatePolicy = policy
+            await assertSelfCopyRefused(cfg, "\(policy)")
+        }
+        XCTAssertEqual(read("BK1/A001/DCIM/clip.mov"), clip)
+    }
+
+    func test_ENG01_otherWaysOntoTheOriginal_areRefused() async throws {
+        try write("BK1/A001/clip.mov"); try write("BK1/loose.mov")
+        await assertSelfCopyRefused(config(["BK1/loose.mov"], ["BK1"]), "a loose file")
+
+        var contents = config(["BK1/A001"], ["BK1/A001"])
+        contents.copyFolderContents = true
+        await assertSelfCopyRefused(contents, "contents only, onto the same folder")
+
+        try fm.createSymbolicLink(at: tmp.appendingPathComponent("link"),
+                                  withDestinationURL: tmp.appendingPathComponent("BK1"))
+        await assertSelfCopyRefused(config(["BK1/A001"], ["link"]), "a linked destination")
+        if fm.fileExists(atPath: tmp.appendingPathComponent("bk1").path) {   // case-insensitive volume
+            await assertSelfCopyRefused(config(["BK1/A001"], ["bk1"]), "the same path in another case")
+        }
+    }
+
+    func test_ENG01_destinationInsideTheCard_isRefused() async throws {
+        try write("A001/clip.mov"); _ = try dir("A001/backup")
+        await assertSelfCopyRefused(config(["A001"], ["A001"]), "the card itself")
+        await assertSelfCopyRefused(config(["A001"], ["A001/backup"]), "a folder of the card")
+    }
+
+    /// A second copy elsewhere on the same drive, and a neighbour whose name starts the
+    /// same, are real copies.
+    func test_ENG01_realCopiesOnTheSameDrive_stillRun() async throws {
+        let clip = try write("BK1/A001/clip.mov")
+        _ = try dir("BK1/copies"); _ = try dir("BK1/A001-copies")
+        let r = try await FanOutCopier(config: config(["BK1/A001"], ["BK1/copies", "BK1/A001-copies"])).run()
+        XCTAssertTrue(r.allSatisfy(\.success))
+        XCTAssertEqual(read("BK1/copies/A001/clip.mov"), clip)
+        XCTAssertEqual(read("BK1/A001-copies/A001/clip.mov"), clip)
+
+        var flat = config(["BK1/A001"], ["BK1"])
+        flat.copyFolderContents = true
+        let f = try await FanOutCopier(config: flat).run()
+        XCTAssertTrue(f.allSatisfy(\.success))
+        XCTAssertEqual(read("BK1/clip.mov"), clip)
+    }
 }
