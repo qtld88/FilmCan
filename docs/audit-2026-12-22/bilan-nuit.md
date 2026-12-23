@@ -7,9 +7,9 @@ Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné
 | | |
 |---|---|
 | Constats corrigés | **172 sur 197**, dont 27 par les branches réunies. Les 25 autres attendent ta décision. |
-| Joués dans l'app de test | **79** : 73 passent, 6 passent en partie, 0 en échec |
+| Joués dans l'app de test | **80** : 73 passent, 7 passent en partie, 0 en échec |
 | Documentation relue (rien à jouer) | 22 |
-| Lignes graves ou bloquantes pas encore jouées | MHL-01, VER-02, EJC-02, HIS-09, HIS-11, MHL-09, MOV-11, NOT-01, PDF-06, QCK-01, QCK-02, QCK-03, QCK-04, QCK-05, WIN-06, WIN-08 |
+| Lignes graves ou bloquantes pas encore jouées | MHL-01, VER-02, EJC-02, HIS-09, HIS-11, MHL-09, MOV-11, PDF-06, QCK-01, QCK-02, QCK-03, QCK-04, QCK-05, WIN-06, WIN-08 |
 | Autres lignes pas jouées (gênes, cosmétiques) | 54, couvertes par les tests seulement |
 | Dernière suite complète | **1 333 tests, 0 échec**, 5 sautés, à 06:49, sur `cf10930` (même code que `4041174`, le dernier commit de code). Vraies données et préférences intactes. |
 
@@ -35,6 +35,7 @@ Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné
 | EJC-03 | fenêtre principale : l'avertissement nomme D2 | Quick Copy |
 | HIS-01 | (b) deux rolls « SOUND » séparés, le 2e sur un seul disque | (a) 2 clips ajoutés, copiés sur BK1 seul |
 | MOV-05 | le bon nombre de fichiers est laissé de côté pour les 3 exemples | lire quels fichiers, pas seulement combien |
+| NOT-01 | webhook : disque plein pendant la copie, le message de BK1 ne nomme que BK1 et dit « Done » | la même chose par le récepteur ntfy |
 
 ## À décider ensemble
 
@@ -106,7 +107,7 @@ Médianes : 13,7 s contre 14,0 s, soit **+2 %**, à la limite du bruit de mesure
 | MOV-05 | grave | `6db4a3e` | passe en partie (nombre de fichiers lu, pas leurs noms) |
 | MOV-11 | grave | `2a6783a` | pas jouée |
 | MOV-12 | grave | `8514dd2` | **passe** |
-| NOT-01 | grave | `dbd19b0` | pas jouée |
+| NOT-01 | grave | `dbd19b0` | passe en partie (webhook) |
 | NOT-02 | grave | `dbd19b0` `bda2c22` | **passe** |
 | NOT-03 | grave | `dbd19b0` | **passe** |
 | NOT-04 | grave | `95089f3` | **passe** |
