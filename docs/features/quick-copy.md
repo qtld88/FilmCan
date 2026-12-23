@@ -26,8 +26,8 @@ Drop a folder together with a `.filmcan-movie` file on the Dock icon: the folder
 The window is about 900 pt wide and has two columns: **Copy From** and **Settings** on the left, **Save To** on the right.
 
 - **Copy From**: your selection. Each row shows the full name and size, then the path. When folders are organized, each row also has a **Camera / Sound** switch (click either side to flip it), pre-filled from the content (an item is Sound when most of its files are audio), and an **x** to remove the source.
-- **Save To**: one destination to start. Click **Add destination** for more, or drop folders or drives on the card. Drop files or folders on **Copy From** to add sources. The source is read once and written to every destination. Each destination shows a capacity bar (used, to copy, free, left to right) with a legend.
-- **Movie** (in **Settings**): pick one of your movies (the tabs of the main window) or **No movie**. With a movie, the copy appears in that movie's History tab and under its name in the Catalog, and the window loads the movie's own folder settings, project and day, and adds its mounted cards (its own sources and the drives its auto-detect rules match) and its destinations next to the card you opened Quick Copy on. The options of the movie show as chips (for example *Paranoid check*, *Skip existing files*, *Whole folder* or *Contents only*, *ASC MHL*; hover them for details); a movie set to *Ask each time* runs as *Skip*. A change made in this window (folder or contents, Camera/Sound folder name, project, day) is for this copy only and is never written to the movie. Without a movie, the Catalog files the copy under the typed project, or under *Quick Copy*. The movie's **PDF report with thumbnails** switch applies too: with it on, Quick Copy writes the PDF report next to the log; without a movie, no PDF is written. While the window is open, the list follows your drives: a card plugged in is added, an unplugged one leaves. One you remove with **x** stays out until you plug it in again. A destination that is unplugged stays listed as **Not connected**: **Run** copies to the other drives and an orange line says so. **Run** is blocked only when no destination is connected. A drive that already holds FilmCan backups is not taken for a card; add it with **Add source** if you do want to copy it.
+- **Save To**: one destination to start. Click **Add destination** for more, or drop folders or drives on the card. Drop files or folders on **Copy From** to add sources. The source is read once and written to every destination. Each destination shows a capacity bar (used, already there, to copy, free, left to right) with a legend.
+- **Movie** (in **Settings**): pick one of your movies (the tabs of the main window) or **No movie**. With a movie, the copy appears in that movie's History tab and under its name in the Catalog, and the window loads the movie's own folder settings, project and day, and adds its mounted cards (its own sources and the drives its auto-detect rules match) and its destinations next to the card you opened Quick Copy on. The options of the movie show as chips (for example *Paranoid check*, *Skip existing files*, *Whole folder* or *Contents only*, *ASC MHL*; hover them for details); a movie set to *Ask each time* runs as *Skip*. A change made in this window (folder or contents, Camera/Sound folder name, project, day) is for this copy only and is never written to the movie. Without a movie, the Catalog files the copy under the typed project, or under *Quick Copy*. The movie's **PDF report with thumbnails** switch applies too: with it on, Quick Copy writes the PDF report next to the log; without a movie, no PDF is written. While the window is open, the list follows your drives: a card plugged in is added, an unplugged one leaves. One you remove with **x** stays out until you plug it in again. A destination that is unplugged stays listed as **Not connected**: **Run Now** copies to the other drives and an orange line says so. **Run Now** is blocked only when no destination is connected. A drive that already holds FilmCan backups is not taken for a card; add it with **Add source** if you do want to copy it.
 - With **No movie**, the basic options are:
   - **Verification**: Fast (default), Paranoid or Off.
   - **If file exists**: Skip (default), Overwrite or Add counter.
@@ -39,7 +39,7 @@ Without a movie, Project and Day are cleaned before use: spaces and characters N
 
 A movie's other settings apply too, and show as chips when they are on: numbered rolls (the copy takes the next number of the movie), its fixed date, **Re-verify on resume**, **Force re-copy** and **Copy mode**.
 
-**Run** stays disabled until there is at least one destination that exists, and a Project name when the organization is *Project + day*.
+**Run Now** stays disabled until there is at least one destination that exists, and a Project name when the organization is *Project + day*.
 
 ---
 
@@ -61,7 +61,7 @@ Each roll gets its own `ascmhl` folder, like a normal backup.
 
 The setup window turns into the progress window. Each destination shows the copy bar (yellow) and the verify bar (green), speed, estimated time and the current file.
 
-- **Stop** stops the copy cleanly. Nothing is deleted. Run Quick Copy again on the same selection and destination: only what is missing is copied.
+- **Stop** stops the copy cleanly, after checking the files already copied. **Stop Now** skips those checks: the files stay on the drive, unchecked, until the next copy checks them. Nothing is deleted. Run Quick Copy again on the same selection and destination: only what is missing is copied.
 - When it ends, each destination shows a green check (copied and verified) or a red message explaining the failure. One failing destination does not stop the others.
 - Each destination card lists the folders the copy writes to (for example `…/Camera_Media`). Click one to open it in Finder, during or after the copy.
 - **Show in Finder** opens the folder that was created.
@@ -74,22 +74,22 @@ Closing the window during a copy asks whether to stop it.
 
 ## When FilmCan closes by itself
 
-If FilmCan was not running and the Quick Copy started it, FilmCan quits when you close the last Quick Copy window. If FilmCan was already open, it stays open. Opening the main window yourself (for example with **Edit in FilmCan…**) also keeps it open. So does opening a `.filmcan-movie` file or choosing **File › New Window**. If a PDF report is still being written when the last window closes, FilmCan waits for it before quitting.
+If FilmCan was not running and the Quick Copy started it, FilmCan quits when you close the last Quick Copy window. If FilmCan was already open, it stays open. Opening the main window yourself (for example with **Edit in FilmCan**) also keeps it open. So does opening a `.filmcan-movie` file or choosing **File › New Window**. If a PDF report is still being written when the last window closes, FilmCan waits for it before quitting.
 
 ---
 
 ## Good to know
 
 - Quick Copy has **Stop**, but no Pause.
-- Select **one loose file at a time**, or put several files in a folder. Several loose files in the same selection cannot share one hash list yet, so **Run** stays disabled.
-- With a movie that uses the **Netflix Ingest** folders, a folder name containing prohibited characters blocks **Run**. Rename the folder first.
+- Select **one loose file at a time**, or put several files in a folder. Several loose files in the same selection cannot share one hash list yet, so **Run Now** stays disabled.
+- With a movie that uses the **Netflix Ingest** folders, a folder name containing prohibited characters blocks **Run Now**. Rename the folder first.
 - Quick Copy works like a normal backup: it writes the transfer log, sends notifications, ntfy and webhooks, and saves a history entry. With a movie, it is listed in that movie's History tab; without one, the entry is saved but not listed.
 
 ---
 
 ## Related
 
-- [Destination Presets](./destination-presets.md)
+- [Starting a movie from another](./destination-presets.md)
 - [Netflix Ingest](./netflix-ingest.md)
 - [Options](./options.md)
 - [Stop & Resume](./stop.md)
@@ -123,8 +123,8 @@ Déposez un dossier avec un fichier `.filmcan-movie` sur l'icône du Dock : le d
 La fenêtre fait environ 900 pt de large sur deux colonnes : **Copy From** et **Settings** à gauche, **Save To** à droite.
 
 - **Copy From** : votre sélection. Chaque ligne affiche le nom complet et la taille, puis le chemin. Quand les dossiers sont organisés, chaque ligne a aussi un interrupteur **Camera / Sound** (cliquez sur l'un ou l'autre côté pour le basculer), pré-rempli selon le contenu (un élément est Sound quand la plupart de ses fichiers sont de l'audio), et un **x** pour retirer la source.
-- **Save To** : une destination au départ. **Add destination** en ajoute d'autres, tout comme un dossier ou un disque glissé sur la carte. Glisser des fichiers ou dossiers sur **Copy From** ajoute des sources. La source est lue une seule fois et écrite sur chaque destination. Chaque destination affiche une barre de capacité (utilisé, à copier, libre, de gauche à droite) avec une légende.
-- **Movie** (dans **Settings**) : choisissez l'un de vos films (les onglets de la fenêtre principale) ou **No movie**. Avec un film, la copie apparaît dans l'onglet Historique de ce film et sous son nom dans le Catalogue, et la fenêtre charge les réglages de dossiers, le projet et le jour du film, et ajoute ses cartes branchées (ses sources et les disques que ses règles de détection reconnaissent) et ses destinations à côté de la carte qui a ouvert Quick Copy. Les options du film s'affichent en puces (survolez-les pour le détail) ; un film réglé sur *Ask each time* copie en *Skip*. Sans film, le Catalogue range la copie sous le projet saisi, ou sous *Quick Copy*. L'interrupteur **PDF report with thumbnails** du film s'applique aussi : activé, Quick Copy écrit le rapport PDF à côté du journal ; sans film, pas de PDF. Tant que la fenêtre est ouverte, la liste suit vos disques : une carte branchée s'ajoute, une carte débranchée disparaît. Une carte retirée avec **x** ne revient que si vous la rebranchez. Une destination débranchée reste affichée avec **Not connected** : **Run** copie sur les autres disques et une ligne orange le signale. **Run** n'est bloqué que si aucune destination n'est branchée. Un disque qui contient déjà des sauvegardes FilmCan n'est pas pris pour une carte ; ajoutez-le avec **Add source** si vous voulez le copier.
+- **Save To** : une destination au départ. **Add destination** en ajoute d'autres, tout comme un dossier ou un disque glissé sur la carte. Glisser des fichiers ou dossiers sur **Copy From** ajoute des sources. La source est lue une seule fois et écrite sur chaque destination. Chaque destination affiche une barre de capacité (utilisé, déjà là, à copier, libre, de gauche à droite) avec une légende.
+- **Movie** (dans **Settings**) : choisissez l'un de vos films (les onglets de la fenêtre principale) ou **No movie**. Avec un film, la copie apparaît dans l'onglet Historique de ce film et sous son nom dans le Catalogue, et la fenêtre charge les réglages de dossiers, le projet et le jour du film, et ajoute ses cartes branchées (ses sources et les disques que ses règles de détection reconnaissent) et ses destinations à côté de la carte qui a ouvert Quick Copy. Les options du film s'affichent en puces (survolez-les pour le détail) ; un film réglé sur *Ask each time* copie en *Skip*. Sans film, le Catalogue range la copie sous le projet saisi, ou sous *Quick Copy*. L'interrupteur **PDF report with thumbnails** du film s'applique aussi : activé, Quick Copy écrit le rapport PDF à côté du journal ; sans film, pas de PDF. Tant que la fenêtre est ouverte, la liste suit vos disques : une carte branchée s'ajoute, une carte débranchée disparaît. Une carte retirée avec **x** ne revient que si vous la rebranchez. Une destination débranchée reste affichée avec **Not connected** : **Run Now** copie sur les autres disques et une ligne orange le signale. **Run Now** n'est bloqué que si aucune destination n'est branchée. Un disque qui contient déjà des sauvegardes FilmCan n'est pas pris pour une carte ; ajoutez-le avec **Add source** si vous voulez le copier.
 - Un changement fait dans cette fenêtre ne vaut que pour cette copie ; il n'est jamais écrit dans le film.
 - Avec **No movie**, les options de base sont :
   - **Verification** : Fast (par défaut), Paranoid ou Off.
@@ -137,7 +137,7 @@ Sans film, Project et Day sont nettoyés avant usage : les espaces et les caract
 
 Les autres réglages du film s'appliquent aussi, et s'affichent en puces quand ils sont actifs : rolls numérotés (la copie prend le numéro suivant du film), date fixe, **Re-verify on resume**, **Force re-copy** et **Copy mode**.
 
-**Run** reste désactivé tant qu'il n'y a pas au moins une destination existante, et un nom de Project quand l'organisation est *Project + day*.
+**Run Now** reste désactivé tant qu'il n'y a pas au moins une destination existante, et un nom de Project quand l'organisation est *Project + day*.
 
 ---
 
@@ -159,7 +159,7 @@ Chaque roll reçoit son propre dossier `ascmhl`, comme dans un backup normal.
 
 La fenêtre de réglage devient la fenêtre de progression. Chaque destination affiche la barre de copie (jaune) et la barre de vérification (verte), la vitesse, le temps restant estimé et le fichier en cours.
 
-- **Stop** arrête la copie proprement. Rien n'est supprimé. Relancez Quick Copy sur la même sélection et la même destination : seul ce qui manque est copié.
+- **Stop** arrête la copie proprement, après avoir contrôlé les fichiers déjà copiés. **Stop Now** saute ces contrôles : les fichiers restent sur le disque, non contrôlés, jusqu'à ce que la prochaine copie les contrôle. Rien n'est supprimé. Relancez Quick Copy sur la même sélection et la même destination : seul ce qui manque est copié.
 - À la fin, chaque destination affiche une coche verte (copié et vérifié) ou un message rouge qui explique l'échec. Une destination en échec n'arrête pas les autres.
 - Chaque carte de destination liste les dossiers où la copie écrit (par exemple `…/Camera_Media`). Cliquez-en un pour l'ouvrir dans le Finder, pendant ou après la copie.
 - **Show in Finder** ouvre le dossier créé.
@@ -172,22 +172,22 @@ Fermer la fenêtre pendant une copie demande s'il faut l'arrêter.
 
 ## Quand FilmCan se ferme tout seul
 
-Si FilmCan n'était pas ouvert et que Quick Copy l'a lancé, FilmCan se ferme quand vous fermez la dernière fenêtre Quick Copy. Si FilmCan était déjà ouvert, il reste ouvert. Ouvrir vous-même la fenêtre principale (par exemple avec **Edit in FilmCan…**) le garde aussi ouvert. Il en va de même quand vous ouvrez un fichier `.filmcan-movie` ou choisissez **File › New Window**. Si un rapport PDF est encore en cours d'écriture à la fermeture de la dernière fenêtre, FilmCan l'attend avant de se fermer.
+Si FilmCan n'était pas ouvert et que Quick Copy l'a lancé, FilmCan se ferme quand vous fermez la dernière fenêtre Quick Copy. Si FilmCan était déjà ouvert, il reste ouvert. Ouvrir vous-même la fenêtre principale (par exemple avec **Edit in FilmCan**) le garde aussi ouvert. Il en va de même quand vous ouvrez un fichier `.filmcan-movie` ou choisissez **File › New Window**. Si un rapport PDF est encore en cours d'écriture à la fermeture de la dernière fenêtre, FilmCan l'attend avant de se fermer.
 
 ---
 
 ## Bon à savoir
 
 - Quick Copy a **Stop**, mais pas de Pause.
-- Sélectionnez **un seul fichier isolé à la fois**, ou mettez plusieurs fichiers dans un dossier. Plusieurs fichiers isolés dans la même sélection ne peuvent pas encore partager une liste de hachage, donc **Run** reste désactivé.
-- Avec le préset **Netflix Ingest**, un nom de dossier contenant des caractères interdits bloque **Run**. Renommez d'abord le dossier.
+- Sélectionnez **un seul fichier isolé à la fois**, ou mettez plusieurs fichiers dans un dossier. Plusieurs fichiers isolés dans la même sélection ne peuvent pas encore partager une liste de hachage, donc **Run Now** reste désactivé.
+- Avec un film qui utilise les dossiers **Netflix Ingest**, un nom de dossier contenant des caractères interdits bloque **Run Now**. Renommez d'abord le dossier.
 - Quick Copy fonctionne comme un backup normal : il écrit le journal de transfert, envoie les notifications, ntfy et webhooks, et enregistre une entrée d'historique. Avec un film, elle est listée dans l'onglet Historique de ce film ; sans film, l'entrée est enregistrée mais pas listée.
 
 ---
 
 ## Connexes
 
-- [Présets de destination](./destination-presets.md)
+- [Démarrer un film à partir d'un autre](./destination-presets.md)
 - [Netflix Ingest](./netflix-ingest.md)
 - [Options](./options.md)
 - [Arrêt et reprise](./stop.md)
@@ -221,8 +221,8 @@ Ziehen Sie einen Ordner zusammen mit einer `.filmcan-movie`-Datei auf das Dock-S
 Das Fenster ist etwa 900 pt breit und hat zwei Spalten: **Copy From** und **Settings** links, **Save To** rechts.
 
 - **Copy From**: Ihre Auswahl. Jede Zeile zeigt den vollen Namen und die Größe, darunter den Pfad. Bei organisierten Ordnern hat jede Zeile außerdem einen **Camera / Sound**-Schalter (auf eine der beiden Seiten klicken, um umzuschalten), der nach dem Inhalt vorbelegt wird (ein Element ist Sound, wenn die meisten Dateien Audio sind), und ein **x** zum Entfernen der Quelle.
-- **Save To**: zunächst ein Ziel. **Add destination** fügt weitere hinzu, ebenso ein auf die Karte gezogener Ordner oder ein Laufwerk. Auf **Copy From** gezogene Dateien oder Ordner werden als Quellen hinzugefügt. Die Quelle wird einmal gelesen und auf jedes Ziel geschrieben. Jedes Ziel zeigt einen Kapazitätsbalken (belegt, zu kopieren, frei, von links nach rechts) mit Legende.
-- **Movie** (unter **Settings**): wählen Sie einen Ihrer Filme (die Tabs des Hauptfensters) oder **No movie**. Mit einem Film erscheint die Kopie im Verlauf dieses Films und unter seinem Namen im Katalog; das Fenster lädt Ordnereinstellungen, Projekt und Tag des Films und fügt seine angeschlossenen Karten (eigene Quellen und von den Erkennungsregeln gefundene Laufwerke) sowie seine Ziele zur geöffneten Karte hinzu. Die Optionen des Films erscheinen als kleine Schilder (Details beim Überfahren mit der Maus); ein Film mit *Ask each time* kopiert mit *Skip*. Ohne Film legt der Katalog die Kopie unter dem eingegebenen Projekt ab, sonst unter *Quick Copy*. Solange das Fenster offen ist, folgt die Liste Ihren Laufwerken: Eine angeschlossene Karte kommt hinzu, eine getrennte verschwindet. Eine mit **x** entfernte Karte kommt erst nach erneutem Anschließen zurück. Ein getrenntes Ziel bleibt als **Not connected** in der Liste: **Run** kopiert auf die anderen Laufwerke, eine orange Zeile weist darauf hin. **Run** ist nur gesperrt, wenn kein Ziel angeschlossen ist. Ein Laufwerk mit FilmCan-Backups gilt nicht als Karte; fügen Sie es bei Bedarf mit **Add source** hinzu.
+- **Save To**: zunächst ein Ziel. **Add destination** fügt weitere hinzu, ebenso ein auf die Karte gezogener Ordner oder ein Laufwerk. Auf **Copy From** gezogene Dateien oder Ordner werden als Quellen hinzugefügt. Die Quelle wird einmal gelesen und auf jedes Ziel geschrieben. Jedes Ziel zeigt einen Kapazitätsbalken (belegt, bereits vorhanden, zu kopieren, frei, von links nach rechts) mit Legende.
+- **Movie** (unter **Settings**): wählen Sie einen Ihrer Filme (die Tabs des Hauptfensters) oder **No movie**. Mit einem Film erscheint die Kopie im Verlauf dieses Films und unter seinem Namen im Katalog; das Fenster lädt Ordnereinstellungen, Projekt und Tag des Films und fügt seine angeschlossenen Karten (eigene Quellen und von den Erkennungsregeln gefundene Laufwerke) sowie seine Ziele zur geöffneten Karte hinzu. Die Optionen des Films erscheinen als kleine Schilder (Details beim Überfahren mit der Maus); ein Film mit *Ask each time* kopiert mit *Skip*. Ohne Film legt der Katalog die Kopie unter dem eingegebenen Projekt ab, sonst unter *Quick Copy*. Solange das Fenster offen ist, folgt die Liste Ihren Laufwerken: Eine angeschlossene Karte kommt hinzu, eine getrennte verschwindet. Eine mit **x** entfernte Karte kommt erst nach erneutem Anschließen zurück. Ein getrenntes Ziel bleibt als **Not connected** in der Liste: **Run Now** kopiert auf die anderen Laufwerke, eine orange Zeile weist darauf hin. **Run Now** ist nur gesperrt, wenn kein Ziel angeschlossen ist. Ein Laufwerk mit FilmCan-Backups gilt nicht als Karte; fügen Sie es bei Bedarf mit **Add source** hinzu.
 - Eine Änderung in diesem Fenster gilt nur für diese Kopie und wird nie in den Film geschrieben.
 - Mit **No movie** gelten die Grundoptionen:
   - **Verification**: Fast (Standard), Paranoid oder Off.
@@ -235,7 +235,7 @@ Ohne Film werden Project und Day vor der Verwendung bereinigt: Leerzeichen und v
 
 Auch die übrigen Einstellungen des Films gelten und erscheinen als Chips, wenn sie aktiv sind: nummerierte Rolls (die Kopie nimmt die nächste Nummer des Films), festes Datum, **Re-verify on resume**, **Force re-copy** und **Copy mode**.
 
-**Run** bleibt deaktiviert, bis mindestens ein vorhandenes Ziel gewählt ist, und bei der Organisation *Project + day* auch ein Project-Name.
+**Run Now** bleibt deaktiviert, bis mindestens ein vorhandenes Ziel gewählt ist, und bei der Organisation *Project + day* auch ein Project-Name.
 
 ---
 
@@ -257,7 +257,7 @@ Jeder Roll erhält einen eigenen `ascmhl`-Ordner, wie bei einem normalen Backup.
 
 Das Einrichtungsfenster wird zum Fortschrittsfenster. Jedes Ziel zeigt den Kopierbalken (gelb) und den Verifizierungsbalken (grün), Geschwindigkeit, geschätzte Restzeit und die aktuelle Datei.
 
-- **Stop** beendet das Kopieren sauber. Nichts wird gelöscht. Starten Sie Quick Copy erneut mit derselben Auswahl und demselben Ziel: Es wird nur kopiert, was fehlt.
+- **Stop** beendet das Kopieren sauber, nachdem die bereits kopierten Dateien geprüft sind. **Stop Now** überspringt diese Prüfungen: Die Dateien bleiben ungeprüft auf dem Laufwerk, bis die nächste Kopie sie prüft. Nichts wird gelöscht. Starten Sie Quick Copy erneut mit derselben Auswahl und demselben Ziel: Es wird nur kopiert, was fehlt.
 - Am Ende zeigt jedes Ziel ein grünes Häkchen (kopiert und verifiziert) oder eine rote Meldung mit dem Grund. Ein fehlgeschlagenes Ziel stoppt die anderen nicht.
 - Jede Zielkarte listet die Ordner, in die kopiert wird (zum Beispiel `…/Camera_Media`). Ein Klick öffnet ihn im Finder, während oder nach dem Kopieren.
 - **Show in Finder** öffnet den erstellten Ordner.
@@ -270,22 +270,22 @@ Schließen Sie das Fenster während des Kopierens, wird gefragt, ob gestoppt wer
 
 ## Wann sich FilmCan selbst beendet
 
-War FilmCan nicht geöffnet und Quick Copy hat es gestartet, beendet sich FilmCan, sobald Sie das letzte Quick-Copy-Fenster schließen. War FilmCan schon geöffnet, bleibt es offen. Öffnen Sie das Hauptfenster selbst (zum Beispiel mit **Edit in FilmCan…**), bleibt es ebenfalls offen. Das gilt auch, wenn Sie eine `.filmcan-movie`-Datei öffnen oder **File › New Window** wählen. Wird beim Schließen des letzten Fensters noch ein PDF-Bericht geschrieben, wartet FilmCan darauf, bevor es sich beendet.
+War FilmCan nicht geöffnet und Quick Copy hat es gestartet, beendet sich FilmCan, sobald Sie das letzte Quick-Copy-Fenster schließen. War FilmCan schon geöffnet, bleibt es offen. Öffnen Sie das Hauptfenster selbst (zum Beispiel mit **Edit in FilmCan**), bleibt es ebenfalls offen. Das gilt auch, wenn Sie eine `.filmcan-movie`-Datei öffnen oder **File › New Window** wählen. Wird beim Schließen des letzten Fensters noch ein PDF-Bericht geschrieben, wartet FilmCan darauf, bevor es sich beendet.
 
 ---
 
 ## Gut zu wissen
 
 - Quick Copy hat **Stop**, aber keine Pause.
-- Wählen Sie **jeweils eine einzelne Datei** oder legen Sie mehrere Dateien in einen Ordner. Mehrere einzelne Dateien in einer Auswahl können sich noch keine Hash-Liste teilen, deshalb bleibt **Run** deaktiviert.
-- Bei der Voreinstellung **Netflix Ingest** blockiert ein Ordnername mit verbotenen Zeichen **Run**. Benennen Sie den Ordner zuerst um.
+- Wählen Sie **jeweils eine einzelne Datei** oder legen Sie mehrere Dateien in einen Ordner. Mehrere einzelne Dateien in einer Auswahl können sich noch keine Hash-Liste teilen, deshalb bleibt **Run Now** deaktiviert.
+- Bei einem Film mit den **Netflix Ingest**-Ordnern blockiert ein Ordnername mit verbotenen Zeichen **Run Now**. Benennen Sie den Ordner zuerst um.
 - Quick Copy verhält sich wie ein normales Backup: Es schreibt das Übertragungsprotokoll, sendet Benachrichtigungen, ntfy und Webhooks und speichert einen Verlaufseintrag. Mit einem Film erscheint sie im Verlauf dieses Films; ohne Film wird der Eintrag gespeichert, aber nicht aufgelistet.
 
 ---
 
 ## Verwandte
 
-- [Zielvoreinstellungen](./destination-presets.md)
+- [Einen Film aus einem anderen starten](./destination-presets.md)
 - [Netflix Ingest](./netflix-ingest.md)
 - [Optionen](./options.md)
 - [Stop & Resume](./stop.md)
@@ -319,8 +319,8 @@ Arrastre una carpeta junto con un archivo `.filmcan-movie` al icono del Dock: la
 La ventana mide unos 900 pt de ancho y tiene dos columnas: **Copy From** y **Settings** a la izquierda, **Save To** a la derecha.
 
 - **Copy From**: su selección. Cada fila muestra el nombre completo y el tamaño, y debajo la ruta. Cuando las carpetas se organizan, cada fila tiene además un interruptor **Camera / Sound** (haga clic en cualquiera de los dos lados para cambiarlo), rellenado según el contenido (un elemento es Sound cuando la mayoría de sus archivos son de audio), y una **x** para quitar el origen.
-- **Save To**: un destino al principio. **Add destination** añade más, igual que una carpeta o un disco arrastrado a la tarjeta. Arrastrar archivos o carpetas a **Copy From** añade orígenes. El origen se lee una vez y se escribe en cada destino. Cada destino muestra una barra de capacidad (usado, por copiar, libre, de izquierda a derecha) con leyenda.
-- **Movie** (en **Settings**): elija una de sus películas (las pestañas de la ventana principal) o **No movie**. Con una película, la copia aparece en el Historial de esa película y bajo su nombre en el Catálogo, y la ventana carga los ajustes de carpetas, el proyecto y el día de la película, y añade sus tarjetas conectadas (sus orígenes y las unidades que reconocen sus reglas de detección) y sus destinos junto a la tarjeta con la que se abrió Quick Copy. Las opciones de la película aparecen como etiquetas (pase el ratón para ver el detalle); una película en *Ask each time* copia con *Skip*. Sin película, el Catálogo guarda la copia bajo el proyecto escrito, o bajo *Quick Copy*. Mientras la ventana está abierta, la lista sigue sus discos: una tarjeta conectada se añade y una desconectada desaparece. Una tarjeta quitada con **x** solo vuelve si la conecta de nuevo. Un destino desconectado sigue en la lista como **Not connected**: **Run** copia en los demás discos y una línea naranja lo avisa. **Run** solo se bloquea si no hay ningún destino conectado. Un disco que ya contiene copias de FilmCan no se toma por una tarjeta; añádalo con **Add source** si quiere copiarlo.
+- **Save To**: un destino al principio. **Add destination** añade más, igual que una carpeta o un disco arrastrado a la tarjeta. Arrastrar archivos o carpetas a **Copy From** añade orígenes. El origen se lee una vez y se escribe en cada destino. Cada destino muestra una barra de capacidad (usado, ya presente, por copiar, libre, de izquierda a derecha) con leyenda.
+- **Movie** (en **Settings**): elija una de sus películas (las pestañas de la ventana principal) o **No movie**. Con una película, la copia aparece en el Historial de esa película y bajo su nombre en el Catálogo, y la ventana carga los ajustes de carpetas, el proyecto y el día de la película, y añade sus tarjetas conectadas (sus orígenes y las unidades que reconocen sus reglas de detección) y sus destinos junto a la tarjeta con la que se abrió Quick Copy. Las opciones de la película aparecen como etiquetas (pase el ratón para ver el detalle); una película en *Ask each time* copia con *Skip*. Sin película, el Catálogo guarda la copia bajo el proyecto escrito, o bajo *Quick Copy*. Mientras la ventana está abierta, la lista sigue sus discos: una tarjeta conectada se añade y una desconectada desaparece. Una tarjeta quitada con **x** solo vuelve si la conecta de nuevo. Un destino desconectado sigue en la lista como **Not connected**: **Run Now** copia en los demás discos y una línea naranja lo avisa. **Run Now** solo se bloquea si no hay ningún destino conectado. Un disco que ya contiene copias de FilmCan no se toma por una tarjeta; añádalo con **Add source** si quiere copiarlo.
 - Un cambio hecho en esta ventana solo vale para esta copia; nunca se escribe en la película.
 - Con **No movie**, las opciones básicas son:
   - **Verification**: Fast (por defecto), Paranoid u Off.
@@ -333,7 +333,7 @@ Sin película, Project y Day se limpian antes de usarse: los espacios y los cara
 
 Los demás ajustes de la película también se aplican, y aparecen como etiquetas cuando están activos: rolls numerados (la copia toma el número siguiente de la película), fecha fija, **Re-verify on resume**, **Force re-copy** y **Copy mode**.
 
-**Run** permanece desactivado hasta que haya al menos un destino existente, y un nombre de Project cuando la organización es *Project + day*.
+**Run Now** permanece desactivado hasta que haya al menos un destino existente, y un nombre de Project cuando la organización es *Project + day*.
 
 ---
 
@@ -355,7 +355,7 @@ Cada roll recibe su propia carpeta `ascmhl`, como en un backup normal.
 
 La ventana de configuración se convierte en la ventana de progreso. Cada destino muestra la barra de copia (amarilla) y la barra de verificación (verde), la velocidad, el tiempo estimado y el archivo actual.
 
-- **Stop** detiene la copia con limpieza. No se borra nada. Vuelva a ejecutar Quick Copy con la misma selección y el mismo destino: solo se copia lo que falta.
+- **Stop** detiene la copia con limpieza, tras comprobar los archivos ya copiados. **Stop Now** omite esas comprobaciones: los archivos se quedan en el disco, sin comprobar, hasta que la próxima copia los compruebe. No se borra nada. Vuelva a ejecutar Quick Copy con la misma selección y el mismo destino: solo se copia lo que falta.
 - Al terminar, cada destino muestra una marca verde (copiado y verificado) o un mensaje rojo que explica el fallo. Un destino fallido no detiene a los demás.
 - Cada tarjeta de destino lista las carpetas donde se copia (por ejemplo `…/Camera_Media`). Haga clic en una para abrirla en el Finder, durante o después de la copia.
 - **Show in Finder** abre la carpeta creada.
@@ -368,22 +368,22 @@ Cerrar la ventana durante una copia pregunta si desea detenerla.
 
 ## Cuándo se cierra FilmCan solo
 
-Si FilmCan no estaba abierto y Quick Copy lo inició, FilmCan se cierra cuando cierra la última ventana de Quick Copy. Si FilmCan ya estaba abierto, sigue abierto. Abrir usted mismo la ventana principal (por ejemplo con **Edit in FilmCan…**) también lo mantiene abierto. Lo mismo ocurre al abrir un archivo `.filmcan-movie` o elegir **File › New Window**. Si un informe PDF aún se está escribiendo al cerrar la última ventana, FilmCan lo espera antes de cerrarse.
+Si FilmCan no estaba abierto y Quick Copy lo inició, FilmCan se cierra cuando cierra la última ventana de Quick Copy. Si FilmCan ya estaba abierto, sigue abierto. Abrir usted mismo la ventana principal (por ejemplo con **Edit in FilmCan**) también lo mantiene abierto. Lo mismo ocurre al abrir un archivo `.filmcan-movie` o elegir **File › New Window**. Si un informe PDF aún se está escribiendo al cerrar la última ventana, FilmCan lo espera antes de cerrarse.
 
 ---
 
 ## Conviene saber
 
 - Quick Copy tiene **Stop**, pero no pausa.
-- Seleccione **un solo archivo suelto cada vez**, o ponga varios archivos en una carpeta. Varios archivos sueltos en la misma selección todavía no pueden compartir una lista de hash, por eso **Run** queda desactivado.
-- Con el preajuste **Netflix Ingest**, un nombre de carpeta con caracteres prohibidos bloquea **Run**. Cambie antes el nombre de la carpeta.
+- Seleccione **un solo archivo suelto cada vez**, o ponga varios archivos en una carpeta. Varios archivos sueltos en la misma selección todavía no pueden compartir una lista de hash, por eso **Run Now** queda desactivado.
+- Con una película que usa las carpetas **Netflix Ingest**, un nombre de carpeta con caracteres prohibidos bloquea **Run Now**. Cambie antes el nombre de la carpeta.
 - Quick Copy funciona como un backup normal: escribe el registro de transferencia, envía notificaciones, ntfy y webhooks, y guarda una entrada de historial. Con una película, aparece en el Historial de esa película; sin ella, la entrada se guarda pero no se lista.
 
 ---
 
 ## Relacionado
 
-- [Ajustes preestablecidos de destino](./destination-presets.md)
+- [Empezar una película desde otra](./destination-presets.md)
 - [Netflix Ingest](./netflix-ingest.md)
 - [Opciones](./options.md)
 - [Detener y reanudar](./stop.md)

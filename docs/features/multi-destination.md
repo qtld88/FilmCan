@@ -46,21 +46,21 @@ failed drive can be repaired without restarting the others.
 ## Behavior
 
 - Each destination card shows its own progress bar, percent, bytes copied / total, speed, ETA, and verify phase
-- A drive that needs extra care to write safely (typically exFAT, USB HDDs, some externals) shows an orange **DO NOT UNPLUG** badge while active
+- A drive that needs extra care to write safely (exFAT, most external drives, network shares) shows an orange banner, **Keep this drive connected until the backup ends**. It stays until the whole run is over: do not unplug the drive before
 - Verification of one file overlaps the copy of the next (see [Copy Engines](./copy-engines.md#verify-pipeline))
 - If one destination fails, the others continue
-- When the run finishes with at least one failed destination, the **Retry repair panel** appears under the progress
+- When the run ends with one failed destination and at least one that succeeded, a **Retry** button appears
 
 ---
 
 ## Repair after a failure
 
-If a drive fails mid-job, you don't have to start over. After the run, the failed row has a **Retry** button. Pressing it opens the repair sheet:
+If a drive fails mid-job, you don't have to start over. If another drive succeeded, the failed row has a **Retry** button after the run. Pressing it opens the repair sheet:
 
 - **Source**, if the original source(s) are still mounted, FilmCan re-runs the fan-out engine for that single drive.
 - **Sibling: ‹drive›**, FilmCan reads the verified neighbor drive's MHL, copies each listed file to the failed drive, and hash-verifies as it goes. The source card no longer needs to be mounted. This is the cinema set workflow: keep going, fix the drive at lunch.
 
-The **Sibling: ‹drive›** option only enables when at least one other destination from the same job succeeded.
+If every drive failed there is no **Retry**, even with the card connected: press **Run Now** again. Only what is missing is copied.
 
 ---
 
@@ -125,21 +125,21 @@ lecteur défaillant peut être réparé sans redémarrer les autres.
 ## Comportement
 
 - Chaque carte de destination affiche sa propre barre de progression, son pourcentage, les octets copiés / total, la vitesse, l'ETA et la phase de vérification
-- Un lecteur qui nécessite une attention particulière pour l'écriture sécurisée (généralement exFAT, USB HDD, certains externes) affiche un badge orange **DO NOT UNPLUG** pendant qu'il est actif
-- La vérification d'un fichier chevauche la copie du suivant (voir [Copy Engines](./copy-engines.md#verify-pipeline))
+- Un lecteur qui nécessite une attention particulière pour l'écriture sécurisée (exFAT, la plupart des disques externes, partages réseau) affiche une bannière orange, **Keep this drive connected until the backup ends**. Elle reste jusqu'à la fin de toute la sauvegarde : ne débranchez pas le disque avant
+- La vérification d'un fichier chevauche la copie du suivant (voir [Copy Engines](./copy-engines.md#pipeline-de-verification))
 - Si une destination échoue, les autres continuent
-- Quand la run s'achève avec au moins une destination défaillante, le **panneau de réparation de réessai** apparaît sous la progression
+- Quand la sauvegarde se termine avec une destination en échec et au moins une réussie, un bouton **Retry** apparaît
 
 ---
 
 ## Réparation après un échec
 
-Si un lecteur échoue au milieu du travail, vous n'avez pas besoin de recommencer. Après la run, la ligne défaillante a un bouton **Retry**. En appuyant dessus, la feuille de réparation s'ouvre :
+Si un lecteur échoue au milieu du travail, vous n'avez pas besoin de recommencer. Si un autre disque a réussi, la ligne en échec a un bouton **Retry** après la sauvegarde. En appuyant dessus, la feuille de réparation s'ouvre :
 
 - **Source**, si la ou les source(s) d'origine sont toujours montées, FilmCan relance le moteur fan-out pour ce seul lecteur.
 - **Sibling: ‹drive›**, FilmCan lit le MHL du lecteur voisin vérifié, copie chaque fichier listé vers le lecteur défaillant et vérifie par hash à mesure que cela avance. La carte source n'a plus besoin d'être montée. C'est le flux de travail du plateau de cinéma : continuez, réparez le lecteur à midi.
 
-L'option **Sibling: ‹drive›** ne s'active que quand au moins une autre destination de la même tâche a réussi.
+Si tous les disques ont échoué, il n'y a pas de **Retry**, même carte branchée : cliquez de nouveau sur **Run Now**. Seul ce qui manque est copié.
 
 ---
 
@@ -204,21 +204,21 @@ ausgefallenes Laufwerk kann repariert werden, ohne die anderen neu zu starten.
 ## Verhalten
 
 - Jede Zielkarte zeigt ihre eigene Fortschrittsleiste, Prozentsatz, kopierte Bytes / Gesamt, Geschwindigkeit, ETA und Verifizierungsphase
-- Ein Laufwerk, das besondere Sorgfalt beim sicheren Schreiben erfordert (normalerweise exFAT, USB-Festplatten, einige externe), zeigt ein oranges **DO NOT UNPLUG**-Badge während es aktiv ist
-- Die Verifizierung einer Datei überlappt die Kopie der nächsten (siehe [Copy Engines](./copy-engines.md#verify-pipeline))
+- Ein Laufwerk, das besondere Sorgfalt beim sicheren Schreiben erfordert (exFAT, die meisten externen Laufwerke, Netzwerkfreigaben), zeigt ein oranges Banner, **Keep this drive connected until the backup ends**. Es bleibt, bis das ganze Backup beendet ist: Ziehen Sie das Laufwerk nicht vorher ab
+- Die Verifizierung einer Datei überlappt die Kopie der nächsten (siehe [Copy Engines](./copy-engines.md#verifizierungs-pipeline))
 - Wenn ein Ziel fehlschlägt, fahren die anderen fort
-- Wenn der Run mit mindestens einem fehlgeschlagenen Ziel endet, erscheint das **Retry-Reparaturfeld** unter dem Fortschritt
+- Endet das Backup mit einem fehlgeschlagenen und mindestens einem erfolgreichen Ziel, erscheint eine **Retry**-Schaltfläche
 
 ---
 
 ## Reparatur nach einem Fehler
 
-Wenn ein Laufwerk mitten im Job ausfällt, müssen Sie nicht von vorne beginnen. Nach dem Run hat die fehlerhafte Zeile eine **Retry**-Schaltfläche. Drücken Sie sie, um das Reparaturblatt zu öffnen:
+Wenn ein Laufwerk mitten im Job ausfällt, müssen Sie nicht von vorne beginnen. War ein anderes Laufwerk erfolgreich, hat die fehlerhafte Zeile nach dem Backup eine **Retry**-Schaltfläche. Drücken Sie sie, um das Reparaturblatt zu öffnen:
 
 - **Source**, wenn die Original-Quelle(n) noch eingebunden ist/sind, startet FilmCan das Fan-Out-Engine für dieses einzelne Laufwerk erneut.
 - **Sibling: ‹drive›**, FilmCan liest die MHL des verifizierten Nachbarlaufwerks, kopiert jede aufgelistete Datei auf das fehlerhafte Laufwerk und verifiziert per Hash. Die Quellkarte muss nicht mehr eingebunden sein. Dies ist der Workflow für Filmsets: weitermachen, Laufwerk bei Mittag reparieren.
 
-Die **Sibling: ‹drive›**-Option wird nur aktiviert, wenn mindestens ein anderes Ziel aus demselben Job erfolgreich war.
+Sind alle Laufwerke fehlgeschlagen, gibt es kein **Retry**, auch nicht mit angeschlossener Karte: Klicken Sie erneut auf **Run Now**. Es wird nur kopiert, was fehlt.
 
 ---
 
@@ -283,21 +283,21 @@ disco que falla se puede reparar sin reiniciar los demás.
 ## Comportamiento
 
 - Cada tarjeta de destino muestra su propia barra de progreso, porcentaje, bytes copiados / total, velocidad, ETA y fase de verificación
-- Una unidad que requiere cuidado especial para escribir de forma segura (generalmente exFAT, USB HDD, algunos externos) muestra una insignia naranja **DO NOT UNPLUG** mientras está activa
-- La verificación de un archivo se superpone a la copia del siguiente (ver [Copy Engines](./copy-engines.md#verify-pipeline))
+- Una unidad que requiere cuidado especial para escribir de forma segura (exFAT, la mayoría de los discos externos, recursos de red) muestra un aviso naranja, **Keep this drive connected until the backup ends**. Se queda hasta que termina toda la copia: no desconecte el disco antes
+- La verificación de un archivo se superpone a la copia del siguiente (ver [Copy Engines](./copy-engines.md#canalizacion-de-verificacion))
 - Si un destino falla, los otros continúan
-- Cuando la ejecución termina con al menos un destino fallido, aparece el **panel de reparación de reintento** bajo el progreso
+- Cuando la copia termina con un destino fallido y al menos uno correcto, aparece un botón **Retry**
 
 ---
 
 ## Reparación después de un fallo
 
-Si una unidad falla a mitad del trabajo, no tiene que empezar de nuevo. Después de la ejecución, la fila fallida tiene un botón **Retry**. Al presionarlo, se abre la hoja de reparación:
+Si una unidad falla a mitad del trabajo, no tiene que empezar de nuevo. Si otro disco terminó bien, la fila fallida tiene un botón **Retry** después de la copia. Al presionarlo, se abre la hoja de reparación:
 
 - **Source**, si la(s) fuente(s) original(es) todavía está(n) montada(s), FilmCan reexecuta el motor fan-out para esa unidad individual.
 - **Sibling: ‹drive›**, FilmCan lee el MHL de la unidad vecina verificada, copia cada archivo listado a la unidad fallida y verifica por hash a medida que avanza. La tarjeta de fuente ya no necesita estar montada. Este es el flujo de trabajo del set de cine: continúe, repare la unidad al mediodía.
 
-La opción **Sibling: ‹drive›** solo se activa cuando al menos otro destino del mismo trabajo tuvo éxito.
+Si han fallado todos los discos no hay **Retry**, ni siquiera con la tarjeta conectada: pulse **Run Now** de nuevo. Solo se copia lo que falta.
 
 ---
 

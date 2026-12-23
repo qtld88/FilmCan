@@ -1,7 +1,8 @@
 # Architecture Overview
 
-FilmCan is a **local macOS app**. No backend, no database, no telemetry. The only
-outbound traffic is opt-in: ntfy / webhook notifications and the updater.
+FilmCan is a **local macOS app**. No backend, no database, no telemetry. Outbound
+traffic: ntfy / webhook notifications (opt-in) and the Sparkle update check, on by
+default, once a day.
 
 _Last checked against the code: 2026-11-17 (`main` after `cb1ad31`, sessions 1–5 of the audit merged)._
 
@@ -78,7 +79,7 @@ FilmCan stores configuration, movies (each with its own organization preset), hi
 7. Progress streams back via `DestProgress` snapshots driving each destination card's `InlineFanOutProgress`. The view clamps copy/verify bytes to a per-dest running max so concurrent emits never step the bars backward
 8. If the whole backup was already present, no history card is recorded — `TransferViewModel` surfaces an `AlreadyBackedUpSheet` (with a *Verify data* button) instead
 9. After success: card seal, catalog record, PDF report (if the movie has it on), notifications.
-10. If any destination fails, `FailedDestRetryPanel` mounts under the transfer controls (**Source** re-runs the engine for that drive; **Sibling: ‹drive›** copies from a verified neighbor's MHL)
+10. If a destination fails (not stopped by the user) and another one succeeded, `FailedDestRetryPanel` mounts under the transfer controls (**Source** re-runs the engine for that drive; **Sibling: ‹drive›** copies from a verified neighbor's MHL)
 
 ### Quick Copy path (Finder)
 

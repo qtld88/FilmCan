@@ -38,7 +38,7 @@ Movie settings › Logs & Reports › **PDF report with thumbnails**. It works w
 
 ## Where it goes
 
-`<log file name>_report.pdf`, in the same folder as the log (with the log off: the folder and name the log would have had). With the Netflix Ingest preset the log goes in the shoot-day `Reports/` folder, so the PDF does too.
+`<log file name>_report.pdf`, in the same folder as the log (with the log off: the folder and name the log would have had). With the Netflix Ingest folders the log goes in the shoot-day `Reports/` folder, so the PDF does too.
 
 From History, right-click a card and choose **Open report** when the PDF exists. With several destinations, the menu has one **Open report** entry per destination.
 
@@ -48,7 +48,7 @@ From History, right-click a card and choose **Open report** when the PDF exists.
 
 Under each roll in the Summary, the PDF prints the name of the roll's checksum list and the SHA-256 of that file, in full. Anyone can check that the list on the drive is the one the report was made from: `shasum -a 256 <file>` must print the same value.
 
-- The file hashed is the roll's latest ASC MHL generation (`<roll>/ascmhl/NNNN_….mhl`). With the simple hidden list style it is `<destination>/.filmcan/hashlists/<roll>.mhl`; when the movie's style has no list, the other style's list is used.
+- The file hashed is the roll's latest ASC MHL generation (`<roll>/ascmhl/NNNN_….mhl`). With the simple hidden list style it is `.filmcan/hashlists/<roll>.mhl` in the folder that holds the roll; when the movie's style has no list, the other style's list is used.
 - No line when the roll has no list, or when the latest ASC MHL generation does not parse (the checksums then came from an earlier generation, so that file's hash would prove nothing).
 - A report created later hashes the latest ASC MHL generation only.
 
@@ -165,7 +165,7 @@ Movie settings › Logs & Reports › **PDF report with thumbnails**. Il fonctio
 
 ## Où il va
 
-`<nom du fichier journal>_report.pdf`, dans le même dossier que le journal (journal désactivé : le dossier et le nom que le journal aurait eus). Avec le preset Netflix Ingest, le journal va dans le dossier `Reports/` du jour de tournage, donc le PDF aussi.
+`<nom du fichier journal>_report.pdf`, dans le même dossier que le journal (journal désactivé : le dossier et le nom que le journal aurait eus). Avec les dossiers Netflix Ingest, le journal va dans le dossier `Reports/` du jour de tournage, donc le PDF aussi.
 
 Depuis History, faites un clic droit sur une carte et choisissez **Open report** quand le PDF existe. Avec plusieurs destinations, le menu contient une entrée **Open report** par destination.
 
@@ -175,7 +175,7 @@ Depuis History, faites un clic droit sur une carte et choisissez **Open report**
 
 Sous chaque roll du Résumé, le PDF imprime le nom de la liste de sommes de contrôle du roll et le SHA-256 de ce fichier, en entier. Chacun peut vérifier que la liste sur le disque est celle dont le rapport est tiré : `shasum -a 256 <fichier>` doit afficher la même valeur.
 
-- Le fichier haché est la dernière génération ASC MHL du roll (`<roll>/ascmhl/NNNN_….mhl`). Avec le style simple caché, c'est `<destination>/.filmcan/hashlists/<roll>.mhl` ; quand le style du film n'a pas de liste, la liste de l'autre style est utilisée.
+- Le fichier haché est la dernière génération ASC MHL du roll (`<roll>/ascmhl/NNNN_….mhl`). Avec le style simple caché, c'est `.filmcan/hashlists/<roll>.mhl` dans le dossier qui contient le roll ; quand le style du film n'a pas de liste, la liste de l'autre style est utilisée.
 - Pas de ligne quand le roll n'a pas de liste, ou quand la dernière génération ASC MHL ne se lit pas (les sommes de contrôle venaient alors d'une génération antérieure, donc le hachage de ce fichier ne prouverait rien).
 - Un rapport créé plus tard ne hache que la dernière génération ASC MHL.
 
@@ -292,7 +292,7 @@ Movie settings › Logs & Reports › **PDF report with thumbnails**. Er funktio
 
 ## Wohin es geht
 
-`<Name der Protokolldatei>_report.pdf`, im selben Ordner wie das Protokoll (bei ausgeschaltetem Protokoll: Ordner und Name, die das Protokoll gehabt hätte). Mit dem Preset Netflix Ingest landet das Protokoll im Ordner `Reports/` des Drehtags, also auch das PDF.
+`<Name der Protokolldatei>_report.pdf`, im selben Ordner wie das Protokoll (bei ausgeschaltetem Protokoll: Ordner und Name, die das Protokoll gehabt hätte). Mit den Netflix-Ingest-Ordnern landet das Protokoll im Ordner `Reports/` des Drehtags, also auch das PDF.
 
 Klicken Sie in History mit der rechten Maustaste auf eine Karte und wählen Sie **Open report**, sobald das PDF existiert. Bei mehreren Zielen enthält das Menü pro Ziel einen Eintrag **Open report**.
 
@@ -302,7 +302,7 @@ Klicken Sie in History mit der rechten Maustaste auf eine Karte und wählen Sie 
 
 Unter jedem Roll in der Zusammenfassung druckt das PDF den Namen der Prüfsummenliste des Rolls und den SHA-256 dieser Datei, vollständig. So kann jeder prüfen, dass die Liste auf dem Laufwerk die ist, aus der der Bericht entstand: `shasum -a 256 <Datei>` muss denselben Wert ausgeben.
 
-- Gehasht wird die neueste ASC-MHL-Generation des Rolls (`<Roll>/ascmhl/NNNN_….mhl`). Beim einfachen versteckten Listenstil ist es `<Ziel>/.filmcan/hashlists/<Roll>.mhl`; hat der Stil des Films keine Liste, wird die Liste des anderen Stils verwendet.
+- Gehasht wird die neueste ASC-MHL-Generation des Rolls (`<Roll>/ascmhl/NNNN_….mhl`). Beim einfachen versteckten Listenstil ist es `.filmcan/hashlists/<Roll>.mhl` in dem Ordner, der den Roll enthält; hat der Stil des Films keine Liste, wird die Liste des anderen Stils verwendet.
 - Keine Zeile, wenn der Roll keine Liste hat oder die neueste ASC-MHL-Generation sich nicht lesen lässt (die Prüfsummen stammten dann aus einer früheren Generation, der Hash dieser Datei würde also nichts belegen).
 - Ein später erstellter Bericht hasht nur die neueste ASC-MHL-Generation.
 
@@ -419,7 +419,7 @@ Movie settings › Logs & Reports › **PDF report with thumbnails**. Funciona c
 
 ## Dónde se guarda
 
-`<nombre del archivo de registro>_report.pdf`, en la misma carpeta que el registro (con el registro desactivado: la carpeta y el nombre que habría tenido). Con el preset Netflix Ingest el registro va a la carpeta `Reports/` del día de rodaje, así que el PDF también.
+`<nombre del archivo de registro>_report.pdf`, en la misma carpeta que el registro (con el registro desactivado: la carpeta y el nombre que habría tenido). Con las carpetas Netflix Ingest el registro va a la carpeta `Reports/` del día de rodaje, así que el PDF también.
 
 Desde History, haga clic derecho en una tarjeta y elija **Open report** cuando el PDF exista. Con varios destinos, el menú tiene una entrada **Open report** por destino.
 
@@ -429,7 +429,7 @@ Desde History, haga clic derecho en una tarjeta y elija **Open report** cuando e
 
 Bajo cada roll del Resumen, el PDF imprime el nombre de la lista de sumas de comprobación del roll y el SHA-256 de ese archivo, completo. Cualquiera puede comprobar que la lista de la unidad es aquella con la que se hizo el informe: `shasum -a 256 <archivo>` debe mostrar el mismo valor.
 
-- El archivo que se procesa es la última generación ASC MHL del roll (`<roll>/ascmhl/NNNN_….mhl`). Con el estilo simple oculto es `<destino>/.filmcan/hashlists/<roll>.mhl`; cuando el estilo de la película no tiene lista, se usa la lista del otro estilo.
+- El archivo que se procesa es la última generación ASC MHL del roll (`<roll>/ascmhl/NNNN_….mhl`). Con el estilo simple oculto es `.filmcan/hashlists/<roll>.mhl` en la carpeta que contiene el roll; cuando el estilo de la película no tiene lista, se usa la lista del otro estilo.
 - Sin línea cuando el roll no tiene lista, o cuando la última generación ASC MHL no se puede leer (las sumas de comprobación venían entonces de una generación anterior, así que el hash de ese archivo no probaría nada).
 - Un informe creado más tarde solo calcula el hash de la última generación ASC MHL.
 

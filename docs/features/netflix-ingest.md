@@ -107,11 +107,11 @@ more destinations (fan-out is one pass) to make extra copies.
 
 - Logs: starting a movie from Netflix Ingest (or using its folders) pre-fills the log location to `Reports/` (changeable in
   **Movie settings › Logs & Reports**).
-- exFAT destinations trigger the existing "DO NOT UNPLUG" banner; Netflix prefers APFS.
+- exFAT destinations show the banner "Keep this drive connected until the backup ends"; Netflix prefers APFS.
 
 ## Related
 
-- [Copy Engines](./copy-engines.md) · [Hash Lists](./hash-lists.md) · [Destination Presets](./destination-presets.md)
+- [Copy Engines](./copy-engines.md) · [Hash Lists](./hash-lists.md) · [Starting a movie from another](./destination-presets.md)
 - `docs/reference/netflix-asc-mhl-requirements.md`, the full requirements memento.
 
 <!-- lang:fr -->
@@ -197,7 +197,7 @@ distribuée.
 
 ## Validation de nommage
 
-Lorsque le préréglage Netflix Ingest est actif, FilmCan précontrôle les noms de votre roll (dossier source)
+Quand un film utilise les dossiers Netflix Ingest, FilmCan précontrôle les noms de votre roll (dossier source)
 par rapport à l'ensemble de caractères interdits de Netflix et à la règle d'unicité. Si un
 nom n'est pas valide ou est dupliqué, une feuille offre :
 
@@ -221,13 +221,13 @@ plus de destinations (le fan-out est une seule transmission) pour faire des copi
 
 ## Notes
 
-- Journaux : la sélection du préréglage pré-remplit l'emplacement du journal à `Reports/` (modifiable dans
+- Journaux : démarrer un film depuis Netflix Ingest (ou utiliser ses dossiers) pré-remplit l'emplacement du journal à `Reports/` (modifiable dans
   **Movie settings › Logs & Reports**).
-- Les destinations exFAT déclenchent la bannière « DO NOT UNPLUG » existante; Netflix préfère APFS.
+- Les destinations exFAT affichent la bannière « Keep this drive connected until the backup ends » ; Netflix préfère APFS.
 
 ## Liens
 
-- [Copy Engines](./copy-engines.md) · [Hash Lists](./hash-lists.md) · [Destination Presets](./destination-presets.md)
+- [Copy Engines](./copy-engines.md) · [Hash Lists](./hash-lists.md) · [Démarrer un film à partir d'un autre](./destination-presets.md)
 - `docs/reference/netflix-asc-mhl-requirements.md`, le mémento complet des exigences.
 
 <!-- lang:de -->
@@ -312,7 +312,7 @@ ausgestrahlt.
 
 ## Benennungsvalidierung
 
-Wenn die Netflix Ingest-Voreinstellung aktiv ist, prüft FilmCan Ihre Roll-Namen (Quellordner)
+Wenn ein Film die Netflix-Ingest-Ordner verwendet, prüft FilmCan Ihre Roll-Namen (Quellordner)
 gegen Netflixs verbotene Zeichensätze und Eindeutigkeitsregel vor. Wenn ein
 Name ungültig oder dupliziert ist, bietet ein Blatt:
 
@@ -336,13 +336,13 @@ mehr Ziele hinzu (Fan-out ist ein Durchgang) für zusätzliche Kopien.
 
 ## Hinweise
 
-- Protokolle: Das Auswählen der Voreinstellung füllt den Protokollspeicherort vorab auf `Reports/` aus (modifizierbar in
+- Protokolle: Ein Film, der aus Netflix Ingest startet (oder dessen Ordner nutzt), füllt den Protokollspeicherort vorab auf `Reports/` aus (modifizierbar in
   **Movie settings › Logs & Reports**).
-- exFAT-Ziele lösen das vorhandene Banner « DO NOT UNPLUG » aus; Netflix bevorzugt APFS.
+- exFAT-Ziele zeigen das Banner „Keep this drive connected until the backup ends“; Netflix bevorzugt APFS.
 
 ## Links
 
-- [Copy Engines](./copy-engines.md) · [Hash Lists](./hash-lists.md) · [Destination Presets](./destination-presets.md)
+- [Copy Engines](./copy-engines.md) · [Hash Lists](./hash-lists.md) · [Einen Film aus einem anderen starten](./destination-presets.md)
 - `docs/reference/netflix-asc-mhl-requirements.md`, das vollständige Anforderungsmemento.
 
 <!-- lang:es -->
@@ -428,7 +428,7 @@ se distribuye.
 
 ## Validación de nombres
 
-Cuando el preset de Netflix Ingest está activo, FilmCan precontrola los nombres de su roll (carpeta de origen)
+Cuando una película usa las carpetas de Netflix Ingest, FilmCan precontrola los nombres de su roll (carpeta de origen)
 contra el conjunto de caracteres prohibidos de Netflix y la regla de unicidad. Si un
 nombre no es válido o duplicado, una hoja ofrece:
 
@@ -452,11 +452,11 @@ más destinos (el fan-out es un solo paso) para realizar copias adicionales.
 
 ## Notas
 
-- Registros: seleccionar el preset completa previamente la ubicación del registro en `Reports/` (modificable en
+- Registros: empezar una película desde Netflix Ingest (o usar sus carpetas) completa previamente la ubicación del registro en `Reports/` (modificable en
   **Movie settings › Logs & Reports**).
-- Los destinos exFAT activan la bandera existente « DO NOT UNPLUG »; Netflix prefiere APFS.
+- Los destinos exFAT muestran el aviso «Keep this drive connected until the backup ends»; Netflix prefiere APFS.
 
 ## Relacionado
 
-- [Copy Engines](./copy-engines.md) · [Hash Lists](./hash-lists.md) · [Destination Presets](./destination-presets.md)
+- [Copy Engines](./copy-engines.md) · [Hash Lists](./hash-lists.md) · [Empezar una película desde otra](./destination-presets.md)
 - `docs/reference/netflix-asc-mhl-requirements.md`, el memento completo de requisitos.

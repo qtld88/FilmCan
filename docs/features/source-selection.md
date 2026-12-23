@@ -34,7 +34,7 @@ Each source card has a two-position **Camera / Sound** switch. Click it to chang
 
 A card FilmCan recognises as a sound recorder card starts on Sound, any other source on Camera. A choice made by hand stays.
 The **Save To** preview updates to show where each source will land. This only changes
-the destination folder; it has no effect unless you use a preset with separate camera
+the destination folder; it has no effect unless the movie has separate camera
 and sound folders (e.g. **Netflix Ingest**).
 
 ---
@@ -87,7 +87,10 @@ See [Roll numbering](./roll-numbering.md) for automatic roll names.
 
 **Default excludes**: `.DS_Store`, `.Trashes`, `.Spotlight-V100`, `.fseventsd`, `.DocumentRevisions-V100`, `.TemporaryItems`
 
-Include runs first, then exclude.
+- **Exclude** always wins.
+- If **Include** is filled in, **Copy-only** is ignored: use one or the other.
+- A pattern looks at file names, or at the path inside the card when it contains a `/`. It never looks at the card's own name.
+- If the patterns leave out every file of a card, FilmCan stops and says so. Nothing is copied.
 
 ---
 
@@ -142,7 +145,7 @@ Chaque carte source a un interrupteur **Camera / Sound** à deux positions. Cliq
 
 Une carte reconnue comme carte d'enregistreur son démarre sur Sound, toute autre source sur Camera. Un choix fait à la main reste.
 L'aperçu **Save To** se met à jour pour montrer où chaque source atterrira. Cela ne change que
-le dossier de destination; cela n'a aucun effet à moins que vous n'utilisiez un préset avec des dossiers
+le dossier de destination; cela n'a aucun effet si le film n'a pas de dossiers
 caméra et son séparés (par exemple **Netflix Ingest**).
 
 ---
@@ -190,7 +193,10 @@ Voir [Numérotation des rolls](./roll-numbering.md) pour les noms de roll automa
 
 **Exclusions par défaut**: `.DS_Store`, `.Trashes`, `.Spotlight-V100`, `.fseventsd`, `.DocumentRevisions-V100`, `.TemporaryItems`
 
-L'inclusion s'exécute en premier, puis l'exclusion.
+- **Exclude** l'emporte toujours.
+- Si **Include** est rempli, **Copy-only** est ignoré : utilisez l'un ou l'autre.
+- Un motif regarde le nom des fichiers, ou le chemin à l'intérieur de la carte s'il contient un `/`. Il ne regarde jamais le nom de la carte.
+- Si les motifs écartent tous les fichiers d'une carte, FilmCan s'arrête et le dit. Rien n'est copié.
 
 ---
 
@@ -245,8 +251,8 @@ Jede Quellkarte hat einen Umschalter **Camera / Sound** mit zwei Stellungen. Kli
 
 Eine als Tonrekorder-Karte erkannte Karte beginnt auf Sound, jede andere Quelle auf Camera. Eine von Hand getroffene Wahl bleibt.
 Die **Save To**-Vorschau aktualisiert sich, um zu zeigen, wo jede Quelle landen wird. Dies ändert nur
-den Zielordner; es hat keine Auswirkung, es sei denn, Sie verwenden eine Voreinstellung mit separaten Kamera-
-und Sound-Ordnern (z. B. **Netflix Ingest**).
+den Zielordner; es hat nur eine Auswirkung, wenn der Film getrennte Kamera-
+und Sound-Ordner hat (z. B. **Netflix Ingest**).
 
 ---
 
@@ -293,7 +299,10 @@ Siehe [Roll-Nummerierung](./roll-numbering.md) für automatische Roll-Namen.
 
 **Standardausschlüsse**: `.DS_Store`, `.Trashes`, `.Spotlight-V100`, `.fseventsd`, `.DocumentRevisions-V100`, `.TemporaryItems`
 
-Einschließen wird zuerst ausgeführt, dann Ausschließen.
+- **Exclude** hat immer Vorrang.
+- Ist **Include** ausgefüllt, wird **Copy-only** ignoriert: Verwenden Sie nur eines von beiden.
+- Ein Muster prüft den Dateinamen oder, wenn es ein `/` enthält, den Pfad innerhalb der Karte. Den Namen der Karte prüft es nie.
+- Schließen die Muster alle Dateien einer Karte aus, stoppt FilmCan und sagt es. Nichts wird kopiert.
 
 ---
 
@@ -348,8 +357,8 @@ Cada tarjeta de origen tiene un interruptor **Camera / Sound** de dos posiciones
 
 Una tarjeta reconocida como tarjeta de grabadora de sonido empieza en Sound, cualquier otro origen en Camera. Una elección hecha a mano se mantiene.
 La vista previa **Save To** se actualiza para mostrar dónde aterrizará cada origen. Esto solo cambia
-la carpeta de destino; no tiene efecto a menos que use un ajuste predefinido con cámaras separadas
-y carpetas de sonido (por ejemplo, **Netflix Ingest**).
+la carpeta de destino; no tiene efecto si la película no tiene carpetas separadas de cámara
+y de sonido (por ejemplo, **Netflix Ingest**).
 
 ---
 
@@ -396,7 +405,10 @@ Consulte [Numeración de rolls](./roll-numbering.md) para los nombres de roll au
 
 **Exclusiones predeterminadas**: `.DS_Store`, `.Trashes`, `.Spotlight-V100`, `.fseventsd`, `.DocumentRevisions-V100`, `.TemporaryItems`
 
-Incluir se ejecuta primero, luego Excluir.
+- **Exclude** siempre manda.
+- Si **Include** está relleno, **Copy-only** se ignora: use uno u otro.
+- Un patrón mira el nombre de los archivos, o la ruta dentro de la tarjeta si contiene una `/`. Nunca mira el nombre de la tarjeta.
+- Si los patrones dejan fuera todos los archivos de una tarjeta, FilmCan se detiene y lo dice. No se copia nada.
 
 ---
 

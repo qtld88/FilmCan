@@ -28,7 +28,7 @@ drive with one click.
 5. **Verify** (see modes below), overlapping the copy of the next file.
 6. **One checksum list per roll**, covering every file in it: a sealed ASC MHL
    generation in `<roll>/ascmhl/` (the default), or one hidden
-   `<dest>/.filmcan/hashlists/<roll>.mhl` with **Checksum list format** set to Simple.
+   `.filmcan/hashlists/<roll>.mhl` in the folder that holds the roll, with **Checksum list format** set to Simple.
 
 ### Verify pipeline
 
@@ -54,9 +54,11 @@ Pick in **Movie settings → Copy & Verify → Verification**.
 
 Re-running a backup (including after **Stop**) does **not** recopy files that are
 already done. Each destination is looked at on its own: a file is skipped there when
-it is in that destination's checksum list **and** still present on disk. A file missing
-from one destination is copied to that one only; the progress row reads *"Resuming: N already backed up, copying the
-rest."*
+it is in that destination's checksum list, still on the drive **and** still the right size. A file missing
+from one destination is copied to that one only; the progress row says how many *"files already here"*.
+
+A clip whose date changed on the card is read again before it is skipped. Same content: skipped.
+Different content: FilmCan follows **If a file already exists**.
 
 - If the whole backup is already present, no history card is added. An **Already
   backed up** popup appears instead, with a **Verify data** button (the same
@@ -80,8 +82,8 @@ source root. Hidden macOS junk (`.Spotlight-V100`, `.fseventsd`, `.DS_Store`,
 
 ## Failed drives, one-click repair
 
-When a drive fails mid-copy or fails verify, a **Retry** button appears on its
-row, opening the repair sheet:
+When a drive fails mid-copy or fails verify and at least one other drive succeeded, a **Retry** button
+appears on its row and opens the repair sheet:
 
 - **Source**, re-runs the engine for that single drive, pulling from the
   original source(s) if still mounted.
@@ -89,8 +91,8 @@ row, opening the repair sheet:
   them to the failed drive, and hash-verifies each. The source card no longer
   needs to be mounted. Cinema-set workflow: keep going, fix the drive at lunch.
 
-**Sibling: ‹drive›** enables only when at least one other destination from the same
-job succeeded.
+If every drive failed there is no **Retry**, even with the card connected: press
+**Run Now** again. Only what is missing is copied.
 
 ---
 
@@ -126,7 +128,8 @@ After the copy, **Fast** re-reads samples of the card: 1 MiB windows spread thro
 
 - If a sample differs, or the file needed a retry or was slow, the whole source file is read again and re-hashed. A file that reads differently twice means the card is the problem, and that file fails.
 - If the card cannot be read a second time (read error or disconnect) and no sample differed, the re-read of the destinations decides, as before. A copy that matches is kept, but the file is listed as **not re-read from the card** and a warning names it. The card is sealed only once a later run, with the card connected, reads that file again and it matches; if it then reads differently, that is a red alert.
-- With **Verification Off** there is no spot check. **Paranoid** is unchanged: it re-reads the whole source.
+- With **Verification Off** there is no spot check.
+- **Paranoid** re-reads the whole card. If the card dies or is pulled out during that second read, the copies already made are kept but **not verified**, and they are left out of the checksum list. A warning names them: connect the card and run again to check them.
 
 ---
 
@@ -175,7 +178,7 @@ en un clic.
 5. **Vérification** (voir les modes ci-dessous), se chevauchant avec la copie du fichier suivant.
 6. **Une checksum list par roll**, qui couvre tous ses fichiers : une génération ASC MHL
    scellée dans `<roll>/ascmhl/` (par défaut), ou un fichier caché
-   `<dest>/.filmcan/hashlists/<roll>.mhl` quand **Checksum list format** est sur Simple.
+   `.filmcan/hashlists/<roll>.mhl` dans le dossier qui contient le roll, quand **Checksum list format** est sur Simple.
 
 ### Pipeline de vérification
 
@@ -201,9 +204,11 @@ Choisissez dans **Movie settings → Copy & Verify → Verification**.
 
 Réexécuter une sauvegarde (y compris après **Stop**) ne recopie **pas** les fichiers qui sont
 déjà terminés. Chaque destination est regardée séparément : un fichier y est sauté quand il est dans
-la checksum list de cette destination **et** toujours présent sur le disque. Un fichier qui manque
-sur une destination n'est copié que sur celle-là ; la ligne de progression indique *« Reprise : N déjà sauvegardés, copie du
-reste. »*
+la checksum list de cette destination, toujours sur le disque **et** toujours de la bonne taille. Un fichier qui manque
+sur une destination n'est copié que sur celle-là ; la ligne de progression indique combien de *« files already here »*.
+
+Un clip dont la date a changé sur la carte est relu avant d'être sauté. Même contenu : sauté.
+Autre contenu : FilmCan applique **If a file already exists**.
 
 - Si la sauvegarde complète est déjà présente, aucune carte d'historique n'est ajoutée. Un popup
   **Déjà sauvegardé** apparaît à la place, avec un bouton **Verify data** (le même
@@ -227,8 +232,8 @@ racine source. Les fichiers cachés macOS (`.Spotlight-V100`, `.fseventsd`, `.DS
 
 ## Disques défaillants, réparation en un clic
 
-Quand un disque tombe en panne à mi-copie ou échoue la vérification, un bouton **Retry** apparaît sur sa
-ligne, ouvrant la feuille de réparation :
+Quand un disque tombe en panne à mi-copie ou échoue à la vérification et qu'au moins un autre disque a réussi,
+un bouton **Retry** apparaît sur sa ligne et ouvre la feuille de réparation :
 
 - **Source**, réexécute le moteur pour ce seul disque, en tirant de la
   source(s) d'origine si toujours montée(s).
@@ -236,8 +241,8 @@ ligne, ouvrant la feuille de réparation :
   vers le disque défaillant et vérifie chaque fichier. La carte source n'a plus
   besoin d'être montée. Flux de travail d'ensemble de cinéma : continuer, réparer le disque à midi.
 
-**Sibling: ‹drive›** s'active uniquement lorsqu'au moins un autre destination du même
-travail a réussi.
+Si tous les disques ont échoué, il n'y a pas de **Retry**, même carte branchée : cliquez de nouveau sur
+**Run Now**. Seul ce qui manque est copié.
 
 ---
 
@@ -272,7 +277,8 @@ Après la copie, **Fast** relit des échantillons de la carte : des fenêtres de
 
 - Si un échantillon diffère, ou si le fichier a demandé un nouvel essai ou était lent, le fichier source entier est relu et re-haché. Un fichier qui se lit différemment deux fois signifie que la carte est en cause, et ce fichier échoue.
 - Si la carte ne peut pas être lue une seconde fois (erreur de lecture ou déconnexion) et qu'aucun échantillon ne différait, la relecture des destinations tranche, comme avant. Une copie conforme est gardée, mais le fichier est listé comme **non relu depuis la carte** et un avertissement le nomme. La carte n'est scellée qu'une fois qu'une sauvegarde suivante, carte branchée, relit ce fichier et qu'il correspond ; s'il se lit alors différemment, c'est une alerte rouge.
-- Avec **Verification Off**, il n'y a pas de contrôle par échantillons. **Paranoid** ne change pas : il relit toute la source.
+- Avec **Verification Off**, il n'y a pas de contrôle par échantillons.
+- **Paranoid** relit toute la carte. Si la carte lâche ou est retirée pendant cette deuxième lecture, les copies déjà faites sont gardées mais **non vérifiées**, et hors de la liste de sommes de contrôle. Un avertissement les nomme : rebranchez la carte et relancez pour les contrôler.
 
 ---
 
@@ -321,7 +327,7 @@ mit einem Klick wiederherstellen.
 5. **Verifizieren** (siehe Modi unten), während die nächste Datei kopiert wird.
 6. **Eine Prüfsummenliste pro Roll** mit allen seinen Dateien: eine versiegelte ASC-MHL-Generation
    in `<roll>/ascmhl/` (Standard) oder eine verborgene Datei
-   `<dest>/.filmcan/hashlists/<roll>.mhl`, wenn **Checksum list format** auf Simple steht.
+   `.filmcan/hashlists/<roll>.mhl` in dem Ordner, der den Roll enthält, wenn **Checksum list format** auf Simple steht.
 
 ### Verifizierungs-Pipeline
 
@@ -347,9 +353,11 @@ Wählen Sie in **Movie settings → Copy & Verify → Verification**.
 
 Eine Sicherung erneut auszuführen (einschließlich nach **Stop**) kopiert **keine** Dateien, die
 bereits abgeschlossen sind. Jedes Ziel wird einzeln geprüft: Eine Datei wird dort übersprungen, wenn sie in der
-Prüfsummenliste dieses Ziels steht **und** noch auf der Festplatte vorhanden ist. Eine Datei, die auf einem
-Ziel fehlt, wird nur dorthin kopiert; die Fortschrittszeile zeigt *« Fortsetzen: N bereits gesichert, Kopieren der
-Rest. »*
+Prüfsummenliste dieses Ziels steht, noch auf dem Laufwerk liegt **und** noch die richtige Größe hat. Eine Datei, die auf einem
+Ziel fehlt, wird nur dorthin kopiert; die Fortschrittszeile zeigt, wie viele *„files already here“* sind.
+
+Ein Clip, dessen Datum sich auf der Karte geändert hat, wird vor dem Überspringen erneut gelesen. Gleicher Inhalt: übersprungen.
+Anderer Inhalt: FilmCan folgt **If a file already exists**.
 
 - Wenn die gesamte Sicherung bereits vorhanden ist, wird keine Verlaufskarte hinzugefügt. Ein **Bereits
   gesichert** Popup erscheint stattdessen mit einem **Verify data**-Button (die gleiche
@@ -373,8 +381,8 @@ Quellwurzel. Versteckte macOS-Dateien (`.Spotlight-V100`, `.fseventsd`, `.DS_Sto
 
 ## Fehlerhafte Laufwerke, Reparatur mit einem Klick
 
-Wenn ein Laufwerk während der Kopie ausfällt oder die Verifizierung fehlschlägt, wird ein **Retry**-Button auf seiner
-Zeile angezeigt, das Reparaturblatt wird geöffnet:
+Wenn ein Laufwerk während der Kopie ausfällt oder die Verifizierung fehlschlägt und mindestens ein anderes Laufwerk
+erfolgreich war, erscheint in seiner Zeile ein **Retry**-Button, der das Reparaturblatt öffnet:
 
 - **Source**, führt das Engine für dieses einzelne Laufwerk erneut aus und zieht von der
   ursprünglichen Quelle(n), falls noch bereitgestellt.
@@ -382,8 +390,8 @@ Zeile angezeigt, das Reparaturblatt wird geöffnet:
   auf das fehlerhafte Laufwerk und verifiziert jede. Die Quellkarte muss nicht mehr
   bereitgestellt werden. Kino-Set-Workflow: Weitermachen, Laufwerk zur Mittagszeit reparieren.
 
-**Sibling: ‹drive›** wird nur aktiviert, wenn mindestens ein anderes Ziel aus demselben
-Auftrag erfolgreich war.
+Sind alle Laufwerke fehlgeschlagen, gibt es kein **Retry**, auch nicht mit angeschlossener Karte: Klicken Sie erneut auf
+**Run Now**. Es wird nur kopiert, was fehlt.
 
 ---
 
@@ -419,7 +427,8 @@ Nach dem Kopieren liest **Fast** Stichproben der Karte erneut: 1-MiB-Fenster, ve
 
 - Weicht eine Stichprobe ab, oder brauchte die Datei einen neuen Versuch oder war langsam, wird die ganze Quelldatei erneut gelesen und neu gehasht. Eine Datei, die zweimal unterschiedlich gelesen wird, bedeutet, dass die Karte das Problem ist, und diese Datei schlägt fehl.
 - Lässt sich die Karte kein zweites Mal lesen (Lesefehler oder Trennung) und wich keine Stichprobe ab, entscheidet das erneute Lesen der Ziele, wie bisher. Eine übereinstimmende Kopie bleibt erhalten, die Datei wird aber als **nicht erneut von der Karte gelesen** aufgeführt und in einer Warnung genannt. Die Karte wird erst versiegelt, wenn ein späterer Lauf mit angeschlossener Karte diese Datei erneut liest und sie übereinstimmt; liest sie sich dann anders, ist das ein roter Alarm.
-- Bei **Verification Off** gibt es keine Stichprobenprüfung. **Paranoid** ist unverändert: Es liest die ganze Quelle erneut.
+- Bei **Verification Off** gibt es keine Stichprobenprüfung.
+- **Paranoid** liest die ganze Karte erneut. Fällt die Karte bei diesem zweiten Lesen aus oder wird sie abgezogen, bleiben die fertigen Kopien erhalten, sind aber **nicht verifiziert** und stehen nicht in der Prüfsummenliste. Eine Warnung nennt sie: Schließen Sie die Karte an und starten Sie erneut, um sie zu prüfen.
 
 ---
 
@@ -468,7 +477,7 @@ con un clic.
 5. **Verificación** (ver modos a continuación), superpuesto con la copia del siguiente archivo.
 6. **Una lista de checksums por roll**, con todos sus archivos: una generación ASC MHL sellada
    en `<roll>/ascmhl/` (por defecto), o un archivo oculto
-   `<dest>/.filmcan/hashlists/<roll>.mhl` si **Checksum list format** está en Simple.
+   `.filmcan/hashlists/<roll>.mhl` en la carpeta que contiene el roll, si **Checksum list format** está en Simple.
 
 ### Canalización de verificación
 
@@ -494,9 +503,11 @@ Elija en **Movie settings → Copy & Verify → Verification**.
 
 Volver a ejecutar una copia de seguridad (incluso después de **Stop**) **no** vuelve a copiar los archivos que
 ya están hechos. Cada destino se mira por separado: un archivo se omite en él cuando está en la lista de
-checksums de ese destino **y** sigue presente en el disco. Un archivo que falta en un destino se copia solo en ese;
-la fila de progreso dice *« Reanudación: N ya respaldados, copiando el
-resto. »*
+checksums de ese destino, sigue en el disco **y** conserva el tamaño correcto. Un archivo que falta en un destino se copia solo en ese;
+la fila de progreso dice cuántos *«files already here»* hay.
+
+Un clip cuya fecha ha cambiado en la tarjeta se relee antes de omitirlo. Mismo contenido: se omite.
+Otro contenido: FilmCan aplica **If a file already exists**.
 
 - Si la copia de seguridad completa ya está presente, no se añade ninguna tarjeta de historial. Un **Ya
   respaldado** popup aparece en su lugar, con un botón **Verify data** (la misma
@@ -520,8 +531,8 @@ origen raíz. Los archivos ocultos de macOS (`.Spotlight-V100`, `.fseventsd`, `.
 
 ## Discos defectuosos, reparación con un clic
 
-Cuando un disco falla a mitad de la copia o falla en la verificación, un botón **Retry** aparece en su
-fila, abriendo la hoja de reparación:
+Cuando un disco falla a mitad de la copia o en la verificación y al menos otro disco ha terminado bien,
+aparece en su fila un botón **Retry** que abre la hoja de reparación:
 
 - **Source**, re-ejecuta el motor para ese único disco, extrayendo de la
   fuente(s) original(es) si aún está montada(s).
@@ -529,8 +540,8 @@ fila, abriendo la hoja de reparación:
   al disco fallido y verifica hash a cada uno. Ya no es necesario montar la tarjeta de origen.
   Flujo de trabajo de conjunto de cine: continuar, reparar el disco al mediodía.
 
-**Sibling: ‹drive›** se habilita solo cuando al menos otro destino del mismo
-trabajo tuvo éxito.
+Si han fallado todos los discos no hay **Retry**, ni siquiera con la tarjeta conectada: pulse
+**Run Now** de nuevo. Solo se copia lo que falta.
 
 ---
 
@@ -566,7 +577,8 @@ Después de la copia, **Fast** vuelve a leer muestras de la tarjeta: ventanas de
 
 - Si una muestra difiere, o el archivo necesitó un reintento o fue lento, se vuelve a leer y a calcular el hash de todo el archivo de origen. Un archivo que se lee distinto dos veces significa que el problema es la tarjeta, y ese archivo falla.
 - Si la tarjeta no se puede leer una segunda vez (error de lectura o desconexión) y ninguna muestra difería, decide la relectura de los destinos, como antes. Una copia que coincide se conserva, pero el archivo se lista como **no releído desde la tarjeta** y un aviso lo nombra. La tarjeta solo se sella cuando una copia posterior, con la tarjeta conectada, vuelve a leer ese archivo y coincide; si entonces se lee distinto, es una alerta roja.
-- Con **Verification Off** no hay comprobación por muestras. **Paranoid** no cambia: relee todo el origen.
+- Con **Verification Off** no hay comprobación por muestras.
+- **Paranoid** relee toda la tarjeta. Si la tarjeta falla o se extrae durante esa segunda lectura, las copias ya hechas se conservan pero **sin verificar**, y fuera de la lista de checksums. Un aviso las nombra: conecte la tarjeta y vuelva a ejecutar para comprobarlas.
 
 ---
 

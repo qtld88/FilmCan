@@ -24,7 +24,9 @@ struct FlowLinkView: View {
     private let horizontalInset: CGFloat = 4
     private let verticalPadding: CGFloat = 12
     private let barWidth: CGFloat = 8
-    private let barHeight: CGFloat = 86
+    private static let maxBarHeight: CGFloat = 86
+    private static let minBarHeight: CGFloat = 12
+    static let minBarSpacing: CGFloat = 6
     private let barGap: CGFloat = 6
 
     /// Pointer over the bars or ribbons, in the view's space: shows the colour key at once.
@@ -238,7 +240,8 @@ struct FlowLinkView: View {
         return CGFloat(fractions.min() ?? 0)
     }
 
-    private func diskBarInfoForSource(node: FlowNode, centerY: CGFloat, x: CGFloat, height: CGFloat) -> DiskBarInfo? {
+    private func diskBarInfoForSource(node: FlowNode, centerY: CGFloat, x: CGFloat, height: CGFloat,
+                                         barHeight: CGFloat) -> DiskBarInfo? {
         guard let total = node.totalBytes, total > 0 else { return nil }
         let available = node.availableBytes ?? 0
         let usedBytes = max(total - available, 0)
@@ -261,6 +264,7 @@ struct FlowLinkView: View {
             centerY: centerY,
             x: x,
             height: height,
+            barHeight: barHeight,
             usedRatio: usedRatio,
             heldRatio: heldRatio,
             backupRatio: backupRatio,
@@ -274,7 +278,8 @@ struct FlowLinkView: View {
         return info
     }
 
-    private func diskBarInfoForDestination(node: FlowNode, centerY: CGFloat, x: CGFloat, height: CGFloat) -> DiskBarInfo? {
+    private func diskBarInfoForDestination(node: FlowNode, centerY: CGFloat, x: CGFloat, height: CGFloat,
+                                         barHeight: CGFloat) -> DiskBarInfo? {
         guard let total = node.totalBytes, total > 0 else { return nil }
         let available = node.availableBytes ?? 0
         let usedBytes = max(total - available, 0)
@@ -310,6 +315,7 @@ struct FlowLinkView: View {
             centerY: centerY,
             x: x,
             height: height,
+            barHeight: barHeight,
             usedRatio: usedRatio,
             heldRatio: heldRatio,
             backupRatio: backupRatio,
@@ -327,6 +333,7 @@ struct FlowLinkView: View {
         centerY: CGFloat,
         x: CGFloat,
         height: CGFloat,
+        barHeight: CGFloat,
         usedRatio: CGFloat,
         heldRatio: CGFloat,
         backupRatio: CGFloat,
@@ -335,7 +342,7 @@ struct FlowLinkView: View {
         backupOfUsedPercent: Int?,
         driveName: String
     ) -> DiskBarInfo {
-        let rect = barRect(centerY: centerY, height: barHeight, width: barWidth, containerHeight: height, x: x)
+        let rect = Self.barRect(centerY: centerY, height: barHeight, width: barWidth, containerHeight: height, x: x)
         let totalHeight = rect.height
         var usedHeight = totalHeight * usedRatio
         let heldHeight = totalHeight * heldRatio
@@ -378,7 +385,20 @@ struct FlowLinkView: View {
         )
     }
 
-    private func barRect(centerY: CGFloat, height: CGFloat, width: CGFloat, containerHeight: CGFloat, x: CGFloat) -> CGRect {
+    /// Height shared by the bars of one side: shorter than the maximum when two cards are
+    /// too close, so a bar never covers the end of its neighbour, where the ribbons start.
+    static func barHeight(centers: [CGFloat], containerHeight: CGFloat) -> CGFloat {
+        let sorted = centers.sorted()
+        var height = maxBarHeight
+        while height > minBarHeight {
+            let bars = sorted.map { barRect(centerY: $0, height: height, width: 0, containerHeight: containerHeight, x: 0) }
+            if zip(bars, bars.dropFirst()).allSatisfy({ $1.minY - $0.maxY >= minBarSpacing }) { return height }
+            height -= 1
+        }
+        return minBarHeight
+    }
+
+    static func barRect(centerY: CGFloat, height: CGFloat, width: CGFloat, containerHeight: CGFloat, x: CGFloat) -> CGRect {
         let h = min(height, containerHeight)
         var top = centerY - h / 2
         if top < 0 { top = 0 }
@@ -448,9 +468,13 @@ struct FlowLinkView: View {
 
         var sourceBars: [String: DiskBarInfo] = [:]
         var sourceBarList: [(String, DiskBarInfo)] = []
-        for (index, source) in sources.enumerated() {
-            let center = sourceCenters[source.id] ?? sourcePositions[safe: index] ?? size.height / 2
-            if let info = diskBarInfoForSource(node: source, centerY: center, x: leftBarX, height: size.height) {
+        let sourceBarCenters = sources.enumerated().map { index, source in
+            sourceCenters[source.id] ?? sourcePositions[safe: index] ?? size.height / 2
+        }
+        let sourceBarHeight = Self.barHeight(centers: sourceBarCenters, containerHeight: size.height)
+        for (source, center) in zip(sources, sourceBarCenters) {
+            if let info = diskBarInfoForSource(node: source, centerY: center, x: leftBarX, height: size.height,
+                                                   barHeight: sourceBarHeight) {
                 sourceBars[source.id] = info
                 sourceBarList.append((source.id, info))
             }
@@ -458,9 +482,13 @@ struct FlowLinkView: View {
 
         var destinationBars: [String: DiskBarInfo] = [:]
         var destinationBarList: [(String, DiskBarInfo)] = []
-        for (index, destination) in destinations.enumerated() {
-            let center = destinationCenters[destination.id] ?? destinationPositions[safe: index] ?? size.height / 2
-            if let info = diskBarInfoForDestination(node: destination, centerY: center, x: rightBarX, height: size.height) {
+        let destinationBarCenters = destinations.enumerated().map { index, destination in
+            destinationCenters[destination.id] ?? destinationPositions[safe: index] ?? size.height / 2
+        }
+        let destinationBarHeight = Self.barHeight(centers: destinationBarCenters, containerHeight: size.height)
+        for (destination, center) in zip(destinations, destinationBarCenters) {
+            if let info = diskBarInfoForDestination(node: destination, centerY: center, x: rightBarX, height: size.height,
+                                                   barHeight: destinationBarHeight) {
                 destinationBars[destination.id] = info
                 destinationBarList.append((destination.id, info))
             }
@@ -511,10 +539,10 @@ struct FlowLinkView: View {
     }
 
     private func drawFlow(context: GraphicsContext, size: CGSize, layout: FlowLayout) {
-        for info in layout.sourceBars.values {
+        for (_, info) in layout.sourceBarList {
             drawDiskBar(info: info, context: context)
         }
-        for info in layout.destinationBars.values {
+        for (_, info) in layout.destinationBarList {
             drawDiskBar(info: info, context: context)
         }
 

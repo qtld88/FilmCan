@@ -23,7 +23,7 @@ Get alerts when backups finish or fail.
 
 No account and nothing to type.
 
-1. FilmCan **Settings** › **Push** › turn on **Send notifications to my phone**. A QR code appears.
+1. FilmCan **Settings** › **Notifications** › turn on **Send notifications to my phone**. A QR code appears.
 2. Scan it with your phone's camera. The page that opens has two steps: install the free ntfy app, then subscribe to your channel.
 3. Back in FilmCan, click **Send a Test**.
 
@@ -94,6 +94,7 @@ In the webhook, `fields.cardHealth` holds the sentence above, empty when the car
 ## What You'll Get
 
 - Backup complete / failed (per destination)
+- **FilmCan is waiting for your answer**: the copy is on hold on a question. It goes on once you answer on the Mac.
 
 ---
 
@@ -152,7 +153,7 @@ Recevez des alertes lorsque les backups se terminent ou échouent.
 
 Sans compte et sans rien taper.
 
-1. FilmCan **Settings** › **Push** › activez **Send notifications to my phone**. Un QR code apparaît.
+1. FilmCan **Settings** › **Notifications** › activez **Send notifications to my phone**. Un QR code apparaît.
 2. Scannez-le avec l'appareil photo de votre téléphone. La page qui s'ouvre a deux étapes : installer l'application gratuite ntfy, puis vous abonner à votre canal.
 3. De retour dans FilmCan, cliquez sur **Send a Test**.
 
@@ -167,7 +168,7 @@ Sans compte et sans rien taper.
 
 Ouvrez **Own ntfy server** dans Settings › Notifications et activez **Use my own ntfy server or topic**. Si vous aviez rempli un Topic URL dans une version précédente, c'est déjà activé et rien n'a changé pour vous.
 
-![Réglages › Push](../../website/assets/docs/settings-push.jpg)
+![Settings › Notifications](../../website/assets/docs/settings-push.jpg)
 
 1. Créez un compte gratuit sur https://ntfy.sh (ou utilisez un ntfy auto-hébergé) et installez l'application sur votre téléphone.
 2. Créez un sujet : par ex. `ntfy.sh/mymovie_backup`
@@ -223,6 +224,7 @@ Dans le webhook, `fields.cardHealth` contient la phrase ci-dessus, vide quand la
 ## Ce que vous obtiendrez
 
 - Backup terminé/échoué (par destination)
+- **FilmCan is waiting for your answer** : la copie est en pause sur une question. Elle reprend quand vous répondez sur le Mac.
 
 ---
 
@@ -283,7 +285,7 @@ Erhalten Sie Benachrichtigungen, wenn Backups abgeschlossen sind oder fehlschlag
 
 Ohne Konto und ohne etwas einzutippen.
 
-1. FilmCan **Settings** › **Push** › schalten Sie **Send notifications to my phone** ein. Ein QR-Code erscheint.
+1. FilmCan **Settings** › **Notifications** › schalten Sie **Send notifications to my phone** ein. Ein QR-Code erscheint.
 2. Scannen Sie ihn mit der Kamera Ihres Telefons. Die Seite, die sich öffnet, hat zwei Schritte: die kostenlose ntfy-App installieren, dann Ihren Kanal abonnieren.
 3. Klicken Sie in FilmCan auf **Send a Test**.
 
@@ -298,7 +300,7 @@ Ohne Konto und ohne etwas einzutippen.
 
 Öffnen Sie **Own ntfy server** in Settings › Notifications und schalten Sie **Use my own ntfy server or topic** ein. Wenn Sie in einer früheren Version eine Topic URL eingetragen hatten, ist das bereits an und für Sie hat sich nichts geändert.
 
-![Einstellungen › Push](../../website/assets/docs/settings-push.jpg)
+![Settings › Notifications](../../website/assets/docs/settings-push.jpg)
 
 1. Erstellen Sie ein kostenloses Konto unter https://ntfy.sh (oder verwenden Sie eine selbst gehostete ntfy) und installieren Sie die App auf Ihrem Telefon.
 2. Erstellen Sie ein Thema: z. B. `ntfy.sh/mymovie_backup`
@@ -354,6 +356,7 @@ Im Webhook enthält `fields.cardHealth` den obigen Satz, leer wenn die Karte gut
 ## Was Sie erhalten
 
 - Backup abgeschlossen/fehlgeschlagen (pro Ziel)
+- **FilmCan is waiting for your answer**: Die Kopie wartet auf eine Antwort. Sie geht weiter, sobald Sie am Mac antworten.
 
 ---
 
@@ -414,7 +417,7 @@ Reciba alertas cuando los backups se completen o fallen.
 
 Sin cuenta y sin escribir nada.
 
-1. FilmCan **Settings** › **Push** › active **Send notifications to my phone**. Aparece un código QR.
+1. FilmCan **Settings** › **Notifications** › active **Send notifications to my phone**. Aparece un código QR.
 2. Escanéelo con la cámara de su teléfono. La página que se abre tiene dos pasos: instalar la aplicación gratuita ntfy y suscribirse a su canal.
 3. De vuelta en FilmCan, haga clic en **Send a Test**.
 
@@ -429,7 +432,7 @@ Sin cuenta y sin escribir nada.
 
 Abra **Own ntfy server** en Settings › Notifications y active **Use my own ntfy server or topic**. Si había rellenado un Topic URL en una versión anterior, ya está activado y nada ha cambiado para usted.
 
-![Ajustes › Push](../../website/assets/docs/settings-push.jpg)
+![Settings › Notifications](../../website/assets/docs/settings-push.jpg)
 
 1. Cree una cuenta gratuita en https://ntfy.sh (o use un ntfy autoalojado) e instale la aplicación en su teléfono.
 2. Cree un tema: por ejemplo, `ntfy.sh/mymovie_backup`
@@ -485,6 +488,7 @@ En el webhook, `fields.cardHealth` contiene la frase anterior, vacía cuando la 
 ## Lo que obtendrá
 
 - Backup completado/fallido (por destino)
+- **FilmCan is waiting for your answer**: la copia está en espera de una respuesta. Continúa cuando responda en el Mac.
 
 ---
 

@@ -35,7 +35,7 @@ drive chip means the drive is connected. A roll whose clip list was not recorded
 
 ## Search
 
-![Catalog in the right pane, searching for a clip](../../website/assets/docs/catalog-pane.jpg)
+![Catalog in the right pane: the rolls of the movie and the drives that hold them](../../website/assets/docs/catalog-pane.jpg)
 
 Type a clip name (for example `C0042`) in the search field. Matching is case-insensitive on the
 file name. Each hit shows project, day, roll and the drives holding it, even if a drive is unplugged.
@@ -94,7 +94,7 @@ pastille de disque signifie que le disque est connecté. Un roll dont la liste d
 
 ## Recherche
 
-![Le catalog dans le volet droit, pendant la recherche d'un clip](../../website/assets/docs/catalog-pane.jpg)
+![Le catalog dans le volet droit : les rolls du film et les disques qui les contiennent](../../website/assets/docs/catalog-pane.jpg)
 
 Saisissez un nom de clip (par exemple `C0042`) dans le champ de recherche. La correspondance ne tient pas compte de la casse et porte sur le
 nom du fichier. Chaque résultat affiche le projet, le jour, le roll et les disques qui le contiennent, même si un disque est débranché.
@@ -153,7 +153,7 @@ Laufwerks-Chip bedeutet, dass das Laufwerk verbunden ist. Ein Roll, dessen Clipl
 
 ## Suche
 
-![Der Catalog im rechten Bereich bei der Suche nach einem Clip](../../website/assets/docs/catalog-pane.jpg)
+![Der Catalog im rechten Bereich: die Rolls des Films und die Laufwerke, auf denen sie liegen](../../website/assets/docs/catalog-pane.jpg)
 
 Geben Sie einen Clipnamen (zum Beispiel `C0042`) in das Suchfeld ein. Der Abgleich ist beim
 Dateinamen unabhängig von Groß- und Kleinschreibung. Jeder Treffer zeigt Projekt, Tag, Roll und die Laufwerke, die ihn enthalten, auch wenn ein Laufwerk abgesteckt ist.
@@ -212,7 +212,7 @@ chip de unidad indica que la unidad está conectada. Un roll cuya lista de clips
 
 ## Búsqueda
 
-![El catalog en el panel derecho, buscando un clip](../../website/assets/docs/catalog-pane.jpg)
+![El catalog en el panel derecho: los rolls de la película y los discos que los contienen](../../website/assets/docs/catalog-pane.jpg)
 
 Escriba el nombre de un clip (por ejemplo `C0042`) en el campo de búsqueda. La coincidencia no distingue mayúsculas de minúsculas y se aplica al
 nombre del archivo. Cada resultado muestra proyecto, día, roll y las unidades que lo contienen, aunque una unidad esté desconectada.

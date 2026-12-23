@@ -8,7 +8,7 @@ Real-time transfer status.
 ## Before Transfer
 
 - Source size and file count
-- Destination capacity bar, left to right: used (grey), to copy (green), free (black), with a legend "X used · Y to copy · Z left"
+- Destination capacity bar, left to right: used (light grey), already there (striped green), to copy (green), free (dark grey), with a legend "X used · Y already there · Z to copy · W left". "Already there" is the part of this backup the drive already holds
 - The resolved folder tree (**Folders on every drive**) showing where files will land
 - Size indicators
 
@@ -54,7 +54,7 @@ Statut de transfert en temps réel.
 ## Avant transfert
 
 - Taille de la source et nombre de fichiers
-- Barre de capacité du disque destination, de gauche à droite : utilisé (gris), à copier (vert), libre (noir), avec une légende « X used · Y to copy · Z left »
+- Barre de capacité du disque destination, de gauche à droite : utilisé (gris clair), déjà là (rayé vert), à copier (vert), libre (gris foncé), avec une légende « X used · Y already there · Z to copy · W left ». « Already there » est la part de cette sauvegarde que le disque contient déjà
 - L'arborescence résolue (**Folders on every drive**) qui montre où iront les fichiers
 - Indicateurs de taille
 
@@ -100,7 +100,7 @@ Echtzeitübertragungsstatus.
 ## Vor Übertragung
 
 - Quellgröße und Dateianzahl
-- Kapazitätsbalken des Ziellaufwerks, von links nach rechts: belegt (grau), zu kopieren (grün), frei (schwarz), mit Legende „X used · Y to copy · Z left“
+- Kapazitätsbalken des Ziellaufwerks, von links nach rechts: belegt (hellgrau), bereits vorhanden (grün gestreift), zu kopieren (grün), frei (dunkelgrau), mit Legende „X used · Y already there · Z to copy · W left“. „Already there“ ist der Teil dieses Backups, der schon auf dem Laufwerk liegt
 - Der aufgelöste Ordnerbaum (**Folders on every drive**), der zeigt, wohin die Dateien kommen
 - Größenindikatoren
 
@@ -146,7 +146,7 @@ Estado de transferencia en tiempo real.
 ## Antes de transferir
 
 - Tamaño de origen y número de archivos
-- Barra de capacidad del destino, de izquierda a derecha: usado (gris), por copiar (verde), libre (negro), con leyenda «X used · Y to copy · Z left»
+- Barra de capacidad del destino, de izquierda a derecha: usado (gris claro), ya presente (rayado verde), por copiar (verde), libre (gris oscuro), con leyenda «X used · Y already there · Z to copy · W left». «Already there» es la parte de esta copia que el disco ya contiene
 - El árbol de carpetas resuelto (**Folders on every drive**) que muestra dónde irán los archivos
 - Indicadores de tamaño
 

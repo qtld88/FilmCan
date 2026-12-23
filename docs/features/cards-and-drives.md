@@ -7,6 +7,7 @@
 
 - A card gets the green badge once **every** file of it was checked on **every** drive ticked in Save To.
 - With **Verification Off**, or a card that failed to read, there is no badge.
+- No badge either when links or unreadable items were left out of the copy. FilmCan lists them and asks before it starts.
 - FilmCan remembers it with a small hidden file on the card, `.filmcan/seal.json`. It never touches your clips.
 - Add or change a clip on the card and the badge goes away.
 
@@ -14,7 +15,7 @@
 
 ## Ejecting
 
-- Use the eject icon on a card or drive.
+- Use the eject icon on a card or an external drive. There is none on a network share or on the Mac's own disk.
 - While a copy, a check or a report uses a drive, FilmCan refuses to eject it, and the Finder is refused too. Finder's **Force Eject** is not blocked.
 - If the card has no complete verified backup, FilmCan asks first (**Eject Anyway**).
 - If the disk holds several volumes, they leave together. FilmCan names them and asks (**Eject All**).
@@ -54,6 +55,7 @@ With no movie open, click **Try with made-up cards**. FilmCan creates a demo mov
 
 - Une carte reçoit le badge vert quand **chacun** de ses fichiers a été contrôlé sur **chaque** disque coché dans Save To.
 - Avec **Verification Off**, ou une carte qui se lit mal, il n'y a pas de badge.
+- Pas de badge non plus quand des liens ou des éléments illisibles ont été laissés de côté. FilmCan les liste et demande avant de commencer.
 - FilmCan s'en souvient grâce à un petit fichier caché sur la carte, `.filmcan/seal.json`. Il ne touche jamais à vos clips.
 - Ajoutez ou modifiez un clip sur la carte et le badge disparaît.
 
@@ -61,7 +63,7 @@ With no movie open, click **Try with made-up cards**. FilmCan creates a demo mov
 
 ## Éjecter
 
-- Utilisez l'icône d'éjection d'une carte ou d'un disque.
+- Utilisez l'icône d'éjection d'une carte ou d'un disque externe. Il n'y en a pas sur un partage réseau ni sur le disque interne du Mac.
 - Tant qu'une copie, un contrôle ou un rapport utilise un disque, FilmCan refuse de l'éjecter, et le refuse aussi au Finder. L'éjection **forcée** du Finder n'est pas bloquée.
 - Si la carte n'a pas de backup complet et vérifié, FilmCan pose d'abord la question (**Eject Anyway**).
 - Si le disque contient plusieurs volumes, ils partent ensemble. FilmCan les nomme et demande (**Eject All**).
@@ -101,6 +103,7 @@ Quand aucun film n'est ouvert, cliquez sur **Try with made-up cards**. FilmCan c
 
 - Eine Karte bekommt das grüne Abzeichen, sobald **jede** ihrer Dateien auf **jedem** in Save To angehakten Laufwerk geprüft wurde.
 - Mit **Verification Off** oder bei einer Karte mit Lesefehlern gibt es kein Abzeichen.
+- Ebenfalls kein Abzeichen, wenn Links oder unlesbare Elemente ausgelassen wurden. FilmCan listet sie auf und fragt, bevor es beginnt.
 - FilmCan merkt es sich in einer kleinen versteckten Datei auf der Karte, `.filmcan/seal.json`. Ihre Clips werden nie angetastet.
 - Kommt ein Clip dazu oder ändert sich einer, verschwindet das Abzeichen.
 
@@ -108,7 +111,7 @@ Quand aucun film n'est ouvert, cliquez sur **Try with made-up cards**. FilmCan c
 
 ## Auswerfen
 
-- Verwenden Sie das Auswurfsymbol einer Karte oder eines Laufwerks.
+- Verwenden Sie das Auswurfsymbol einer Karte oder eines externen Laufwerks. Bei einer Netzwerkfreigabe und bei der internen Festplatte des Macs gibt es keines.
 - Solange eine Kopie, eine Prüfung oder ein Bericht ein Laufwerk benutzt, wirft FilmCan es nicht aus und verweigert es auch dem Finder. **Sofort auswerfen** im Finder wird nicht blockiert.
 - Hat die Karte kein vollständiges, verifiziertes Backup, fragt FilmCan zuerst (**Eject Anyway**).
 - Enthält die Festplatte mehrere Volumes, werden sie gemeinsam ausgeworfen. FilmCan nennt sie und fragt (**Eject All**).
@@ -148,6 +151,7 @@ Wenn kein Film geöffnet ist, klicken Sie auf **Try with made-up cards**. FilmCa
 
 - Una tarjeta recibe la insignia verde cuando **cada** archivo se ha comprobado en **cada** disco marcado en Save To.
 - Con **Verification Off**, o con una tarjeta que se lee mal, no hay insignia.
+- Tampoco hay insignia si se dejaron fuera enlaces o elementos ilegibles. FilmCan los enumera y pregunta antes de empezar.
 - FilmCan lo recuerda con un pequeño archivo oculto en la tarjeta, `.filmcan/seal.json`. Nunca toca sus clips.
 - Si añade o cambia un clip en la tarjeta, la insignia desaparece.
 
@@ -155,7 +159,7 @@ Wenn kein Film geöffnet ist, klicken Sie auf **Try with made-up cards**. FilmCa
 
 ## Expulsar
 
-- Use el icono de expulsión de una tarjeta o de un disco.
+- Use el icono de expulsión de una tarjeta o de un disco externo. No lo hay en un recurso de red ni en el disco interno del Mac.
 - Mientras una copia, una comprobación o un informe usa un disco, FilmCan se niega a expulsarlo, y también se lo niega al Finder. La expulsión **forzada** del Finder no se bloquea.
 - Si la tarjeta no tiene un backup completo y verificado, FilmCan pregunta primero (**Eject Anyway**).
 - Si el disco contiene varios volúmenes, salen juntos. FilmCan los nombra y pregunta (**Eject All**).

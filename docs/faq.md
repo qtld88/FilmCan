@@ -15,7 +15,7 @@ Yes. GPL-3.0 licensed.
 13.0 (Ventura) and later.
 
 **Can I copy from the Finder without opening FilmCan?**  
-Yes. Select files or folders, right-click, then **Services → FilmCan Copy** (or drop them on the Dock icon). See [Quick Copy](./features/quick-copy.md).
+Yes. Select folders, or one loose file, right-click, then **Services → FilmCan Copy** (or drop them on the Dock icon). See [Quick Copy](./features/quick-copy.md).
 
 ---
 
@@ -35,13 +35,13 @@ Not officially supported. Local drives are recommended.
 Choose **Verification** in **Movie settings › Copy & Verify**. `Fast check` (default) re-reads every destination file from disk and compares it with the hash taken during the copy, then re-reads samples of the card to catch a bad read. `Paranoid` also re-reads the whole source. FilmCan uses xxHash128.
 
 **Can I stop and resume?**  
-Yes. Stop is clean (no partial files), and running again looks at each destination on its own: files already backed up there and still present are skipped, only the missing ones are copied. See [Stop & Resume](./features/stop.md).
+Yes. Stop is clean (no partial files), and running again looks at each destination on its own: files already backed up there, still present and still the right size are skipped, only the missing ones are copied. See [Stop & Resume](./features/stop.md).
 
 **Hash lists?**  
-Yes. Created automatically unless Verification is Off. See [Hash Lists](./features/hash-lists.md).
+Yes. One is written for every backup. With Verification Off its files are marked as never checked, so that list does not prove the copy is good. See [Hash Lists](./features/hash-lists.md).
 
 **Does FilmCan keep the original dates?**  
-Yes. Each copy gets the creation and modification dates of its source file, and the folders it fills get their source folders' dates. Folders that exist only in your preset (such as `Camera_Media`) keep today's date. It is best effort: a date that cannot be set never fails a backup.
+Yes. Each copy gets the creation and modification dates of its source file, and the folders it fills get their source folders' dates. Folders that come only from the movie's folder settings (such as `Camera_Media`) keep today's date. It is best effort: a date that cannot be set never fails a backup.
 
 **What if my card is failing?**  
 FilmCan retries a failed read, counts slow reads, and tells you when a card looks worn, failing, or was disconnected, in [Transfer History](./features/transfer-history.md), in notifications and in the [PDF report](./features/backup-report.md). A failing or disconnected card is never sealed. Do not format it: copy it again, with another card reader if you can.
@@ -57,7 +57,7 @@ macOS cannot decode them. FilmCan makes stills only when the camera maker's free
 ## Organization
 
 **Organize by date?**  
-Yes. Use [Destination Presets](./features/destination-presets.md).
+Yes, with a [folder template](./features/destination-presets.md#folder-and-file-templates).
 
 **Shoot past midnight?**  
 Set a fixed date with [Custom date in names](./features/smart-date.md), and turn it off again when the shoot day is over.
@@ -75,7 +75,7 @@ The FilmCan Engine handles every backup. (rsync was retired from the UI in 1.2.0
 `~/Library/Application Support/FilmCan/history.json`
 
 **Will I lose data if I reinstall or upgrade?**  
-No, not in normal reinstall/upgrade flows. FilmCan keeps movies, presets, and history in `~/Library/Application Support/FilmCan/`, outside the app bundle.  
+No, not in normal reinstall/upgrade flows. FilmCan keeps movies, their settings, and history in `~/Library/Application Support/FilmCan/`, outside the app bundle.  
 If you use cleanup tools that remove Application Support, data can be deleted.
 
 **Does it upload anything?**  
@@ -120,7 +120,7 @@ Oui. Sous licence GPL-3.0.
 13.0 (Ventura) et versions ultérieures.
 
 **Puis-je copier depuis le Finder sans ouvrir FilmCan?**  
-Oui. Sélectionnez des fichiers ou des dossiers, clic droit, puis **Services → FilmCan Copy** (ou déposez-les sur l'icône du Dock). Voir [Quick Copy](./features/quick-copy.md).
+Oui. Sélectionnez des dossiers, ou un seul fichier isolé, clic droit, puis **Services → FilmCan Copy** (ou déposez-les sur l'icône du Dock). Voir [Quick Copy](./features/quick-copy.md).
 
 ---
 
@@ -140,13 +140,13 @@ Non officiellement pris en charge. Les disques locaux sont recommandés.
 Choisissez **Verification** dans **Movie settings › Copy & Verify**. `Fast check` (par défaut) relit chaque fichier de destination sur le disque et le compare au hachage calculé pendant la copie, puis relit des échantillons de la carte pour repérer une mauvaise lecture. `Paranoid` relit aussi toute la source. FilmCan utilise xxHash128.
 
 **Puis-je arrêter et reprendre?**  
-Oui. L'arrêt est propre (pas de fichiers partiels), et relancer regarde chaque destination séparément : les fichiers déjà sauvegardés dessus et toujours présents sont sautés, seuls ceux qui manquent sont copiés. Voir [Arrêt et reprise](./features/stop.md).
+Oui. L'arrêt est propre (pas de fichiers partiels), et relancer regarde chaque destination séparément : les fichiers déjà sauvegardés dessus, toujours présents et toujours de la bonne taille sont sautés, seuls ceux qui manquent sont copiés. Voir [Arrêt et reprise](./features/stop.md).
 
 **Listes de hachage?**  
-Oui. Créées automatiquement sauf si la vérification est désactivée. Voir [Listes de hachage](./features/hash-lists.md).
+Oui. Une liste est écrite à chaque sauvegarde. Avec Verification sur Off, ses fichiers sont marqués comme jamais contrôlés : cette liste ne prouve pas que la copie est bonne. Voir [Listes de hachage](./features/hash-lists.md).
 
 **FilmCan garde-t-il les dates d'origine?**  
-Oui. Chaque copie reçoit les dates de création et de modification de son fichier source, et les dossiers remplis reçoivent celles des dossiers sources. Les dossiers qui n'existent que dans votre préset (comme `Camera_Media`) gardent la date du jour. C'est au mieux : une date impossible à poser n'échoue jamais un backup.
+Oui. Chaque copie reçoit les dates de création et de modification de son fichier source, et les dossiers remplis reçoivent celles des dossiers sources. Les dossiers qui viennent seulement des réglages du film (comme `Camera_Media`) gardent la date du jour. C'est au mieux : une date impossible à poser n'échoue jamais un backup.
 
 **Et si ma carte est défaillante?**  
 FilmCan relance une lecture qui échoue, compte les lectures lentes et signale une carte usée, défaillante ou débranchée, dans l'[historique des transferts](./features/transfer-history.md), les notifications et le [rapport PDF](./features/backup-report.md). Une carte défaillante ou débranchée n'est jamais scellée. Ne la formatez pas : recopiez-la, avec un autre lecteur de cartes si possible.
@@ -162,7 +162,7 @@ macOS ne sait pas les décoder. FilmCan ne fait des vignettes que si l'outil gra
 ## Organisation
 
 **Organiser par date?**  
-Oui. Utilisez [Présets de destination](./features/destination-presets.md).
+Oui, avec un [modèle de dossiers](./features/destination-presets.md#modeles-de-dossiers-et-de-fichiers).
 
 **Tournage après minuit?**  
 Fixez une date avec [Custom date in names](./features/smart-date.md), et coupez-la une fois la journée de tournage finie.
@@ -180,7 +180,7 @@ Le moteur FilmCan gère tous les backups. (rsync a été retiré de l'interface 
 `~/Library/Application Support/FilmCan/history.json`
 
 **Vais-je perdre les données si je réinstalle ou mets à jour?**  
-Non, pas lors de flux de réinstallation/mise à jour normaux. FilmCan conserve les films, les présets et l'historique dans `~/Library/Application Support/FilmCan/`, en dehors du bundle d'application.  
+Non, pas lors de flux de réinstallation/mise à jour normaux. FilmCan conserve les films, leurs réglages et l'historique dans `~/Library/Application Support/FilmCan/`, en dehors du bundle d'application.  
 Si vous utilisez des outils de nettoyage qui suppriment Application Support, les données peuvent être supprimées.
 
 **Télécharge-t-elle quelque chose?**  
@@ -225,7 +225,7 @@ Ja. Unter GPL-3.0 lizenziert.
 13.0 (Ventura) und später.
 
 **Kann ich aus dem Finder kopieren, ohne FilmCan zu öffnen?**  
-Ja. Wählen Sie Dateien oder Ordner aus, Rechtsklick, dann **Dienste → FilmCan Copy** (oder ziehen Sie sie auf das Dock-Symbol). Siehe [Quick Copy](./features/quick-copy.md).
+Ja. Wählen Sie Ordner oder eine einzelne Datei aus, Rechtsklick, dann **Dienste → FilmCan Copy** (oder ziehen Sie sie auf das Dock-Symbol). Siehe [Quick Copy](./features/quick-copy.md).
 
 ---
 
@@ -245,13 +245,13 @@ Nicht offiziell unterstützt. Lokale Laufwerke werden empfohlen.
 Wählen Sie **Verification** in **Movie settings › Copy & Verify**. `Fast check` (Standard) liest jede Zieldatei erneut von der Festplatte und vergleicht sie mit dem beim Kopieren berechneten Hash, dann liest es Stichproben der Karte erneut, um einen fehlerhaften Lesevorgang zu erkennen. `Paranoid` liest zusätzlich die gesamte Quelle erneut. FilmCan verwendet xxHash128.
 
 **Kann ich anhalten und fortsetzen?**  
-Ja. Der Stopp ist sauber (keine Teildateien), und beim erneuten Ausführen wird jedes Ziel einzeln geprüft: Dateien, die dort bereits gesichert und noch vorhanden sind, werden übersprungen, nur die fehlenden werden kopiert. Siehe [Stop & Resume](./features/stop.md).
+Ja. Der Stopp ist sauber (keine Teildateien), und beim erneuten Ausführen wird jedes Ziel einzeln geprüft: Dateien, die dort bereits gesichert und noch in der richtigen Größe vorhanden sind, werden übersprungen, nur die fehlenden werden kopiert. Siehe [Stop & Resume](./features/stop.md).
 
 **Hash-Listen?**  
-Ja. Automatisch erstellt, wenn die Verifizierung nicht ausgeschaltet ist. Siehe [Hash-Listen](./features/hash-lists.md).
+Ja. Bei jedem Backup wird eine geschrieben. Mit Verification auf Off sind ihre Dateien als nie geprüft markiert: Diese Liste beweist nicht, dass die Kopie gut ist. Siehe [Hash-Listen](./features/hash-lists.md).
 
 **Behält FilmCan die Originaldaten?**  
-Ja. Jede Kopie erhält das Erstellungs- und Änderungsdatum ihrer Quelldatei, und die befüllten Ordner erhalten das Datum der Quellordner. Ordner, die nur in Ihrem Preset existieren (etwa `Camera_Media`), behalten das heutige Datum. Das geschieht nach bestem Bemühen: Ein Datum, das sich nicht setzen lässt, lässt nie eine Sicherung scheitern.
+Ja. Jede Kopie erhält das Erstellungs- und Änderungsdatum ihrer Quelldatei, und die befüllten Ordner erhalten das Datum der Quellordner. Ordner, die nur aus den Ordnereinstellungen des Films stammen (etwa `Camera_Media`), behalten das heutige Datum. Das geschieht nach bestem Bemühen: Ein Datum, das sich nicht setzen lässt, lässt nie eine Sicherung scheitern.
 
 **Was, wenn meine Karte defekt ist?**  
 FilmCan wiederholt einen fehlgeschlagenen Lesevorgang, zählt langsame Lesevorgänge und meldet, wenn eine Karte abgenutzt oder defekt aussieht oder getrennt wurde: im [Übertragungsverlauf](./features/transfer-history.md), in den Benachrichtigungen und im [PDF-Bericht](./features/backup-report.md). Eine defekte oder getrennte Karte wird nie versiegelt. Formatieren Sie sie nicht: Kopieren Sie sie erneut, wenn möglich mit einem anderen Kartenleser.
@@ -267,7 +267,7 @@ macOS kann sie nicht dekodieren. FilmCan erstellt Vorschaubilder nur, wenn das k
 ## Organisation
 
 **Nach Datum organisieren?**  
-Ja. Verwenden Sie [Zielvoreinstellungen](./features/destination-presets.md).
+Ja, mit einer [Ordnervorlage](./features/destination-presets.md#ordner-und-dateivorlagen).
 
 **Nach Mitternacht drehen?**  
 Legen Sie mit [Custom date in names](./features/smart-date.md) ein festes Datum fest und schalten Sie es nach dem Drehtag wieder aus.
@@ -285,7 +285,7 @@ Die FilmCan Engine verwaltet jede Sicherung. (rsync wurde in Version 1.2.0 aus d
 `~/Library/Application Support/FilmCan/history.json`
 
 **Verliere ich Daten, wenn ich neu installiere oder aktualisiere?**  
-Nein, nicht bei normalen Neuinstallations-/Aktualisierungsflüssen. FilmCan speichert Filme, Voreinstellungen und Verlauf in `~/Library/Application Support/FilmCan/`, außerhalb des App-Bundles.  
+Nein, nicht bei normalen Neuinstallations-/Aktualisierungsflüssen. FilmCan speichert Filme, ihre Einstellungen und den Verlauf in `~/Library/Application Support/FilmCan/`, außerhalb des App-Bundles.  
 Wenn Sie Bereinigungstools verwenden, die Application Support entfernen, können Daten gelöscht werden.
 
 **Lädt sie etwas hoch?**  
@@ -330,7 +330,7 @@ Sí. Licencia GPL-3.0.
 13.0 (Ventura) y posterior.
 
 ¿Puedo copiar desde el Finder sin abrir FilmCan?
-Sí. Seleccione archivos o carpetas, clic derecho y luego Servicios → FilmCan Copy (o suéltelos en el icono del Dock). Consulte [Quick Copy](./features/quick-copy.md).
+Sí. Seleccione carpetas, o un solo archivo suelto, clic derecho y luego Servicios → FilmCan Copy (o suéltelos en el icono del Dock). Consulte [Quick Copy](./features/quick-copy.md).
 
 ---
 
@@ -350,13 +350,13 @@ No oficialmente compatible. Se recomiendan las unidades locales.
 Elija **Verification** en **Movie settings › Copy & Verify**. `Fast check` (predeterminado) relee cada archivo de destino del disco y lo compara con el hash calculado durante la copia, y luego relee muestras de la tarjeta para detectar una mala lectura. `Paranoid` relee además todo el origen. FilmCan utiliza xxHash128.
 
 ¿Puedo detener y reanudar?
-Sí. La parada es limpia (sin archivos parciales), y al volver a ejecutar se mira cada destino por separado: los archivos ya respaldados en él y aún presentes se omiten, solo se copian los que faltan. Ver [Detener y reanudar](./features/stop.md).
+Sí. La parada es limpia (sin archivos parciales), y al volver a ejecutar se mira cada destino por separado: los archivos ya respaldados en él, aún presentes y con el tamaño correcto, se omiten, solo se copian los que faltan. Ver [Detener y reanudar](./features/stop.md).
 
 ¿Listas de hash?
-Sí. Se crean automáticamente a menos que la verificación esté desactivada. Ver [Listas de hash](./features/hash-lists.md).
+Sí. Se escribe una en cada copia. Con Verification en Off, sus archivos quedan marcados como nunca comprobados: esa lista no prueba que la copia sea buena. Ver [Listas de hash](./features/hash-lists.md).
 
 **¿FilmCan conserva las fechas originales?**  
-Sí. Cada copia recibe las fechas de creación y modificación de su archivo de origen, y las carpetas que rellena reciben las de las carpetas de origen. Las carpetas que solo existen en su preset (como `Camera_Media`) conservan la fecha de hoy. Es un esfuerzo razonable: una fecha que no se puede fijar nunca hace fallar un respaldo.
+Sí. Cada copia recibe las fechas de creación y modificación de su archivo de origen, y las carpetas que rellena reciben las de las carpetas de origen. Las carpetas que solo vienen de los ajustes de la película (como `Camera_Media`) conservan la fecha de hoy. Es un esfuerzo razonable: una fecha que no se puede fijar nunca hace fallar un respaldo.
 
 **¿Y si mi tarjeta está fallando?**  
 FilmCan reintenta una lectura fallida, cuenta las lecturas lentas e indica cuándo una tarjeta parece desgastada, defectuosa o se desconectó, en el [Historial de transferencias](./features/transfer-history.md), en las notificaciones y en el [informe PDF](./features/backup-report.md). Una tarjeta defectuosa o desconectada nunca se sella. No la formatee: cópiela de nuevo, con otro lector de tarjetas si puede.
@@ -372,7 +372,7 @@ macOS no puede decodificarlos. FilmCan solo crea miniaturas si la herramienta gr
 ## Organización
 
 ¿Organizar por fecha?
-Sí. Utilice [Presets de destino](./features/destination-presets.md).
+Sí, con una [plantilla de carpetas](./features/destination-presets.md#plantillas-de-carpetas-y-archivos).
 
 ¿Grabar después de la medianoche?
 Fije una fecha con [Custom date in names](./features/smart-date.md) y desactívela cuando termine la jornada de rodaje.
@@ -390,7 +390,7 @@ El motor FilmCan maneja cada backup. (rsync se retiró de la interfaz de usuario
 `~/Library/Application Support/FilmCan/history.json`
 
 ¿Perderé datos si reinstalo o actualizo?
-No, no en flujos normales de reinstalación/actualización. FilmCan mantiene películas, presets e historial en `~/Library/Application Support/FilmCan/`, fuera del paquete de la aplicación.
+No, no en flujos normales de reinstalación/actualización. FilmCan mantiene las películas, sus ajustes y el historial en `~/Library/Application Support/FilmCan/`, fuera del paquete de la aplicación.
 Si utiliza herramientas de limpieza que eliminen Application Support, los datos pueden ser eliminados.
 
 ¿Carga algo?

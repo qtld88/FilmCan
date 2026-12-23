@@ -26,7 +26,7 @@ to numbered roll folders.
 Numbers are stored per backup in `roll-numbering.json` (Application Support/FilmCan), not in the backup
 configuration. Retrying a failed destination from History reuses the roll names of the original run.
 
-Known limit (v1): the destination preview and the log path still show the card name.
+Known limit: `{source}` in the log file name is still the card's name, not the roll name.
 
 ---
 
@@ -65,7 +65,7 @@ aux dossiers de roll numérotés.
 Les numéros sont stockés par sauvegarde dans `roll-numbering.json` (Application Support/FilmCan), et non dans la configuration
 de la sauvegarde. Relancer une destination en échec depuis History réutilise les noms de roll de l'exécution d'origine.
 
-Limite connue (v1) : l'aperçu de destination et le chemin du journal affichent encore le nom de la carte.
+Limite connue : `{source}` dans le nom du journal reste le nom de la carte, pas celui du roll.
 
 ---
 
@@ -104,7 +104,7 @@ nicht mehr für nummerierte Roll-Ordner.
 Die Nummern werden pro Sicherung in `roll-numbering.json` (Application Support/FilmCan) gespeichert, nicht in der Konfiguration
 der Sicherung. Wird ein fehlgeschlagenes Ziel aus History erneut versucht, werden die Roll-Namen des ursprünglichen Durchlaufs wiederverwendet.
 
-Bekannte Einschränkung (v1): Die Zielvorschau und der Protokollpfad zeigen weiterhin den Kartennamen.
+Bekannte Einschränkung: `{source}` im Namen der Protokolldatei bleibt der Name der Karte, nicht der des Rolls.
 
 ---
 
@@ -143,7 +143,7 @@ a las carpetas de roll numeradas.
 Los números se guardan por respaldo en `roll-numbering.json` (Application Support/FilmCan), no en la configuración
 del respaldo. Reintentar un destino fallido desde History reutiliza los nombres de roll de la ejecución original.
 
-Límite conocido (v1): la vista previa del destino y la ruta del registro siguen mostrando el nombre de la tarjeta.
+Límite conocido: `{source}` en el nombre del registro sigue siendo el nombre de la tarjeta, no el del roll.
 
 ---
 

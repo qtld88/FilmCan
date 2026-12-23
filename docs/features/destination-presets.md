@@ -30,7 +30,7 @@ In **Movie settings › Destinations**, **Start from › Netflix Ingest** replac
 
 ## Folder and file templates
 
-Organize files with folder structures, renaming, and duplicate handling.
+Organize files with folder structures, renaming, and duplicate handling. In **Movie settings › Destinations**, edit the folders as a tree, or as text with the variables below.
 
 ---
 
@@ -70,6 +70,13 @@ Result:
 **File Info**  
 `{filename}`, source filename without extension  
 `{ext}`, file extension (includes the dot)
+
+**Movie and shoot**  
+`{movie}`, movie name  
+`{day}`, shoot day  
+`{episode}`, **Episode / Project**  
+`{unit}`, **Unit**  
+`{cameraFormat}`, **Camera format**
 
 ---
 
@@ -129,7 +136,7 @@ Dans **Movie settings › Destinations**, **Start from › Netflix Ingest** remp
 
 ## Modèles de dossiers et de fichiers
 
-Organisez les fichiers avec des structures de dossiers, renommage et gestion des doublons.
+Organisez les fichiers avec des structures de dossiers, renommage et gestion des doublons. Dans **Movie settings › Destinations**, modifiez les dossiers sous forme d'arbre, ou en texte avec les variables ci-dessous.
 
 ---
 
@@ -169,6 +176,13 @@ Résultat:
 **Infos fichier**  
 `{filename}`, nom du fichier source sans extension  
 `{ext}`, extension du fichier (inclut le point)
+
+**Film et tournage**  
+`{movie}`, nom du film  
+`{day}`, jour de tournage  
+`{episode}`, **Episode / Project**  
+`{unit}`, **Unit**  
+`{cameraFormat}`, **Camera format**
 
 ---
 
@@ -228,7 +242,7 @@ In **Movie settings › Destinations** ersetzt **Start from › Netflix Ingest**
 
 ## Ordner- und Dateivorlagen
 
-Organisieren Sie Dateien mit Ordnerstrukturen, Umbenennung und Duplikatbehandlung.
+Organisieren Sie Dateien mit Ordnerstrukturen, Umbenennung und Duplikatbehandlung. Unter **Movie settings › Destinations** bearbeiten Sie die Ordner als Baum oder als Text mit den Variablen unten.
 
 ---
 
@@ -262,12 +276,19 @@ Ergebnis:
 `{date}`, `YYYYMMDD`  
 `{time}`, `HHmmss`  
 `{datetime}`, `YYYYMMDD-HHmmss`  
-`{filecreationdate}`, Dateierstel lungsdatum (`YYYYMMDD`)  
+`{filecreationdate}`, Dateierstellungsdatum (`YYYYMMDD`)  
 `{filemodifieddate}`, Dateiänderungsdatum (`YYYYMMDD`)
 
 **Dateiinfo**  
 `{filename}`, Quelldateiname ohne Erweiterung  
 `{ext}`, Dateierweiterung (enthält den Punkt)
+
+**Film und Dreh**  
+`{movie}`, Name des Films  
+`{day}`, Drehtag  
+`{episode}`, **Episode / Project**  
+`{unit}`, **Unit**  
+`{cameraFormat}`, **Camera format**
 
 ---
 
@@ -327,7 +348,7 @@ En **Movie settings › Destinations**, **Start from › Netflix Ingest** reempl
 
 ## Plantillas de carpetas y archivos
 
-Organice archivos con estructuras de carpetas, cambio de nombre y manejo de duplicados.
+Organice archivos con estructuras de carpetas, cambio de nombre y manejo de duplicados. En **Movie settings › Destinations**, edite las carpetas como árbol, o como texto con las variables de abajo.
 
 ---
 
@@ -367,6 +388,13 @@ Resultado:
 **Información de archivo**  
 `{filename}`, nombre de archivo de origen sin extensión  
 `{ext}`, extensión de archivo (incluye el punto)
+
+**Película y rodaje**  
+`{movie}`, nombre de la película  
+`{day}`, día de rodaje  
+`{episode}`, **Episode / Project**  
+`{unit}`, **Unit**  
+`{cameraFormat}`, **Camera format**
 
 ---
 

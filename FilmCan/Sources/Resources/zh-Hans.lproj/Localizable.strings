@@ -453,7 +453,7 @@
 "Writes a PDF per destination, next to its log (or where the log would go), with thumbnails, sizes, durations, and each file's checksum and status." = "为每个目标位置生成一份 PDF，放在其日志旁（或日志将要写入的位置），其中包含缩略图、大小、时长以及每个文件的校验和与状态。";
 "Takes extra time after the copy (runs in the background)" = "拷贝结束后会额外耗时（在后台运行）";
 "MXF clips need Apple's free Pro Video Formats package, otherwise they show an icon." = "MXF 片段需要安装 Apple 免费的 Pro Video Formats 套件，否则只显示图标。";
-"ARRI, RED and BRAW clips show an icon unless a QuickLook plugin is installed." = "除非安装了 QuickLook 插件，否则 ARRI、RED 和 BRAW 片段只显示图标。";
+"ARRI, RED and BRAW clips show an icon unless the camera maker's free tool is installed." = "除非安装了摄影机厂商的免费工具，否则 ARRI、RED 和 BRAW 片段只显示图标。";
 "Today's date (YYYYMMDD)." = "今天的日期（YYYYMMDD）。";
 "This movie's name." = "此项目的名称。";
 "Project / episode, from Shoot metadata." = "项目 / 集，来自拍摄元数据。";
@@ -632,7 +632,7 @@
 "Drop drives, folders, or files here. Drag to reorder the copy order." = "将硬盘、文件夹或文件拖到这里。拖动可调整拷贝顺序。";
 "Add one or more destinations. Drag to reorder destinations and remove any you do not need." = "添加一个或多个目标位置。拖动可调整目标位置顺序，也可移除不需要的目标位置。";
 "Drive Space + Flow" = "硬盘空间与数据流";
-"Vertical bars show used (dark), backup (green), and free (light) space. The flow lines show how much data moves from each source drive to each destination." = "竖条显示已用（深色）、备份（绿色）和可用（浅色）空间。流动线显示从每个来源硬盘到每个目标位置的数据量。";
+"Vertical bars show used (light grey), backup (green), and free (dark grey) space. The flow lines show how much data moves from each source drive to each destination." = "竖条显示已用（浅灰）、备份（绿色）和可用（深灰）空间。流动线显示从每个来源硬盘到每个目标位置的数据量。";
 "Movie settings" = "项目设置";
 "Click the gear, next to History and Catalog, to open the movie's settings beside the cards and drives: copy and verification, sources, folder layout and logs. Each group opens or closes on its title." = "点击紧邻“历史”和“素材目录”的齿轮，可在卡片和硬盘旁打开项目设置：拷贝与校验、来源、文件夹结构和日志。每个分组可通过标题展开或收起。";
 "The history panel keeps every run, lets you resume stopped transfers, re-verify data, open logs, or reuse settings." = "历史面板保留每次运行，可续传已停止的传输、重新校验数据、打开日志或再次使用设置。";
@@ -664,6 +664,7 @@
 "Total transfer time." = "传输总时长。";
 "Status line." = "状态行。";
 "Details line." = "详情行。";
+"What is wrong with the card. Empty when it read well." = "存储卡的问题。读取正常时为空。";
 "No movies available to export." = "没有可导出的项目。";
 "No movies found in the import file." = "导入文件中未找到项目。";
 "Select movies to export" = "选择要导出的项目";
@@ -734,7 +735,7 @@
 "About" = "关于";
 "Paranoid" = "深度校验";
 "Fast" = "快速校验";
-"Re-reads source from disk after copy and verifies all destinations bit-for-bit. Catches in-memory corruption. Recommended." = "拷贝后从磁盘重新读取来源，并对所有目标位置进行逐位校验。可发现内存中的数据损坏。推荐使用。";
+"Re-reads source from disk after copy and verifies all destinations bit-for-bit. Catches in-memory corruption." = "拷贝后从磁盘重新读取来源，并对所有目标位置进行逐位校验。可发现内存中的数据损坏。";
 "Re-reads each destination from disk and verifies it against the source hash from the copy. Skips the source re-read paranoid does, so ~twice as fast — but does not catch in-memory source corruption." = "从磁盘重新读取每个目标位置，并与拷贝时计算的源哈希进行比对。相比深度校验跳过对来源的重新读取，因此约快一倍 — 但无法发现来源在内存中发生的数据损坏。";
 "No verification. Fastest, but a write error or corruption won't be detected." = "不进行校验。速度最快，但无法发现写入错误或数据损坏。";
 "Simple" = "简易";
@@ -1271,7 +1272,7 @@
 "Every read worked in the end. Stop using this card when you can." = "所有读取最终都已成功。请尽快停用此存储卡。";
 "The card was disconnected during the copy. Reconnect it and run the backup again." = "存储卡在拷贝过程中断开连接。请重新连接并再次运行备份。";
 " It was also disconnected during the copy." = "拷贝过程中存储卡还曾断开连接。";
-"Re-reads each destination from disk and verifies it against the checksum taken during the copy. Skips the source re-read Paranoid does, so ~twice as fast — but does not catch in-memory source corruption." = "从磁盘重新读取每个目标位置，并与拷贝过程中取得的校验和进行比对。跳过深度校验对来源的重新读取，因此约快一倍 — 但无法发现来源在内存中发生的数据损坏。";
+"Re-reads each destination from disk and verifies it against the checksum taken during the copy, then re-reads samples of the card. Faster than Paranoid, which re-reads the whole card, but an error outside the samples can go unseen." = "从磁盘重新读取每个目标位置，并与拷贝过程中取得的校验和进行比对，然后抽样重新读取存储卡。比重新读取整张存储卡的深度校验更快，但可能漏掉样本之外的错误。";
 "%@ is not connected. " = "%@ 未连接。";
 "%@ are not connected. " = "%@ 未连接。";
 "Copying to %lld drive only." = "仅拷贝到 %lld 块硬盘。";
@@ -1323,7 +1324,7 @@
 "%@: the card's ascmhl folder was kept as it is in %@ (not part of the roll's hash list)." = "%@：存储卡的 ascmhl 文件夹已原样保留在 %@ 中（不属于该卷的哈希清单）。";
 "%@: the card's own ASC MHL history (its ascmhl folder) was not continued: %@. Its media was backed up and verified as usual; the destination's history starts with FilmCan's own hash list." = "%@：未延续存储卡自带的 ASC MHL 历史（其 ascmhl 文件夹）：%@。素材已照常备份并校验；目标位置的历史从 FilmCan 自己的哈希清单开始。";
 "this backup writes the simple hidden hash list, not ASC MHL" = "本次备份写入的是简易隐藏哈希清单，而非 ASC MHL";
-"the folder layout does not keep the card's folders as they are under the roll folder (\"Copy folder contents\")" = "文件夹结构未在卷文件夹下保持存储卡原有的文件夹（“拷贝文件夹内容”）";
+"the folder layout does not keep the card's folders as they are under the roll folder (for example, \"Copy folder contents only\" is on)" = "文件夹结构未在卷文件夹下保持存储卡原有的文件夹（例如已打开“仅拷贝文件夹内容”）";
 "it records no xxh128 checksum, only another type FilmCan does not compute, for %@ file(s): %@" = "有 %@ 个文件没有记录 xxh128 校验和，只有 FilmCan 不计算的其他类型：%@";
 "%@ file(s) it lists are not part of this backup (left out or no longer on the card): %@" = "其中列出的 %@ 个文件不属于本次备份（已排除或已不在存储卡上）：%@";
 "the destination's own hash list chain cannot be read" = "无法读取目标位置自身的哈希清单链";
@@ -1593,7 +1594,7 @@
 "Re-reads every file on the drives and compares it with the copy" = "重新读取硬盘上的每个文件，并与拷贝内容进行比较";
 "Catches a bad write, even one the drive reported as OK" = "可发现写入错误，即使硬盘报告写入成功";
 "About twice as fast as Paranoid" = "速度约为深度校验的两倍";
-"Doesn't re-read the card: misses corruption in memory during the copy" = "不重新读取存储卡：无法发现拷贝过程中内存里的数据损坏";
+"Re-reads samples of the card, not all of it: an error outside the samples can go unseen" = "只抽样重新读取存储卡，而非全部：可能漏掉样本之外的错误";
 "Fastest: nothing is read back" = "最快：不回读任何内容";
 "The checksum list is written, but nothing proves the drives match it" = "会写入校验和清单，但无法证明硬盘内容与其一致";
 "Paranoid is recommended for safety-critical backups." = "对安全要求高的备份，建议使用深度校验。";

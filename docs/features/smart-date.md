@@ -27,7 +27,7 @@ Example:
 
 ## Related
 
-- [Destination Presets](./destination-presets.md)
+- [Starting a movie from another](./destination-presets.md)
 
 <!-- lang:fr -->
 # Smart Date
@@ -58,7 +58,7 @@ Exemple :
 
 ## Liens
 
-- [Destination Presets](./destination-presets.md)
+- [Démarrer un film à partir d'un autre](./destination-presets.md)
 
 <!-- lang:de -->
 # Smart Date
@@ -89,7 +89,7 @@ Beispiel:
 
 ## Links
 
-- [Destination Presets](./destination-presets.md)
+- [Einen Film aus einem anderen starten](./destination-presets.md)
 
 <!-- lang:es -->
 # Smart Date
@@ -120,4 +120,4 @@ Ejemplo:
 
 ## Relacionado
 
-- [Destination Presets](./destination-presets.md)
+- [Empezar una película desde otra](./destination-presets.md)

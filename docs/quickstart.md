@@ -37,8 +37,8 @@ Click **Run Now**
 
 FilmCan will:
 - Copy files to all destinations
-- Hash-verify every byte (when enabled)
-- Generate a hash list for later verification (when hash verification is enabled)
+- Read every copy back and check it (unless Verification is Off)
+- Write a checksum list to check the copies again later
 
 Results appear in **Transfer History** (click the **clock** icon)
 
@@ -58,7 +58,7 @@ Want a bit more control before you run? Open **Movie settings → Copy & Verify*
 
 ## Optional: Organization
 
-Want files organized by date or card? Open **Movie settings → Destinations** and set a **Folder layout** for that destination, e.g. `{date}/{source}/`. No preset needed, just fill in the template.
+Want files organized by date or card? Open **Movie settings → Destinations** and set a **Folder layout** for that destination, e.g. `{date}/{source}/`. Just fill in the template.
 
 [Learn more →](./features/destination-presets.md)
 
@@ -66,7 +66,7 @@ Want files organized by date or card? Open **Movie settings → Destinations** a
 
 ## Optional: Copy from the Finder
 
-Select files or folders in the Finder, right-click, then choose **Services → FilmCan Copy**. A small window asks for a movie (optional) and destinations, then copies with the FilmCan engine. The main window stays closed.
+Select folders, or one loose file, in the Finder, right-click, then choose **Services → FilmCan Copy**. A small window asks for a movie (optional) and destinations, then copies with the FilmCan engine. The main window stays closed.
 
 [Learn more →](./features/quick-copy.md)
 
@@ -124,8 +124,8 @@ Cliquez sur **Run Now**
 
 FilmCan va :
 - Copier les fichiers vers toutes les destinations
-- Vérifier par hash chaque octet (lorsque activé)
-- Générer une liste de hash pour une vérification ultérieure (lorsque la vérification par hash est activée)
+- Relire chaque copie et la contrôler (sauf si Verification est sur Off)
+- Écrire une liste de sommes de contrôle pour revérifier les copies plus tard
 
 Les résultats apparaissent dans **Transfer History** (cliquez sur l'icône **clock**)
 
@@ -153,7 +153,7 @@ Vous voulez que les fichiers soient organisés par date ou par carte ? Ouvrez **
 
 ## Optionnel : Copier depuis le Finder
 
-Sélectionnez des fichiers ou des dossiers dans le Finder, clic droit, puis **Services → FilmCan Copy**. Une petite fenêtre demande un préset et des destinations, puis copie avec le moteur FilmCan. La fenêtre principale reste fermée.
+Sélectionnez des dossiers, ou un seul fichier isolé, dans le Finder, clic droit, puis **Services → FilmCan Copy**. Une petite fenêtre demande un film (facultatif) et des destinations, puis copie avec le moteur FilmCan. La fenêtre principale reste fermée.
 
 [En savoir plus →](./features/quick-copy.md)
 
@@ -211,8 +211,8 @@ Klicken Sie auf **Run Now**
 
 FilmCan wird:
 - Dateien in alle Ziele kopieren
-- Hash-Verifizierung aller Bytes durchführen (wenn aktiviert)
-- Eine Hash-Liste zur späteren Verifizierung generieren (wenn Hash-Verifizierung aktiviert ist)
+- Jede Kopie zurücklesen und prüfen (außer Verification steht auf Off)
+- Eine Prüfsummenliste schreiben, um die Kopien später erneut zu prüfen
 
 Ergebnisse erscheinen in **Transfer History** (klicken Sie auf das **clock**-Symbol)
 
@@ -240,7 +240,7 @@ Möchten Sie, dass Dateien nach Datum oder Karte organisiert werden? Öffnen Sie
 
 ## Optional: Aus dem Finder kopieren
 
-Wählen Sie im Finder Dateien oder Ordner aus, Rechtsklick, dann **Dienste → FilmCan Copy**. Ein kleines Fenster fragt nach Voreinstellung und Zielen und kopiert dann mit der FilmCan-Engine. Das Hauptfenster bleibt geschlossen.
+Wählen Sie im Finder Ordner oder eine einzelne Datei aus, Rechtsklick, dann **Dienste → FilmCan Copy**. Ein kleines Fenster fragt nach einem Film (optional) und nach Zielen und kopiert dann mit der FilmCan-Engine. Das Hauptfenster bleibt geschlossen.
 
 [Mehr erfahren →](./features/quick-copy.md)
 
@@ -298,8 +298,8 @@ Haga clic en **Run Now**
 
 FilmCan hará:
 - Copiar archivos a todos los destinos
-- Verificación de hash de cada byte (cuando esté habilitada)
-- Generar una lista de hash para verificación posterior (cuando la verificación de hash esté habilitada)
+- Releer cada copia y comprobarla (salvo con Verification en Off)
+- Escribir una lista de checksums para volver a comprobar las copias más tarde
 
 Los resultados aparecen en **Transfer History** (haga clic en el icono **clock**)
 
@@ -327,7 +327,7 @@ Los resultados aparecen en **Transfer History** (haga clic en el icono **clock**
 
 ## Opcional: Copiar desde el Finder
 
-Seleccione archivos o carpetas en el Finder, clic derecho y luego **Servicios → FilmCan Copy**. Una ventana pequeña pide un preajuste y destinos, y copia con el motor de FilmCan. La ventana principal permanece cerrada.
+Seleccione carpetas, o un solo archivo suelto, en el Finder, clic derecho y luego **Servicios → FilmCan Copy**. Una ventana pequeña pide una película (opcional) y destinos, y copia con el motor de FilmCan. La ventana principal permanece cerrada.
 
 [Más información →](./features/quick-copy.md)
 

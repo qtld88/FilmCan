@@ -93,8 +93,10 @@ final class DemoModeTests: XCTestCase {
     @MainActor
     func test_applyDemoRun_copying_isActiveWithoutResults() {
         let vm = TransferViewModel(isBackgroundWorker: true)
-        vm.applyDemoRun(configId: UUID(), sources: [], destinations: ["/d1"],
+        let movie = UUID()
+        vm.applyDemoRun(configId: movie, sources: [], destinations: ["/d1"],
                         verifyMode: .fast, settings: DemoSettings())
+        XCTAssertTrue(vm.runModel(for: movie) === vm)
         XCTAssertTrue(vm.isTransferring)
         XCTAssertTrue(vm.results.isEmpty)
         XCTAssertEqual(vm.progress.perDestProgress.first?.bytesCompleted, 8_850_000_000)

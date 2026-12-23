@@ -11,7 +11,7 @@ FilmCan validates setup before each backup to prevent avoidable failures.
 - Destination exists (or can be created) and is writable
 - Destination is not read-only
 - Free space (pre‑flight warning)
-- Log and hash list locations are validated; FilmCan warns if they can’t be created
+- The log location is checked before the copy
 
 ---
 
@@ -19,8 +19,8 @@ FilmCan validates setup before each backup to prevent avoidable failures.
 
 Warnings for:
 - Low disk space. You can continue, but when the drives are copied at the same time, one drive that is really too small stops the whole run before anything is copied: uncheck it to copy to the others
-- Log file could not be created (FilmCan continues without a log)
-- Hash list could not be created (FilmCan continues without a hash list)
+- A log that cannot be written at the destination: FilmCan uses its own log folder instead
+- A checksum list that could not be written: the warning comes after the copy. The clips are fine, run again to write the list
 
 Duplicate handling happens during transfer based on your **If a file already exists**.
 
@@ -57,7 +57,7 @@ FilmCan valide la configuration avant chaque backup pour éviter les défaillanc
 - La destination existe (ou peut être créée) et est inscriptible
 - La destination n’est pas en lecture seule
 - Espace libre (avertissement de pré-vol)
-- Les emplacements des fichiers journaux et des listes de hash sont validés ; FilmCan avertit s’ils ne peuvent pas être créés
+- L’emplacement du journal est contrôlé avant la copie
 
 ---
 
@@ -65,8 +65,8 @@ FilmCan valide la configuration avant chaque backup pour éviter les défaillanc
 
 Avertissements pour:
 - Espace disque faible. Vous pouvez continuer, mais quand les disques sont copiés en même temps, un seul disque vraiment trop petit arrête tout le run avant la première copie : décochez-le pour copier sur les autres
-- Le fichier journal n’a pas pu être créé (FilmCan continue sans journal)
-- La liste de hash n’a pas pu être créée (FilmCan continue sans liste de hash)
+- Un journal impossible à écrire à la destination : FilmCan utilise son propre dossier de journaux
+- Une liste de sommes de contrôle qui n’a pas pu être écrite : l’avertissement vient après la copie. Les clips sont bons, relancez pour écrire la liste
 
 La gestion des doublons se fait pendant le transfert en fonction de votre **If a file already exists**.
 
@@ -103,7 +103,7 @@ FilmCan validiert die Einrichtung vor jedem Backup, um vermeidbare Ausfälle zu 
 - Ziel existiert (oder kann erstellt werden) und ist beschreibbar
 - Ziel ist nicht schreibgeschützt
 - Freier Speicherplatz (Vor-Flug-Warnung)
-- Protokoll- und Hash-Listenorte werden validiert; FilmCan warnt, wenn sie nicht erstellt werden können
+- Der Protokollort wird vor der Kopie geprüft
 
 ---
 
@@ -111,8 +111,8 @@ FilmCan validiert die Einrichtung vor jedem Backup, um vermeidbare Ausfälle zu 
 
 Warnungen für:
 - Niedriger Festplattenspeicher. Sie können fortfahren, aber wenn die Laufwerke gleichzeitig kopiert werden, stoppt ein einziges wirklich zu kleines Laufwerk den ganzen Lauf, bevor etwas kopiert wird: Wählen Sie es ab, um auf die anderen zu kopieren
-- Protokolldatei konnte nicht erstellt werden (FilmCan läuft ohne Protokoll weiter)
-- Hash-Liste konnte nicht erstellt werden (FilmCan läuft ohne Hash-Liste weiter)
+- Ein Protokoll, das am Ziel nicht geschrieben werden kann: FilmCan nutzt stattdessen seinen eigenen Protokollordner
+- Eine Prüfsummenliste, die nicht geschrieben werden konnte: Die Warnung kommt nach der Kopie. Die Clips sind in Ordnung, starten Sie erneut, um die Liste zu schreiben
 
 Duplikatbehandlung erfolgt während der Übertragung basierend auf Ihrer **If a file already exists**.
 
@@ -149,7 +149,7 @@ FilmCan valida la configuración antes de cada backup para evitar fallos evitabl
 - El destino existe (o se puede crear) y es escribible
 - El destino no es de solo lectura
 - Espacio libre (advertencia previa al vuelo)
-- Se validan las ubicaciones de archivos de registro y listas de hash; FilmCan advierte si no se pueden crear
+- La ubicación del registro se comprueba antes de la copia
 
 ---
 
@@ -157,8 +157,8 @@ FilmCan valida la configuración antes de cada backup para evitar fallos evitabl
 
 Advertencias para:
 - Espacio en disco bajo. Puede continuar, pero cuando los discos se copian a la vez, un solo disco realmente demasiado pequeño detiene toda la copia antes de empezar: desmárquelo para copiar en los demás
-- El archivo de registro no se pudo crear (FilmCan continúa sin registro)
-- No se pudo crear la lista de hash (FilmCan continúa sin lista de hash)
+- Un registro que no se puede escribir en el destino: FilmCan usa su propia carpeta de registros
+- Una lista de checksums que no se pudo escribir: el aviso llega después de la copia. Los clips están bien, vuelva a ejecutar para escribir la lista
 
 El manejo de duplicados ocurre durante la transferencia según su **If a file already exists**.
 

@@ -12,9 +12,11 @@
 
 - [Features Overview](./features/index.md)
 - [Copy Engine](./features/copy-engines.md)
+- [Source Selection](./features/source-selection.md)
+- [Roll Numbering and Shoot Day](./features/roll-numbering.md)
 - [Quick Copy (Finder)](./features/quick-copy.md)
 - [Netflix Ingest](./features/netflix-ingest.md)
-- [Destination Presets](./features/destination-presets.md)
+- [Starting a movie from another](./features/destination-presets.md)
 - [Transfer History](./features/transfer-history.md)
 - [Options](./features/options.md)
 - [Smart Date](./features/smart-date.md)
@@ -24,6 +26,9 @@
 - [Push Notifications](./features/push-notifications.md)
 - [Hash Lists](./features/hash-lists.md)
 - [PDF Backup Report](./features/backup-report.md)
+- [Catalog](./features/catalog.md)
+- [Cards, Drives and Ejecting](./features/cards-and-drives.md)
+- [Visualizations](./features/visualizations.md)
 
 ## Reference
 
@@ -54,9 +59,11 @@
 
 - [Aperçu des fonctionnalités](./features/index.md)
 - [Moteur de copie](./features/copy-engines.md)
+- [Sélection de source](./features/source-selection.md)
+- [Numérotation des rolls et jour de tournage](./features/roll-numbering.md)
 - [Quick Copy (Finder)](./features/quick-copy.md)
 - [Netflix Ingest](./features/netflix-ingest.md)
-- [Présets de destination](./features/destination-presets.md)
+- [Démarrer un film à partir d'un autre](./features/destination-presets.md)
 - [Historique des transferts](./features/transfer-history.md)
 - [Options](./features/options.md)
 - [Date intelligente](./features/smart-date.md)
@@ -66,6 +73,9 @@
 - [Notifications push](./features/push-notifications.md)
 - [Listes de hash](./features/hash-lists.md)
 - [Rapport de sauvegarde PDF](./features/backup-report.md)
+- [Catalog](./features/catalog.md)
+- [Cartes, disques et éjection](./features/cards-and-drives.md)
+- [Visualisations](./features/visualizations.md)
 
 ## Référence
 
@@ -95,10 +105,12 @@
 ## Funktionen
 
 - [Funktionsübersicht](./features/index.md)
-- [Kopiertool](./features/copy-engines.md)
+- [Kopiermotor](./features/copy-engines.md)
+- [Quellenauswahl](./features/source-selection.md)
+- [Roll-Nummerierung und Drehtag](./features/roll-numbering.md)
 - [Quick Copy (Finder)](./features/quick-copy.md)
 - [Netflix Ingest](./features/netflix-ingest.md)
-- [Zieleinstellungen](./features/destination-presets.md)
+- [Einen Film aus einem anderen starten](./features/destination-presets.md)
 - [Übertragungsverlauf](./features/transfer-history.md)
 - [Optionen](./features/options.md)
 - [Intelligente Datierung](./features/smart-date.md)
@@ -108,6 +120,9 @@
 - [Push-Benachrichtigungen](./features/push-notifications.md)
 - [Hash-Listen](./features/hash-lists.md)
 - [PDF-Sicherungsbericht](./features/backup-report.md)
+- [Catalog](./features/catalog.md)
+- [Karten, Laufwerke und Auswerfen](./features/cards-and-drives.md)
+- [Visualisierungen](./features/visualizations.md)
 
 ## Referenz
 
@@ -138,9 +153,11 @@
 
 - [Descripción general de funciones](./features/index.md)
 - [Motor de copia](./features/copy-engines.md)
+- [Selección de origen](./features/source-selection.md)
+- [Numeración de rolls y día de rodaje](./features/roll-numbering.md)
 - [Quick Copy (Finder)](./features/quick-copy.md)
 - [Netflix Ingest](./features/netflix-ingest.md)
-- [Ajustes de destino](./features/destination-presets.md)
+- [Empezar una película desde otra](./features/destination-presets.md)
 - [Historial de transferencias](./features/transfer-history.md)
 - [Opciones](./features/options.md)
 - [Fecha inteligente](./features/smart-date.md)
@@ -150,6 +167,9 @@
 - [Notificaciones push](./features/push-notifications.md)
 - [Listas de hash](./features/hash-lists.md)
 - [Informe de respaldo en PDF](./features/backup-report.md)
+- [Catalog](./features/catalog.md)
+- [Tarjetas, discos y expulsión](./features/cards-and-drives.md)
+- [Visualizaciones](./features/visualizations.md)
 
 ## Referencia
 

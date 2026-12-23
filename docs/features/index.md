@@ -10,8 +10,8 @@
 - [Source Selection](./source-selection.md), drives, folders, or individual files
 - [Roll Numbering and Shoot Day](./roll-numbering.md), automatic roll names (A001, S001…) and a shoot-day counter
 - [Quick Copy (Finder)](./quick-copy.md), copy from the Finder right-click menu or the Dock, no main window
-- [Multi-Destination](./multi-destination.md), fan-out copy to multiple drives, with one-click sibling repair on failure
-- [Destination Presets](./destination-presets.md), organize by date/source
+- [Multi-Destination](./multi-destination.md), fan-out copy to multiple drives, with repair from another drive when one fails
+- [Starting a movie from another](./destination-presets.md), reuse a movie's settings, settings files, folder and file templates
 - [Netflix Ingest](./netflix-ingest.md), Footage-Ingest folder structure, ASC MHL per roll, Camera/Sound routing
 - [Options](./options.md), verification, copy mode, duplicates, force re-copy
 - [Hash Lists](./hash-lists.md), ASC MHL or simple hidden hash lists for later verification; a card's own ASC MHL history is continued
@@ -39,12 +39,12 @@
 ## Fonctionnalités principales
 
 - [Moteur de copie](./copy-engines.md), FilmCan Engine : copie en éventail, vérification Off/Fast/Paranoid, reprise avec saut, réparation d'origine, signalement de la santé de la carte, dates d'origine conservées
-- [Date intelligente](./smart-date.md), limites de jour personnalisées pour les tournages de nuit
+- [Date intelligente](./smart-date.md), une date fixe dans les noms pour les tournages qui passent minuit
 - [Sélection de source](./source-selection.md), disques, dossiers ou fichiers individuels
 - [Numérotation des rolls et jour de tournage](./roll-numbering.md), noms de roll automatiques (A001, S001…) et compteur de jour de tournage
 - [Quick Copy (Finder)](./quick-copy.md), copie depuis le clic droit du Finder ou le Dock, sans fenêtre principale
-- [Destinations multiples](./multi-destination.md), copie en éventail vers plusieurs disques, avec réparation d'origine en un clic en cas d'échec
-- [Présets de destination](./destination-presets.md), organiser par date/source
+- [Destinations multiples](./multi-destination.md), copie en éventail vers plusieurs disques, avec réparation depuis un autre disque quand l'un échoue
+- [Démarrer un film à partir d'un autre](./destination-presets.md), reprendre les réglages d'un film, fichiers de réglages, modèles de dossiers et de fichiers
 - [Netflix Ingest](./netflix-ingest.md), structure de dossier Footage-Ingest, ASC MHL par roll, routage caméra/son
 - [Options](./options.md), vérification, mode de copie, doublons, forcer la recopie
 - [Listes de hachage](./hash-lists.md), ASC MHL ou listes de hachage simples cachées pour une vérification ultérieure; l'historique ASC MHL propre à une carte est poursuivi
@@ -72,12 +72,12 @@
 ## Kernfunktionen
 
 - [Kopiermotor](./copy-engines.md), FilmCan Engine: Fächerkopie, Off/Fast/Paranoid-Verifizierung, Fortschritt überspringen, Schwesterreparatur, Hinweise zum Kartenzustand, Originaldaten bleiben erhalten
-- [Intelligentes Datum](./smart-date.md), benutzerdefinierte Tagesgrenzen für Übernachtungsaufnahmen
+- [Intelligentes Datum](./smart-date.md), ein festes Datum in Namen für Drehs, die über Mitternacht gehen
 - [Quellenauswahl](./source-selection.md), Laufwerke, Ordner oder einzelne Dateien
 - [Roll-Nummerierung und Drehtag](./roll-numbering.md), automatische Roll-Namen (A001, S001…) und Drehtag-Zähler
 - [Quick Copy (Finder)](./quick-copy.md), Kopieren per Rechtsklick im Finder oder über das Dock, ohne Hauptfenster
-- [Mehrere Ziele](./multi-destination.md), Fächerkopie auf mehrere Laufwerke, mit One-Click-Schwesterreparatur bei Fehler
-- [Zielvoreinstellungen](./destination-presets.md), organisieren nach Datum/Quelle
+- [Mehrere Ziele](./multi-destination.md), Fächerkopie auf mehrere Laufwerke, mit Reparatur von einem anderen Laufwerk, wenn eines ausfällt
+- [Einen Film aus einem anderen starten](./destination-presets.md), Einstellungen eines Films übernehmen, Einstellungsdateien, Ordner- und Dateivorlagen
 - [Netflix Ingest](./netflix-ingest.md), Footage-Ingest-Ordnerstruktur, ASC MHL pro Roll, Kamera-/Soundrouting
 - [Optionen](./options.md), Verifizierung, Kopiermodus, Duplikate, Neukopienzwang
 - [Hash-Listen](./hash-lists.md), ASC MHL oder einfache versteckte Hash-Listen zur späteren Verifizierung; der eigene ASC-MHL-Verlauf einer Karte wird fortgesetzt
@@ -105,12 +105,12 @@
 ## Características principales
 
 - [Motor de copia](./copy-engines.md), FilmCan Engine: copia en abanico, verificación Off/Fast/Paranoid, saltar reanudación, reparación hermana, avisos sobre el estado de la tarjeta, fechas originales conservadas
-- [Fecha inteligente](./smart-date.md), límites de día personalizados para grabaciones nocturnas
+- [Fecha inteligente](./smart-date.md), una fecha fija en los nombres para rodajes que pasan de medianoche
 - [Selección de origen](./source-selection.md), unidades, carpetas o archivos individuales
 - [Numeración de rolls y día de rodaje](./roll-numbering.md), nombres de roll automáticos (A001, S001…) y contador del día de rodaje
 - [Quick Copy (Finder)](./quick-copy.md), copia desde el clic derecho del Finder o el Dock, sin ventana principal
-- [Destinos múltiples](./multi-destination.md), copia en abanico a múltiples unidades, con reparación hermana de un clic en caso de fallo
-- [Ajustes preestablecidos de destino](./destination-presets.md), organizar por fecha/origen
+- [Destinos múltiples](./multi-destination.md), copia en abanico a múltiples unidades, con reparación desde otro disco cuando uno falla
+- [Empezar una película desde otra](./destination-presets.md), reutilizar los ajustes de una película, archivos de ajustes, plantillas de carpetas y archivos
 - [Netflix Ingest](./netflix-ingest.md), estructura de carpeta Footage-Ingest, ASC MHL por roll, enrutamiento de cámara/sonido
 - [Opciones](./options.md), verificación, modo de copia, duplicados, forzar recopia
 - [Listas de hash](./hash-lists.md), ASC MHL o listas de hash simples ocultas para verificación posterior; se continúa el historial ASC MHL propio de una tarjeta
