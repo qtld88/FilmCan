@@ -451,4 +451,33 @@ final class AuditEngineDecisionsTests: XCTestCase {
         state = await badge()
         XCTAssertEqual(state, changed(["a.mov"]), "another size is a change whatever the date")
     }
+
+    // MARK: VER-17 — "Check data" reads the drive, not the memory
+
+    private func pagesInMemory(_ rel: String) throws -> Int {
+        let fd = open(url(rel).path, O_RDONLY)
+        defer { close(fd) }
+        let size = Int(lseek(fd, 0, SEEK_END)), page = Int(getpagesize())
+        let map = try XCTUnwrap(mmap(nil, size, PROT_READ, MAP_SHARED, fd, 0))
+        defer { munmap(map, size) }
+        var pages = [CChar](repeating: 0, count: (size + page - 1) / page)
+        XCTAssertEqual(mincore(map, size, &pages), 0)
+        return pages.filter { $0 & 1 != 0 }.count
+    }
+
+    /// `F_NOCACHE` alone still serves the pages another app left in memory (measured).
+    func test_VER17_checkData_readsTheDrive_notThePagesInMemory() throws {
+        for bytes in [10_000, (9 << 20) + 77] {
+            let data = try write("f.bin", bytes: bytes)
+            _ = read("f.bin")
+            XCTAssertGreaterThan(try pagesInMemory("f.bin"), 0, "the test proves nothing without cached pages")
+            let hash = try XCTUnwrap(Hashing.hash(for: url("f.bin"), algorithm: .xxh128))
+            XCTAssertEqual(try pagesInMemory("f.bin"), 0, "\(bytes) bytes were read from memory")
+            let hasher = try XCTUnwrap(XXH128StreamingHasher())
+            hasher.update(data: data)
+            XCTAssertEqual(hash, try XCTUnwrap(hasher.finalize()).hexString)
+        }
+        try write("empty.bin", Data())
+        XCTAssertNotNil(Hashing.hash(for: url("empty.bin"), algorithm: .xxh128))
+    }
 }

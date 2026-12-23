@@ -10,8 +10,25 @@ enum Hashing {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
 
-        let bufferSize = DriveUtilities.isExFAT(path: url.path) ? (4 * 1024 * 1024) : (1024 * 1024)
-        return hashData(handle: handle, bufferSize: bufferSize, algorithm: algorithm)
+        let size = readPastCache(handle.fileDescriptor)
+        // Without the cache there is no read-ahead: big reads keep the drive's pace.
+        return hashData(handle: handle, bufferSize: min(max(size, 1), 8 * 1024 * 1024), algorithm: algorithm)
+    }
+
+    /// The next reads of `fd` come from the drive. `F_NOCACHE` alone still serves the pages
+    /// another app left in memory: they are dropped first (written out if still pending).
+    /// Best effort. Returns the file's byte count.
+    @discardableResult
+    static func readPastCache(_ fd: Int32) -> Int {
+        _ = fcntl(fd, F_NOCACHE, 1)
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_size > 0 else { return 0 }
+        let size = Int(info.st_size)
+        if let map = mmap(nil, size, PROT_READ, MAP_SHARED, fd, 0), map != MAP_FAILED {
+            _ = msync(map, size, MS_SYNC | MS_INVALIDATE)
+            munmap(map, size)
+        }
+        return size
     }
 
     /// Nil when a read fails (bad sector, pulled drive).
