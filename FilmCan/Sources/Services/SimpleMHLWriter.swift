@@ -31,7 +31,9 @@ actor SimpleMHLWriter: MHLWriting {
         guard !finalized, !existing.isEmpty else { return }
         // The format has no algorithm field and is read back as xxh128: an entry
         // recorded with another algorithm cannot be carried without relabelling it.
-        let fresh = existing.filter { indexByRelPath[$0.relPath] == nil && $0.algorithm == MHLEntry.xxh128 }
+        // A name listed twice counts once: the first, as on resume.
+        var seen = Set(indexByRelPath.keys)
+        let fresh = existing.filter { $0.algorithm == MHLEntry.xxh128 && seen.insert($0.relPath).inserted }
         entries = fresh + entries
         indexByRelPath = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.relPath, $0) })
     }

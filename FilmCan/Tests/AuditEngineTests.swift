@@ -742,4 +742,48 @@ final class AuditEngineTests: XCTestCase {
             XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent(temp).path), folder)
         }
     }
+
+    // MARK: MHL-04
+
+    func test_MHL04_namesWithEdgeSpaces_surviveTheList_andTheNextRun() async throws {
+        let names = ["001.wav", " 001.wav", "end ", "Icon\r"]
+        for style in [HashListStyle.ascMHL, .simpleHidden] {
+            let card = "\(style)/A001", dest = "\(style)-d1"
+            for n in names { try write("\(card)/\(n)") }
+            _ = try dir(dest)
+            var cfg = config([card], [dest])
+            cfg.hashListStyle = style
+            _ = try await FanOutCopier(config: cfg).run()
+            try write("\(card)/002.wav")   // the next list is seeded with the first one
+            let again = try await FanOutCopier(config: cfg).run()
+
+            XCTAssertEqual(again.first?.success, true)
+            XCTAssertEqual(again.first?.filesTransferred, 1, "\(style): only the new file is copied")
+            let list = try XCTUnwrap(again.first?.mhlPaths.first)
+            let report = try XCTUnwrap(HashListVerifier.verify(
+                hashListPath: list, rootsFallback: [tmp.appendingPathComponent(dest).path]))
+            XCTAssertEqual([report.total, report.missing, report.mismatched], [5, 0, 0], "\(style)")
+        }
+    }
+
+    /// A list FilmCan wrote before the fix holds a bare carriage return, which XML reads
+    /// back as a line feed.
+    func test_MHL04_olderList_withABareCarriageReturn_isReadAsWritten() throws {
+        let xml = "<hashlist version=\"2.0\" xmlns=\"urn:ASC:MHL:v2.0\"><hashes><hash>"
+            + "<path size=\"1\">Icon\r</path><xxh128>ab</xxh128></hash></hashes></hashlist>"
+        XCTAssertEqual(try ASCMHLReader.read(data: Data(xml.utf8)).map(\.relPath), ["Icon\r"])
+    }
+
+    func test_MHL04_aNameListedTwice_neverStopsTheApp_theFirstCounts() async throws {
+        let twice = [MHLEntry(relPath: "a.mov", size: 1, hash: "11", mtime: nil),
+                     MHLEntry(relPath: "a.mov", size: 1, hash: "22", mtime: nil)]
+        let asc = try ASCMHLWriter(ascmhlDir: ascDir("R"), rollName: "R")
+        await asc.seed(twice)
+        try await asc.seal()
+        XCTAssertEqual(try ASCMHLReader.read(url: URL(fileURLWithPath: asc.manifestPath)).map(\.hash), ["11"])
+        let simple = try SimpleMHLWriter(destRoot: tmp.path, rollName: "R")
+        await simple.seed(twice)
+        try await simple.seal()
+        XCTAssertEqual(try SimpleMHLReader.read(url: URL(fileURLWithPath: simple.manifestPath)).map(\.hash), ["11"])
+    }
 }

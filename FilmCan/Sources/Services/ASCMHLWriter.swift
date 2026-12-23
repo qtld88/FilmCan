@@ -94,7 +94,9 @@ actor ASCMHLWriter: MHLWriting {
         guard !finalized, !existing.isEmpty else { return }
         // Carried entries keep the algorithm, hashdate and action they were recorded
         // with: they were not hashed again by this generation.
-        let fresh = existing.filter { indexByRelPath[$0.relPath] == nil }
+        // A name listed twice (another tool's list) counts once: the first, as on resume.
+        var seen = Set(indexByRelPath.keys)
+        let fresh = existing.filter { seen.insert($0.relPath).inserted }
             .map { e -> MHLEntry in var c = e; c.isCarried = true; return c }
         entries = fresh + entries
         indexByRelPath = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.relPath, $0) })
@@ -310,6 +312,7 @@ actor ASCMHLWriter: MHLWriting {
          .replacingOccurrences(of: ">", with: "&gt;")
          .replacingOccurrences(of: "\"", with: "&quot;")
          .replacingOccurrences(of: "'", with: "&apos;")
+         .replacingOccurrences(of: "\r", with: "&#13;")
     }
 
     /// Shared: render() runs after every appended file, over every entry.
