@@ -161,4 +161,16 @@ final class AuditMessagesTests: XCTestCase {
         try await Task.sleep(nanoseconds: 500_000_000)
         XCTAssertEqual(alerts.count, 1)
     }
+
+    /// "Cancel" at the unreadable-files question is the user's choice, not a failure.
+    func test_NOT17_cancelAtTheUnreadableQuestion_readsAsCancelled() {
+        let rs = TransferViewModel.failedRunResults(
+            error: CancellationError(), configName: "M", destinations: ["/Volumes/A", "/Volumes/B"], startedAt: Date())
+        XCTAssertEqual(rs.map(\.destination), ["/Volumes/A", "/Volumes/B"])
+        for r in rs {
+            XCTAssertFalse(r.success)
+            XCTAssertEqual(r.errorMessage, "Cancelled by user")
+            XCTAssertEqual(r.destinationResults.first?.failureReason, .userCancel)
+        }
+    }
 }

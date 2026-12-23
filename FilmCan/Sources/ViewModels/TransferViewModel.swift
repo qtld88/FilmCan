@@ -1458,6 +1458,15 @@ class TransferViewModel: ObservableObject {
     nonisolated static func failedRunResults(error: Swift.Error, configName: String,
                                              destinations: [String], startedAt: Date,
                                              sourceHealth: [String: SourceHealth] = [:]) -> [TransferResult] {
+        // "Cancel" at the unreadable-files question: the user's choice, not a failure.
+        if error is CancellationError {
+            return destinations.map { destination in
+                var result = cancelledBeforeStartResult(destination: destination, configName: configName,
+                                                        startedAt: startedAt)
+                result.sourceHealth = sourceHealth
+                return result
+            }
+        }
         let message = error.localizedDescription
         var culprit: String?
         if let engineError = error as? FanOutCopier.Error {
