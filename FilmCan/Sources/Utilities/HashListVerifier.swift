@@ -52,14 +52,25 @@ enum HashListVerifier {
         return best
     }
 
-    /// The newest readable list of one roll at a destination: its ASC MHL generations,
-    /// then the simple hidden list.
+    /// The newest readable list of one roll at a destination: its ASC MHL generations or
+    /// its own simple hidden list (the movie's style can change between two runs), then the
+    /// simple list older versions kept at the destination.
     static func newestList(rollFolder: String, destination: String) -> URL? {
         let asc = URL(fileURLWithPath: rollFolder).appendingPathComponent("ascmhl")
         let simple = simpleLists(rollName: (rollFolder as NSString).lastPathComponent,
                                  rollFolder: rollFolder, destination: destination)
-        return (ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: asc) + simple)
-            .first { readEntries(url: $0) != nil }
+        func readable(_ lists: [URL]) -> URL? { lists.first { readEntries(url: $0) != nil } }
+        guard let newestASC = readable(ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: asc)) else { return readable(simple) }
+        let own = SimpleMHLWriter.listURL(destRoot: destination, rollFolder: rollFolder,
+                                          rollName: (rollFolder as NSString).lastPathComponent).path
+        if let ownSimple = readable(simple.filter { $0.path == own }), modified(ownSimple) > modified(newestASC) {
+            return ownSimple
+        }
+        return newestASC
+    }
+
+    private static func modified(_ url: URL) -> Date {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date ?? .distantPast
     }
 
     /// The simple hidden lists that can be one roll's, best first: the one of its name, any
@@ -68,9 +79,6 @@ enum HashListVerifier {
     static func simpleLists(rollName: String, rollFolder: String, destination: String) -> [URL] {
         func list(in folder: String) -> URL {
             SimpleMHLWriter.listURL(destRoot: folder, rollFolder: folder, rollName: rollName)
-        }
-        func modified(_ url: URL) -> Date {
-            (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
         }
         var lists = [list(in: rollFolder)]
         if URL(fileURLWithPath: rollFolder).path != URL(fileURLWithPath: destination).path {

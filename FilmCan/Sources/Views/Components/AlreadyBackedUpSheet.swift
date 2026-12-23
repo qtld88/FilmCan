@@ -29,6 +29,8 @@ struct BackedUpCheck: Equatable {
     var total = 0
     var missing = 0
     var mismatched = 0
+    /// Listed only with another tool's checksum type: not compared, not in `total`.
+    var otherAlgorithm = 0
     /// "A001 on SSD_B": rolls without a readable checksum list, so not checked.
     var unchecked: [String] = []
 
@@ -81,6 +83,9 @@ struct AlreadyBackedUpSheet: View {
                         .foregroundColor(ok ? FilmCanTheme.brandGreen : FilmCanTheme.brandRed)
                     if ok {
                         Text("Verified \(r.total) file\(r.total == 1 ? "" : "s") — all match.")
+                    } else if r.total == 0, r.otherAlgorithm > 0 {
+                        Text("Nothing could be checked.")
+                            .foregroundColor(FilmCanTheme.brandRed)
                     } else if r.total == 0 {
                         Text("No checksum list found for this backup — nothing could be checked.")
                             .foregroundColor(FilmCanTheme.brandRed)
@@ -90,6 +95,11 @@ struct AlreadyBackedUpSheet: View {
                     }
                 }
                 .font(.callout)
+                if r.otherAlgorithm > 0 {
+                    Text("\(UIStrings.files(r.otherAlgorithm)) not checked: another tool listed \(r.otherAlgorithm == 1 ? "it" : "them") with a checksum type FilmCan does not compute.")
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if r.total > 0, !r.unchecked.isEmpty {
                     Text("Not checked, no checksum list: \(r.unchecked.joined(separator: ", ")).")
                         .font(.callout)

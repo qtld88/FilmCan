@@ -241,6 +241,36 @@ final class AuditHistoryTests: XCTestCase {
         XCTAssertFalse(check.allMatch)
     }
 
+    /// The movie went from ASC MHL to Simple: the newer list is the one that knows every clip (ENG-14).
+    func test_ENG14_verifyData_afterAChangeOfListStyle_readsEveryClip() async throws {
+        let card = try makeCard("A001"), dest = try makeDir("SSD")
+        _ = try await run([card], to: dest)
+        try await Task.sleep(nanoseconds: 20_000_000)
+        try Data("added".utf8).write(to: card.appendingPathComponent("C0003.MOV"))
+        _ = try await run([card], to: dest, lists: .simpleHidden)
+        let info = AlreadyBackedUpInfo(sources: [card.path], destinations: [dest.path], fileCount: 3, date: Date())
+        XCTAssertEqual(TransferViewModel.verifyBackedUp(info).total, 3)
+        try Data("adde!".utf8).write(to: dest.appendingPathComponent("A001/C0003.MOV"))
+        XCTAssertEqual(TransferViewModel.verifyBackedUp(info).mismatched, 1)
+    }
+
+    /// Files another tool listed with md5 are counted apart, never as checked (VER-12).
+    func test_VER12_verifyData_saysWhatItCannotCompare() async throws {
+        let card = try makeCard("A001"), dest = try makeDir("SSD")
+        let (result, _) = try await run([card], to: dest)
+        let list = URL(fileURLWithPath: try XCTUnwrap(result.hashListPath))
+        let text = try String(contentsOf: list)
+        let first = try XCTUnwrap(text.range(of: "<xxh128"))
+        let end = try XCTUnwrap(text.range(of: "</xxh128>"))
+        try text.replacingCharacters(in: end, with: "</md5>").replacingCharacters(in: first, with: "<md5")
+            .write(to: list, atomically: true, encoding: .utf8)
+        let check = TransferViewModel.verifyBackedUp(AlreadyBackedUpInfo(
+            sources: [card.path], destinations: [dest.path], fileCount: 2, date: Date()))
+        XCTAssertEqual(check.total, 1)
+        XCTAssertEqual(check.mismatched, 0)
+        XCTAssertEqual(check.otherAlgorithm, 1)
+    }
+
     func test_verifyData_rollWithoutAList_isSaid() async throws {
         let card = try makeCard("A001"), dest = try makeDir("SSD")
         _ = try await run([card], to: dest)
