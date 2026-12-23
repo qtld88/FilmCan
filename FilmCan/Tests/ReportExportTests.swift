@@ -343,7 +343,7 @@ final class ReportExportTests: XCTestCase {
         try Data("csv".utf8).write(to: dest.appendingPathComponent("t_report.csv"))
         try Data("{}".utf8).write(to: dest.appendingPathComponent("t_report.json"))
         let out = tmp.appendingPathComponent("out")
-        let written = ReportArchive.copy(pdfPath: pdf.path, hashLists: [], into: out)
+        let written = ReportArchive.copy(pdfPath: pdf.path, hashLists: [], into: out).written
         XCTAssertEqual(Set(written.map(\.lastPathComponent)), ["t_report.pdf", "t_report.csv", "t_report.json"])
         XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("t_report.csv")), "csv")
     }

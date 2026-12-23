@@ -905,8 +905,7 @@ struct TransferHistoryView: View {
     @ViewBuilder
     private func reportButtons(for results: [TransferResultRecord]) -> some View {
         let reports: [(name: String, path: String)] = results.compactMap { r in
-            guard let log = r.logFilePath else { return nil }
-            let path = BackupReportWriter.reportPath(forLog: log)
+            guard let path = r.reportPath ?? r.logFilePath.map(BackupReportWriter.reportPath(forLog:)) else { return nil }
             guard FileManager.default.fileExists(atPath: path) else { return nil }
             return ((r.destination as NSString).lastPathComponent, path)
         }
@@ -915,6 +914,8 @@ struct TransferHistoryView: View {
                 NSWorkspace.shared.open(URL(fileURLWithPath: report.path))
             }
         }
+        // A menu shows a plain text as a greyed line.
+        ForEach(results.filter { $0.reportProblem != nil }) { r in Text(r.reportProblem ?? "") }
     }
 
     private func hashTarget(for entry: TransferHistoryEntry, result: TransferResultRecord) -> (path: String, roots: [String])? {

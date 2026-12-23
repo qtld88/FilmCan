@@ -424,18 +424,27 @@ class TransferViewModel: ObservableObject {
                     let reportConfig = activeConfig
                     let reportPreset = organizationPreset
                     let reportSources = sources
+                    let reportStorage = AppState.shared.storage
                     // One PDF per destination that holds a roll of this run, log on or off.
                     let reportJob = ReportJobs.shared.begin(destinations: reportResults.map {
                         $0.destinationResults.first?.destinationPath ?? $0.destination
                     })
                     Task.detached(priority: .utility) {
-                        for result in reportResults where result.destinationResults.first?.rollFolders.isEmpty == false {
-                            if let pdf = await BackupReportWriter.generate(
-                                result: result, config: reportConfig,
-                                preset: reportPreset, sources: reportSources) {
-                                ReportArchive.archive(pdfPath: pdf, result: result, config: reportConfig)
-                            }
+                        var problems: [String] = []
+                        for result in reportResults {
+                            guard let dest = result.destinationResults.first,
+                                  !(dest.rollFolders.isEmpty && dest.plannedRollFolders.isEmpty) else { continue }
+                            let pdf = await BackupReportWriter.generate(
+                                result: result, config: reportConfig, preset: reportPreset,
+                                sources: reportSources, plan: runPlan, mediaKinds: effectiveKinds)
+                            let problem = pdf == nil
+                                ? "The PDF report for \(dest.displayName) could not be written."
+                                : ReportArchive.archive(pdfPath: pdf, result: result, config: reportConfig).problem
+                            if let problem { problems.append(problem) }
+                            await reportStorage.recordReport(path: pdf, problem: problem,
+                                                             destination: result.destination, startTime: result.startTime)
                         }
+                        ReportArchive.setLastProblem(problems.first)
                         await ReportJobs.shared.end(reportJob)
                     }
                 }

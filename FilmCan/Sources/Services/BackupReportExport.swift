@@ -114,8 +114,9 @@ extension BackupReportWriter {
             var files: Int
             var bytes: Int64
             var checksumList: ChecksumList?
+            var outcome: String?
 
-            private enum CodingKeys: String, CodingKey { case name, mediaKind, folder, files, bytes, checksumList }
+            private enum CodingKeys: String, CodingKey { case name, mediaKind, folder, files, bytes, checksumList, outcome }
 
             func encode(to encoder: Encoder) throws {
                 var c = encoder.container(keyedBy: CodingKeys.self)
@@ -125,6 +126,7 @@ extension BackupReportWriter {
                 try c.encode(files, forKey: .files)
                 try c.encode(bytes, forKey: .bytes)
                 try c.encode(checksumList, forKey: .checksumList)
+                try c.encode(outcome, forKey: .outcome)
             }
         }
         struct Card: Encodable {
@@ -167,13 +169,15 @@ extension BackupReportWriter {
         var destinations: [Destination]
         var sourceHealth: Health?
         var notices: [Notice]
+        var leftOut: [String]
+        var missingFiles: [String]
         var rolls: [Roll]
         var files: [ExportFile]
 
         private enum CodingKeys: String, CodingKey {
             case schemaVersion, generator, film, episode, day, unit, startedAt, endedAt, verifyMode
             case success, verified, status, warning, alert, recreated, sources, destinations, sourceHealth
-            case notices, rolls, files
+            case notices, leftOut, missingFiles, rolls, files
         }
 
         func encode(to encoder: Encoder) throws {
@@ -197,6 +201,8 @@ extension BackupReportWriter {
             try c.encode(destinations, forKey: .destinations)
             try c.encode(sourceHealth, forKey: .sourceHealth)
             try c.encode(notices, forKey: .notices)
+            try c.encode(leftOut, forKey: .leftOut)
+            try c.encode(missingFiles, forKey: .missingFiles)
             try c.encode(rolls, forKey: .rolls)
             try c.encode(files, forKey: .files)
         }
@@ -230,10 +236,13 @@ extension BackupReportWriter {
             notices: report.sourceHealthNotices.map {
                 .init(title: $0.title, card: $0.card, sentence: $0.sentence, files: $0.files)
             },
+            leftOut: report.leftOut,
+            missingFiles: report.missingFiles,
             rolls: report.rolls.map { roll in
                 ExportReport.Roll(name: roll.name, mediaKind: roll.mediaKind.rawValue, folder: roll.folderPath,
                                   files: roll.clips.count, bytes: roll.totalBytes,
-                                  checksumList: roll.checksumList.map { .init(file: $0.fileName, sha256: $0.sha256) })
+                                  checksumList: roll.checksumList.map { .init(file: $0.fileName, sha256: $0.sha256) },
+                                  outcome: roll.outcome)
             },
             files: rows(report))
         let encoder = JSONEncoder()

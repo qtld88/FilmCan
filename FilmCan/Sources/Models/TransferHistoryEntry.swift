@@ -77,6 +77,10 @@ struct TransferResultRecord: Codable, Identifiable {
     /// How each source card read during the run (keyed by source path). Empty for
     /// entries recorded before it was kept.
     var sourceHealth: [String: SourceHealth] = [:]
+    /// The PDF report, once written (it is made after the run is recorded).
+    var reportPath: String?
+    /// Why the report, or its copy on this Mac, is missing.
+    var reportProblem: String?
 }
 
 struct TransferOptionsSnapshot: Codable, Equatable {
@@ -161,6 +165,7 @@ extension TransferOptionsSnapshot {
 
 extension TransferResultRecord {
     private enum CodingKeys: String, CodingKey {
+        case reportPath, reportProblem
         case id, destination, success, errorMessage, warningMessage, alertMessage, filesTransferred, filesSkipped, bytesTransferred
         case totalBytes, startTime, endTime, logFilePath, hashListPath, hashRoots
         case visibleFilesTransferred, visibleFilesSkipped, wasPaused, wasVerified
@@ -192,6 +197,8 @@ extension TransferResultRecord {
         duplicatePolicy = try c.decodeIfPresent(String.self, forKey: .duplicatePolicy)
         duplicateHits = try c.decodeIfPresent(Int.self, forKey: .duplicateHits) ?? 0
         sourceHealth = try c.decodeIfPresent([String: SourceHealth].self, forKey: .sourceHealth) ?? [:]
+        reportPath = try c.decodeIfPresent(String.self, forKey: .reportPath)
+        reportProblem = try c.decodeIfPresent(String.self, forKey: .reportProblem)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -219,6 +226,8 @@ extension TransferResultRecord {
         try c.encodeIfPresent(duplicatePolicy, forKey: .duplicatePolicy)
         try c.encode(duplicateHits, forKey: .duplicateHits)
         if !sourceHealth.isEmpty { try c.encode(sourceHealth, forKey: .sourceHealth) }
+        try c.encodeIfPresent(reportPath, forKey: .reportPath)
+        try c.encodeIfPresent(reportProblem, forKey: .reportProblem)
     }
 
     init(from result: TransferResult) {

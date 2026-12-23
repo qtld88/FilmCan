@@ -10,6 +10,8 @@ enum ReportArchive {
         static let enabled = "reportArchiveEnabled"
         /// Empty or absent = `defaultBaseURL()`.
         static let folder = "reportArchiveFolder"
+        /// What went wrong with the reports of the last run, with its date. Empty = nothing.
+        static let lastProblem = "reportLastProblem"
     }
 
     static let defaultFolderName = "FilmCan Reports"
@@ -74,25 +76,26 @@ enum ReportArchive {
                           style: HashListStyle = .ascMHL) -> [(roll: String, url: URL)] {
         guard let dest = result.destinationResults.first else { return [] }
         var out: [(roll: String, url: URL)] = []
-        for (rootPath, rollFolder) in dest.rollFolders {
-            if let url = hashList(rootPath: rootPath, rollFolder: rollFolder,
+        for (rootPath, rollFolder) in dest.plannedRollFolders.merging(dest.rollFolders, uniquingKeysWith: { $1 }) {
+            // A shared folder ("contents only") does not carry the card's name.
+            let roll = ((dest.flatRollFiles[rootPath] == nil ? rollFolder : rootPath) as NSString).lastPathComponent
+            if let url = hashList(rollName: roll, rollFolder: rollFolder,
                                   destinationPath: dest.destinationPath, style: style) {
-                out.append(((rootPath as NSString).lastPathComponent, url))
+                out.append((roll, url))
             }
         }
         return out.sorted { $0.roll < $1.roll }
     }
 
     /// The checksum list of one roll: see `hashLists(for:style:)`. Nil when there is none.
-    static func hashList(rootPath: String, rollFolder: String, destinationPath: String,
+    static func hashList(rollName: String, rollFolder: String, destinationPath: String,
                          style: HashListStyle) -> URL? {
-        let roll = (rootPath as NSString).lastPathComponent
         let ascDir = FanOutCopier.ascMHLDir(rollFolder: rollFolder)
         let asc = ASCMHLChain.latestManifestFileName(ascmhlDir: ascDir)
             .map { ascDir.appendingPathComponent($0) }
         let simpleURL = URL(fileURLWithPath: destinationPath)
             .appendingPathComponent(".filmcan").appendingPathComponent("hashlists")
-            .appendingPathComponent("\(roll).mhl")
+            .appendingPathComponent("\(rollName).mhl")
         let simple = FileManager.default.fileExists(atPath: simpleURL.path) ? simpleURL : nil
         return style == .ascMHL ? (asc ?? simple) : (simple ?? asc)
     }
@@ -106,11 +109,17 @@ enum ReportArchive {
 
     // MARK: - Copy
 
+    struct Outcome {
+        var written: [URL] = []
+        /// What to tell the user when something was not copied.
+        var problem: String?
+    }
+
     /// Copies the PDF and the checksum lists into `folder`, replacing same-named files.
-    /// Never throws: a file that cannot be copied is skipped and logged. Returns what was written.
+    /// Never throws: a file that cannot be copied is skipped, logged and named in `problem`.
     @discardableResult
     static func copy(pdfPath: String?, hashLists: [(roll: String, url: URL)], into folder: URL,
-                     fileManager fm: FileManager = .default) -> [URL] {
+                     fileManager fm: FileManager = .default) -> Outcome {
         var items: [(source: URL, name: String)] = []
         if let pdfPath, fm.fileExists(atPath: pdfPath) {
             let url = URL(fileURLWithPath: pdfPath)
@@ -123,14 +132,15 @@ enum ReportArchive {
         for list in hashLists where fm.fileExists(atPath: list.url.path) {
             items.append((list.url, hashListFileName(roll: list.roll, original: list.url.lastPathComponent)))
         }
-        guard !items.isEmpty else { return [] }
+        var out = Outcome()
+        guard !items.isEmpty else { return out }
         do {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
             DebugLog.warn("Report copy: cannot create \(folder.path): \(error.localizedDescription)")
-            return []
+            out.problem = "No copy of the report on this Mac: \(folder.path) cannot be written."
+            return out
         }
-        var written: [URL] = []
         for item in items {
             let target = folder.appendingPathComponent(item.name)
             let temp = folder.appendingPathComponent(".\(item.name).\(UUID().uuidString).tmp")
@@ -141,23 +151,88 @@ enum ReportArchive {
                 } else {
                     try fm.moveItem(at: temp, to: target)
                 }
-                written.append(target)
+                out.written.append(target)
             } catch {
                 try? fm.removeItem(at: temp)
                 DebugLog.warn("Report copy: \(item.name) not copied: \(error.localizedDescription)")
+                out.problem = "The copy of the report on this Mac is not complete: \(item.name) could not be written in \(folder.path)."
             }
         }
-        return written
+        return out
+    }
+
+    // MARK: - One folder per destination
+
+    private static let ownerAttribute = "com.filmcan.report-destination"
+
+    /// Who a drive folder belongs to: the volume (by id) and the place on it, so a drive
+    /// mounted under another name finds its folder again.
+    static func destinationID(_ path: String) -> String {
+        let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeUUIDStringKey, .volumeURLKey])
+        guard let id = values?.volumeUUIDString, let root = values?.volume?.path else { return path }
+        let place = path.hasPrefix(root) ? String(path.dropFirst(root.count)) : path
+        return id + ":" + place.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
+
+    /// `folder`, or the first of "<drive> (<subfolder>)", "<drive> 2", … that is free or
+    /// already belongs to `destination`: two destinations on one drive, or two drives of
+    /// the same name, never replace each other's report.
+    static func claim(_ folder: URL, for destination: String, fileManager fm: FileManager = .default) throws -> URL {
+        let id = destinationID(destination), parent = folder.deletingLastPathComponent()
+        let drive = folder.lastPathComponent
+        let sub = safeName((destination as NSString).lastPathComponent, fallback: drive)
+        var names = [drive] + (sub == drive ? [] : ["\(drive) (\(sub))"])
+        names += (2...99).map { "\(drive) \($0)" }
+        for name in names {
+            let candidate = parent.appendingPathComponent(name)
+            if let owner = owner(of: candidate) {
+                if owner == id { return candidate }
+                continue
+            }
+            try fm.createDirectory(at: candidate, withIntermediateDirectories: true)
+            // A volume without extended attributes: the folder is used as before.
+            _ = Array(id.utf8).withUnsafeBytes { setxattr(candidate.path, ownerAttribute, $0.baseAddress, $0.count, 0, 0) }
+            return candidate
+        }
+        return folder
+    }
+
+    private static func owner(of folder: URL) -> String? {
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        let n = getxattr(folder.path, ownerAttribute, &buffer, buffer.count, 0, 0)
+        return n > 0 ? String(decoding: buffer.prefix(n), as: UTF8.self) : nil
+    }
+
+    // MARK: - Problems
+
+    /// The folder the user chose is not there (its drive is unplugged, or it was moved).
+    /// Nil for the default folder, made on first use.
+    static func folderProblem(defaults: UserDefaults = .standard, home: URL = AppFolders.home) -> String? {
+        let base = baseURL(defaults: defaults, home: home)
+        guard base.path != defaultBaseURL(home: home).path,
+              !FileManager.default.fileExists(atPath: base.path) else { return nil }
+        return "Folder not found: reports are not copied to this Mac until it is back."
+    }
+
+    static func setLastProblem(_ problem: String?, now: Date = Date(), defaults: UserDefaults = .standard) {
+        let dated = problem.map { "\(DateFormatter.localizedString(from: now, dateStyle: .medium, timeStyle: .short)): \($0)" }
+        defaults.set(dated ?? "", forKey: DefaultsKey.lastProblem)
     }
 
     /// Called after a report was written for one destination result.
     @discardableResult
     static func archive(pdfPath: String?, result: TransferResult, config: BackupConfiguration,
-                        defaults: UserDefaults = .standard) -> [URL] {
-        guard isEnabled(defaults: defaults) else { return [] }
-        let target = folder(
-            base: baseURL(defaults: defaults), film: config.name, day: config.day,
-            date: result.startTime, drive: driveName(for: result))
-        return copy(pdfPath: pdfPath, hashLists: hashLists(for: result, style: config.hashListStyle), into: target)
+                        defaults: UserDefaults = .standard) -> Outcome {
+        guard isEnabled(defaults: defaults) else { return Outcome() }
+        let base = baseURL(defaults: defaults)
+        let target = folder(base: base, film: config.name, day: config.day,
+                            date: result.startTime, drive: driveName(for: result))
+        do {
+            let own = try claim(target, for: result.destinationResults.first?.destinationPath ?? result.destination)
+            return copy(pdfPath: pdfPath, hashLists: hashLists(for: result, style: config.hashListStyle), into: own)
+        } catch {
+            DebugLog.warn("Report copy: cannot create \(target.path): \(error.localizedDescription)")
+            return Outcome(problem: "No copy of the report on this Mac: \(base.path) cannot be written.")
+        }
     }
 }

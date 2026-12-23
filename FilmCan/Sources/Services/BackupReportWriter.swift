@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import MediaToolbox
 import QuickLookThumbnailing
+import UniformTypeIdentifiers
 import VideoToolbox
 
 enum BackupReportWriter {
@@ -20,17 +21,43 @@ enum BackupReportWriter {
         VTRegisterProfessionalVideoWorkflowVideoDecoders()
     }()
 
-    private static func withTimeout<T>(_ work: @escaping () async -> T?) async -> T? {
-        await withTaskGroup(of: T?.self) { group in
-            group.addTask { await work() }
-            group.addTask {
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
-                return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
+    enum Timed<T> {
+        case done(T?)
+        case timedOut
+    }
+
+    /// `work`, or `.timedOut` after `seconds`. Does not wait for work that ignores its
+    /// cancellation: a read stuck on a drive that no longer answers is left behind.
+    static func withTimeout<T>(seconds: TimeInterval = 10, _ work: @escaping () async -> T?) async -> Timed<T> {
+        let lock = NSLock()
+        var waiting: CheckedContinuation<Timed<T>, Never>?
+        func finish(_ value: Timed<T>) {
+            lock.lock()
+            let c = waiting
+            waiting = nil
+            lock.unlock()
+            c?.resume(returning: value)
         }
+        return await withCheckedContinuation { c in
+            waiting = c
+            let task = Task.detached(priority: .utility) { finish(.done(await work())) }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + seconds) {
+                finish(.timedOut)
+                task.cancel()
+            }
+        }
+    }
+
+    /// Two reads in a row without an answer: the drive is not asked for the other pictures,
+    /// or a report of hundreds of clips would wait for each of them.
+    final class DriveAnswers: @unchecked Sendable {
+        private let lock = NSLock()
+        private var inARow = 0
+        private var stopped = false
+        var gaveUp: Bool { lock.withLock { stopped } }
+        func answered() { lock.withLock { inARow = 0 } }
+        func timedOut() { lock.withLock { inARow += 1; if inARow >= 2 { stopped = true } } }
+        static let note = "The drive stopped answering while the pictures were read: some clips have none."
     }
 
     /// Stills at 1 s, the middle and the end of the clip; nil when AVFoundation can't
@@ -55,23 +82,32 @@ enum BackupReportWriter {
 
     /// Up to three stills for a video (start, middle, end); one image otherwise.
     static func stills(for path: String, isVideo: Bool, isAudio: Bool) async -> [NSImage] {
-        await stills(for: path, isVideo: isVideo, isAudio: isAudio, raw: nil).images
+        await stills(for: path, isVideo: isVideo, isAudio: isAudio, raw: nil, drive: DriveAnswers()).images
     }
 
     /// The same; when AVFoundation cannot decode the video, `raw` (a RAW tool) is asked next.
     /// `hint` says why a RAW clip has no still: its tool is not installed, or stopped answering.
     private static func stills(for path: String, isVideo: Bool, isAudio: Bool,
-                               raw: (() async -> RawStills.Outcome)?) async -> (images: [NSImage], hint: String?) {
-        let fallback = { [NSWorkspace.shared.icon(forFile: path)] }
+                               raw: (() async -> RawStills.Outcome)?,
+                               drive: DriveAnswers) async -> (images: [NSImage], hint: String?) {
         if isAudio {
             let cfg = NSImage.SymbolConfiguration(pointSize: 40, weight: .regular)
-            guard let wave = NSImage(systemSymbolName: "waveform", accessibilityDescription: nil)?
-                .withSymbolConfiguration(cfg) else { return (fallback(), nil) }
-            return ([wave], nil)
+            if let wave = NSImage(systemSymbolName: "waveform", accessibilityDescription: nil)?
+                .withSymbolConfiguration(cfg) { return ([wave], nil) }
         }
+        // The icon of the file's type: the drive is not read for it.
+        let typeIcon = { () -> [NSImage] in
+            let type = UTType(filenameExtension: (path as NSString).pathExtension) ?? .data
+            return [NSWorkspace.shared.icon(for: type)]
+        }
+        guard !isAudio, !drive.gaveUp else { return (typeIcon(), nil) }
         let url = URL(fileURLWithPath: path)
-        if isVideo, let strip = await withTimeout({ () async -> [NSImage]? in await frameStrip(url) }) {
-            return (strip, nil)
+        if isVideo {
+            switch await withTimeout({ () async -> [NSImage]? in await frameStrip(url) }) {
+            case .done(let strip?): drive.answered(); return (strip, nil)
+            case .done(nil): drive.answered()
+            case .timedOut: drive.timedOut(); return (typeIcon(), nil)
+            }
         }
         var hint: String?
         if isVideo, let raw {
@@ -83,22 +119,27 @@ enum BackupReportWriter {
         }
         let request = QLThumbnailGenerator.Request(
             fileAt: url, size: thumbnailSize, scale: 2, representationTypes: .thumbnail)
-        if let image = await withTimeout({ () async -> NSImage? in
+        switch await withTimeout({ () async -> NSImage? in
             try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage
         }) {
-            return ([image], hint)
+        case .done(let image?): drive.answered(); return ([image], hint)
+        case .done(nil): drive.answered()
+        case .timedOut: drive.timedOut()
         }
-        return (fallback(), hint)
+        return (typeIcon(), hint)
     }
 
-    static func duration(for path: String) async -> TimeInterval? {
+    static func duration(for path: String, drive: DriveAnswers = DriveAnswers()) async -> TimeInterval? {
+        guard !drive.gaveUp else { return nil }
         _ = proVideoFormatsRegistered
-        return await withTimeout { () async -> TimeInterval? in
+        let answer = await withTimeout { () async -> TimeInterval? in
             let asset = AVURLAsset(url: URL(fileURLWithPath: path))
             guard let t = try? await asset.load(.duration) else { return nil }
             let s = t.seconds
             return s.isFinite && s >= 0 ? s : nil
         }
+        guard case .done(let seconds) = answer else { return nil }
+        return seconds
     }
 
     // MARK: - PDF rendering
@@ -286,8 +327,10 @@ enum BackupReportWriter {
 
     /// Safe off the main thread: draws only into its own PDF `CGContext`, through an
     /// `NSGraphicsContext` made for it and set as current on the calling thread only.
+    /// Returns the number of pages drawn.
+    @discardableResult
     static func render(_ report: BackupReport, thumbnails: [String: [NSImage]],
-                       durations: [String: TimeInterval], notes: [String] = [], to url: URL) throws {
+                       durations: [String: TimeInterval], notes: [String] = [], to url: URL) throws -> Int {
         var box = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
         guard let ctx = CGContext(url as CFURL, mediaBox: &box, nil) else {
             throw CocoaError(.fileWriteUnknown)
@@ -325,7 +368,8 @@ enum BackupReportWriter {
             // Counted per file: never one "verified" for files the run did not check.
             status = (report.statusLine, !report.success ? red : report.verified ? green : .darkGray)
         }
-        y = page.text(status.0, x: margin, y: y + 2, w: contentW, h: 16, size: 12, bold: true, color: status.1)
+        // Whole, over several lines if needed: it ends with the counts of what is wrong.
+        y = wrappedNote(status.0, on: page, y: y + 2, width: contentW, maxY: maxY, size: 12, color: status.1, bold: true)
         if let a = report.alert, !a.isEmpty {
             y = wrappedNote(a, on: page, y: y, width: contentW, maxY: maxY, size: 9, color: red, bold: true)
         }
@@ -348,7 +392,8 @@ enum BackupReportWriter {
                 page.end(); page.begin()
                 y = page.y
             }
-            y = page.text("\(roll.name)  ·  \(roll.mediaKind.displayName)  ·  \(UIStrings.files(roll.clips.count))  ·  \(formatBytes(roll.totalBytes))",
+            y = page.text("\(roll.name)  ·  \(roll.mediaKind.displayName)  ·  \(UIStrings.files(roll.clips.count))  ·  \(formatBytes(roll.totalBytes))"
+                          + (roll.outcome.map { "  ·  \($0)" } ?? ""),
                           x: margin, y: y, w: contentW, size: 10)
             if let list = roll.checksumList {
                 // The full hash on its own line: a truncated one proves nothing.
@@ -358,17 +403,20 @@ enum BackupReportWriter {
                               size: 7, mono: true, color: .darkGray, lineBreak: .byClipping)
             }
         }
-        if let missing = report.recreated?.missingFiles, !missing.isEmpty {
+        func fileList(_ title: String, _ names: [String]) {
+            guard !names.isEmpty else { return }
+            let shown = names.prefix(12).map { $0 } + (names.count > 12 ? ["and \(names.count - 12) more"] : [])
             y += 6
-            y = page.text("In the checksum list, missing from the drive", x: margin, y: y, w: contentW,
-                          h: 14, size: 10, bold: true, color: red)
-            for name in missing.prefix(12) {
-                y = page.text(name, x: margin, y: y, w: contentW, size: 8, color: .darkGray)
+            if y + 14 + CGFloat(shown.count) * 14 > maxY {
+                page.end(); page.begin()
+                y = page.y
             }
-            if missing.count > 12 {
-                y = page.text("and \(missing.count - 12) more", x: margin, y: y, w: contentW, size: 8, color: .darkGray)
-            }
+            y = page.text(title, x: margin, y: y, w: contentW, h: 14, size: 10, bold: true, color: red)
+            for name in shown { y = page.text(name, x: margin, y: y, w: contentW, size: 8, color: .darkGray) }
         }
+        fileList("Could not be read on the card, left out of this backup", report.leftOut)
+        fileList("Not on this drive", report.missingFiles)
+        fileList("In the checksum list, missing from the drive", report.recreated?.missingFiles ?? [])
         // Which free tool would give stills of the RAW clips left without one.
         if !notes.isEmpty { y += 4 }
         for note in notes {
@@ -394,7 +442,10 @@ enum BackupReportWriter {
             }
             rollTitle(cont: false)
 
-            for clip in roll.clips {
+            for row in BackupReport.rows(roll.clips) {
+                let clip = row.clip
+                let group = row.others.count + 1
+                let size = row.others.reduce(clip.size) { $0 + $1.size }
                 let cameraLines = cameraLines(clip)
                 let cameraBlock = cameraLines.isEmpty ? 0 : cameraLineGap + CGFloat(cameraLines.count) * cameraLineHeight
                 let height = clip.isMedia ? rowHeight + cameraBlock : compactRowHeight
@@ -424,13 +475,24 @@ enum BackupReportWriter {
                 let textW = contentW - (tx - margin)
                 let sideW: CGFloat = 70
                 page.text(clip.name, x: tx, y: top + 6, w: textW - sideW, size: 10, bold: true)
-                page.text(formatBytes(clip.size), x: tx + textW - sideW, y: top + 6, w: sideW, size: 10, align: .right)
-                page.text(clip.relPath, x: tx, y: top + 21, w: textW - sideW, size: 8, color: .gray)
+                page.text(formatBytes(size), x: tx + textW - sideW, y: top + 6, w: sideW, size: 10, align: .right)
+                if group > 1 {
+                    page.text("to \(row.last.name)", x: tx, y: top + 21, w: textW - sideW, size: 10, bold: true)
+                    let folder = (clip.relPath as NSString).deletingLastPathComponent
+                    page.text("\(group) pictures" + (folder.isEmpty ? "" : " in \(folder)"), x: tx, y: top + 36,
+                              w: textW, size: 8, color: .gray)
+                } else {
+                    page.text(clip.relPath, x: tx, y: top + 21, w: textW - sideW, size: 8, color: .gray)
+                }
                 if let d = durations[clip.absolutePath] {
                     page.text(formatClock(d), x: tx + textW - sideW, y: top + 21, w: sideW,
                               size: 9, color: .darkGray, align: .right)
                 }
-                if let sum = clip.checksum {
+                if clip.checksum != nil, group > 1 {
+                    let status = clip.status.map { "\($0.text)  ·  " } ?? ""
+                    page.text("\(status)checksums in the CSV file next to this report", x: margin, y: top + stillH + 8,
+                              w: contentW, size: 8, color: .darkGray)
+                } else if let sum = clip.checksum {
                     page.text(checksumLine(clip, sum), x: margin, y: top + stillH + 8,
                               w: contentW, size: 7, mono: true, color: .darkGray)
                 } else if let note = noteLine(clip) {
@@ -447,6 +509,21 @@ enum BackupReportWriter {
 
         page.end()
         ctx.closePDF()
+        return page.number
+    }
+
+    /// Drawing into a full drive reports nothing: the file is opened again before it
+    /// replaces a report or is copied anywhere.
+    static func checkWritten(_ url: URL, pages: Int) throws {
+        guard let handle = try? FileHandle(forReadingFrom: url), let end = try? handle.seekToEnd() else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        defer { try? handle.close() }
+        try handle.seek(toOffset: end > 32 ? end - 32 : 0)
+        let tail = String(decoding: try handle.readToEnd() ?? Data(), as: UTF8.self)
+        guard tail.contains("%%EOF"), let doc = CGPDFDocument(url as CFURL), doc.numberOfPages == pages else {
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
     }
 
     // MARK: - Entry point
@@ -454,11 +531,20 @@ enum BackupReportWriter {
     /// Writes the report next to the log, or where the log would have gone when the
     /// log is off (falls back to the app's log folder when that place is not writable).
     static func generate(result: TransferResult, config: BackupConfiguration,
-                         preset: OrganizationPreset? = nil, sources: [String] = []) async -> String? {
+                         preset: OrganizationPreset? = nil, sources: [String] = [], plan: RunPlan? = nil,
+                         mediaKinds: [String: SourceMediaKind]? = nil) async -> String? {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-        let report = BackupReport.build(result: result, config: config, appVersion: version)
+        let report = BackupReport.build(result: result, config: config, plan: plan,
+                                        mediaKinds: mediaKinds, appVersion: version)
         return await write(report, toPath: reportPath(for: result, config: config,
                                                       preset: preset, sources: sources))
+    }
+
+    /// `path`, or "<name> 2.pdf", "<name> 3.pdf", … when a file is already there.
+    static func freePath(_ path: String, taken: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> String {
+        guard taken(path) else { return path }
+        let stem = (path as NSString).deletingPathExtension, ext = (path as NSString).pathExtension
+        return (2...999).lazy.map { "\(stem) \($0).\(ext)" }.first { !taken($0) } ?? path
     }
 
     static func reportPath(for result: TransferResult, config: BackupConfiguration,
@@ -469,12 +555,14 @@ enum BackupReportWriter {
             config: config, destination: destination, sources: sources, preset: preset))
         let dir = (planned as NSString).deletingLastPathComponent
         let fm = FileManager.default
+        // Without a log nothing kept this name free: another destination of the same
+        // second may have taken it in a shared folder.
         if (try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)) != nil,
            fm.isWritableFile(atPath: dir) {
-            return planned
+            return freePath(planned)
         }
-        return (BackupLogWriter.appSupportLogDirectory() as NSString)
-            .appendingPathComponent((planned as NSString).lastPathComponent)
+        return freePath((BackupLogWriter.appSupportLogDirectory() as NSString)
+            .appendingPathComponent((planned as NSString).lastPathComponent))
     }
 
     /// Creates a report after the fact for one roll of the catalog on one connected
@@ -510,7 +598,18 @@ enum BackupReportWriter {
             DebugLog.warn("Report: cannot create \(target.deletingLastPathComponent().path): \(error.localizedDescription)")
             return nil
         }
-        return await write(report, toPath: target.path)
+        // Another roll of this name on a second destination of the drive keeps its report.
+        let path = freePath(target.path) { candidate in
+            FileManager.default.fileExists(atPath: candidate) && reportedDestination(ofPDF: candidate) != rollFolder
+        }
+        return await write(report, toPath: path)
+    }
+
+    /// The destination a report on disk is about, from its JSON. Nil without one.
+    private static func reportedDestination(ofPDF path: String) -> String? {
+        struct Head: Decodable { struct Destination: Decodable { var path: String }; var destinations: [Destination] }
+        return (try? Data(contentsOf: companionURLs(forPDF: URL(fileURLWithPath: path))[1]))
+            .flatMap { try? JSONDecoder().decode(Head.self, from: $0) }?.destinations.first?.path
     }
 
     /// What the PDF draws beside the report: stills, durations, and one line per RAW format
@@ -524,7 +623,8 @@ enum BackupReportWriter {
     static func collectMedia(_ report: BackupReport, tools: RawStillTools,
                              rawTimeout: TimeInterval = RawStills.defaultTimeout) async -> Media {
         let targets = report.rolls.flatMap { roll in
-            roll.clips.filter(\.isMedia).map { (clip: $0, rollFolder: URL(fileURLWithPath: roll.folderPath)) }
+            // One picture for a folder of thousands: memory does not grow with them.
+            BackupReport.rows(roll.clips).map(\.clip).filter(\.isMedia).map { (clip: $0, rollFolder: URL(fileURLWithPath: roll.folderPath)) }
         }
         // An .ari/.arx file is one frame: only the first of its folder is handed to art-cmd,
         // picked here once rather than by listing a folder of thousands for every frame.
@@ -539,6 +639,7 @@ enum BackupReportWriter {
         }
         RawStills.removeStaleWorkFolders()
         let breaker = RawToolBreaker()
+        let drive = DriveAnswers()
         var media = Media()
         var hints = Set<String>()
         var index = 0
@@ -552,8 +653,8 @@ enum BackupReportWriter {
                                                        tools: tools, timeout: rawTimeout, breaker: breaker)
                 } : nil
                 group.addTask {
-                    async let img = stills(for: c.absolutePath, isVideo: c.isVideo, isAudio: c.isAudio, raw: raw)
-                    async let dur = duration(for: c.absolutePath)
+                    async let img = stills(for: c.absolutePath, isVideo: c.isVideo, isAudio: c.isAudio, raw: raw, drive: drive)
+                    async let dur = c.isImage ? nil : duration(for: c.absolutePath, drive: drive)
                     let (images, miss) = await img
                     return (c.absolutePath, images, await dur, miss)
                 }
@@ -567,6 +668,7 @@ enum BackupReportWriter {
             }
         }
         media.rawHints = RawStillFormat.allCases.flatMap { [$0.installHint, $0.notAnsweringHint] }.filter(hints.contains)
+        if drive.gaveUp { media.rawHints.append(DriveAnswers.note) }
         return media
     }
 
@@ -574,15 +676,17 @@ enum BackupReportWriter {
     /// its CSV and JSON next to it.
     static func write(_ report: BackupReport, toPath finalPath: String,
                       tools: RawStillTools = RawStillTools.discover(),
-                      rawTimeout: TimeInterval = RawStills.defaultTimeout) async -> String? {
+                      rawTimeout: TimeInterval = RawStills.defaultTimeout,
+                      draw: (BackupReport, Media, URL) throws -> Int = {
+                          try render($0, thumbnails: $1.thumbnails, durations: $1.durations, notes: $1.rawHints, to: $2)
+                      }) async -> String? {
         let media = await collectMedia(report, tools: tools, rawTimeout: rawTimeout)
         let tmpURL = URL(fileURLWithPath: finalPath + ".tmp")
         let finalURL = URL(fileURLWithPath: finalPath)
         do {
             // Rendered on this (background) task, never on the main thread: a report
             // of hundreds of clips would otherwise freeze the window.
-            try render(report, thumbnails: media.thumbnails, durations: media.durations,
-                       notes: media.rawHints, to: tmpURL)
+            try checkWritten(tmpURL, pages: draw(report, media, tmpURL))
             if FileManager.default.fileExists(atPath: finalPath) {
                 _ = try FileManager.default.replaceItemAt(finalURL, withItemAt: tmpURL)
             } else {

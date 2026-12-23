@@ -532,6 +532,20 @@ class ConfigurationStorage: ObservableObject {
         save()
     }
 
+    /// The PDF report is written after its run was recorded: what became of it is added
+    /// to that destination's record.
+    func recordReport(path: String?, problem: String?, destination: String, startTime: Date) {
+        for e in transferHistory.indices {
+            guard let r = transferHistory[e].results.firstIndex(where: {
+                $0.destination == destination && abs($0.startTime.timeIntervalSince(startTime)) < 0.001
+            }) else { continue }
+            transferHistory[e].results[r].reportPath = path
+            transferHistory[e].results[r].reportProblem = problem
+            save()
+            return
+        }
+    }
+
     func clearHistory() {
         transferHistory = []
         save()
