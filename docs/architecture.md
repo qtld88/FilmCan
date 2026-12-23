@@ -61,7 +61,7 @@ Formatting, hashing (`XXH128StreamingHasher`), constants (memory caps, chunk siz
 
 ## Persistence (Local Only)
 
-FilmCan stores configuration, movies (each with its own organization preset), history, roll numbering and the catalog in `~/Library/Application Support/FilmCan/`. Report copies go to `ReportArchive`'s base folder. No cloud storage, no remote API. Hash lists live on each destination: ASC MHL under `<roll>/ascmhl/` (the default style) or the simple hidden `<destination>/.filmcan/hashlists/<roll>.mhl`. On the source card, FilmCan writes only `.filmcan/seal.json`. Temp files during copy use `<destination>/.filmcan-<uuid>-<basename>` and are cleaned at next job start by `OrphanCleaner`.
+FilmCan stores configuration, movies (each with its own organization preset), history, roll numbering and the catalog in `~/Library/Application Support/FilmCan/`. Report copies go to `ReportArchive`'s base folder. No cloud storage, no remote API. Hash lists live on each destination: ASC MHL under `<roll>/ascmhl/` (the default style) or the simple hidden `<destination>/.filmcan/hashlists/<roll>.mhl`. On the source card, FilmCan writes `.filmcan/seal.json` (the seal) and, on an external volume, `.metadata_never_index` (`SpotlightIndexing`, on by default, Settings › General turns it off). Temp files during copy use `<destination>/.filmcan-<uuid>-<basename>` and are cleaned at next job start by `OrphanCleaner`.
 
 ---
 

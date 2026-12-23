@@ -25,12 +25,11 @@ struct BasicOptionsView: View {
                                  "About twice as fast as Paranoid"],
                           bad: ["Doesn't re-read the card: misses corruption in memory during the copy"]),
                     .init("Off",
-                          good: ["Fastest — no hashing or checking"],
+                          good: ["Fastest: nothing is read back"],
                           bad: ["A write error or corruption goes undetected",
-                                "No checksum list: the log can't list individual files (status and counts only)"])
+                                "The checksum list is written, but nothing proves the drives match it"])
                 ],
-                notes: ["Paranoid is recommended for safety-critical backups.",
-                        "The log's per-file list comes from the checksum list, so it needs Fast check or Paranoid."]
+                notes: ["Paranoid is recommended for safety-critical backups."]
             )
 
             HStack(spacing: OptionsLayout.spacing) {
@@ -251,7 +250,7 @@ struct BasicOptionsView: View {
                     description: "Whether a re-run copies files that are already backed up.",
                     options: [
                         .init("Off (resume skip)",
-                              good: ["Skips files already in every destination's checksum list and still present",
+                              good: ["On each destination, skips the files in its checksum list and still present",
                                      "Fast re-runs — only new/changed files are copied"],
                               bad: ["A file deleted from a destination is re-copied (presence is checked)"]),
                         .init("On (force re-copy)",

@@ -19,7 +19,7 @@ For detailed error codes, see [Transfer Errors Reference](./reference/transfer-e
 ## Permissions
 
 **Can’t access files**  
-**System Settings** > **Privacy & Security** > **Full Disk Access** > Add FilmCan
+**System Settings** > **Privacy & Security** > **Files and Folders** > FilmCan, turn on the access that is missing (Removable Volumes for cards and drives), then open FilmCan again. If that does not help, add FilmCan under **Full Disk Access**.
 
 **No notifications**  
 **System Settings** > **Notifications** > FilmCan > Enable
@@ -81,7 +81,7 @@ For detailed error codes, see [Transfer Errors Reference](./reference/transfer-e
 - If re-checking from history passes, this was likely a drive write-cache timing issue, the drive didn’t fully flush before verify ran. If it happens repeatedly on the same drive, check drive health.
 
 **Hash list not found**
-- Confirm the destination is mounted and check `<destination>/.filmcan/hashlists/`
+- Confirm the destination is mounted, then look where **Checksum list format** puts the list: `<roll>/ascmhl/` with ASC MHL (the default), `<destination>/.filmcan/hashlists/` (hidden) with Simple
 - FilmCan Engine writes one MHL per source root (e.g. `CARD_A001.mhl`) aggregating every file
 - Re-run the backup to generate a new hash list
 - Hash lists are created automatically whenever hash verification is enabled
@@ -140,7 +140,7 @@ Pour les codes d’erreur détaillés, voir [Référence des erreurs de transfer
 ## Permissions
 
 **Impossible d’accéder aux fichiers**  
-**System Settings** > **Privacy & Security** > **Full Disk Access** > Ajouter FilmCan
+**Réglages Système** > **Confidentialité et sécurité** > **Fichiers et dossiers** > FilmCan, activez l'accès qui manque (Volumes amovibles pour les cartes et les disques), puis rouvrez FilmCan. Si cela ne suffit pas, ajoutez FilmCan dans **Accès complet au disque**.
 
 **Pas de notifications**  
 **System Settings** > **Notifications** > FilmCan > Activer
@@ -202,7 +202,7 @@ Pour les codes d’erreur détaillés, voir [Référence des erreurs de transfer
 - Si la re-vérification depuis l’historique réussit, c’était probablement un problème de timing du cache d’écriture du disque, le disque ne s’était pas complètement vidé avant que la vérification ne s’exécute. Si cela se reproduit régulièrement sur le même disque, vérifiez la santé du disque.
 
 **Liste de hachage non trouvée**
-- Confirmez que la destination est montée et vérifiez `<destination>/.filmcan/hashlists/`
+- Confirmez que la destination est montée, puis regardez là où **Checksum list format** range la liste : `<roll>/ascmhl/` avec ASC MHL (par défaut), `<destination>/.filmcan/hashlists/` (caché) avec Simple
 - FilmCan Engine écrit un MHL par racine de source (par exemple `CARD_A001.mhl`) en agrégeant chaque fichier
 - Re-exécutez le backup pour générer une nouvelle liste de hachage
 - Les listes de hachage sont créées automatiquement chaque fois que la vérification de hachage est activée
@@ -261,7 +261,7 @@ Detaillierte Fehlercodes finden Sie unter [Übertragungsfehler-Referenz](./refer
 ## Berechtigungen
 
 **Auf Dateien kann nicht zugegriffen werden**  
-**System Settings** > **Privacy & Security** > **Full Disk Access** > FilmCan hinzufügen
+**Systemeinstellungen** > **Datenschutz & Sicherheit** > **Dateien und Ordner** > FilmCan, den fehlenden Zugriff einschalten (Wechselmedien für Karten und Laufwerke), dann FilmCan neu öffnen. Hilft das nicht, fügen Sie FilmCan unter **Festplattenvollzugriff** hinzu.
 
 **Keine Benachrichtigungen**  
 **System Settings** > **Notifications** > FilmCan > Aktivieren
@@ -323,7 +323,7 @@ Detaillierte Fehlercodes finden Sie unter [Übertragungsfehler-Referenz](./refer
 - Wenn die Neuüberprüfung aus dem Verlauf erfolgreich ist, war dies wahrscheinlich ein Timing-Problem beim Schreib-Cache des Laufwerks, das Laufwerk wurde nicht vollständig geleert, bevor die Verifizierung ausgeführt wurde. Wenn dies wiederholt auf dem gleichen Laufwerk passiert, überprüfen Sie die Laufwerkgesundheit.
 
 **Hash-Liste nicht gefunden**
-- Bestätigen Sie, dass das Ziel angehängt ist und überprüfen Sie `<destination>/.filmcan/hashlists/`
+- Prüfen Sie, dass das Ziel angeschlossen ist, und suchen Sie die Liste dort, wo **Checksum list format** sie ablegt: `<roll>/ascmhl/` bei ASC MHL (Standard), `<destination>/.filmcan/hashlists/` (verborgen) bei Simple
 - FilmCan Engine schreibt ein MHL pro Quelle Root (z.B. `CARD_A001.mhl`), das alle Dateien zusammenfasst
 - Führen Sie das backup erneut aus, um eine neue Hash-Liste zu generieren
 - Hash-Listen werden automatisch erstellt, wenn eine Hash-Verifizierung aktiviert ist
@@ -382,7 +382,7 @@ Para códigos de error detallados, consulte [Referencia de errores de transferen
 ## Permisos
 
 **No se puede acceder a los archivos**  
-**System Settings** > **Privacy & Security** > **Full Disk Access** > Agregar FilmCan
+**Ajustes del Sistema** > **Privacidad y seguridad** > **Archivos y carpetas** > FilmCan, active el acceso que falta (Volúmenes extraíbles para tarjetas y discos) y vuelva a abrir FilmCan. Si no basta, añada FilmCan en **Acceso total al disco**.
 
 **Sin notificaciones**  
 **System Settings** > **Notifications** > FilmCan > Habilitar
@@ -444,7 +444,7 @@ Para códigos de error detallados, consulte [Referencia de errores de transferen
 - Si la reverificación desde el historial pasa, probablemente fue un problema de sincronización del cache de escritura de la unidad, la unidad no se vaciaba completamente antes de que se ejecutara la verificación. Si ocurre repetidamente en la misma unidad, compruebe la salud de la unidad.
 
 **Lista de hash no encontrada**
-- Confirme que el destino está montado y compruebe `<destination>/.filmcan/hashlists/`
+- Confirme que el destino está montado y busque la lista donde la guarda **Checksum list format**: `<roll>/ascmhl/` con ASC MHL (por defecto), `<destination>/.filmcan/hashlists/` (oculto) con Simple
 - FilmCan Engine escribe un MHL por raíz de origen (por ejemplo, `CARD_A001.mhl`) agregando cada archivo
 - Re-ejecute el backup para generar una nueva lista de hash
 - Las listas de hash se crean automáticamente siempre que la verificación de hash está habilitada

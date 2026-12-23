@@ -35,7 +35,7 @@ Not officially supported. Local drives are recommended.
 Choose a Verification mode in Options. `Fast` (default) re-reads every destination file from disk and compares it with the hash taken during the copy, then re-reads samples of the card to catch a bad read. `Paranoid` also re-reads the whole source. FilmCan uses xxHash128.
 
 **Can I stop and resume?**  
-Yes. Stop is clean (no partial files), and running again skips files already backed up to every destination and still present, only the rest is copied. See [Stop & Resume](./features/stop.md).
+Yes. Stop is clean (no partial files), and running again looks at each destination on its own: files already backed up there and still present are skipped, only the missing ones are copied. See [Stop & Resume](./features/stop.md).
 
 **Hash lists?**  
 Yes. Created automatically unless Verification is Off. See [Hash Lists](./features/hash-lists.md).
@@ -60,7 +60,7 @@ macOS cannot decode them. FilmCan makes stills only when the camera maker's free
 Yes. Use [Destination Presets](./features/destination-presets.md).
 
 **Shoot past midnight?**  
-Use [Smart Date](./features/smart-date.md) to set a custom day boundary.
+Set a fixed date with [Custom date in names](./features/smart-date.md), and turn it off again when the shoot day is over.
 
 ---
 
@@ -86,8 +86,8 @@ No file uploads. Transfers stay local; optional notifications (ntfy/webhook) onl
 ## Troubleshooting
 
 **Can't access files**  
-Enable Full Disk Access:  
-**System Settings** > **Privacy & Security** > **Full Disk Access**
+Turn the access back on, then open FilmCan again:  
+**System Settings** > **Privacy & Security** > **Files and Folders** > FilmCan
 
 **Slow or failed backup**  
 See [Troubleshooting](./troubleshooting.md).
@@ -140,7 +140,7 @@ Non officiellement pris en charge. Les disques locaux sont recommandés.
 Choisissez un mode de vérification dans Options. `Fast` (par défaut) relit chaque fichier de destination sur le disque et le compare au hachage calculé pendant la copie, puis relit des échantillons de la carte pour repérer une mauvaise lecture. `Paranoid` relit aussi toute la source. FilmCan utilise xxHash128.
 
 **Puis-je arrêter et reprendre?**  
-Oui. L'arrêt est propre (pas de fichiers partiels), et l'exécution ultérieure ignore les fichiers déjà sauvegardés sur toutes les destinations et toujours présents, seul le reste est copié. Voir [Arrêt et reprise](./features/stop.md).
+Oui. L'arrêt est propre (pas de fichiers partiels), et relancer regarde chaque destination séparément : les fichiers déjà sauvegardés dessus et toujours présents sont sautés, seuls ceux qui manquent sont copiés. Voir [Arrêt et reprise](./features/stop.md).
 
 **Listes de hachage?**  
 Oui. Créées automatiquement sauf si la vérification est désactivée. Voir [Listes de hachage](./features/hash-lists.md).
@@ -165,7 +165,7 @@ macOS ne sait pas les décoder. FilmCan ne fait des vignettes que si l'outil gra
 Oui. Utilisez [Présets de destination](./features/destination-presets.md).
 
 **Tournage après minuit?**  
-Utilisez [Smart Date](./features/smart-date.md) pour définir une limite de jour personnalisée.
+Fixez une date avec [Custom date in names](./features/smart-date.md), et coupez-la une fois la journée de tournage finie.
 
 ---
 
@@ -191,8 +191,8 @@ Pas de téléchargements de fichiers. Les transferts restent locaux; les notific
 ## Dépannage
 
 **Impossible d'accéder aux fichiers**  
-Activer l'accès au disque complet:  
-**System Settings** > **Privacy & Security** > **Full Disk Access**
+Réactivez l'accès, puis rouvrez FilmCan :  
+**Réglages Système** > **Confidentialité et sécurité** > **Fichiers et dossiers** > FilmCan
 
 **Backup lent ou échoué**  
 Voir [Dépannage](./troubleshooting.md).
@@ -245,7 +245,7 @@ Nicht offiziell unterstützt. Lokale Laufwerke werden empfohlen.
 Wählen Sie einen Verifizierungsmodus in Options. `Fast` (Standard) liest jede Zieldatei erneut von der Festplatte und vergleicht sie mit dem beim Kopieren berechneten Hash, dann liest es Stichproben der Karte erneut, um einen fehlerhaften Lesevorgang zu erkennen. `Paranoid` liest zusätzlich die gesamte Quelle erneut. FilmCan verwendet xxHash128.
 
 **Kann ich anhalten und fortsetzen?**  
-Ja. Der Stopp ist sauber (keine Teildateien), und das erneute Ausführen überspringt Dateien, die bereits auf alle Ziele gesichert wurden und immer noch vorhanden sind, nur der Rest wird kopiert. Siehe [Stop & Resume](./features/stop.md).
+Ja. Der Stopp ist sauber (keine Teildateien), und beim erneuten Ausführen wird jedes Ziel einzeln geprüft: Dateien, die dort bereits gesichert und noch vorhanden sind, werden übersprungen, nur die fehlenden werden kopiert. Siehe [Stop & Resume](./features/stop.md).
 
 **Hash-Listen?**  
 Ja. Automatisch erstellt, wenn die Verifizierung nicht ausgeschaltet ist. Siehe [Hash-Listen](./features/hash-lists.md).
@@ -270,7 +270,7 @@ macOS kann sie nicht dekodieren. FilmCan erstellt Vorschaubilder nur, wenn das k
 Ja. Verwenden Sie [Zielvoreinstellungen](./features/destination-presets.md).
 
 **Nach Mitternacht drehen?**  
-Verwenden Sie [Smart Date](./features/smart-date.md), um eine benutzerdefinierte Tagesgrenze festzulegen.
+Legen Sie mit [Custom date in names](./features/smart-date.md) ein festes Datum fest und schalten Sie es nach dem Drehtag wieder aus.
 
 ---
 
@@ -296,8 +296,8 @@ Keine Datei-Uploads. Transfers bleiben lokal; optionale Benachrichtigungen (ntfy
 ## Fehlerbehebung
 
 **Auf Dateien kann nicht zugegriffen werden**  
-Aktivieren Sie Full Disk Access:  
-**System Settings** > **Privacy & Security** > **Full Disk Access**
+Schalten Sie den Zugriff wieder ein und öffnen Sie FilmCan neu:  
+**Systemeinstellungen** > **Datenschutz & Sicherheit** > **Dateien und Ordner** > FilmCan
 
 **Langsame oder fehlgeschlagene Sicherung**  
 Siehe [Fehlerbehebung](./troubleshooting.md).
@@ -350,7 +350,7 @@ No oficialmente compatible. Se recomiendan las unidades locales.
 Elija un modo de verificación en Opciones. `Fast` (predeterminado) relee cada archivo de destino del disco y lo compara con el hash calculado durante la copia, y luego relee muestras de la tarjeta para detectar una mala lectura. `Paranoid` relee además todo el origen. FilmCan utiliza xxHash128.
 
 ¿Puedo detener y reanudar?
-Sí. La parada es limpia (sin archivos parciales), y volver a ejecutar omite los archivos ya copias a todos los destinos y aún presentes, solo se copia el resto. Ver [Detener y reanudar](./features/stop.md).
+Sí. La parada es limpia (sin archivos parciales), y al volver a ejecutar se mira cada destino por separado: los archivos ya respaldados en él y aún presentes se omiten, solo se copian los que faltan. Ver [Detener y reanudar](./features/stop.md).
 
 ¿Listas de hash?
 Sí. Se crean automáticamente a menos que la verificación esté desactivada. Ver [Listas de hash](./features/hash-lists.md).
@@ -375,7 +375,7 @@ macOS no puede decodificarlos. FilmCan solo crea miniaturas si la herramienta gr
 Sí. Utilice [Presets de destino](./features/destination-presets.md).
 
 ¿Grabar después de la medianoche?
-Utilice [Smart Date](./features/smart-date.md) para establecer un límite de día personalizado.
+Fije una fecha con [Custom date in names](./features/smart-date.md) y desactívela cuando termine la jornada de rodaje.
 
 ---
 
@@ -401,8 +401,8 @@ Sin cargas de archivos. Las transferencias se mantienen locales; las notificacio
 ## Solución de problemas
 
 ¿No se puede acceder a los archivos?
-Habilitar acceso total al disco:
-**System Settings** > **Privacy & Security** > **Full Disk Access**
+Vuelva a activar el acceso y abra FilmCan de nuevo:  
+**Ajustes del Sistema** > **Privacidad y seguridad** > **Archivos y carpetas** > FilmCan
 
 ¿Copia de seguridad lenta o fallida?
 Ver [Solución de problemas](./troubleshooting.md).

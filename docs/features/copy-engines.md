@@ -26,8 +26,9 @@ drive with one click.
    swapped into its final name only once it's complete, so you never see a
    half-written file at the destination.
 5. **Verify** (see modes below), overlapping the copy of the next file.
-6. **MHL per source root.** One sealed ASC-format `.mhl` per source root,
-   aggregating every file in that tree, at `<dest>/.filmcan/hashlists/<root>.mhl`.
+6. **One checksum list per roll**, covering every file in it: a sealed ASC MHL
+   generation in `<roll>/ascmhl/` (the default), or one hidden
+   `<dest>/.filmcan/hashlists/<roll>.mhl` with **Checksum list format** set to Simple.
 
 ### Verify pipeline
 
@@ -43,7 +44,7 @@ Pick in **Movie settings → Copy & Verify → Verification**.
 
 | Mode | Catches | Cost |
 |---|---|---|
-| **Off** | nothing | fastest, no hashing or checking |
+| **Off** | nothing: a checksum is still written to the list, but no file is read back | fastest |
 | **Fast** *(default for new projects)* | RAM bit-flips, PCI/USB corruption, partial writes, drive-firmware silent corruption, OS-cache lies: re-reads every destination file from disk and compares it with the hash computed during the copy; also spot-checks the card (see below) | extra disk I/O on the destinations plus samples of the card, overlapped with copying |
 | **Paranoid** | all of Fast **+** a card that returns different data on a second read: re-reads every file of the card in full (not only samples) as well as every destination, and re-hashes | extra disk I/O, mostly overlapped with copying |
 
@@ -52,9 +53,9 @@ Pick in **Movie settings → Copy & Verify → Verification**.
 ## Resume: re-running skips what's already there
 
 Re-running a backup (including after **Stop**) does **not** recopy files that are
-already done. A file is skipped when it is recorded in **every** destination's
-hash list **and** still present on disk there. Only the remaining files are
-copied; the progress row reads *"Resuming: N already backed up, copying the
+already done. Each destination is looked at on its own: a file is skipped there when
+it is in that destination's checksum list **and** still present on disk. A file missing
+from one destination is copied to that one only; the progress row reads *"Resuming: N already backed up, copying the
 rest."*
 
 - If the whole backup is already present, no history card is added. An **Already
@@ -172,8 +173,9 @@ en un clic.
    échangé en son nom final seulement une fois qu'il est complètement écrit, vous ne voyez donc jamais un
    fichier à moitié écrit à la destination.
 5. **Vérification** (voir les modes ci-dessous), se chevauchant avec la copie du fichier suivant.
-6. **MHL par racine source.** Un `.mhl` au format ASC scellé par racine source,
-   agrégant chaque fichier dans cet arborescence, à `<dest>/.filmcan/hashlists/<root>.mhl`.
+6. **Une checksum list par roll**, qui couvre tous ses fichiers : une génération ASC MHL
+   scellée dans `<roll>/ascmhl/` (par défaut), ou un fichier caché
+   `<dest>/.filmcan/hashlists/<roll>.mhl` quand **Checksum list format** est sur Simple.
 
 ### Pipeline de vérification
 
@@ -189,7 +191,7 @@ Choisissez dans **Movie settings → Copy & Verify → Verification**.
 
 | Mode | Détecte | Coût |
 |---|---|---|
-| **Off** | rien | plus rapide, aucun hachage ou vérification |
+| **Off** | rien : un checksum est quand même écrit dans la liste, mais aucun fichier n'est relu | le plus rapide |
 | **Fast** *(par défaut pour les nouveaux projets)* | Bit-flips RAM, corruption PCI/USB, écritures partielles, corruption silencieuse du microprogramme, mensonges du cache OS : relit chaque fichier de destination depuis le disque et le compare au hachage calculé pendant la copie ; contrôle aussi la carte par échantillons (voir ci-dessous) | I/O disque supplémentaire sur les destinations plus des échantillons de la carte, chevauchés avec la copie |
 | **Paranoid** | tout de Fast **+** une carte qui renvoie d'autres données à la deuxième lecture : relit en entier chaque fichier de la carte (pas seulement des échantillons) ainsi que chaque destination, et rehache | I/O disque supplémentaire, principalement chevauchée avec la copie |
 
@@ -198,9 +200,9 @@ Choisissez dans **Movie settings → Copy & Verify → Verification**.
 ## Reprise : réexécution ignore ce qui existe déjà
 
 Réexécuter une sauvegarde (y compris après **Stop**) ne recopie **pas** les fichiers qui sont
-déjà terminés. Un fichier est ignoré lorsqu'il est enregistré dans la liste de hachage **de chaque** destination
-**et** est toujours présent sur le disque. Seuls les fichiers restants sont
-copiés; la ligne de progression indique *« Reprise : N déjà sauvegardés, copie du
+déjà terminés. Chaque destination est regardée séparément : un fichier y est sauté quand il est dans
+la checksum list de cette destination **et** toujours présent sur le disque. Un fichier qui manque
+sur une destination n'est copié que sur celle-là ; la ligne de progression indique *« Reprise : N déjà sauvegardés, copie du
 reste. »*
 
 - Si la sauvegarde complète est déjà présente, aucune carte d'historique n'est ajoutée. Un popup
@@ -317,8 +319,9 @@ mit einem Klick wiederherstellen.
    nur einmal es ist vollständig in seinen endgültigen Namen ausgetauscht, Sie sehen also nie ein
    halb geschriebene Datei am Ziel.
 5. **Verifizieren** (siehe Modi unten), während die nächste Datei kopiert wird.
-6. **MHL pro Quellwurzel.** Ein versiegeltes ASC-Format `.mhl` pro Quellwurzel,
-   aggregiert jede Datei in diesem Baum, bei `<dest>/.filmcan/hashlists/<root>.mhl`.
+6. **Eine Prüfsummenliste pro Roll** mit allen seinen Dateien: eine versiegelte ASC-MHL-Generation
+   in `<roll>/ascmhl/` (Standard) oder eine verborgene Datei
+   `<dest>/.filmcan/hashlists/<roll>.mhl`, wenn **Checksum list format** auf Simple steht.
 
 ### Verifizierungs-Pipeline
 
@@ -334,7 +337,7 @@ Wählen Sie in **Movie settings → Copy & Verify → Verification**.
 
 | Modus | Erfasst | Kosten |
 |---|---|---|
-| **Off** | nichts | am schnellsten, kein Hashing oder Überprüfung |
+| **Off** | nichts: Eine Prüfsumme wird trotzdem in die Liste geschrieben, aber keine Datei wird zurückgelesen | am schnellsten |
 | **Fast** *(Standard für neue Projekte)* | RAM-Bitflips, PCI/USB-Beschädigungen, Teilschreiben, stille Firmware-Beschädigungen, OS-Cache-Lügen: liest jede Zieldatei von der Festplatte neu und vergleicht sie mit dem beim Kopieren berechneten Hash; prüft außerdem die Karte stichprobenartig (siehe unten) | zusätzliche Festplatten-I/O auf den Zielen plus Stichproben der Karte, mit dem Kopieren überlappt |
 | **Paranoid** | alles von Fast **+** eine Karte, die beim zweiten Lesen andere Daten liefert: liest jede Datei der Karte vollständig (nicht nur Stichproben) und jedes Ziel neu und hasht erneut | zusätzliche Festplatte I/O, größtenteils mit dem Kopieren überlappt |
 
@@ -343,9 +346,9 @@ Wählen Sie in **Movie settings → Copy & Verify → Verification**.
 ## Fortsetzen : Neuausführung überspringt, was bereits vorhanden ist
 
 Eine Sicherung erneut auszuführen (einschließlich nach **Stop**) kopiert **keine** Dateien, die
-bereits abgeschlossen sind. Eine Datei wird übersprungen, wenn sie in der Hash-Liste **aller** Ziele
-aufgezeichnet ist **und** immer noch auf der Festplatte dort vorhanden ist. Nur die verbleibenden Dateien werden
-kopiert; die Fortschrittszeile zeigt *« Fortsetzen: N bereits gesichert, Kopieren der
+bereits abgeschlossen sind. Jedes Ziel wird einzeln geprüft: Eine Datei wird dort übersprungen, wenn sie in der
+Prüfsummenliste dieses Ziels steht **und** noch auf der Festplatte vorhanden ist. Eine Datei, die auf einem
+Ziel fehlt, wird nur dorthin kopiert; die Fortschrittszeile zeigt *« Fortsetzen: N bereits gesichert, Kopieren der
 Rest. »*
 
 - Wenn die gesamte Sicherung bereits vorhanden ist, wird keine Verlaufskarte hinzugefügt. Ein **Bereits
@@ -463,8 +466,9 @@ con un clic.
    se cambia a su nombre final solo cuando está completamente escrito, nunca verá un
    archivo a medio escribir en el destino.
 5. **Verificación** (ver modos a continuación), superpuesto con la copia del siguiente archivo.
-6. **MHL por origen raíz.** Un `.mhl` de formato ASC sellado por origen raíz,
-   agregando cada archivo en ese árbol, en `<dest>/.filmcan/hashlists/<root>.mhl`.
+6. **Una lista de checksums por roll**, con todos sus archivos: una generación ASC MHL sellada
+   en `<roll>/ascmhl/` (por defecto), o un archivo oculto
+   `<dest>/.filmcan/hashlists/<roll>.mhl` si **Checksum list format** está en Simple.
 
 ### Canalización de verificación
 
@@ -480,7 +484,7 @@ Elija en **Movie settings → Copy & Verify → Verification**.
 
 | Modo | Detecta | Costo |
 |---|---|---|
-| **Off** | nada | más rápido, sin hash o verificación |
+| **Off** | nada: se escribe igualmente un checksum en la lista, pero no se relee ningún archivo | el más rápido |
 | **Fast** *(predeterminado para nuevos proyectos)* | Cambios de bits de RAM, corrupción PCI/USB, escrituras parciales, corrupción silenciosa del firmware, mentiras del caché del SO: relee cada archivo de destino desde el disco y lo compara con el hash calculado durante la copia; también comprueba la tarjeta por muestras (ver abajo) | I/O de disco adicional en los destinos más muestras de la tarjeta, superpuestas con la copia |
 | **Paranoid** | todo de Fast **+** una tarjeta que devuelve otros datos en una segunda lectura: relee por completo cada archivo de la tarjeta (no solo muestras) y cada destino, y rehace hash | I/O de disco adicional, principalmente superpuesto con copia |
 
@@ -488,9 +492,9 @@ Elija en **Movie settings → Copy & Verify → Verification**.
 
 ## Reanudación: la re-ejecución omite lo que ya está ahí
 
-Volver a ejecutar una copia de seguridad (incluida después de **Stop**) **no** recopian archivos que son
-ya se hizo. Un archivo se omite cuando se registra en la lista de hash **de cada** destino
-**y** aún está presente en el disco allí. Solo se copian los archivos restantes;
+Volver a ejecutar una copia de seguridad (incluso después de **Stop**) **no** vuelve a copiar los archivos que
+ya están hechos. Cada destino se mira por separado: un archivo se omite en él cuando está en la lista de
+checksums de ese destino **y** sigue presente en el disco. Un archivo que falta en un destino se copia solo en ese;
 la fila de progreso dice *« Reanudación: N ya respaldados, copiando el
 resto. »*
 

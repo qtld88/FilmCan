@@ -48,7 +48,8 @@ its **C4** hash, a chain of custody accepted by the reference ASC MHL tooling.
 ## When Generated
 
 The xxHash128 of each file is computed during the copy and written to the manifest
-as the file finalizes, unless **Verification** is set to `Off`. Each backup run adds
+as the file finalizes, whatever **Verification** is set to. With `Off`, no file is read back
+afterwards: the list says so, and those entries count as never checked. Each backup run adds
 a new **sealed generation** to the roll's chain.
 
 ---
@@ -162,7 +163,8 @@ son hache **C4**, une chaîne de garde acceptée par les outils ASC MHL de réf�
 ## Quand générée
 
 Le xxHash128 de chaque fichier est calculé pendant la copie et écrit au manifeste
-à mesure que le fichier se finalise, sauf si **Verification** est défini sur `Off`. Chaque run de backup ajoute
+à mesure que le fichier se finalise, quel que soit le réglage de **Verification**. Avec `Off`, aucun fichier
+n'est relu ensuite : la liste le dit, et ces entrées comptent comme jamais contrôlées. Chaque run de backup ajoute
 une nouvelle **génération scellée** à la chaîne du roll.
 
 ---
@@ -276,7 +278,8 @@ seinem **C4**-Hash aufzeichnet, eine Handhabungskette, die von den Reference ASC
 ## Wann generiert
 
 Der xxHash128 jeder Datei wird während des Kopierens berechnet und ins Manifest geschrieben,
-wenn die Datei finalisiert wird, es sei denn, **Verification** ist auf `Off` gesetzt. Jeder Backup-Run fügt
+wenn die Datei finalisiert wird, unabhängig von der Einstellung **Verification**. Bei `Off` wird danach keine
+Datei zurückgelesen: Die Liste vermerkt das, und diese Einträge gelten als nie geprüft. Jeder Backup-Run fügt
 eine neue **versiegelte Generation** zur Kette des roll hinzu.
 
 ---
@@ -390,7 +393,8 @@ su hash **C4**, una cadena de custodia aceptada por las herramientas de referenc
 ## Cuándo se genera
 
 El xxHash128 de cada archivo se calcula durante la copia y se escribe en el manifiesto
-a medida que el archivo se finaliza, a menos que **Verification** esté establecido en `Off`. Cada ejecución de backup agrega
+a medida que el archivo se finaliza, sea cual sea el ajuste de **Verification**. Con `Off`, ningún archivo se
+relee después: la lista lo indica, y esas entradas cuentan como nunca comprobadas. Cada ejecución de backup agrega
 una nueva **generación sellada** a la cadena del roll.
 
 ---

@@ -95,7 +95,7 @@ Include runs first, then exclude.
 ## Troubleshooting
 
 **Source not appearing**  
-Check if mounted + grant Full Disk Access
+Check that it is mounted, then that FilmCan may read it: **System Settings** > **Privacy & Security** > **Files and Folders** > FilmCan
 
 **Wrong files copied**  
 Review include/exclude patterns
@@ -199,7 +199,7 @@ L'inclusion s'exécute en premier, puis l'exclusion.
 ## Dépannage
 
 **Source n'apparaît pas**  
-Vérifiez si elle est montée + accordez l'accès complet au disque
+Vérifiez qu'elle est montée, puis que FilmCan peut la lire : **Réglages Système** > **Confidentialité et sécurité** > **Fichiers et dossiers** > FilmCan
 
 **Mauvais fichiers copiés**  
 Passez en revue les modèles d'inclusion/exclusion
@@ -303,7 +303,7 @@ Einschließen wird zuerst ausgeführt, dann Ausschließen.
 ## Fehlerbehebung
 
 **Quelle wird nicht angezeigt**  
-Überprüfen Sie, ob eingebunden + Vollzugriff auf Festplatte gewähren
+Prüfen Sie, dass sie eingebunden ist und FilmCan sie lesen darf: **Systemeinstellungen** > **Datenschutz & Sicherheit** > **Dateien und Ordner** > FilmCan
 
 **Falsche Dateien kopiert**  
 Überprüfen Sie die Ein- und Ausschlussmuster
@@ -407,7 +407,7 @@ Incluir se ejecuta primero, luego Excluir.
 ## Solución de problemas
 
 **El origen no aparece**  
-Verifique si está montado + Otorgue acceso completo al disco
+Verifique que está montado y que FilmCan puede leerlo: **Ajustes del Sistema** > **Privacidad y seguridad** > **Archivos y carpetas** > FilmCan
 
 **Archivos incorrectos copiados**  
 Revise los patrones de inclusión/exclusión

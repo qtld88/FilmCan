@@ -21,14 +21,17 @@
 
 ## Permissions
 
-Grant these in System Settings:
+macOS asks the first time FilmCan needs one of these. Click **Allow**:
 
+- **Removable volumes**: your camera cards and external drives
+- **Network volumes**, **Documents**, **Desktop**, **Downloads**: only if you pick a source or a destination there
 - **Notifications**: get alerts when transfers finish
-- **Full Disk Access**: read cards and write to drives
 
-Paths:
-- **System Settings** > **Privacy & Security** > **Full Disk Access**
-- **System Settings** > **Notifications** > FilmCan
+If you refused one by mistake:
+- Cards, drives and folders: **System Settings** > **Privacy & Security** > **Files and Folders** > FilmCan, turn the access on, then open FilmCan again
+- Alerts: **System Settings** > **Notifications** > FilmCan
+
+FilmCan does not need **Full Disk Access**. Try it only if a card still cannot be read after the steps above.
 
 ---
 
@@ -41,7 +44,7 @@ Download the latest DMG and drag it to **Applications** to replace.
 ## Uninstall
 
 1. Move FilmCan.app to Trash
-2. Optional, remove settings:
+2. Optional, remove everything FilmCan saved on this Mac. This also deletes your movies, the history and the Catalog, the record of which drive holds which roll. The copies on your drives are not touched:
    ```bash
    rm -rf ~/Library/Application\ Support/FilmCan
    ```
@@ -75,14 +78,17 @@ See [Troubleshooting](./troubleshooting.md) if something goes wrong.
 
 ## Permissions
 
-Accordez ces permissions dans Réglages Système :
+macOS pose la question la première fois que FilmCan en a besoin. Cliquez sur **Autoriser** :
 
+- **Volumes amovibles** : vos cartes caméra et vos disques externes
+- **Volumes réseau**, **Documents**, **Bureau**, **Téléchargements** : seulement si vous y choisissez une source ou une destination
 - **Notifications** : recevoir des alertes quand les transferts sont terminés
-- **Accès disque complet** : lire les cartes et écrire sur les disques
 
-Chemins :
-- **Réglages Système** > **Confidentialité et sécurité** > **Accès disque complet**
-- **Réglages Système** > **Notifications** > FilmCan
+Si vous avez refusé par erreur :
+- Cartes, disques et dossiers : **Réglages Système** > **Confidentialité et sécurité** > **Fichiers et dossiers** > FilmCan, activez l'accès, puis rouvrez FilmCan
+- Alertes : **Réglages Système** > **Notifications** > FilmCan
+
+FilmCan n'a pas besoin de l'**Accès complet au disque**. Ne l'essayez que si une carte reste illisible après ces étapes.
 
 ---
 
@@ -95,7 +101,7 @@ Téléchargez le dernier DMG et glissez-le vers **Applications** pour remplacer.
 ## Désinstallation
 
 1. Déplacez FilmCan.app vers la Corbeille
-2. Optionnel, supprimer les paramètres :
+2. Optionnel, supprimer tout ce que FilmCan a enregistré sur ce Mac. Cela efface aussi vos films, l'historique et le Catalog, la mémoire de quel disque contient quel roll. Les copies sur vos disques ne sont pas touchées :
    ```bash
    rm -rf ~/Library/Application\ Support/FilmCan
    ```
@@ -129,14 +135,17 @@ Consultez [Dépannage](./troubleshooting.md) si quelque chose s'est mal passé.
 
 ## Berechtigungen
 
-Gewähren Sie diese in Systemeinstellungen:
+macOS fragt, sobald FilmCan einen dieser Zugriffe zum ersten Mal braucht. Klicken Sie auf **Erlauben**:
 
-- **Benachrichtigungen**: Benachrichtigungen erhalten, wenn Übertragungen beendet sind
-- **Vollständiger Festplattenzugriff**: Karten lesen und auf Laufwerke schreiben
+- **Wechselmedien**: Ihre Kamerakarten und externen Laufwerke
+- **Netzwerkvolumes**, **Dokumente**, **Schreibtisch**, **Downloads**: nur, wenn Sie dort eine Quelle oder ein Ziel wählen
+- **Benachrichtigungen**: Hinweise erhalten, wenn Übertragungen beendet sind
 
-Pfade:
-- **Systemeinstellungen** > **Datenschutz & Sicherheit** > **Vollständiger Festplattenzugriff**
-- **Systemeinstellungen** > **Benachrichtigungen** > FilmCan
+Falls Sie versehentlich abgelehnt haben:
+- Karten, Laufwerke und Ordner: **Systemeinstellungen** > **Datenschutz & Sicherheit** > **Dateien und Ordner** > FilmCan, Zugriff einschalten, dann FilmCan neu öffnen
+- Hinweise: **Systemeinstellungen** > **Benachrichtigungen** > FilmCan
+
+FilmCan braucht keinen **Festplattenvollzugriff**. Versuchen Sie ihn nur, wenn eine Karte danach immer noch nicht lesbar ist.
 
 ---
 
@@ -149,7 +158,7 @@ Laden Sie die neueste DMG herunter und ziehen Sie sie zu **Programme**, um sie z
 ## Deinstallation
 
 1. Verschieben Sie FilmCan.app in den Papierkorb
-2. Optional, Einstellungen löschen:
+2. Optional alles entfernen, was FilmCan auf diesem Mac gespeichert hat. Das löscht auch Ihre Filme, den Verlauf und den Catalog, also das Wissen, welches Laufwerk welchen Roll enthält. Die Kopien auf Ihren Laufwerken bleiben unberührt:
    ```bash
    rm -rf ~/Library/Application\ Support/FilmCan
    ```
@@ -183,14 +192,17 @@ Siehe [Fehlerbehebung](./troubleshooting.md), falls etwas schief geht.
 
 ## Permisos
 
-Otorgue estos permisos en Configuración del Sistema:
+macOS pregunta la primera vez que FilmCan necesita uno de estos accesos. Haga clic en **Permitir**:
 
-- **Notificaciones**: recibir alertas cuando se completen las transferencias
-- **Acceso a disco completo**: leer tarjetas y escribir en unidades
+- **Volúmenes extraíbles**: sus tarjetas de cámara y discos externos
+- **Volúmenes de red**, **Documentos**, **Escritorio**, **Descargas**: solo si elige allí un origen o un destino
+- **Notificaciones**: recibir alertas cuando terminen las transferencias
 
-Rutas:
-- **Configuración del Sistema** > **Privacidad y seguridad** > **Acceso a disco completo**
-- **Configuración del Sistema** > **Notificaciones** > FilmCan
+Si lo rechazó por error:
+- Tarjetas, discos y carpetas: **Ajustes del Sistema** > **Privacidad y seguridad** > **Archivos y carpetas** > FilmCan, active el acceso y vuelva a abrir FilmCan
+- Alertas: **Ajustes del Sistema** > **Notificaciones** > FilmCan
+
+FilmCan no necesita **Acceso total al disco**. Pruébelo solo si una tarjeta sigue sin poder leerse después de estos pasos.
 
 ---
 
@@ -203,7 +215,7 @@ Descargue el DMG más reciente y arrástrelo a **Aplicaciones** para reemplazar.
 ## Desinstalar
 
 1. Mueva FilmCan.app a la Papelera
-2. Opcional, eliminar configuración:
+2. Opcional, eliminar todo lo que FilmCan guardó en este Mac. Esto borra también sus películas, el historial y el Catalog, el registro de qué disco contiene qué roll. Las copias en sus discos no se tocan:
    ```bash
    rm -rf ~/Library/Application\ Support/FilmCan
    ```

@@ -92,7 +92,7 @@ Result:
 
 ## Custom Day Boundary
 
-Shooting past midnight? Use [Smart Date](./smart-date.md) to set a custom day start.
+Shooting past midnight? Set a fixed date with [Custom date in names](./smart-date.md), and turn it off again when the shoot day is over.
 
 ---
 
@@ -195,7 +195,7 @@ Résultat:
 
 ## Limite de jour personnalisée
 
-Vous tournez après minuit? Utilisez [Smart Date](./smart-date.md) pour définir une limite de jour personnalisée.
+Vous tournez après minuit? Fixez une date avec [Custom date in names](./smart-date.md), et coupez-la une fois la journée de tournage finie.
 
 ---
 
@@ -298,7 +298,7 @@ Ergebnis:
 
 ## Benutzerdefinierte Tagesgrenze
 
-Drehen Sie nach Mitternacht? Verwenden Sie [Smart Date](./smart-date.md), um eine benutzerdefinierte Tagesgrenze zu setzen.
+Drehen Sie nach Mitternacht? Legen Sie mit [Custom date in names](./smart-date.md) ein festes Datum fest und schalten Sie es nach dem Drehtag wieder aus.
 
 ---
 
@@ -401,7 +401,7 @@ Resultado:
 
 ## Límite de día personalizado
 
-¿Está fotografiando después de la medianoche? Utilice [Smart Date](./smart-date.md) para establecer un límite de día personalizado.
+¿Está fotografiando después de la medianoche? Fije una fecha con [Custom date in names](./smart-date.md) y desactívela cuando termine la jornada de rodaje.
 
 ---
 

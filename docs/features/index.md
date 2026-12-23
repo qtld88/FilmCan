@@ -6,7 +6,7 @@
 ## Core Features
 
 - [Copy Engine](./copy-engines.md), FilmCan Engine: fan-out copy, Off/Fast/Paranoid verify, resume skip, sibling repair, card health flags, original dates kept
-- [Smart Date](./smart-date.md), custom day boundaries for overnight shoots
+- [Smart Date](./smart-date.md), a fixed date in names for shoots that run past midnight
 - [Source Selection](./source-selection.md), drives, folders, or individual files
 - [Roll Numbering and Shoot Day](./roll-numbering.md), automatic roll names (A001, S001…) and a shoot-day counter
 - [Quick Copy (Finder)](./quick-copy.md), copy from the Finder right-click menu or the Dock, no main window
@@ -16,7 +16,7 @@
 - [Options](./options.md), verification, copy mode, duplicates, force re-copy
 - [Hash Lists](./hash-lists.md), ASC MHL or simple hidden hash lists for later verification; a card's own ASC MHL history is continued
 - [PDF Backup Report](./backup-report.md), PDF per destination with clip thumbnails, sizes, durations, checksums; also as CSV and JSON
-- [Transfer History](./transfer-history.md), review, resume, verify
+- [Transfer History](./transfer-history.md), review and verify past runs
 - [Catalog](./catalog.md), every roll and the drives that hold it, 2× ✓ coverage, offline clip search
 - [Stop & Resume](./stop.md), stop cleanly, resume without re-copying
 - [Safe Checks](./safe-checks.md), warnings before dangerous operations
@@ -48,7 +48,7 @@
 - [Options](./options.md), vérification, mode de copie, doublons, forcer la recopie
 - [Listes de hachage](./hash-lists.md), ASC MHL ou listes de hachage simples cachées pour une vérification ultérieure; l'historique ASC MHL propre à une carte est poursuivi
 - [Rapport de sauvegarde PDF](./backup-report.md), un PDF par destination avec vignettes de clips, tailles, durées, sommes de contrôle; aussi en CSV et JSON
-- [Historique des transferts](./transfer-history.md), examen, reprise, vérification
+- [Historique des transferts](./transfer-history.md), relire et vérifier les sauvegardes passées
 - [Catalog](./catalog.md), chaque roll et les disques qui le contiennent, couverture 2× ✓, recherche de clips hors ligne
 - [Arrêt et reprise](./stop.md), arrêt propre, reprise sans recopie
 - [Contrôles de sécurité](./safe-checks.md), avertissements avant les opérations dangereuses
@@ -80,7 +80,7 @@
 - [Optionen](./options.md), Verifizierung, Kopiermodus, Duplikate, Neukopienzwang
 - [Hash-Listen](./hash-lists.md), ASC MHL oder einfache versteckte Hash-Listen zur späteren Verifizierung; der eigene ASC-MHL-Verlauf einer Karte wird fortgesetzt
 - [PDF-Sicherungsbericht](./backup-report.md), PDF pro Ziel mit Clip-Vorschaubildern, Größen, Dauer, Prüfsummen; auch als CSV und JSON
-- [Übertragungsverlauf](./transfer-history.md), Überprüfung, Fortschritt, Verifizierung
+- [Übertragungsverlauf](./transfer-history.md), frühere Backups ansehen und verifizieren
 - [Catalog](./catalog.md), jeder Roll und die Laufwerke, die ihn enthalten, 2×-✓-Abdeckung, Offline-Clipsuche
 - [Stop & Resume](./stop.md), sauberer Stop, Fortschritt ohne Neukopieren
 - [Sicherheitsprüfungen](./safe-checks.md), Warnungen vor gefährlichen Vorgängen
@@ -112,7 +112,7 @@
 - [Opciones](./options.md), verificación, modo de copia, duplicados, forzar recopia
 - [Listas de hash](./hash-lists.md), ASC MHL o listas de hash simples ocultas para verificación posterior; se continúa el historial ASC MHL propio de una tarjeta
 - [Informe de respaldo en PDF](./backup-report.md), un PDF por destino con miniaturas de clips, tamaños, duraciones, sumas de comprobación; también en CSV y JSON
-- [Historial de transferencias](./transfer-history.md), revisión, reanudación, verificación
+- [Historial de transferencias](./transfer-history.md), revisar y verificar respaldos anteriores
 - [Catalog](./catalog.md), cada roll y las unidades que lo contienen, cobertura 2× ✓, búsqueda de clips sin conexión
 - [Detener y reanudar](./stop.md), parada limpia, reanudación sin recopia
 - [Comprobaciones de seguridad](./safe-checks.md), advertencias antes de operaciones peligrosas

@@ -8,7 +8,7 @@ Review past backups and verify data.
 ## Limitations
 
 - History is stored locally on your Mac (not synced).
-- Clearing history removes resume and verification context for that backup.
+- Clearing history removes the record of a backup and its **Check data** action. It does not affect resuming: **Run Now** reads what is already done from the checksum list on each destination.
 
 ---
 
@@ -75,7 +75,7 @@ Examinez les backups passés et vérifiez les données.
 ## Limitations
 
 - L'historique est stocké localement sur votre Mac (non synchronisé).
-- Effacer l'historique supprime la reprise et le contexte de vérification pour ce backup.
+- Effacer l'historique supprime la trace d'un backup et son action **Check data**. La reprise n'en dépend pas : **Run Now** lit ce qui est déjà fait dans la checksum list de chaque destination.
 
 ---
 
@@ -142,7 +142,7 @@ L'historique est conservé selon vos paramètres. Supprimez les entrées à tout
 ## Einschränkungen
 
 - Der Verlauf wird lokal auf Ihrem Mac gespeichert (nicht synchronisiert).
-- Das Löschen des Verlaufs entfernt den Fortsetzen- und Verifizierungskontext für dieses Backup.
+- Das Löschen des Verlaufs entfernt den Eintrag eines Backups und seine Aktion **Check data**. Das Fortsetzen hängt nicht davon ab: **Run Now** liest aus der Prüfsummenliste auf jedem Ziel, was schon erledigt ist.
 
 ---
 
@@ -209,7 +209,7 @@ Revise backups anteriores y verifique datos.
 ## Limitaciones
 
 - El historial se almacena localmente en su Mac (no sincronizado).
-- Borrar el historial elimina el contexto de reanudación y verificación para ese backup.
+- Borrar el historial elimina el registro de un respaldo y su acción **Check data**. La reanudación no depende de él: **Run Now** lee lo que ya está hecho en la lista de checksums de cada destino.
 
 ---
 
