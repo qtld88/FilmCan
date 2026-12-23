@@ -11,7 +11,7 @@ Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné
 | Documentation relue (rien à jouer) | 24 |
 | Lignes graves pas jouées dans l'app | 4, toutes couvertes par des tests : MOV-04, SET-01, VER-09 (aucun geste ne la provoque), EJC-10 (vrai disque USB). Aucune bloquante. |
 | Autres lignes pas jouées (gênes, cosmétiques) | les autres, couvertes par les tests seulement |
-| Dernière suite complète | **1 388 tests, 0 échec**, 5 sautés, sur `ea4c800`, le dernier commit de code. Vraies données et préférences intactes. |
+| Dernière suite complète | **1 388 tests, 0 échec**, 5 sautés, sur `ea4c800`. Après les trois gênes corrigées ensuite : 1 394 tests, 0 échec, sur `d833cc4`, le dernier commit de code. Vraies données et préférences intactes. |
 
 **Échecs vus dans l'app cette nuit.** Tous corrigés, puis rejoués avec succès.
 
@@ -26,7 +26,7 @@ Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné
 
 ## Les 25 décisions (23 décembre, dans la journée)
 
-Tu as répondu « tout comme recommandé ». Tout est codé sur la même branche, le commit de chaque constat est dans le tableau. Suite complète sur `ea4c800`, le dernier commit de code : **1 388 tests, 0 échec, 5 sautés**. Vraies données et préférences intactes.
+Tu as répondu « tout comme recommandé ». Tout est codé sur la même branche, le commit de chaque constat est dans le tableau. Suite complète sur `ea4c800` : **1 388 tests, 0 échec, 5 sautés**. Vraies données et préférences intactes.
 
 | Constat | Gravité | Correction | Dans l'app |
 |---|---|---|---|
@@ -78,13 +78,21 @@ Tu as répondu « tout comme recommandé ». Tout est codé sur la même branche
 - Un fichier isolé écarté par les filtres, à côté d'autres sources, n'est pas signalé (une carte entière l'est).
 - Si `not-reread.json` est illisible dans un dossier partagé par plusieurs cartes, le run suivant oublie les fichiers des autres cartes. Lu dans le code, pas reproduit, pas corrigé.
 
-## Défauts nouveaux, pas corrigés
+## Trois gênes trouvées en route, corrigées (23 décembre, après-midi)
 
-**Questions en trop sur une carte enregistrée sous « A077-2 » (gêne).** Deux cartes différentes portent le même nom. FilmCan recommande de ranger la seconde sous « A077-2 », ce qui est juste. Mais si tu relances cette seconde carte, il pose deux questions : « already copied under another name », puis de nouveau « This is a DIFFERENT card ». Il devrait reconnaître « A077-2 » tout seul. Aucun fichier n'est en danger. Je ne l'ai pas corrigé : ce n'est pas un des 197 constats, et cela touche au choix du dossier de la carte.
+Hors des 197 constats, corrigées à ta demande. Pour chacune, un test en échec d'abord, puis la correction, puis l'essai dans l'app. Suite complète sur `d833cc4`, le dernier commit de code : **1 394 tests, 0 échec, 5 sautés**.
 
-**« 1 drive only » en trop dans le Catalog (gêne).** Si le dossier d'un roll contient des fichiers étrangers à la carte sur un des disques (vu après un « Retry » avec « Add counter »), le Catalog les compte comme des fichiers du roll. Il annonce alors « 1 drive only » pour une carte bien vérifiée sur deux disques. L'erreur va dans le sens prudent. Pas corrigé : ce n'est pas un des 197 constats.
+| Gêne | Correction | Dans l'app |
+|---|---|---|
+| Questions en trop sur une carte enregistrée sous « A077-2 » | `a16c245` | **passe** : 1er run, la question ; 2e run avec un clip de plus, aucune question, 1 fichier copié et 3 déjà là |
+| « 1 drive only » en trop dans le Catalog | `6598cfd` | **passe** : fichier étranger dans le dossier de la carte sur BK2, il n'est pas compté et aucune copie n'est incomplète |
+| Quick Copy demande un nom déjà affiché | `d833cc4` | **passe** : dossier Camera sans dossier Sound, Run actif tout de suite |
 
-**Quick Copy demande un nom déjà affiché (gêne).** Avec un movie qui a un dossier Camera mais pas de dossier Sound séparé, Run reste gris avec « Name the Camera folder in the preview below », alors que Camera est déjà dans l'aperçu. Remplir le nom débloque. Règle plus ancienne que ces corrections. Pas corrigé : ce n'est pas un des 197 constats.
+**À savoir.**
+- FilmCan demande encore si un disque contient déjà cette carte sous le nom simple « A077 » : continuer sous « A077-2 » la recopierait en double sur ce disque.
+- Un roll déjà affiché « 1 drive only » à tort le reste : la correction vaut pour les runs suivants, elle ne nettoie pas l'ancienne fiche du Catalog.
+- Dans Quick Copy, une carte son va dans un dossier « Sound » à côté de « Camera », modifiable dans l'aperçu. La fenêtre principale, elle, la range dans le dossier Camera quand le movie n'a pas de dossier Sound.
+- Chrono pas refait : rien ne change dans la copie des fichiers, seul le choix du dossier lit quelques petits fichiers de plus quand une autre carte porte le même nom.
 
 ## Résultats partiels : ce qui manque
 
