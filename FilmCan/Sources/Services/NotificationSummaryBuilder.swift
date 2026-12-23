@@ -127,7 +127,7 @@ enum NotificationSummaryBuilder {
             backupStatus = "Done."
             if result.isAlreadyAtDestination {
                 backupAction = "already in place"
-                outcome = ("was already in place on {destination}", "")
+                outcome = ("was already in place at {destination}", "")
             } else {
                 backupAction = "backed up"
             }

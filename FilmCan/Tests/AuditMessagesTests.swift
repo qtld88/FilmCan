@@ -105,7 +105,7 @@ final class AuditMessagesTests: XCTestCase {
         let failed = summary(result(to[0], error: "Disk full"), destinations: to)
         XCTAssertTrue(failed.messageBody.contains("could not be backed up to BK (failed after 5s).\nDisk full"), failed.messageBody)
         let there = summary(result(to[0], skipped: 3), destinations: to)
-        XCTAssertTrue(there.messageBody.contains("was already in place on BK."), there.messageBody)
+        XCTAssertTrue(there.messageBody.contains("was already in place at BK."), there.messageBody)
     }
 
     // MARK: NOT-06
