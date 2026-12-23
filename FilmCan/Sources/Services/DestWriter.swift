@@ -131,7 +131,8 @@ actor DestWriter {
     ///   written differ, the temp is deleted and `WriterError.sizeMismatch` is
     ///   thrown — an incomplete file never lands under its final name.
     /// - `conflictPolicy`: when `.skip` and dest exists, throws `SkippedDueToConflict`.
-    ///   When `.increment`, finds an unused name using `counterTemplate` (e.g. `"_001"`).
+    ///   When `.increment`, finds an unused name using `counterTemplate` (e.g. `"_001"`);
+    ///   when every name is taken, throws `SkippedDueToConflict` too.
     @discardableResult
     func finalize(
         fileHash: String, sourceSize: Int64,
@@ -160,7 +161,12 @@ actor DestWriter {
 
         let effectiveDestURL: URL
         if conflictPolicy == .increment && fm.fileExists(atPath: destURL.path) {
-            effectiveDestURL = Self.findUnusedPath(base: destURL, template: counterTemplate)
+            guard let free = Self.findUnusedPath(base: destURL, template: counterTemplate) else {
+                // No free name: the existing files stay, and the caller reports a conflict.
+                abandonTemp(tempURL)
+                throw SkippedDueToConflict()
+            }
+            effectiveDestURL = free
         } else {
             effectiveDestURL = destURL
         }
@@ -227,20 +233,23 @@ actor DestWriter {
         }
     }
 
-    private static func findUnusedPath(base: URL, template: String) -> URL {
+    /// The first free name for `base` in the counter style, nil when all 999 are taken:
+    /// a name already on disk is never returned. A style without `001` has no number to
+    /// raise, so it is tried as it is, then with `_002`, `_003`… added ("-v1", "-v1_002").
+    private static func findUnusedPath(base: URL, template: String) -> URL? {
         let dir = base.deletingLastPathComponent()
         let ext = base.pathExtension
         let stem = base.deletingPathExtension().lastPathComponent
-        var counter = 1
-        while true {
-            let suffix = String(format: "%03d", counter)
-            let candidate = ext.isEmpty
-                ? dir.appendingPathComponent("\(stem)\(template.replacingOccurrences(of: "001", with: suffix))")
-                : dir.appendingPathComponent("\(stem)\(template.replacingOccurrences(of: "001", with: suffix)).\(ext)")
+        let style = template.trimmingCharacters(in: .whitespaces).isEmpty ? "_001" : template
+        for counter in 1...999 {
+            let number = String(format: "%03d", counter)
+            let suffix = style.contains("001")
+                ? style.replacingOccurrences(of: "001", with: number)
+                : (counter == 1 ? style : "\(style)_\(number)")
+            let candidate = dir.appendingPathComponent(ext.isEmpty ? stem + suffix : "\(stem)\(suffix).\(ext)")
             if !FileManager.default.fileExists(atPath: candidate.path) { return candidate }
-            counter += 1
-            if counter > 999 { return candidate }
         }
+        return nil
     }
 
     deinit {

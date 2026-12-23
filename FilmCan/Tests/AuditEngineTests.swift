@@ -339,4 +339,78 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertTrue(f.allSatisfy(\.success))
         XCTAssertEqual(read("BK1/clip.mov"), clip)
     }
+
+    // MARK: ENG-02
+
+    /// Every file of a folder of the test tree, by name.
+    private func files(_ rel: String) -> [String: Data] {
+        var out: [String: Data] = [:]
+        for name in (try? fm.contentsOfDirectory(atPath: tmp.appendingPathComponent(rel).path)) ?? [] {
+            if let data = read("\(rel)/\(name)"), !name.hasPrefix(".") { out[name] = data }
+        }
+        return out
+    }
+
+    func test_ENG02_counterStyleWithout001_neverOverwrites() async throws {
+        for (n, style) in ["_01", "-copy", "", " ", "-v1"].enumerated() {
+            let clip = try write("c\(n)/A001/clip.mov")
+            var before: [String: Data] = [:]
+            for name in ["clip.mov", "clip\(style).mov", "clip_001.mov"] {
+                before[name] = try write("d\(n)/A001/\(name)")
+            }
+            var cfg = config(["c\(n)/A001"], ["d\(n)"])
+            cfg.duplicatePolicy = .increment
+            cfg.duplicateCounterTemplate = style
+            let r = try await FanOutCopier(config: cfg).run()
+            XCTAssertEqual(r.first?.success, true, "style '\(style)'")
+
+            var after = files("d\(n)/A001")
+            for (name, data) in before {
+                XCTAssertEqual(after.removeValue(forKey: name), data, "style '\(style)': \(name) was replaced")
+            }
+            XCTAssertEqual(Array(after.values), [clip], "style '\(style)': the clip has a name of its own")
+        }
+    }
+
+    /// A style without a number keeps its plain first name, as the question shows it.
+    func test_ENG02_counterStyleWithout001_firstNameIsTheStyleItself() async throws {
+        let clip = try write("c/A001/clip.mov")
+        try write("d/A001/clip.mov")
+        var cfg = config(["c/A001"], ["d"])
+        cfg.duplicatePolicy = .increment
+        cfg.duplicateCounterTemplate = "-v1"
+        _ = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(read("d/A001/clip-v1.mov"), clip)
+    }
+
+    func test_ENG02_noFreeCounterName_isAConflict_nothingIsReplaced() async throws {
+        try write("c/A001/clip.mov"); try write("c/A001/other.mov")
+        try write("d/A001/clip.mov")
+        for i in 1...999 { try write("d/A001/" + String(format: "clip_%03d.mov", i), bytes: 8) }
+        let before = files("d/A001")
+        var cfg = config(["c/A001"], ["d"])
+        cfg.duplicatePolicy = .increment
+        let r = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(r.first?.success, false)
+        XCTAssertEqual(r.first?.failureReason, .conflict)
+        var after = files("d/A001")
+        XCTAssertNotNil(after.removeValue(forKey: "other.mov"), "the other clips still copy")
+        XCTAssertEqual(after, before)
+    }
+
+    @MainActor
+    func test_ENG02_repairFromSource_addCounter_keepsTheForeignFile() async throws {
+        let clip = try write("c/A001/clip.mov")
+        let foreign = try write("d/A001/clip.mov")
+        let failed = DestResult(
+            destinationPath: tmp.appendingPathComponent("d").path, displayName: "d", success: false,
+            filesTransferred: 0, filesSkipped: 0, filesFailedAfterCopy: 1, bytesTransferred: 0,
+            failureReason: .ioError("simulated"), mhlPath: nil, durationSec: 0, verifyMode: .fast)
+        let outcome = await RepairCoordinator.repairFromSource(
+            failed: failed, sources: [tmp.appendingPathComponent("c/A001").path],
+            organizationPreset: nil, copyFolderContents: false, duplicatePolicy: .increment,
+            sourceMediaKinds: [:], hashListStyle: .ascMHL)
+        XCTAssertTrue(outcome.allOK)
+        XCTAssertEqual(files("d/A001"), ["clip.mov": foreign, "clip_001.mov": clip])
+    }
 }
