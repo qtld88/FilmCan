@@ -78,7 +78,7 @@ FilmCan stores configuration, movies (each with its own organization preset), hi
 7. Progress streams back via `DestProgress` snapshots driving each destination card's `InlineFanOutProgress`. The view clamps copy/verify bytes to a per-dest running max so concurrent emits never step the bars backward
 8. If the whole backup was already present, no history card is recorded — `TransferViewModel` surfaces an `AlreadyBackedUpSheet` (with a *Verify data* button) instead
 9. After success: card seal, catalog record, PDF report (if the movie has it on), notifications.
-10. If any destination fails, `FailedDestRetryPanel` mounts under the transfer controls (**From source** re-runs the engine for that drive; **From sibling** copies from a verified neighbor's MHL)
+10. If any destination fails, `FailedDestRetryPanel` mounts under the transfer controls (**Source** re-runs the engine for that drive; **Sibling: ‹drive›** copies from a verified neighbor's MHL)
 
 ### Quick Copy path (Finder)
 
@@ -90,7 +90,7 @@ normal fan-out pipeline via `startTransfer(config:organizationPresetOverride:)`.
 Quick Copy offers Stop only (no Pause). Loose files: one source per selection.
 When FilmCan was launched only for the quick copy, closing the last window quits it.
 Quick Copy reads the picked movie's own preset and never writes it.
-Spec: `docs/superpowers/specs/2026-10-15-quick-copy-design.md`.
+User page: `docs/features/quick-copy.md`.
 
 ### Card health, spot check, card history, dates, report export, RAW stills
 

@@ -48,55 +48,27 @@ Ingest: Preparing Media, Footage Ingest: Folder Template) and the ASC MHL spec
 
 ## B. Where FilmCan stands today
 
-| Area | Netflix wants | FilmCan now | Verdict |
-|------|---------------|-------------|---------|
-| Checksum | xxHash64BE / xxHash128 / MD5 | **xxHash128** | ✅ already compliant |
-| Manifest format | ASC MHL (ascmhl XML + chain) | custom XML (`<file name>`,`<hash>`,`<sealed/>`,`<filmcan:partial>`) | ❌ not ASC-MHL-spec |
-| MHL location | `<roll>/<roll>.mhl` or `<roll>/ascmhl/<roll>.mhl` (roll root) | `<dest>/.filmcan/hashlists/<rootName>.mhl` (hidden, not per-roll) | ❌ wrong place |
-| One MHL per roll | yes | one per source root (close, but not roll-folder-anchored) | ⚠️ partial |
-| Verify every copy | yes | Fast/Paranoid per run | ✅ |
-| Chain of custody / generations | yes (ascmhl_chain) | single sealed MHL, no generations | ❌ |
-| Folder template | `YYYYMMDD_EP###_Day##_Unit/{Reports,Camera_Media/<Roll>,Sound_Media}` | free tokens `{source}`,`{date}`,… ; no `{episode}`/`{day}`/`{unit}` | ❌ no built-in preset |
-| Filename validation | prohibited-char set, unique rolls | none | ❌ |
-| Drive guidance | APFS, avoid exFAT, ≥3 copies, 2 media | exFAT/F_FULLFSYNC banner; fan-out to N dests | ⚠️ partial |
+_Refreshed 2026-12-23. The gaps listed here in the first version are closed._
 
-**Answer to "MHL vs checksum vs folder naming?"** → **Checksum is already fine** (xxh128
-is accepted). The real gaps are **(1) the MHL** (format + on-disk location must match
-ASC MHL / Netflix), and **(2) folder naming** (a built-in Netflix preset + filename
-validation). MHL is the single biggest lever.
+| Requirement | FilmCan | Status |
+|---|---|---|
+| Checksum | xxHash128, computed while copying and compared again by re-reading each destination (Fast check, Paranoid) | ✅ |
+| ASC MHL v2.0 manifest at the roll root | `ASCMHLWriter` writes `<roll>/ascmhl/NNNN_<roll>_<date>Z.mhl`, one generation per run | ✅ |
+| Chain of custody | `ascmhl_chain.xml` with a C4 hash per generation (`ASCMHLChain`); a card's own history is carried over (`CardHistory`) | ✅ |
+| Conformance | output checked against the reference `ascmhl` tool (`ASCMHLConformanceTests`, skipped when the tool is not installed) | ✅ |
+| Folder template | **Netflix Ingest** movie: `{date}_{episode}_{day}_{unit}/Camera_Media/{cameraFormat}/<roll>`, with `Sound_Media/` and `Reports/` | ✅ |
+| Names | prohibited characters and duplicate roll names are caught before the run; "Auto-fix & run" changes the name at the destination only (`NetflixNameValidator`) | ✅ |
+| Drive guidance | "DO NOT UNPLUG" banner for drives that need a full flush; no advice on the number or the type of media | ⚠️ partial |
+
+User page: [Netflix Ingest](../features/netflix-ingest.md).
 
 ---
 
-## C. Recommended improvements (priority order)
+## C. What is left (nothing planned)
 
-1. **Adopt the ASC MHL format + roll-root location** *(highest value)*
-   - New `ASCMHLWriter` emitting spec XML: `<hashlist version="2.0">` with `<creatorinfo>`
-     (tool=FilmCan, version, host, ISO-8601 start/finish) and `<hashes><hash><path size=…>`
-     `<xxh3 …>` per file. Seal = a complete generation.
-   - Write to **`<roll>/ascmhl/<NNNN>_<roll>.mhl`** at the roll root (the roll folder being
-     the organization-preset root), not `.filmcan/hashlists`. This makes "reel name = folder
-     above MHL" work and the output directly ingestable.
-   - Keep `MHLReader` working for the resume-skip/Verify paths (read both old + ASC MHL).
-   - *Stretch:* `ascmhl_chain.xml` with multi-generation appends so a re-copy/verify adds a
-     generation rather than rewriting — true chain of custody.
-
-2. **Built-in "Netflix Ingest" organization preset + new tokens**
-   - Tokens: `{episode}`/`{block}`, `{day}`, `{unit}`, `{cameraFormat}`, plus existing `{date}`.
-   - Folder template: `{date:YYYYMMDD}_{episode}_{day}_{unit}/Camera_Media/{cameraFormat}/{roll}`
-     and auto-create sibling `Reports/` + `Sound_Media/`.
-   - Land the transfer **log/report into `Reports/`** when this preset is active (ties into the
-     log work just done).
-
-3. **Filename / roll-name validation**
-   - Reject or offer-to-sanitize the prohibited-char set; enforce unique roll names; warn when a
-     roll would be split across dirs or a dest exceeds **100 rolls / 10 TB**.
-
-4. **Delivery-readiness guidance (soft)**
-   - Surface a "Netflix-ready" hint: ≥3 destinations, flag if all dests are the same media type,
-     prefer APFS, note RAID-0 not-for-backup. Most are advisory banners, cheap to add.
-
-5. **Optional extra hash algorithms** *(low priority — xxh128 already accepted)*
-   - Add xxHash64BE and MD5 as selectable algorithms for partners/specs that mandate them.
+- No warning when a destination goes over **100 rolls / 10 TB**.
+- No hint on the three copies on two kinds of media, or on RAID-0.
+- xxHash128 is the only algorithm FilmCan writes. xxHash64BE and MD5 are read, never written.
 
 ---
 

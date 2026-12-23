@@ -11,7 +11,6 @@ FilmCan validates setup before each backup to prevent avoidable failures.
 - Destination exists (or can be created) and is writable
 - Destination is not read-only
 - Free space (pre‑flight warning)
-- Delete confirmation when **Delete files not in source** is enabled
 - Log and hash list locations are validated; FilmCan warns if they can’t be created
 
 ---
@@ -36,7 +35,7 @@ While copying, FilmCan also checks how the card reads. A read that fails is retr
 ## Settings
 
 Source and destination validation always runs.  
-Duplicate behavior is set in **Options** under **If a file already exists**.
+Duplicate behavior is set in **Movie settings › Copy & Verify** under **If a file already exists**.
 
 ---
 
@@ -58,7 +57,6 @@ FilmCan valide la configuration avant chaque backup pour éviter les défaillanc
 - La destination existe (ou peut être créée) et est inscriptible
 - La destination n’est pas en lecture seule
 - Espace libre (avertissement de pré-vol)
-- Confirmation de suppression quand **Delete files not in source** est activé
 - Les emplacements des fichiers journaux et des listes de hash sont validés ; FilmCan avertit s’ils ne peuvent pas être créés
 
 ---
@@ -83,7 +81,7 @@ Pendant la copie, FilmCan observe aussi la lecture de la carte. Une lecture qui 
 ## Paramètres
 
 La validation de la source et de la destination s’exécute toujours.  
-Le comportement des doublons est défini dans **Options** sous **If a file already exists**.
+Le comportement des doublons est défini dans **Movie settings › Copy & Verify** sous **If a file already exists**.
 
 ---
 
@@ -105,7 +103,6 @@ FilmCan validiert die Einrichtung vor jedem Backup, um vermeidbare Ausfälle zu 
 - Ziel existiert (oder kann erstellt werden) und ist beschreibbar
 - Ziel ist nicht schreibgeschützt
 - Freier Speicherplatz (Vor-Flug-Warnung)
-- Bestätigung löschen, wenn **Delete files not in source** aktiviert ist
 - Protokoll- und Hash-Listenorte werden validiert; FilmCan warnt, wenn sie nicht erstellt werden können
 
 ---
@@ -130,7 +127,7 @@ Beim Kopieren prüft FilmCan auch, wie sich die Karte lesen lässt. Ein fehlgesc
 ## Einstellungen
 
 Die Validierung von Quelle und Ziel wird immer ausgeführt.  
-Das Duplikatverhalten wird in **Options** unter **If a file already exists** eingestellt.
+Das Duplikatverhalten wird in **Movie settings › Copy & Verify** unter **If a file already exists** eingestellt.
 
 ---
 
@@ -152,7 +149,6 @@ FilmCan valida la configuración antes de cada backup para evitar fallos evitabl
 - El destino existe (o se puede crear) y es escribible
 - El destino no es de solo lectura
 - Espacio libre (advertencia previa al vuelo)
-- Confirmación de eliminación cuando está habilitado **Delete files not in source**
 - Se validan las ubicaciones de archivos de registro y listas de hash; FilmCan advierte si no se pueden crear
 
 ---
@@ -177,7 +173,7 @@ Durante la copia, FilmCan también comprueba cómo se lee la tarjeta. Una lectur
 ## Configuración
 
 La validación de origen y destino siempre se ejecuta.  
-El comportamiento de duplicados se establece en **Options** bajo **If a file already exists**.
+El comportamiento de duplicados se establece en **Movie settings › Copy & Verify** bajo **If a file already exists**.
 
 ---
 

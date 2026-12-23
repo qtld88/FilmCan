@@ -7,11 +7,11 @@ A movie is the only kind of settings. There are no presets: to reuse settings, s
 
 ## The "+" button
 
-Click **+** in the tab bar (or **File › New Backup**, ⌘N). A small window asks what to start from:
+Click **+** in the tab bar (or **File › New Movie…**, ⌘N). A small window asks what to start from:
 
 - **Blank movie**: the usual first-run settings.
 - **Netflix Ingest**: a blank movie with the Netflix Ingest folder settings (`Reports` log folder included).
-- **Like ‹movie›**, newest first: copies that movie's settings only. Never its shoot: roll numbering, day, episode, history, catalog, sealed cards, card names, drives. Unit and camera format are kept.
+- **Same settings as** a movie you pick, newest first: copies that movie's settings only. Never its shoot: roll numbering, day, episode, history, catalog, sealed cards, card names, drives. Unit and camera format are kept.
 - **From a settings file…**: opens a `.filmcan-movie` file and creates a new movie from it.
 
 Closing the window creates nothing.
@@ -83,14 +83,13 @@ Result:
 | **Skip** | Keep existing file |
 | **Overwrite** | Replace existing file |
 | **Add counter** | Add suffix like `_001` |
-| **Verify using hash list** | Compare to existing hash list before writing |
-| **Ask** | Prompt every time |
+| **Ask each time** | Shows the list before the copy and asks file by file; **Apply to all** answers the rest |
 
-**Note:** Hash lists are created only when **Hash verification** is enabled (FilmCan Engine) or when rsync verification is enabled.
+**Note:** A file FilmCan already copied and listed is not a duplicate: a re-run skips it without asking. See [Hash Lists](./hash-lists.md).
 
 ---
 
-## Custom Day Boundary
+## Custom Date
 
 Shooting past midnight? Set a fixed date with [Custom date in names](./smart-date.md), and turn it off again when the shoot day is over.
 
@@ -110,11 +109,11 @@ Un film est le seul type de réglages. Il n'y a plus de présets : pour réutili
 
 ## Le bouton « + »
 
-Cliquez sur **+** (ou **Fichier › New Backup**, ⌘N). Une petite fenêtre demande à partir de quoi :
+Cliquez sur **+** (ou **File › New Movie…**, ⌘N). Une petite fenêtre demande à partir de quoi :
 
 - **Blank movie** : les réglages habituels du premier lancement.
 - **Netflix Ingest** : un film vierge avec les réglages de dossiers Netflix Ingest (dossier de journal `Reports` compris).
-- **Like ‹film›**, le plus récent d'abord : copie les réglages seulement, jamais le tournage (numérotation des rolls, jour, épisode, historique, catalogue, cartes scellées, noms de cartes, disques). Unité et format caméra sont gardés.
+- **Same settings as** suivi d'un film au choix, le plus récent d'abord : copie les réglages seulement, jamais le tournage (numérotation des rolls, jour, épisode, historique, catalogue, cartes scellées, noms de cartes, disques). Unité et format caméra sont gardés.
 - **From a settings file…** : ouvre un fichier `.filmcan-movie`.
 
 Fermer la fenêtre ne crée rien.
@@ -186,14 +185,13 @@ Résultat:
 | **Skip** | Garder le fichier existant |
 | **Overwrite** | Remplacer le fichier existant |
 | **Add counter** | Ajouter un suffixe comme `_001` |
-| **Verify using hash list** | Comparer à la liste de hash existante avant d'écrire |
-| **Ask** | Demander à chaque fois |
+| **Ask each time** | Montre la liste avant la copie et demande fichier par fichier ; **Apply to all** répond pour le reste |
 
-**Note:** Les listes de hash sont créées seulement quand **Hash verification** est activée (FilmCan Engine) ou quand la vérification rsync est activée.
+**Note :** un fichier déjà copié et listé par FilmCan n'est pas un doublon : une relance le saute sans poser de question. Voir [Listes de hachage](./hash-lists.md).
 
 ---
 
-## Limite de jour personnalisée
+## Date personnalisée
 
 Vous tournez après minuit? Fixez une date avec [Custom date in names](./smart-date.md), et coupez-la une fois la journée de tournage finie.
 
@@ -213,11 +211,11 @@ Ein Film ist die einzige Art von Einstellungen. Presets gibt es nicht mehr: Um E
 
 ## Die Schaltfläche "+"
 
-Klicken Sie auf **+** (oder **Ablage › New Backup**, ⌘N). Ein kleines Fenster fragt, womit der Film beginnen soll:
+Klicken Sie auf **+** (oder **File › New Movie…**, ⌘N). Ein kleines Fenster fragt, womit der Film beginnen soll:
 
 - **Blank movie**: die üblichen Einstellungen des ersten Starts.
 - **Netflix Ingest**: ein leerer Film mit den Netflix-Ingest-Ordnereinstellungen (inklusive Log-Ordner `Reports`).
-- **Like ‹Film›**, neueste zuerst: kopiert nur die Einstellungen, nie den Dreh (Roll-Nummerierung, Tag, Episode, Verlauf, Katalog, versiegelte Karten, Kartennamen, Laufwerke). Unit und Kameraformat bleiben.
+- **Same settings as** mit einem Film Ihrer Wahl, neueste zuerst: kopiert nur die Einstellungen, nie den Dreh (Roll-Nummerierung, Tag, Episode, Verlauf, Katalog, versiegelte Karten, Kartennamen, Laufwerke). Unit und Kameraformat bleiben.
 - **From a settings file…**: öffnet eine `.filmcan-movie`-Datei.
 
 Schließen des Fensters legt nichts an.
@@ -289,14 +287,13 @@ Ergebnis:
 | **Skip** | Vorhandene Datei beibehalten |
 | **Overwrite** | Vorhandene Datei ersetzen |
 | **Add counter** | Suffix wie `_001` hinzufügen |
-| **Verify using hash list** | Mit vorhandener Hash-Liste vergleichen, bevor Sie schreiben |
-| **Ask** | Jedes Mal auffordern |
+| **Ask each time** | Zeigt vor dem Kopieren die Liste und fragt Datei für Datei; **Apply to all** beantwortet den Rest |
 
-**Hinweis:** Hash-Listen werden nur erstellt, wenn **Hash verification** aktiviert ist (FilmCan Engine) oder wenn die rsync-Verifizierung aktiviert ist.
+**Hinweis:** Eine Datei, die FilmCan bereits kopiert und gelistet hat, ist kein Duplikat: Ein neuer Lauf überspringt sie ohne Rückfrage. Siehe [Hash-Listen](./hash-lists.md).
 
 ---
 
-## Benutzerdefinierte Tagesgrenze
+## Festes Datum
 
 Drehen Sie nach Mitternacht? Legen Sie mit [Custom date in names](./smart-date.md) ein festes Datum fest und schalten Sie es nach dem Drehtag wieder aus.
 
@@ -316,11 +313,11 @@ Una película es el único tipo de ajustes. Ya no hay presets: para reutilizar a
 
 ## El botón "+"
 
-Haga clic en **+** (o **Archivo › New Backup**, ⌘N). Una ventana pequeña pregunta con qué empezar:
+Haga clic en **+** (o **File › New Movie…**, ⌘N). Una ventana pequeña pregunta con qué empezar:
 
 - **Blank movie**: los ajustes habituales del primer inicio.
 - **Netflix Ingest**: una película en blanco con los ajustes de carpetas de Netflix Ingest (carpeta de registro `Reports` incluida).
-- **Like ‹película›**, la más reciente primero: copia solo los ajustes, nunca el rodaje (numeración de rolls, día, episodio, historial, catálogo, tarjetas selladas, nombres de tarjeta, unidades). Se mantienen la unidad y el formato de cámara.
+- **Same settings as** con una película a elegir, la más reciente primero: copia solo los ajustes, nunca el rodaje (numeración de rolls, día, episodio, historial, catálogo, tarjetas selladas, nombres de tarjeta, unidades). Se mantienen la unidad y el formato de cámara.
 - **From a settings file…**: abre un archivo `.filmcan-movie`.
 
 Cerrar la ventana no crea nada.
@@ -392,14 +389,13 @@ Resultado:
 | **Skip** | Mantener archivo existente |
 | **Overwrite** | Reemplazar archivo existente |
 | **Add counter** | Agregar sufijo como `_001` |
-| **Verify using hash list** | Comparar con lista de hash existente antes de escribir |
-| **Ask** | Preguntar cada vez |
+| **Ask each time** | Muestra la lista antes de copiar y pregunta archivo por archivo; **Apply to all** responde al resto |
 
-**Nota:** Las listas de hash se crean solo cuando **Hash verification** está habilitada (FilmCan Engine) o cuando la verificación de rsync está habilitada.
+**Nota:** Un archivo que FilmCan ya copió y anotó no es un duplicado: una nueva ejecución lo omite sin preguntar. Ver [Listas de hash](./hash-lists.md).
 
 ---
 
-## Límite de día personalizado
+## Fecha personalizada
 
 ¿Está fotografiando después de la medianoche? Fije una fecha con [Custom date in names](./smart-date.md) y desactívela cuando termine la jornada de rodaje.
 

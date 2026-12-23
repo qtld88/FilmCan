@@ -32,7 +32,7 @@ Not officially supported. Local drives are recommended.
 ## Verification
 
 **How do I verify backups?**  
-Choose a Verification mode in Options. `Fast` (default) re-reads every destination file from disk and compares it with the hash taken during the copy, then re-reads samples of the card to catch a bad read. `Paranoid` also re-reads the whole source. FilmCan uses xxHash128.
+Choose **Verification** in **Movie settings › Copy & Verify**. `Fast check` (default) re-reads every destination file from disk and compares it with the hash taken during the copy, then re-reads samples of the card to catch a bad read. `Paranoid` also re-reads the whole source. FilmCan uses xxHash128.
 
 **Can I stop and resume?**  
 Yes. Stop is clean (no partial files), and running again looks at each destination on its own: files already backed up there and still present are skipped, only the missing ones are copied. See [Stop & Resume](./features/stop.md).
@@ -137,7 +137,7 @@ Non officiellement pris en charge. Les disques locaux sont recommandés.
 ## Vérification
 
 **Comment vérifier les backups?**  
-Choisissez un mode de vérification dans Options. `Fast` (par défaut) relit chaque fichier de destination sur le disque et le compare au hachage calculé pendant la copie, puis relit des échantillons de la carte pour repérer une mauvaise lecture. `Paranoid` relit aussi toute la source. FilmCan utilise xxHash128.
+Choisissez **Verification** dans **Movie settings › Copy & Verify**. `Fast check` (par défaut) relit chaque fichier de destination sur le disque et le compare au hachage calculé pendant la copie, puis relit des échantillons de la carte pour repérer une mauvaise lecture. `Paranoid` relit aussi toute la source. FilmCan utilise xxHash128.
 
 **Puis-je arrêter et reprendre?**  
 Oui. L'arrêt est propre (pas de fichiers partiels), et relancer regarde chaque destination séparément : les fichiers déjà sauvegardés dessus et toujours présents sont sautés, seuls ceux qui manquent sont copiés. Voir [Arrêt et reprise](./features/stop.md).
@@ -242,7 +242,7 @@ Nicht offiziell unterstützt. Lokale Laufwerke werden empfohlen.
 ## Verifizierung
 
 **Wie überprüfe ich Backups?**  
-Wählen Sie einen Verifizierungsmodus in Options. `Fast` (Standard) liest jede Zieldatei erneut von der Festplatte und vergleicht sie mit dem beim Kopieren berechneten Hash, dann liest es Stichproben der Karte erneut, um einen fehlerhaften Lesevorgang zu erkennen. `Paranoid` liest zusätzlich die gesamte Quelle erneut. FilmCan verwendet xxHash128.
+Wählen Sie **Verification** in **Movie settings › Copy & Verify**. `Fast check` (Standard) liest jede Zieldatei erneut von der Festplatte und vergleicht sie mit dem beim Kopieren berechneten Hash, dann liest es Stichproben der Karte erneut, um einen fehlerhaften Lesevorgang zu erkennen. `Paranoid` liest zusätzlich die gesamte Quelle erneut. FilmCan verwendet xxHash128.
 
 **Kann ich anhalten und fortsetzen?**  
 Ja. Der Stopp ist sauber (keine Teildateien), und beim erneuten Ausführen wird jedes Ziel einzeln geprüft: Dateien, die dort bereits gesichert und noch vorhanden sind, werden übersprungen, nur die fehlenden werden kopiert. Siehe [Stop & Resume](./features/stop.md).
@@ -347,7 +347,7 @@ No oficialmente compatible. Se recomiendan las unidades locales.
 ## Verificación
 
 ¿Cómo verifico las copias de seguridad?
-Elija un modo de verificación en Opciones. `Fast` (predeterminado) relee cada archivo de destino del disco y lo compara con el hash calculado durante la copia, y luego relee muestras de la tarjeta para detectar una mala lectura. `Paranoid` relee además todo el origen. FilmCan utiliza xxHash128.
+Elija **Verification** en **Movie settings › Copy & Verify**. `Fast check` (predeterminado) relee cada archivo de destino del disco y lo compara con el hash calculado durante la copia, y luego relee muestras de la tarjeta para detectar una mala lectura. `Paranoid` relee además todo el origen. FilmCan utiliza xxHash128.
 
 ¿Puedo detener y reanudar?
 Sí. La parada es limpia (sin archivos parciales), y al volver a ejecutar se mira cada destino por separado: los archivos ya respaldados en él y aún presentes se omiten, solo se copian los que faltan. Ver [Detener y reanudar](./features/stop.md).

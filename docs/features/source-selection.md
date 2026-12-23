@@ -17,7 +17,7 @@ Or click **Browse Files...**
 
 Automatically add specific drives when connected:
 
-1. Enable **Auto-detect camera sources** (or **Auto-detect sound sources** for sound)
+1. Enable **Add camera drives by name** (or **Add sound drives by name** for sound)
 2. Add drive/folder names (supports `*` wildcards)
 
 Auto-detected sources are never removed automatically. Sound auto-detect also tags the
@@ -27,13 +27,12 @@ matched drives as Sound.
 
 ## Camera / Sound (Netflix routing)
 
-Each source card has a small **clickable icon at the top-right** marking it Camera or
-Sound:
+Each source card has a two-position **Camera / Sound** switch. Click it to change side:
 
-- **🎥 video-camera** → Camera (lands in `Camera_Media/` under the Netflix preset)
-- **🔊 speaker** → Sound (lands in `Sound_Media/`)
+- **Camera**: the card lands in the camera folder (`Camera_Media/` for a Netflix Ingest movie)
+- **Sound**: the card lands in the sound folder (`Sound_Media/`)
 
-**Click the icon to switch** between the two, it's a toggle. Sources default to Camera.
+A card FilmCan recognises as a sound recorder card starts on Sound, any other source on Camera. A choice made by hand stays.
 The **Save To** preview updates to show where each source will land. This only changes
 the destination folder; it has no effect unless you use a preset with separate camera
 and sound folders (e.g. **Netflix Ingest**).
@@ -53,7 +52,7 @@ standard `DCIM` folder that holds at least one video file (photo cameras, drones
 those show a plain "Camera card" badge. A `DCIM` card with photos only is not proposed.
 
 A wrong guess is corrected with a right-click on the source: **Camera card**, **Sound card**,
-**Not a camera card** or **Reset recognition**. The correction is remembered per drive
+**Not a card** or **Reset recognition**. The correction is remembered per drive
 (volume UUID).
 
 Settings › **Recognition** shows what FilmCan has remembered: your corrections (per drive) and
@@ -126,7 +125,7 @@ Ou cliquez sur **Browse Files...**
 
 Ajoutez automatiquement des lecteurs spécifiques lorsqu'ils sont connectés:
 
-1. Activez **Auto-detect camera sources** (ou **Auto-detect sound sources** pour le son)
+1. Activez **Add camera drives by name** (ou **Add sound drives by name** pour le son)
 2. Ajoutez des noms de lecteur/dossier (supporte les wildcards `*`)
 
 Les sources détectées automatiquement ne sont jamais supprimées automatiquement. La détection automatique de son étiquet également
@@ -136,13 +135,12 @@ les lecteurs correspondants comme Son.
 
 ## Caméra / Son (routage Netflix)
 
-Chaque carte source a une petite **icône cliquable en haut à droite** la marquant comme Caméra ou
-Son:
+Chaque carte source a un interrupteur **Camera / Sound** à deux positions. Cliquez pour changer de côté :
 
-- **🎥 video-camera** → Caméra (atterrit dans `Camera_Media/` sous le préset Netflix)
-- **🔊 speaker** → Son (atterrit dans `Sound_Media/`)
+- **Camera** : la carte va dans le dossier caméra (`Camera_Media/` pour un film Netflix Ingest)
+- **Sound** : la carte va dans le dossier son (`Sound_Media/`)
 
-**Cliquez sur l'icône pour basculer** entre les deux, c'est un bouton bascule. Les sources par défaut sont Caméra.
+Une carte reconnue comme carte d'enregistreur son démarre sur Sound, toute autre source sur Camera. Un choix fait à la main reste.
 L'aperçu **Save To** se met à jour pour montrer où chaque source atterrira. Cela ne change que
 le dossier de destination; cela n'a aucun effet à moins que vous n'utilisiez un préset avec des dossiers
 caméra et son séparés (par exemple **Netflix Ingest**).
@@ -162,7 +160,7 @@ dossier `DCIM` standard contenant au moins un fichier vidéo (appareils photo, d
 celles-ci portent un simple badge « Camera card ». Une carte `DCIM` qui ne contient que des photos n'est pas proposée.
 
 Une mauvaise détection se corrige par un clic droit sur la source : **Camera card**, **Sound card**,
-**Not a camera card** ou **Reset recognition**. La correction est mémorisée par disque
+**Not a card** ou **Reset recognition**. La correction est mémorisée par disque
 (UUID du volume).
 
 Voir [Numérotation des rolls](./roll-numbering.md) pour les noms de roll automatiques.
@@ -230,7 +228,7 @@ Oder klicken Sie auf **Browse Files...**
 
 Fügen Sie automatisch bestimmte Laufwerke hinzu, wenn sie verbunden sind:
 
-1. Aktivieren Sie **Auto-detect camera sources** (oder **Auto-detect sound sources** für Sound)
+1. Aktivieren Sie **Add camera drives by name** (oder **Add sound drives by name** für Sound)
 2. Fügen Sie Laufwerks-/Ordnernamen hinzu (unterstützt `*`-Platzhalter)
 
 Automatisch erkannte Quellen werden niemals automatisch entfernt. Die Sound-Auto-Erkennung kennzeichnet auch
@@ -240,13 +238,12 @@ die übereinstimmenden Laufwerke als Sound.
 
 ## Kamera / Sound (Netflix-Routing)
 
-Jede Quellkarte hat ein kleines **anklickbares Symbol oben rechts**, das sie als Kamera oder
-Sound markiert:
+Jede Quellkarte hat einen Umschalter **Camera / Sound** mit zwei Stellungen. Klicken Sie, um die Seite zu wechseln:
 
-- **🎥 video-camera** → Kamera (landet in `Camera_Media/` unter der Netflix-Voreinstellung)
-- **🔊 speaker** → Sound (landet in `Sound_Media/`)
+- **Camera**: Die Karte landet im Kameraordner (`Camera_Media/` bei einem Netflix-Ingest-Film)
+- **Sound**: Die Karte landet im Tonordner (`Sound_Media/`)
 
-**Klicken Sie auf das Symbol, um zu wechseln** zwischen den beiden, es ist ein Umschalter. Quellen sind standardmäßig Kamera.
+Eine als Tonrekorder-Karte erkannte Karte beginnt auf Sound, jede andere Quelle auf Camera. Eine von Hand getroffene Wahl bleibt.
 Die **Save To**-Vorschau aktualisiert sich, um zu zeigen, wo jede Quelle landen wird. Dies ändert nur
 den Zielordner; es hat keine Auswirkung, es sei denn, Sie verwenden eine Voreinstellung mit separaten Kamera-
 und Sound-Ordnern (z. B. **Netflix Ingest**).
@@ -266,7 +263,7 @@ Standard-`DCIM`-Ordner, der mindestens eine Videodatei enthält (Fotokameras, Dr
 diese tragen ein einfaches „Camera card“-Badge. Eine `DCIM`-Karte nur mit Fotos wird nicht vorgeschlagen.
 
 Eine falsche Erkennung korrigieren Sie mit einem Rechtsklick auf die Quelle: **Camera card**, **Sound card**,
-**Not a camera card** oder **Reset recognition**. Die Korrektur wird pro Laufwerk
+**Not a card** oder **Reset recognition**. Die Korrektur wird pro Laufwerk
 (Volume-UUID) gespeichert.
 
 Siehe [Roll-Nummerierung](./roll-numbering.md) für automatische Roll-Namen.
@@ -334,7 +331,7 @@ O haga clic en **Browse Files...**
 
 Agregue automáticamente unidades específicas cuando se conecten:
 
-1. Habilite **Auto-detect camera sources** (o **Auto-detect sound sources** para sonido)
+1. Habilite **Add camera drives by name** (o **Add sound drives by name** para sonido)
 2. Agregue nombres de unidad/carpeta (admite caracteres comodín `*`)
 
 Las orígenes detectadas automáticamente nunca se eliminan automáticamente. La detección automática de sonido también etiqueta
@@ -344,13 +341,12 @@ las unidades coincidentes como Sonido.
 
 ## Cámara / Sonido (enrutamiento Netflix)
 
-Cada tarjeta de origen tiene un pequeño **icono hacer clic en la esquina superior derecha** que la marca como Cámara o
-Sonido:
+Cada tarjeta de origen tiene un interruptor **Camera / Sound** de dos posiciones. Haga clic para cambiar de lado:
 
-- **🎥 video-camera** → Cámara (se coloca en `Camera_Media/` bajo el ajuste predeterminado de Netflix)
-- **🔊 speaker** → Sonido (se coloca en `Sound_Media/`)
+- **Camera**: la tarjeta va a la carpeta de cámara (`Camera_Media/` en una película Netflix Ingest)
+- **Sound**: la tarjeta va a la carpeta de sonido (`Sound_Media/`)
 
-**Haga clic en el icono para cambiar** entre los dos, es un interruptor. Los orígenes tienen como predeterminado Cámara.
+Una tarjeta reconocida como tarjeta de grabadora de sonido empieza en Sound, cualquier otro origen en Camera. Una elección hecha a mano se mantiene.
 La vista previa **Save To** se actualiza para mostrar dónde aterrizará cada origen. Esto solo cambia
 la carpeta de destino; no tiene efecto a menos que use un ajuste predefinido con cámaras separadas
 y carpetas de sonido (por ejemplo, **Netflix Ingest**).
@@ -370,7 +366,7 @@ carpeta `DCIM` estándar que contenga al menos un archivo de vídeo (cámaras de
 estas muestran una insignia simple «Camera card». Una tarjeta `DCIM` solo con fotos no se propone.
 
 Una detección errónea se corrige con clic derecho en el origen: **Camera card**, **Sound card**,
-**Not a camera card** o **Reset recognition**. La corrección se recuerda por unidad
+**Not a card** o **Reset recognition**. La corrección se recuerda por unidad
 (UUID del volumen).
 
 Consulte [Numeración de rolls](./roll-numbering.md) para los nombres de roll automáticos.

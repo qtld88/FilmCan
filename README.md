@@ -40,7 +40,7 @@ FilmCan backs up camera cards, rushes, folders, or files to multiple destination
 
 ## Quick Start
 
-1. Click **+ New Backup**
+1. Click **+** (or **File › New Movie…**)
 2. Drag your card into **Copy From**
 3. Drag drives into **Save To**
 4. Click **Run Now**

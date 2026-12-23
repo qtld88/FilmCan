@@ -75,9 +75,8 @@ For detailed error codes, see [Transfer Errors Reference](./reference/transfer-e
 
 **Verification failed**
 - If using FilmCan Engine with paranoid verify, the failed drive(s) show a **Retry** button under their progress row
-- Choose **From sibling** to rebuild the failed drive from a verified neighbor’s MHL (the source card no longer needs to be mounted)
-- Choose **From source** if the original card is still mounted and you want a fresh re-copy of just that drive
-- For rsync: re-copy the file, run **Disk Utility** > **First Aid**, try another drive
+- Choose **Sibling: ‹drive›** to rebuild the failed drive from a verified neighbor’s MHL (the source card no longer needs to be mounted)
+- Choose **Source** if the original card is still mounted and you want a fresh re-copy of just that drive
 - If re-checking from history passes, this was likely a drive write-cache timing issue, the drive didn’t fully flush before verify ran. If it happens repeatedly on the same drive, check drive health.
 
 **Hash list not found**
@@ -196,9 +195,8 @@ Pour les codes d’erreur détaillés, voir [Référence des erreurs de transfer
 
 **Vérification échouée**
 - Si vous utilisez FilmCan Engine avec vérification paranoïaque, le ou les disques défaillants affichent un bouton **Retry** sous leur ligne de progression
-- Choisissez **From sibling** pour reconstruire le disque défaillant à partir du MHL d’un voisin vérifié (la carte source n’a plus besoin d’être montée)
-- Choisissez **From source** si la carte d’origine est toujours montée et que vous souhaitez une re-copie fraîche de ce disque uniquement
-- Pour rsync: re-copiez le fichier, exécutez **Disk Utility** > **First Aid**, essayez un autre disque
+- Choisissez **Sibling: ‹drive›** pour reconstruire le disque défaillant à partir du MHL d’un voisin vérifié (la carte source n’a plus besoin d’être montée)
+- Choisissez **Source** si la carte d’origine est toujours montée et que vous souhaitez une re-copie fraîche de ce disque uniquement
 - Si la re-vérification depuis l’historique réussit, c’était probablement un problème de timing du cache d’écriture du disque, le disque ne s’était pas complètement vidé avant que la vérification ne s’exécute. Si cela se reproduit régulièrement sur le même disque, vérifiez la santé du disque.
 
 **Liste de hachage non trouvée**
@@ -317,9 +315,8 @@ Detaillierte Fehlercodes finden Sie unter [Übertragungsfehler-Referenz](./refer
 
 **Verifizierung fehlgeschlagen**
 - Wenn Sie die FilmCan Engine mit paranoider Verifizierung verwenden, zeigen die fehlgeschlagenen Laufwerke eine **Retry**-Schaltfläche unter ihrer Fortschrittsreihe an
-- Wählen Sie **From sibling**, um das fehlgeschlagene Laufwerk aus dem MHL eines verifizierten Nachbarn neu zu erstellen (die Quellkarte muss nicht mehr angehängt sein)
-- Wählen Sie **From source**, wenn die ursprüngliche Karte noch angehängt ist und Sie eine frische Neukopie nur für dieses Laufwerk möchten
-- Für rsync: Datei erneut kopieren, **Disk Utility** > **First Aid** ausführen, ein anderes Laufwerk versuchen
+- Wählen Sie **Sibling: ‹drive›**, um das fehlgeschlagene Laufwerk aus dem MHL eines verifizierten Nachbarn neu zu erstellen (die Quellkarte muss nicht mehr angehängt sein)
+- Wählen Sie **Source**, wenn die ursprüngliche Karte noch angehängt ist und Sie eine frische Neukopie nur für dieses Laufwerk möchten
 - Wenn die Neuüberprüfung aus dem Verlauf erfolgreich ist, war dies wahrscheinlich ein Timing-Problem beim Schreib-Cache des Laufwerks, das Laufwerk wurde nicht vollständig geleert, bevor die Verifizierung ausgeführt wurde. Wenn dies wiederholt auf dem gleichen Laufwerk passiert, überprüfen Sie die Laufwerkgesundheit.
 
 **Hash-Liste nicht gefunden**
@@ -438,9 +435,8 @@ Para códigos de error detallados, consulte [Referencia de errores de transferen
 
 **Verificación fallida**
 - Si utiliza FilmCan Engine con verificación paranoica, las unidades fallidas muestran un botón **Retry** debajo de su fila de progreso
-- Elija **From sibling** para reconstruir la unidad fallida a partir del MHL de un vecino verificado (la tarjeta de origen ya no necesita estar montada)
-- Elija **From source** si la tarjeta original aún está montada y desea una re-copia fresca solo para esa unidad
-- Para rsync: re-copie el archivo, ejecute **Disk Utility** > **First Aid**, intente otra unidad
+- Elija **Sibling: ‹drive›** para reconstruir la unidad fallida a partir del MHL de un vecino verificado (la tarjeta de origen ya no necesita estar montada)
+- Elija **Source** si la tarjeta original aún está montada y desea una re-copia fresca solo para esa unidad
 - Si la reverificación desde el historial pasa, probablemente fue un problema de sincronización del cache de escritura de la unidad, la unidad no se vaciaba completamente antes de que se ejecutara la verificación. Si ocurre repetidamente en la misma unidad, compruebe la salud de la unidad.
 
 **Lista de hash no encontrada**

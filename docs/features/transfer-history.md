@@ -38,8 +38,8 @@ Click the **clock** icon
 **Check Data**  
 Compares destination's files against the saved hashes.
 
-**Use It Again**  
-Recreate a backup from a past run.
+**New Movie from These Settings**  
+Creates a new movie with the settings of a past run.
 
 **Delete history card**  
 Remove this history entry.
@@ -105,8 +105,8 @@ Cliquez sur l'icône **clock**
 **Check Data**  
 Compare les fichiers de la destination par rapport aux hachages enregistrés.
 
-**Use It Again**  
-Recréez un backup à partir d'une exécution antérieure.
+**New Movie from These Settings**  
+Crée un nouveau film avec les réglages d'une sauvegarde passée.
 
 **Delete history card**  
 Supprimez cette entrée d'historique.
@@ -172,8 +172,8 @@ Klicken Sie auf das Symbol **clock**
 **Check Data**  
 Vergleichen Sie die Dateien des Ziels mit den gespeicherten Hashes.
 
-**Use It Again**  
-Erstellen Sie ein Backup aus einem früheren Lauf neu.
+**New Movie from These Settings**  
+Legt einen neuen Film mit den Einstellungen eines früheren Laufs an.
 
 **Delete history card**  
 Entfernen Sie diesen Verlaufseintrag.
@@ -239,8 +239,8 @@ Haga clic en el icono **clock**
 **Check Data**  
 Compara los archivos del destino con los hashes guardados.
 
-**Use It Again**  
-Recrear un backup desde una ejecución anterior.
+**New Movie from These Settings**  
+Crea una película nueva con los ajustes de una ejecución anterior.
 
 **Delete history card**  
 Elimine esta entrada del historial.

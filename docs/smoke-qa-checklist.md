@@ -191,8 +191,8 @@ Trigger: `Models/FilmsOnly.swift`, `Services/ConfigurationStorage.swift`, `Utili
 | S2 | Run a backup of an existing movie with an existing card. | Same folders and files as with the previous build (resume finds everything). | ☐ |
 | S3 | In movie A, change the folder template. Open movie B. | B's template and folder preview are unchanged. | ☐ |
 | S4d | Update with your current settings (keep a copy of `configs.json` and `presets.json` first), then back up with each movie. | Each movie copies to the same folders and files as before the update. | ☐ |
-| T9 | An existing movie with its own layout, untouched. | Same folder preview and same folders written as before this build. | ☐ |
-| T14 | Rename a folder in the tree to `Café`. | The folder is named `Caf` everywhere (tree, text, preview): the name a backup would write. | ☐ |
+| T9 | An existing movie with its own layout, untouched. | Same folder preview and same folders written as before this build. | ☑ |
+| T14 | Rename a folder in the tree to `Café`. | The folder is named `Caf` everywhere (tree, text, preview): the name a backup would write. | ☑ |
 
 ### C6 Card recognition and roll names
 
@@ -207,7 +207,7 @@ Trigger: `Services/CameraCardDetector.swift`, `Models/GenericCardName.swift`, `S
 
 Trigger: `Models/BackupReport.swift`, `Services/BackupReportWriter.swift`, `Services/ReportArchive.swift`, `Services/ReportRecreation.swift`. Also VP15.
 
-| R2 | A movie with "PDF report with thumbnails" on, shoot day set (e.g. Day02), two drives. Run a backup. Wait for the report (a few seconds after the end). | `~/Documents/FilmCan Reports/<movie>/Day02/<drive A>/` and `/<drive B>/` each hold the PDF and one `.mhl` per roll. macOS may ask once for access to Documents. | ☐ |
+| R2 | A movie with "PDF report with thumbnails" on, shoot day set (e.g. Day02), two drives. Run a backup. Wait for the report (a few seconds after the end). | `~/Documents/FilmCan Reports/<movie>/Day02/<drive A>/` and `/<drive B>/` each hold the PDF, its `.csv` and `.json`, and one `.mhl` per roll. macOS may ask once for access to Documents. | ☐ |
 | R8 | Compare the destination drive before and after this build for the same backup. | Same folders and files on the drive. | ☐ |
 | RA4 | On the drive, delete one clip and add a text file to the roll; create the report again. | The deleted clip is under "missing from the drive"; the text file reads "Not in the checksum list"; status is red. | ☐ |
 | RA8 | Look at the roll folder on the drive after RA2–RA5. | Nothing added on the drive. | ☐ |
@@ -216,7 +216,7 @@ Trigger: `Models/BackupReport.swift`, `Services/BackupReportWriter.swift`, `Serv
 
 Trigger: `Services/WebhookService.swift`, `Models/PhonePush.swift`, `Views/Settings/PhonePushQRBlock.swift`.
 
-| P4 | Install ntfy, subscribe (button "Open in ntfy", else copy and paste the name). Click "Send a test" in FilmCan. | The phone receives "FilmCan test". From P2 to here: under 2 minutes. Note whether "Open in ntfy" worked on iPhone and on Android. | ☐ |
+| P4 | Install ntfy, subscribe (button "Open in ntfy", else copy and paste the name). Click "Send a Test" in FilmCan. | The phone receives "FilmCan test". From P2 to here: under 2 minutes. Note whether "Open in ntfy" worked on iPhone and on Android. | ☐ |
 | P5 | Run a small backup. | The phone receives the end-of-backup message. | ☐ |
 | 14 | Webhook v1 + v2: any small job, v1 then v2 → SSD-A, SSD-B, fast | v1: one ntfy / webhook per dest. v2 (`webhookTemplateFormatVersion = 2`): single aggregated event with both dest summaries | ☑ 12-10 main |
 
@@ -231,7 +231,7 @@ Trigger: `Services/DemoSession.swift`, empty screen. Also VP1.
 
 Trigger: `Info.plist` usage texts, new-movie defaults (`FilmStarter`).
 
-| F4 | In the new movie: Options › Source and Options › Logs. | "Detect camera and sound cards automatically" is on; "PDF report with thumbnails" is on. | ☐ |
+| F4 | In the new movie: Movie settings › Source and › Logs & Reports. | "Recognize cards by content" is on; "PDF report with thumbnails" is on. | ☐ |
 | F5 | Open a movie that existed before this build. | Both switches are as you left them. | ☐ |
 
 ### C11 Speed advice
@@ -268,12 +268,10 @@ Run when the row's own feature is rewritten, or to investigate a report. They fo
 | F1 | In Terminal: `tccutil reset All com.filmcan.app`. Launch FilmCan, add a camera card as a source. | The macOS dialog "FilmCan would like to access files on a removable volume" shows a sentence explaining why. | ☐ |
 | F2 | Same reset, then pick a folder inside Documents, then Desktop, then Downloads. | Each macOS dialog shows its own explaining sentence. | ☐ |
 | F3 | Plug a camera card. Click "+" to create a new movie. | The card appears in Copy From by itself, tagged Camera (a sound recorder card: Sound). | ☑ 12-10 main (sim) |
-| F4 | In the new movie: Movie settings › Source and › Logs & Reports. | "Recognize cards by content" is on; "PDF report with thumbnails" is on. | ☐ |
-| F5 | Open a movie that existed before this build. | Both switches are as you left them. | ☐ |
 | F6 | New movie, one real card, one drive, run the backup. Time it. Switch the PDF report off, wipe the destination folder, run again, time it. | A `_report.pdf` sits next to the log after the first run. Note the time difference (thumbnail extraction). | ☐ |
 | F7 | Finder › right-click a folder › Services › FilmCan Copy. Run it once with Movie = a movie whose « PDF report with thumbnails » is on, once with Movie = None. | With the movie: a PDF report is written next to the log, as in the main window. With None: no PDF. | ☐ |
 
-### Phone notifications gate (run when Settings › Notifications or the `/phone/` site page changed)
+### D — Phone notifications (P4 and P5 are in C8)
 
 The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once `website/phone/index.html` has reached `main`.
 
@@ -282,17 +280,14 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 | P1 | Fresh preferences (`defaults delete com.filmcan.app ntfyURL; defaults delete com.filmcan.app ntfyUseCustomServer; defaults delete com.filmcan.app phonePushTopic`). Settings › Notifications. | One switch "Send notifications to my phone", off. "Advanced" is folded. No QR code yet. | ☐ |
 | P2 | Turn the switch on. | A QR code appears, with the server (`https://ntfy.sh`) above a channel name starting with `filmcan-`. | ☐ |
 | P3 | Scan the code with a phone that does not have ntfy. | The FilmCan page opens in the phone's language, shows the same channel name, and offers the right store. | ☐ |
-| P4 | Install ntfy, subscribe (button "Open in ntfy", else copy and paste the name). Click "Send a Test" in FilmCan. | The phone receives "FilmCan test". From P2 to here: under 2 minutes. Note whether "Open in ntfy" worked on iPhone and on Android. | ☐ |
-| P5 | Run a small backup. | The phone receives the end-of-backup message. | ☐ |
 | P6 | Click "New Channel…", confirm. Send a test. | The code and the name change; the phone no longer receives until it scans again. | ☐ |
-### D — Phone notifications
 | P7 | Quit and relaunch FilmCan (and, when possible, install an update over it). | Same code, notifications still arrive, nothing to redo. | ☐ |
 | P8 | A Mac where a Topic URL (and token) was already configured before this build. Open Settings › Notifications. | "Own ntfy server" is open, "Use my own ntfy server or topic" is on, the URL and token are intact, no QR code. A backup notifies the same topic as before. | ☐ |
 | P9 | In "Own ntfy server", switch "Use my own ntfy server or topic" off, then on again. | Off: the QR code appears. On: the own URL is used again, still filled in. | ☐ |
 | P10 | `defaults write com.filmcan.app ntfyEnabled -bool true` with no Topic URL and no `phonePushTopic`. Open Settings › Notifications. | No QR code yet, a "Create my QR code" button instead; nothing was sent anywhere. Clicking it shows the code. | ☐ |
 | P11 | Open `https://www.filmcan.eu/phone/` without anything after `#`. | The page asks to scan the code again; no error. | ☐ |
 
-### Card families gate (run when `CameraCardDetector` changed; needs real cards or copies of their folder layout)
+### D — Card families (needs real cards or copies of their folder layout; C6 and C7 are in tier C6)
 
 | # | Check (real .app, "Recognize cards by content" on) | Expected | Pass? |
 |---|-------------------|----------|-------|
@@ -301,17 +296,12 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 | C3 | Plug an Insta360 card. | Badge "Insta360 card". | ☑ 12-10 main (sim) |
 | C4 | Plug an AVCHD camcorder card (`PRIVATE/AVCHD` or `AVCHD` at the root). | Badge "AVCHD card". A Panasonic card with `PANA_GRP` still says "Panasonic card"; a Sony card with `M4ROOT` still says "Sony card". | ◐ 12-10 (sim): PANA_GRP / M4ROOT not tested |
 | C5 | Plug a Panasonic P2 card. | Badge "Panasonic card". | ☑ 12-10 main (sim) |
-| C6 | Plug ARRI, RED, Sony, Canon, Blackmagic, GoPro, DJI and sound recorder cards you have. | Same badge as before this build. | ☐ |
-| C7 | Plug a backup drive that happens to have a `DCIM` folder with video at its root. | It is proposed as a camera card (expected). Right-click › "Not a camera card": it leaves and does not come back. | ☐ |
 
-### Report copies gate (run when `ReportArchive` or the report flow changed)
+### D — Report copies (R2 and R8 are in C7)
 
 | # | Check (real .app) | Expected | Pass? |
 |---|-------------------|----------|-------|
 | R1 | Settings › General. | A "PDF reports" section: switch on, path `~/Documents/FilmCan Reports`. | ☐ |
-| R2 | A movie with "PDF report with thumbnails" on, shoot day set (e.g. Day02), two drives. Run a backup. Wait for the report (a few seconds after the end). | `~/Documents/FilmCan Reports/<movie>/Day02/<drive A>/` and `/<drive B>/` each hold the PDF, its `.csv` and `.json`, and one `.mhl` per roll. macOS may ask once for access to Documents. | ☐ |
-### D — Card families
-### D — Report copies
 | R3 | Eject both drives. Open the PDF from that folder. | It opens, with thumbnails. | ☐ |
 | R4 | A movie with no shoot day. Run a backup. | The day folder is today's date (`2026-11-11`). | ☐ |
 | R5 | A movie with the PDF report off. Run a backup. | Nothing new in `FilmCan Reports`. | ☐ |
@@ -354,9 +344,6 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 
 | # | Check (real .app) | Expected | Pass? |
 |---|-------------------|----------|-------|
-| S1 | Launch on existing data where two movies used the same preset. | Both movies show the same folder preview as before; each now has its own settings. No preset anywhere. | ☐ |
-| S2 | Run a backup of an existing movie with an existing card. | Same folders and files as with the previous build (resume finds everything). | ☐ |
-| S3 | In movie A, change the folder template. Open movie B. | B's template and folder preview are unchanged. | ☐ |
 | S4 | Look for a Preset menu in a movie's settings (Destinations) and anywhere else. | No Preset menu anywhere. Destinations › "Start from" has Netflix Ingest, the only place that offers it (it asks before replacing the movie's folder and naming settings). | ☐ |
 | S4b | Click "+" in the tab bar (and File › New Backup, ⌘N). | It asks what to start from: Blank movie, Netflix Ingest, Like <movie> (newest first), From a settings file…. Each creates and selects a movie; closing the popover creates nothing. With no movie yet ("Create First Movie") the same choice shows, without the "Like" list. | ◐ 12-10: choices OK, "newest first" order not checked |
 | S4c | Export Settings… (right-click on a tab, or the movie settings), then "+" › From a settings file… on a test copy. | A new movie (never an overwrite) with the same folder settings, no drives, no day, no episode carried over; a name already taken gets " 2". An old presets file shows "Presets no longer exist. Create a movie and export its settings instead." | ☐ |
@@ -401,12 +388,10 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 | T6 | With a layout in place, click another "Start from" choice. | A confirmation is asked before replacing. | ☑ |
 | T7 | Type `ARRI/{sourceDriveName}/CARD_{source}` in the text field. | The tree is replaced by one sentence saying the layout is edited as text; the preview still follows the text. | ☑ |
 | T8 | A movie using Netflix Ingest. | The tree shows the Netflix layout; an edit in the tree changes the Camera folder / Sound folder fields above, and the reverse. | ☑ |
-| T9 | An existing movie with its own layout, untouched. | Same folder preview and same folders written as before this build. | ☑ |
 | T10 | Folder preview (Save To and Quick Copy) with a card never copied, then after its backup. | Folders to be created carry a small "new" mark; after the backup the mark is gone. Files and "contents of…" lines never carry it. | ☑ |
 | T11 | Tree at the panel's narrowest width. | The four starting choices wrap; names, marks and the "…" button stay visible. | ☑ |
 | T12 | A movie with a layout: switch "Folder layout" off. | The tree is replaced by "The folder layout is switched off. Switch it on to edit it here."; switching it on brings the same layout back. | ☑ |
 | T13 | A movie with its own settings: Preset menu › Off. | The tree is replaced by a sentence saying the movie's settings are set aside; choosing "This movie's settings" in the Preset menu brings them back unchanged. | n/a (Preset menu gone) |
-| T14 | Rename a folder in the tree to `Café`. | The folder is named `Caf` everywhere (tree, text, preview): the name a backup would write. | ☑ |
 
 ### D — Recognition page
 
@@ -444,7 +429,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 
 | # | Check (real .app) | Expected | Pass? |
 |---|---|---|---|
-| V2 | Click "Copy to ‘<SSD>’ first". | The SSD moves to the top of Save To; Options › copy mode shows "One destination at a time"; the band is gone. | ☐ |
+| V2 | Click "Copy to ‘<SSD>’ first". | The SSD moves to the top of Save To; Movie settings › Copy & Verify › Copy mode shows "One destination at a time"; the band is gone. | ☐ |
 | V3 | Put the hard drive back on top (drag). | A band "‘<SSD>’ waits behind ‘<hard drive>’" appears. | ☐ |
 | V4 | Click "Dismiss", unplug and replug both drives. | The band does not come back for these two drives. | ☐ |
 | V5 | Plug a card reader or drive into a USB 2 port or through a USB 2 cable. | A band "‘<name>’ is connected over USB 2". | ☐ |
@@ -513,24 +498,7 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 
 ## Known limitations to verify did NOT regress
 
-- The FilmCan Engine is the only user-facing engine (rsync retired from the UI in
-  1.2.0). There is no engine picker to test; rsync code is dormant.
+- The FilmCan Engine is the only user-facing engine (the rsync engine was
+  removed in 1.2.x). There is no engine picker to test.
 - Sandbox stays disabled (entitlement file `com.apple.security.app-sandbox = false`).
-- Drive speed classifier still flags exFAT external as "slow flush required" so the `DO NOT UNPLUG` banner appears.
-
-### Speed advice gate (run when the speed advice changed; needs real drives)
-
-| # | Check (real .app) | Expected | Pass? |
-|---|-------------------|----------|-------|
-| V1 | A movie with a USB 3 SSD and a USB 3 spinning hard drive as destinations, copy mode Automatic, a card loaded. | A band under the columns: "‘<hard drive>’ sets the pace for every drive", with "Copy to ‘<SSD>’ first" and "Dismiss". | ☐ |
-| V2 | Click "Copy to ‘<SSD>’ first". | The SSD moves to the top of Save To; Movie settings › Copy & Verify › Copy mode shows "One destination at a time"; the band is gone. | ☐ |
-| V3 | Put the hard drive back on top (drag). | A band "‘<SSD>’ waits behind ‘<hard drive>’" appears. | ☐ |
-| V4 | Click "Dismiss", unplug and replug both drives. | The band does not come back for these two drives. | ☐ |
-| V5 | Plug a card reader or drive into a USB 2 port or through a USB 2 cable. | A band "‘<name>’ is connected over USB 2". | ☐ |
-| V6 | Plug two drives into the same external USB hub. | A band "‘A’ and ‘B’ share one USB hub". Plugged straight into the Mac: no band. | ☐ |
-| V7 | An SSD destination that this copy would fill above 90 %. | A band "‘<SSD>’ will be over 90 % full after this copy". | ☐ |
-| V8 | Two USB 3 SSDs (no hard drive). | No band about slow drives (macOS may call an external SSD "not solid state"; that alone must not trigger a band). | ☐ |
-| V9 | While a copy runs. | No band shown. | ☐ |
-| V10 | After a copy of at least 1 GB (one destination at a time, SSD + hard drive). | Under the columns: "‘<hard drive>’ was the slowest drive: … MB/s, against … MB/s for ‘<SSD>’." Gone when the next copy of this movie starts. | ☐ |
-| V11 | Quick Copy of at least 1 GB. | No speed sentence appears for any movie. | ☐ |
 - Drive speed classifier still flags every external drive (exFAT, HFS+, APFS), NTFS and network destination as "slow flush required" so the `DO NOT UNPLUG` banner appears; an internal drive never shows it.

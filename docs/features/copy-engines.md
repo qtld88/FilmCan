@@ -63,7 +63,7 @@ rest."*
   hash-list check as History's *Check data*).
 - A file deleted from a destination is re-copied (presence is checked, not just
   the hash list).
-- **Force re-copy** (Options) disables resume skip and re-copies everything.
+- **Force re-copy** (Movie settings › Copy & Verify) disables resume skip and re-copies everything.
 - Caveat: with a `{date}` folder template, resuming on a *different day* re-copies
   into that day's folder (earlier files aren't matched).
 
@@ -83,13 +83,13 @@ source root. Hidden macOS junk (`.Spotlight-V100`, `.fseventsd`, `.DS_Store`,
 When a drive fails mid-copy or fails verify, a **Retry** button appears on its
 row, opening the repair sheet:
 
-- **From source**, re-runs the engine for that single drive, pulling from the
+- **Source**, re-runs the engine for that single drive, pulling from the
   original source(s) if still mounted.
-- **From sibling**, reads files from a verified neighbor drive's MHL, copies
+- **Sibling: ‹drive›**, reads files from a verified neighbor drive's MHL, copies
   them to the failed drive, and hash-verifies each. The source card no longer
   needs to be mounted. Cinema-set workflow: keep going, fix the drive at lunch.
 
-**From sibling** enables only when at least one other destination from the same
+**Sibling: ‹drive›** enables only when at least one other destination from the same
 job succeeded.
 
 ---
@@ -210,7 +210,7 @@ reste. »*
   vérification de liste de hachage que *Check data* de l'historique).
 - Un fichier supprimé d'une destination est recopié (la présence est vérifiée, pas seulement
   la liste de hachage).
-- **Force re-copy** (Options) désactive la reprise du saut et recopie tout.
+- **Force re-copy** (Movie settings › Copy & Verify) désactive la reprise du saut et recopie tout.
 - Attention : avec un modèle de dossier `{date}`, la reprise sur un *jour différent* recopie
   dans le dossier de ce jour (les fichiers antérieurs ne sont pas mis en correspondance).
 
@@ -230,13 +230,13 @@ racine source. Les fichiers cachés macOS (`.Spotlight-V100`, `.fseventsd`, `.DS
 Quand un disque tombe en panne à mi-copie ou échoue la vérification, un bouton **Retry** apparaît sur sa
 ligne, ouvrant la feuille de réparation :
 
-- **From source**, réexécute le moteur pour ce seul disque, en tirant de la
+- **Source**, réexécute le moteur pour ce seul disque, en tirant de la
   source(s) d'origine si toujours montée(s).
-- **From sibling**, lit les fichiers du MHL d'un disque voisin vérifié, les copie
+- **Sibling: ‹drive›**, lit les fichiers du MHL d'un disque voisin vérifié, les copie
   vers le disque défaillant et vérifie chaque fichier. La carte source n'a plus
   besoin d'être montée. Flux de travail d'ensemble de cinéma : continuer, réparer le disque à midi.
 
-**From sibling** s'active uniquement lorsqu'au moins un autre destination du même
+**Sibling: ‹drive›** s'active uniquement lorsqu'au moins un autre destination du même
 travail a réussi.
 
 ---
@@ -356,7 +356,7 @@ Rest. »*
   Hash-Listen-Überprüfung wie *Check data* des Verlaufs).
 - Eine Datei, die von einem Ziel gelöscht wird, wird neu kopiert (Präsenz wird überprüft, nicht nur
   die Hash-Liste).
-- **Force re-copy** (Optionen) deaktiviert die Fortsetzen-Übersprung und kopiert alles erneut.
+- **Force re-copy** (Movie settings › Copy & Verify) deaktiviert die Fortsetzen-Übersprung und kopiert alles erneut.
 - Vorbehalt: Bei einer Ordnervorlage `{date}` führt die Fortsetzung an einem *anderen Tag* zu einer Neukopie
   in das Verzeichnis dieses Tages (frühere Dateien werden nicht abgeglichen).
 
@@ -376,13 +376,13 @@ Quellwurzel. Versteckte macOS-Dateien (`.Spotlight-V100`, `.fseventsd`, `.DS_Sto
 Wenn ein Laufwerk während der Kopie ausfällt oder die Verifizierung fehlschlägt, wird ein **Retry**-Button auf seiner
 Zeile angezeigt, das Reparaturblatt wird geöffnet:
 
-- **From source**, führt das Engine für dieses einzelne Laufwerk erneut aus und zieht von der
+- **Source**, führt das Engine für dieses einzelne Laufwerk erneut aus und zieht von der
   ursprünglichen Quelle(n), falls noch bereitgestellt.
-- **From sibling**, liest Dateien aus dem MHL eines verifizierten Nachbar-Laufwerks, kopiert sie
+- **Sibling: ‹drive›**, liest Dateien aus dem MHL eines verifizierten Nachbar-Laufwerks, kopiert sie
   auf das fehlerhafte Laufwerk und verifiziert jede. Die Quellkarte muss nicht mehr
   bereitgestellt werden. Kino-Set-Workflow: Weitermachen, Laufwerk zur Mittagszeit reparieren.
 
-**From sibling** wird nur aktiviert, wenn mindestens ein anderes Ziel aus demselben
+**Sibling: ‹drive›** wird nur aktiviert, wenn mindestens ein anderes Ziel aus demselben
 Auftrag erfolgreich war.
 
 ---
@@ -503,7 +503,7 @@ resto. »*
   verificación de lista de hash que *Check data* del historial).
 - Un archivo eliminado de un destino se recopian (se comprueba la presencia, no solo
   la lista de hash).
-- **Force re-copy** (Opciones) deshabilita la omisión de reanudación y recopian todo.
+- **Force re-copy** (Movie settings › Copy & Verify) deshabilita la omisión de reanudación y recopian todo.
 - Advertencia: con una plantilla de carpeta `{date}`, reanudar en un *día diferente* recopian
   en la carpeta de ese día (los archivos anteriores no coinciden).
 
@@ -523,13 +523,13 @@ origen raíz. Los archivos ocultos de macOS (`.Spotlight-V100`, `.fseventsd`, `.
 Cuando un disco falla a mitad de la copia o falla en la verificación, un botón **Retry** aparece en su
 fila, abriendo la hoja de reparación:
 
-- **From source**, re-ejecuta el motor para ese único disco, extrayendo de la
+- **Source**, re-ejecuta el motor para ese único disco, extrayendo de la
   fuente(s) original(es) si aún está montada(s).
-- **From sibling**, lee archivos del MHL de un disco vecino verificado, los copia
+- **Sibling: ‹drive›**, lee archivos del MHL de un disco vecino verificado, los copia
   al disco fallido y verifica hash a cada uno. Ya no es necesario montar la tarjeta de origen.
   Flujo de trabajo de conjunto de cine: continuar, reparar el disco al mediodía.
 
-**From sibling** se habilita solo cuando al menos otro destino del mismo
+**Sibling: ‹drive›** se habilita solo cuando al menos otro destino del mismo
 trabajo tuvo éxito.
 
 ---
