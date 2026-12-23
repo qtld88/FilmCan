@@ -778,4 +778,47 @@ final class AuditEngineDecisionsTests: XCTestCase {
         XCTAssertTrue(results[0].errorMessage?.contains("/Volumes/BK1/Day 1") == true)
         XCTAssertTrue(results[1].errorMessage?.hasPrefix("Not started") == true)
     }
+
+    // MARK: MOV-01 — a card the filters leave out entirely
+
+    private func filtered(_ sources: [String], include: [String] = [], exclude: [String] = []) -> FanOutCopier.Configuration {
+        var preset = OrganizationPreset()
+        preset.includePatterns = include
+        preset.excludePatterns = exclude
+        var cfg = config(sources, ["d1", "d2"])
+        cfg.organizationPreset = preset
+        return cfg
+    }
+
+    @MainActor
+    func test_MOV01_aCardWithNoFileKept_isNamedInTheWarning() async throws {
+        try write("cards/A001/A001C001.mxf"); try write("cards/A002/PRIVATE/C0001.MP4")
+        try dir("cards/EMPTY"); try dir("d1"); try dir("d2")
+        for cfg in [filtered(["cards/A001", "cards/A002", "cards/EMPTY"], include: ["A*"]),
+                    filtered(["cards/A001", "cards/A002", "cards/EMPTY"], exclude: ["*.mp4"])] {
+            for pass in ["copy", "already there"] {
+                let o = try await run(cfg)
+                for r in o.results {
+                    XCTAssertTrue(r.success)
+                    let warning = try XCTUnwrap(TransferViewModel.destinationWarning(r), pass)
+                    XCTAssertTrue(warning.contains("A002") && warning.contains("patterns"), warning)
+                    XCTAssertFalse(warning.contains("A001") || warning.contains("EMPTY"), warning)
+                }
+            }
+        }
+        let plain = try await run(config(["cards/A001", "cards/A002"], ["d1"]))
+        XCTAssertNil(TransferViewModel.destinationWarning(plain.first))
+    }
+
+    func test_MOV01_alone_theErrorSpeaksOfThePatterns() async throws {
+        try write("cards/A002/C0001.MP4"); try dir("cards/EMPTY"); try dir("d1"); try dir("d2")
+        do { _ = try await run(filtered(["cards/A002"], include: ["A*"])); XCTFail("nothing kept") } catch {
+            XCTAssertTrue(error.localizedDescription.contains("patterns"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("A002"))
+            XCTAssertFalse(error.localizedDescription.contains("Failed to read"))
+        }
+        do { _ = try await run(filtered(["cards/EMPTY"], include: ["A*"])); XCTFail("empty card") } catch {
+            XCTAssertFalse(error.localizedDescription.contains("patterns"), "the filters left nothing out")
+        }
+    }
 }

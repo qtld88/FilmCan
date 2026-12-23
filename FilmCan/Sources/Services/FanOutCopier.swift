@@ -367,6 +367,8 @@ actor FanOutCopier {
     enum Error: Swift.Error, LocalizedError {
         case sourceNotFound(String)
         case sourceReadFailed(String)
+        /// The include and exclude patterns leave out every file of these sources.
+        case filtersKeepNothing([String])
         case noDestinations
         case sourceCorruption(String)
         case insufficientSpace(destPath: String, available: Int64, required: Int64)
@@ -386,6 +388,8 @@ actor FanOutCopier {
             switch self {
             case .sourceNotFound(let s): return "Source not found: \(s)"
             case .sourceReadFailed(let s): return "Failed to read source: \(s)"
+            case .filtersKeepNothing(let names):
+                return "The include and exclude patterns leave out every file of \(names.joined(separator: ", ")). Nothing was copied. Check the patterns in the movie settings."
             case .noDestinations: return "No destinations configured"
             case .sourceCorruption(let s):
                 return "Source corruption detected during copy — RAM or source drive issue. Retry recommended. (\(s))"
@@ -1239,6 +1243,9 @@ actor FanOutCopier {
         }
 
         guard !entries.isEmpty else {
+            if !enumResult.filteredOutSources.isEmpty {
+                throw Error.filtersKeepNothing(enumResult.filteredOutSources.map { ($0 as NSString).lastPathComponent })
+            }
             throw Error.sourceReadFailed(config.sources.first ?? "")
         }
         // Reaching here with unreadable items means the user chose to go on without
@@ -1315,6 +1322,10 @@ actor FanOutCopier {
             copyFolderContents: config.copyFolderContents, rollNameIsAssigned: isAssignedRoll(f.rootPath)) {
             flatRollFiles[f.rootPath, default: []].append(f.relPath)
         }
+        let leftOutCards = enumResult.filteredOutSources.filter {
+            var isDir: ObjCBool = false
+            return fmPre.fileExists(atPath: $0, isDirectory: &isDir) && isDir.boolValue
+        }.map { ($0 as NSString).lastPathComponent }
         var builders: [String: DestResultBuilder] = [:]
         for dest in config.destinations {
             builders[dest.destPath] = DestResultBuilder(
@@ -1323,6 +1334,10 @@ actor FanOutCopier {
                 verifyMode: dest.verifyMode
             )
             builders[dest.destPath]?.flatRollFiles = flatRollFiles
+            for card in leftOutCards {
+                builders[dest.destPath]?.addHistoryNote(
+                    "Nothing of \(card) was copied: the include and exclude patterns leave out all its files.")
+            }
         }
 
         // A directory root's own ASC MHL history (never planned as media, see

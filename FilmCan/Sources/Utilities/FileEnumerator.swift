@@ -17,6 +17,8 @@ struct EnumerationResult {
     let entries: [SourceFileEntry]
     /// What cannot be copied: unreadable items, and links (`LeftOutItem.link`).
     let unreadable: [String]
+    /// Sources whose every file is left out by the movie's include and exclude patterns.
+    var filteredOutSources: [String] = []
 }
 
 enum FileEnumerator {
@@ -31,6 +33,7 @@ enum FileEnumerator {
     static func walk(sources: [String], preset: OrganizationPreset?) -> EnumerationResult {
         var entries: [SourceFileEntry] = []
         var unreadable: [String] = []
+        var leavesFilesOut = Set<String>()
         let fm = FileManager.default
 
         let includePatterns = normalizedPatterns(preset?.includePatterns ?? [])
@@ -142,6 +145,10 @@ enum FileEnumerator {
                                     modified: Int64(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)
                                 )
                             )
+                        } else if !leavesFilesOut.contains(source),
+                                  !matchesAny(patterns: DefaultExcludes.patterns, relativePath: relative,
+                                              fileName: fileURL.lastPathComponent) {
+                            leavesFilesOut.insert(source)
                         }
                     }
                 }
@@ -169,11 +176,15 @@ enum FileEnumerator {
                             modified: Int64(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)
                         )
                     )
+                } else {
+                    leavesFilesOut.insert(source)
                 }
             }
         }
 
-        return EnumerationResult(entries: entries, unreadable: unreadable)
+        let kept = Set(entries.map(\.sourceRoot))
+        return EnumerationResult(entries: entries, unreadable: unreadable,
+                                 filteredOutSources: sources.filter { leavesFilesOut.contains($0) && !kept.contains($0) })
     }
 
     /// FilmCan leaves an empty `.metadata_never_index` at the root of a card: never media.
