@@ -179,8 +179,10 @@ enum FilmTemplate {
         return parts.joined(separator: "/")
     }
 
-    static func replacingLeadingFilmFolder(in preset: OrganizationPreset, filmName: String) -> OrganizationPreset {
+    static func startingRecord(from preset: OrganizationPreset, filmName: String) -> OrganizationPreset {
         var out = preset
+        out.useCustomDate = false
+        out.customDate = Date()
         out.folderTemplate = replacingLeadingFilmFolder(in: preset.folderTemplate, filmName: filmName)
         out.soundFolderTemplate = replacingLeadingFilmFolder(in: preset.soundFolderTemplate, filmName: filmName)
         return out
@@ -190,7 +192,7 @@ enum FilmTemplate {
 extension BackupConfiguration {
     /// A new film with the settings of `source`: a copy, never a link. What belongs to
     /// the other film's shoot stays there: cards, drives, their tags, the shoot day,
-    /// card names, episode, usage dates. Unit and camera format stay (crew setup). Counters and history are stored per film id, so a new
+    /// card names, episode, custom date, usage dates. Unit and camera format stay (crew setup). Counters and history are stored per film id, so a new
     /// id starts them fresh. The caller gives the film its own preset copy.
     static func newFilm(name: String, like source: BackupConfiguration) -> BackupConfiguration {
         var config = source
@@ -207,6 +209,10 @@ extension BackupConfiguration {
         config.day = ""
         config.episode = ""
         config.forceRecopy = false
+        config.organizationUseCustomDate = false
+        config.organizationCustomDate = Date()
+        config.offOrganizationUseCustomDate = false
+        config.offOrganizationCustomDate = Date()
         config.selectedOrganizationPresetId = nil
         config.createdAt = Date()
         config.lastUsedAt = nil

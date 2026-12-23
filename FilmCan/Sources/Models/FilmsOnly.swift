@@ -112,7 +112,7 @@ enum FilmStarter {
             return Result(config: config, preset: nil)
         }
         let copy = FilmPresetOwnership.ownCopy(
-            of: FilmTemplate.replacingLeadingFilmFolder(in: preset, filmName: source.name),
+            of: FilmTemplate.startingRecord(from: preset, filmName: source.name),
             for: config.id)
         config.selectedOrganizationPresetId = copy.id
         config.mirrorOrganization(from: copy)
@@ -183,7 +183,7 @@ struct MovieSettingsFile: Codable, Equatable {
         var folderSettings: OrganizationPreset?
         if let id = movie.selectedOrganizationPresetId,
            let own = presets.first(where: { $0.id == id }) {
-            folderSettings = FilmTemplate.replacingLeadingFilmFolder(in: own, filmName: movie.name)
+            folderSettings = FilmTemplate.startingRecord(from: own, filmName: movie.name)
             folderSettings?.ownerFilmId = nil
             folderSettings?.id = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
         }
@@ -215,7 +215,11 @@ struct MovieSettingsFile: Codable, Equatable {
         config.name = uniqueName(base.isEmpty ? file.movie.name : base, existing: existingNames)
 
         var copy: OrganizationPreset?
-        if let settings = file.folderSettings {
+        // A file written by an earlier version can carry the other shoot's date.
+        config.organizationUseCustomDate = false
+        config.offOrganizationUseCustomDate = false
+        if var settings = file.folderSettings {
+            settings.useCustomDate = false
             let own = FilmPresetOwnership.ownCopy(of: settings, for: config.id)
             config.selectedOrganizationPresetId = own.id
             config.mirrorOrganization(from: own)
