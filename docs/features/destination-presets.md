@@ -37,16 +37,16 @@ Organize files with folder structures, renaming, and duplicate handling.
 ## Example
 
 ```
-Folder: {date}/{source}/
-Rename: {source}_{counter}{ext}
+Folder: {date}/{movie}
+Rename: {source}_{date}
 Duplicates: Add counter
 ```
 
 Result:
 ```
-20260315/A001/
-  A001_001.R3D
-  A001_002.R3D
+20260315/Amélie/A001_20260315/
+  A001C001.R3D
+  A001C002.R3D
 ```
 
 ---
@@ -70,9 +70,6 @@ Result:
 **File Info**  
 `{filename}`, source filename without extension  
 `{ext}`, file extension (includes the dot)
-
-**Counter**  
-`{counter}`, incrementing counter (`001`, `002`, `003`…)
 
 ---
 
@@ -139,16 +136,16 @@ Organisez les fichiers avec des structures de dossiers, renommage et gestion des
 ## Exemple
 
 ```
-Folder: {date}/{source}/
-Rename: {source}_{counter}{ext}
+Folder: {date}/{movie}
+Rename: {source}_{date}
 Duplicates: Add counter
 ```
 
 Résultat:
 ```
-20260315/A001/
-  A001_001.R3D
-  A001_002.R3D
+20260315/Amélie/A001_20260315/
+  A001C001.R3D
+  A001C002.R3D
 ```
 
 ---
@@ -172,9 +169,6 @@ Résultat:
 **Infos fichier**  
 `{filename}`, nom du fichier source sans extension  
 `{ext}`, extension du fichier (inclut le point)
-
-**Compteur**  
-`{counter}`, compteur croissant (`001`, `002`, `003`…)
 
 ---
 
@@ -241,16 +235,16 @@ Organisieren Sie Dateien mit Ordnerstrukturen, Umbenennung und Duplikatbehandlun
 ## Beispiel
 
 ```
-Folder: {date}/{source}/
-Rename: {source}_{counter}{ext}
+Folder: {date}/{movie}
+Rename: {source}_{date}
 Duplicates: Add counter
 ```
 
 Ergebnis:
 ```
-20260315/A001/
-  A001_001.R3D
-  A001_002.R3D
+20260315/Amélie/A001_20260315/
+  A001C001.R3D
+  A001C002.R3D
 ```
 
 ---
@@ -274,9 +268,6 @@ Ergebnis:
 **Dateiinfo**  
 `{filename}`, Quelldateiname ohne Erweiterung  
 `{ext}`, Dateierweiterung (enthält den Punkt)
-
-**Zähler**  
-`{counter}`, aufsteigender Zähler (`001`, `002`, `003`…)
 
 ---
 
@@ -343,16 +334,16 @@ Organice archivos con estructuras de carpetas, cambio de nombre y manejo de dupl
 ## Ejemplo
 
 ```
-Folder: {date}/{source}/
-Rename: {source}_{counter}{ext}
+Folder: {date}/{movie}
+Rename: {source}_{date}
 Duplicates: Add counter
 ```
 
 Resultado:
 ```
-20260315/A001/
-  A001_001.R3D
-  A001_002.R3D
+20260315/Amélie/A001_20260315/
+  A001C001.R3D
+  A001C002.R3D
 ```
 
 ---
@@ -376,9 +367,6 @@ Resultado:
 **Información de archivo**  
 `{filename}`, nombre de archivo de origen sin extensión  
 `{ext}`, extensión de archivo (incluye el punto)
-
-**Contador**  
-`{counter}`, contador ascendente (`001`, `002`, `003`…)
 
 ---
 

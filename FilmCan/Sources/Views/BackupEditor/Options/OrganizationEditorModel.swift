@@ -191,7 +191,6 @@ final class OrganizationEditorModel: ObservableObject {
             ("{cameraFormat}", "Camera format, from Naming."),
             ("{time}", "Current time (HHmmss)."),
             ("{datetime}", "Date and time (YYYYMMDD-HHmmss)."),
-            ("{counter}", "Incrementing counter (001, 002, 003…)."),
             ("{filename}", "Source filename without extension."),
             ("{ext}", "File extension (includes the dot)."),
             ("{filecreationdate}", "File creation date (YYYYMMDD)."),
