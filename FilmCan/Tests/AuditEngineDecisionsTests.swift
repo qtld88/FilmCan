@@ -332,4 +332,82 @@ final class AuditEngineDecisionsTests: XCTestCase {
             try fm.removeItem(at: url("cards"))
         }
     }
+
+    // MARK: VER-11 — a link inside a source
+
+    func test_VER11_linkInsideASource_isAskedAbout_andPreventsTheSeal() async throws {
+        try write("elsewhere/x.mov")
+        try write("cards/shoot/a.mov")
+        try fm.createSymbolicLink(at: url("cards/shoot/RUSHES_J2"), withDestinationURL: url("elsewhere"))
+        try dir("d1")
+
+        do { _ = try await run(config(["cards/shoot"], ["d1"])); XCTFail("nobody agreed") } catch {
+            XCTAssertTrue("\(error)".contains("RUSHES_J2"), "\(error)")
+        }
+
+        let asked = Log()
+        var cfg = config(["cards/shoot"], ["d1"])
+        cfg.unreadableHandler = { paths in paths.forEach { asked.add($0) }; return false }
+        do { _ = try await run(cfg); XCTFail("the user said no") } catch is CancellationError {}
+        XCTAssertNil(read("d1/shoot/a.mov"))
+        XCTAssertEqual(asked.all.count, 1)
+        XCTAssertTrue(LeftOutItem.question(asked.all).contains("link"))
+        XCTAssertFalse(LeftOutItem.question(asked.all).contains("read"), "a link is not unreadable")
+
+        cfg.unreadableHandler = { _ in true }
+        let o = try await run(cfg)
+        XCTAssertTrue(o.first.success)
+        XCTAssertEqual(o.first.filesTransferred, 1)
+        XCTAssertFalse(o.seals)
+        XCTAssertFalse(MediaCatalogStore.isProven(o.first, sourcePath: url("cards/shoot").path, plan: o.plan))
+    }
+
+    func test_VER11_wording() {
+        let link = LeftOutItem.link("/c/A001/L"), file = "/c/A001/LOCKED"
+        XCTAssertEqual(LeftOutItem.note([file]), "1 item could not be read and was not copied.")
+        XCTAssertEqual(LeftOutItem.note([link, LeftOutItem.link("/c/M")]), "2 links were not copied.")
+        XCTAssertEqual(LeftOutItem.note([file, link]), "1 item could not be read and 1 link: not copied.")
+        XCTAssertEqual(LeftOutItem.count([file, file]), "2 unreadable items")
+        XCTAssertEqual(LeftOutItem.count([link]), "1 link")
+        XCTAssertEqual(LeftOutItem.count([file, link]), "1 unreadable item and 1 link")
+    }
+
+    func test_VER11_excludedLinks_andALinkAsSource() async throws {
+        try write("real/a.mov")
+        try dir("cards"); try dir("d1")
+        for name in [".Trashes", ".DS_Store", "ascmhl"] {
+            try fm.createSymbolicLink(at: url("real/\(name)"), withDestinationURL: url("cards"))
+        }
+        try fm.createSymbolicLink(at: url("cards/A001"), withDestinationURL: url("real"))
+        let found = await FileEnumerator.enumerateFiles(sources: [url("cards/A001").path], preset: nil)
+        XCTAssertEqual(found.unreadable, [], "system and junk links are nobody's media")
+        XCTAssertEqual(found.entries.map(\.relativePath), ["a.mov"], "a source that is a link is followed")
+
+        // A pattern that leaves a file or a folder out leaves its link out too.
+        try fm.createSymbolicLink(at: url("real/PROXIES"), withDestinationURL: url("d1"))
+        try fm.createSymbolicLink(at: url("real/b.txt"), withDestinationURL: url("real/a.mov"))
+        var preset = OrganizationPreset()
+        preset.excludePatterns = DefaultExcludes.patterns + ["*/PROXIES/", "*.txt"]
+        let filtered = await FileEnumerator.enumerateFiles(sources: [url("cards/A001").path], preset: preset)
+        XCTAssertEqual(filtered.unreadable, [])
+        // An include pattern speaks of files: a folder behind a link may hold some.
+        preset.excludePatterns = []
+        preset.includePatterns = ["*.mov"]
+        let included = await FileEnumerator.enumerateFiles(sources: [url("cards/A001").path], preset: preset)
+        XCTAssertEqual(included.unreadable, [LeftOutItem.link(url("cards/A001/PROXIES").path)])
+    }
+
+    func test_VER11_badge_doesNotCallASealedFolderCompleteWithALinkInIt() async throws {
+        try write("cards/shoot/a.mov")
+        try dir("d1")
+        let o = try await run(config(["cards/shoot"], ["d1"]))
+        let source = url("cards/shoot")
+        try await CardSealService.seal(source: source, entries: CardSealService.entries(of: o.plan, source: source.path),
+                                       preset: nil, destinationsVerified: ["d1"], mhlRef: nil)
+        let before = await CardSealService.evaluate(source: source)
+        XCTAssertEqual(before, .sealed)
+        try fm.createSymbolicLink(at: url("cards/shoot/RUSHES_J2"), withDestinationURL: url("d1"))
+        let after = await CardSealService.evaluate(source: source)
+        XCTAssertEqual(after, .broken(added: ["RUSHES_J2"], missing: [], modified: []))
+    }
 }

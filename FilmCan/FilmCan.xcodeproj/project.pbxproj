@@ -48,6 +48,7 @@
 		18135282F61724B8A532D032 /* TransferProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 297A6705D2E34EA8E454FB3B /* TransferProgress.swift */; };
 		183EAFD8529B1DFD2826E4DF /* MediaCatalogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDBF31AD1BEC359F39D311E3 /* MediaCatalogStore.swift */; };
 		1A27694F65DDE9D6A6EECCA8 /* DuplicatePromptCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C86A607F0938B68118BC36B7 /* DuplicatePromptCoordinator.swift */; };
+		1A967C70F851AF1A50018F5D /* LeftOutItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 253D743058353EFE3033B5DA /* LeftOutItem.swift */; };
 		1AB7A04FDB21CBA5B2E08A68 /* FanOutProgressBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6B85F2C3736A9CE8AB9E8BA /* FanOutProgressBar.swift */; };
 		1B1E33D88835AA60975D0F51 /* FolderTreeBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6684937CC713EF74824A856C /* FolderTreeBuilder.swift */; };
 		1B52DDDFB277C55474E5E9C2 /* FileEnumerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E84E2F5E2941DED39DB6EDD /* FileEnumerator.swift */; };
@@ -407,6 +408,7 @@
 		2385EEBD2967F607E913824F /* BackupConfigurationCodableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupConfigurationCodableTests.swift; sourceTree = "<group>"; };
 		2397C31C6386DF722864F2E6 /* DriveIncludeColumn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveIncludeColumn.swift; sourceTree = "<group>"; };
 		244ADA509455AE3EBC04AC4D /* ExplodeFanOutResultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplodeFanOutResultTests.swift; sourceTree = "<group>"; };
+		253D743058353EFE3033B5DA /* LeftOutItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeftOutItem.swift; sourceTree = "<group>"; };
 		2567FD54DC73AF17938CC458 /* MainWindowMenuState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowMenuState.swift; sourceTree = "<group>"; };
 		25785302A4FCE3EF859B358F /* DryRunSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DryRunSheet.swift; sourceTree = "<group>"; };
 		26B11F28CFE5DF0FB03C3D73 /* NotificationSummaryBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSummaryBuilder.swift; sourceTree = "<group>"; };
@@ -1110,6 +1112,7 @@
 				6684937CC713EF74824A856C /* FolderTreeBuilder.swift */,
 				E20682CE4E61437B9F727BCA /* GenericCardName.swift */,
 				0286B22138243BCD956CDCFF /* HashListStyle.swift */,
+				253D743058353EFE3033B5DA /* LeftOutItem.swift */,
 				435A6F02821405D116020202 /* MainScreenSummary.swift */,
 				A50429EA7795D1152B03EF98 /* MediaCatalog.swift */,
 				383ACFF923DEBEC571A967AB /* NotificationSettings.swift */,
@@ -1577,6 +1580,7 @@
 				105FC834A8F891767323F2D2 /* InterruptedRunJournal.swift in Sources */,
 				5CBCDB9BFB736BCB2053774A /* JSONExportDocument.swift in Sources */,
 				D4D1CA5AB6031337836735E1 /* KeychainStore.swift in Sources */,
+				1A967C70F851AF1A50018F5D /* LeftOutItem.swift in Sources */,
 				65CBD0FB0B5729A94C62E049 /* LogFileNamer.swift in Sources */,
 				B367BE269DB7059A5820B67D /* LogFolderNamer.swift in Sources */,
 				AA7B2EE04F2D592BD7230742 /* LogItemizeParser.swift in Sources */,

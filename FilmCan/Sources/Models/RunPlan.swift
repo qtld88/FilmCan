@@ -26,7 +26,7 @@ struct PlannedSourceFile: Hashable, Sendable {
 /// second walk of the card after the copy.
 struct RunPlan: Equatable, Sendable {
     var files: [PlannedSourceFile] = []
-    /// Unreadable items the user chose to go on without. A run that ignored anything
+    /// Unreadable items and links the user chose to go on without (`LeftOutItem`). A run that ignored anything
     /// never proves the card is fully backed up.
     var ignoredUnreadable: [String] = []
 

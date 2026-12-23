@@ -72,7 +72,7 @@ enum NotificationSummaryBuilder {
     }
 
     /// What a successful copy does not prove. Always said, whatever the template.
-    static func reserves(result: TransferResult, ignoredUnreadable: Int) -> [String] {
+    static func reserves(result: TransferResult, ignoredUnreadable: Int, ignoredLinks: Int = 0) -> [String] {
         var lines: [String] = []
         if result.success {
             if result.destinationResults.first?.verifyMode == .off {
@@ -80,6 +80,9 @@ enum NotificationSummaryBuilder {
             }
             if ignoredUnreadable > 0 {
                 lines.append("\(ignoredUnreadable) unreadable item\(ignoredUnreadable == 1 ? " was" : "s were") left out of this backup.")
+            }
+            if ignoredLinks > 0 {
+                lines.append("\(ignoredLinks) link\(ignoredLinks == 1 ? " was" : "s were") left out of this backup.")
             }
         }
         if let warning = result.warningMessage, !warning.isEmpty { lines.append(warning) }
@@ -94,6 +97,7 @@ enum NotificationSummaryBuilder {
         totalFiles: Int,
         totalBytes: Int64,
         ignoredUnreadable: Int = 0,
+        ignoredLinks: Int = 0,
         settings: NotificationSettings,
         fullPaths: Bool = false
     ) -> DestinationNotificationSummary {
@@ -105,7 +109,7 @@ enum NotificationSummaryBuilder {
         let bytesText = FilmCanFormatters.bytes(totalBytes, style: .decimal)
         let durationText = Self.durationString(durations: result.duration.map { [$0] } ?? []) ?? "0s"
         func outgoing(_ text: String) -> String { fullPaths ? text : withoutFolders(text) }
-        let reserves = Self.reserves(result: result, ignoredUnreadable: ignoredUnreadable).map(outgoing)
+        let reserves = Self.reserves(result: result, ignoredUnreadable: ignoredUnreadable, ignoredLinks: ignoredLinks).map(outgoing)
 
         let backupAction: String
         let backupStatus: String

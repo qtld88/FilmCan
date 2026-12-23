@@ -1225,7 +1225,7 @@ actor FanOutCopier {
                     sourceReads.record(root: path) { $0.disconnected = true }
                 }
                 throw Error.sourceReadFailed(
-                    "Cannot read \(enumResult.unreadable.count) item(s): \(listed)")
+                    "Cannot copy \(LeftOutItem.count(enumResult.unreadable)): \(listed)")
             }
         }
 

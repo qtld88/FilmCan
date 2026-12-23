@@ -933,7 +933,8 @@ class TransferViewModel: ObservableObject {
     func resolveUnreadable(paths: [String]) async -> Bool {
         guard !paths.isEmpty else { return true }
         let items = paths.count == 1 ? "1 item" : "\(paths.count) items"
-        let goOn = await whileWaiting(on: "\(items) on the card cannot be read.") {
+        let what = paths.contains(where: LeftOutItem.isLink) ? "cannot be copied" : "cannot be read"
+        let goOn = await whileWaiting(on: "\(items) on the card \(what).") {
             await withCheckedContinuation { continuation in
                 duplicates.setUnreadableContinuation(continuation, paths: paths)
             }
@@ -944,9 +945,7 @@ class TransferViewModel: ObservableObject {
 
     /// "2 items could not be read and were not copied.", nil when the run left none out.
     var unreadableNote: String? {
-        guard !ignoredUnreadable.isEmpty else { return nil }
-        let n = ignoredUnreadable.count
-        return "\(n) item\(n == 1 ? "" : "s") could not be read and \(n == 1 ? "was" : "were") not copied."
+        ignoredUnreadable.isEmpty ? nil : LeftOutItem.note(Array(ignoredUnreadable))
     }
 
     @MainActor
@@ -1047,13 +1046,16 @@ class TransferViewModel: ObservableObject {
                           config: BackupConfiguration, plan: RunPlan?) async {
         let settings = makeNotificationSettings(for: config.id)
         let totals = await messageTotals(plan: plan, sources: sources)
+        let leftOut = plan?.ignoredUnreadable ?? []
+        let links = leftOut.filter(LeftOutItem.isLink).count
         await NotificationDispatcher.sendSource(
             sources: sources, config: config, results: results, settings: settings,
             summaryFor: { result, fullPaths in
                 NotificationSummaryBuilder.destinationSummary(
                     sources: sources, config: config, result: result,
                     totalFiles: totals.files, totalBytes: totals.bytes,
-                    ignoredUnreadable: plan?.ignoredUnreadable.count ?? 0,
+                    ignoredUnreadable: leftOut.count - links,
+                    ignoredLinks: links,
                     settings: settings, fullPaths: fullPaths)
             })
     }

@@ -95,7 +95,10 @@ enum CardSealService {
         filter.excludePatterns = seal.excludePatterns
         filter.copyOnlyPatterns = seal.copyOnlyPatterns
 
-        let current = await enumerate(source: source, preset: filter)
+        let found = await FileEnumerator.enumerateFiles(sources: [source.path], preset: filter)
+        let current = found.entries.map {
+            CardSeal.Entry(relPath: $0.relativePath, size: $0.logicalSize, modified: $0.modified)
+        }
         struct Stamp: Equatable { let size: Int64; let modified: Int64 }
         let currentByRel = Dictionary(current.filter { !isIndexingMarker($0) }.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
                                       uniquingKeysWith: { a, _ in a })
@@ -106,7 +109,10 @@ enum CardSealService {
         let sealByRel = Dictionary(sealEntries.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
                                    uniquingKeysWith: { a, _ in a })
 
-        var added: [String] = []
+        // A run asks before it goes on without a link, and then never seals.
+        let prefix = source.path.hasSuffix("/") ? source.path : source.path + "/"
+        var added = found.unreadable.filter { LeftOutItem.isLink($0) && $0.hasPrefix(prefix) }
+            .map { String($0.dropFirst(prefix.count).dropLast(LeftOutItem.linkMark.count)) }
         var missing: [String] = []
         var modified: [String] = []
         for (rel, stamp) in currentByRel {
@@ -191,13 +197,6 @@ enum CardSealService {
 
     private static func isIndexingMarker(_ entry: CardSeal.Entry) -> Bool {
         entry.relPath == SpotlightIndexing.markerName && entry.size == 0
-    }
-
-    private static func enumerate(source: URL, preset: OrganizationPreset?) async -> [CardSeal.Entry] {
-        let result = await FileEnumerator.enumerateFiles(sources: [source.path], preset: preset)
-        return result.entries.map {
-            CardSeal.Entry(relPath: $0.relativePath, size: $0.logicalSize, modified: $0.modified)
-        }
     }
 
     private static func volumeUUID(for url: URL) -> String? {
