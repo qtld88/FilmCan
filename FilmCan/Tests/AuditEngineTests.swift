@@ -413,4 +413,36 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertTrue(outcome.allOK)
         XCTAssertEqual(files("d/A001"), ["clip.mov": foreign, "clip_001.mov": clip])
     }
+
+    // MARK: ENG-04
+
+    func test_ENG04_counterName_neverLandsOnAnotherClipOfTheCard() async throws {
+        let t1 = try write("c/A001/T1.WAV")
+        let t1b = try write("c/A001/T1_001.WAV")
+        let t1c = try write("c/A001/t1_002.wav")   // same name as T1_002.WAV on APFS and exFAT
+        let foreign = try write("d/A001/T1.WAV")
+        var cfg = config(["c/A001"], ["d"])
+        cfg.duplicatePolicy = .increment
+        let r = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(r.first?.success, true)
+        XCTAssertEqual(r.first?.filesTransferred, 3)
+        XCTAssertEqual(files("d/A001"), ["T1.WAV": foreign, "T1_003.WAV": t1, "T1_001.WAV": t1b, "t1_002.wav": t1c])
+        XCTAssertEqual(try chainedNames("d/A001"), ["T1_003.WAV", "T1_001.WAV", "t1_002.wav"])
+    }
+
+    /// Two loose folders dumped together: the name planned by the OTHER card counts too,
+    /// at each destination on its own.
+    func test_ENG04_counterName_avoidsTheOtherCardsNames() async throws {
+        let t1 = try write("c/A001/T1.WAV")
+        let other = try write("c/B001/T1_001.WAV")
+        let foreign = try write("d1/T1.WAV")
+        _ = try dir("d2")
+        var cfg = config(["c/A001", "c/B001"], ["d1", "d2"])
+        cfg.copyFolderContents = true
+        cfg.duplicatePolicy = .increment
+        let r = try await FanOutCopier(config: cfg).run()
+        XCTAssertTrue(r.allSatisfy(\.success))
+        XCTAssertEqual(files("d1"), ["T1.WAV": foreign, "T1_002.WAV": t1, "T1_001.WAV": other])
+        XCTAssertEqual(files("d2"), ["T1.WAV": t1, "T1_001.WAV": other])
+    }
 }

@@ -404,6 +404,9 @@ actor FanOutCopier {
     /// path. A path absent from the map is not a conflict.
     private var conflictDecisionByPath: [String: ConflictDecision] = [:]
 
+    /// The names "Add counter" must avoid. Filled only when a conflict was answered so.
+    private var takenNames = TakenNames()
+
     /// What this run enumerated and which unreadable items the user chose to ignore.
     /// Read by the caller after `run()` — the card seal covers exactly this list.
     private(set) var runPlan = RunPlan()
@@ -545,7 +548,9 @@ actor FanOutCopier {
         finalizedBytesByDest[destPath] ?? 0
     }
 
-    func conflictDecision(path: String) -> ConflictDecision? { conflictDecisionByPath[path] }
+    func conflictDecision(path: String) -> (decision: ConflictDecision?, takenNames: TakenNames) {
+        (conflictDecisionByPath[path], takenNames)
+    }
 
     nonisolated var simulateDateFailure: Bool {
         #if DEBUG
@@ -1827,6 +1832,10 @@ actor FanOutCopier {
                 conflictDecisionByPath[c.resolvedPath] = d
             }
         }
+        // The scan above looked at the disk once: a counter name free now may be the name
+        // of another clip of this run, which would then replace the numbered one.
+        takenNames = TakenNames(conflictDecisionByPath.values.contains { $0.policy == .increment }
+            ? plannedTargets.map(\.resolvedPath) : [])
 
         // Concurrency: cap by number of distinct source drives so we don't oversubscribe a single bus.
         let sourceConcurrency = max(1, distinctSourceDriveCount(forPaths: config.sources))
@@ -2574,7 +2583,7 @@ actor FanOutCopier {
 
                 let destHash = destHasher.finalize().hexString
                 // Conflict: check if this resolved path is a pre-flight conflict and apply policy.
-                let decision = await self.conflictDecision(path: destFileURL.path)
+                let (decision, takenNames) = await self.conflictDecision(path: destFileURL.path)
                 let conflictPolicy: OrganizationPreset.DuplicatePolicy = decision?.policy ?? .overwrite
                 let actualWrittenPath: String
                 var adoptedExisting = false
@@ -2582,7 +2591,8 @@ actor FanOutCopier {
                     actualWrittenPath = try await writer.finalize(
                         fileHash: destHash, sourceSize: sourceLogicalSize,
                         conflictPolicy: conflictPolicy,
-                        counterTemplate: decision?.counterTemplate ?? config.duplicateCounterTemplate)
+                        counterTemplate: decision?.counterTemplate ?? config.duplicateCounterTemplate,
+                        takenNames: takenNames)
                     // MHL is appended in the verify lane AFTER paranoid re-read, not here.
                 } catch is DestWriter.SkippedDueToConflict {
                     // A file with this name is already there and not in the manifest. The

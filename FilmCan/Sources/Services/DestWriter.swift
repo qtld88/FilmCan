@@ -2,6 +2,26 @@ import Foundation
 import Darwin
 import os
 
+/// Destination names a counter must not take although they may not be on disk yet: every
+/// path this run plans to write, and every counter name already given out. Compared case-
+/// and normalization-insensitively, as on APFS and exFAT by default.
+final class TakenNames: @unchecked Sendable {
+    private let lock = NSLock()
+    private var keys: Set<String>
+
+    init(_ paths: [String] = []) { keys = Set(paths.map(Self.key)) }
+
+    /// Takes `path`; false when it is already taken.
+    func claim(_ path: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return keys.insert(Self.key(path)).inserted
+    }
+
+    private static func key(_ path: String) -> String {
+        path.precomposedStringWithCanonicalMapping.lowercased()
+    }
+}
+
 /// Receives chunks via actor-safe methods, writes to a temp file,
 /// then atomically renames to the final destination on finalize.
 actor DestWriter {
@@ -137,7 +157,8 @@ actor DestWriter {
     func finalize(
         fileHash: String, sourceSize: Int64,
         conflictPolicy: OrganizationPreset.DuplicatePolicy = .overwrite,
-        counterTemplate: String = "_001"
+        counterTemplate: String = "_001",
+        takenNames: TakenNames = TakenNames()
     ) throws -> String {
         guard !finalized, let tempURL = tempFileURL, let handle = writeHandle else { return destPath }
 
@@ -161,7 +182,8 @@ actor DestWriter {
 
         let effectiveDestURL: URL
         if conflictPolicy == .increment && fm.fileExists(atPath: destURL.path) {
-            guard let free = Self.findUnusedPath(base: destURL, template: counterTemplate) else {
+            guard let free = Self.findUnusedPath(
+                base: destURL, template: counterTemplate, taken: takenNames) else {
                 // No free name: the existing files stay, and the caller reports a conflict.
                 abandonTemp(tempURL)
                 throw SkippedDueToConflict()
@@ -234,9 +256,9 @@ actor DestWriter {
     }
 
     /// The first free name for `base` in the counter style, nil when all 999 are taken:
-    /// a name already on disk is never returned. A style without `001` has no number to
+    /// a name on disk or in `taken` is never returned. A style without `001` has no number to
     /// raise, so it is tried as it is, then with `_002`, `_003`… added ("-v1", "-v1_002").
-    private static func findUnusedPath(base: URL, template: String) -> URL? {
+    private static func findUnusedPath(base: URL, template: String, taken: TakenNames) -> URL? {
         let dir = base.deletingLastPathComponent()
         let ext = base.pathExtension
         let stem = base.deletingPathExtension().lastPathComponent
@@ -247,7 +269,9 @@ actor DestWriter {
                 ? style.replacingOccurrences(of: "001", with: number)
                 : (counter == 1 ? style : "\(style)_\(number)")
             let candidate = dir.appendingPathComponent(ext.isEmpty ? stem + suffix : "\(stem)\(suffix).\(ext)")
-            if !FileManager.default.fileExists(atPath: candidate.path) { return candidate }
+            if !FileManager.default.fileExists(atPath: candidate.path), taken.claim(candidate.path) {
+                return candidate
+            }
         }
         return nil
     }
