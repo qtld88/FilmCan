@@ -35,7 +35,9 @@ The window is about 900 pt wide and has two columns: **Copy From** and **Setting
   - **Organization**: None, Date only, or Project + day.
 - **Organization** section (when organized): **Project** and **Day** (Day is optional), then a live preview of the folders that will be created, always fully expanded, new ones highlighted. One **Folders on every drive** tree is shown when all destinations get the same folders, otherwise one tree per drive. The top folder and the Camera/Sound folder (`Camera_Media`, `Sound_Media`) have a pencil: click it to rename that folder in place for this copy; the arrow restores the movie's name.
 
-Project and Day are cleaned before use: spaces and characters Netflix prohibits become `_`.
+Without a movie, Project and Day are cleaned before use: spaces and characters Netflix prohibits become `_`. With a movie they are written as the main window writes them, so both windows copy to the same folder.
+
+A movie's other settings apply too, and show as chips when they are on: numbered rolls (the copy takes the next number of the movie), its fixed date, **Re-verify on resume**, **Force re-copy** and **Copy mode**.
 
 **Run** stays disabled until there is at least one destination that exists, and a Project name when the organization is *Project + day*.
 
@@ -131,7 +133,9 @@ La fenêtre fait environ 900 pt de large sur deux colonnes : **Copy From** et **
   - **Organization** : None, Date only ou Project + day.
 - Section **Organization** (si les dossiers sont organisés) : **Project** et **Day** (Day est facultatif), puis un aperçu en direct des dossiers qui seront créés, toujours entièrement dépliés, les nouveaux étant mis en évidence. Un seul arbre **Folders on every drive** s'affiche quand toutes les destinations reçoivent les mêmes dossiers, sinon un arbre par disque. Le dossier du haut et le dossier Camera/Sound (`Camera_Media`, `Sound_Media`) ont un crayon : cliquez dessus pour renommer ce dossier sur place pour cette copie ; la flèche rétablit le nom du film.
 
-Project et Day sont nettoyés avant usage : les espaces et les caractères interdits par Netflix deviennent `_`.
+Sans film, Project et Day sont nettoyés avant usage : les espaces et les caractères interdits par Netflix deviennent `_`. Avec un film, ils sont écrits comme dans la fenêtre principale : les deux fenêtres copient dans le même dossier.
+
+Les autres réglages du film s'appliquent aussi, et s'affichent en puces quand ils sont actifs : rolls numérotés (la copie prend le numéro suivant du film), date fixe, **Re-verify on resume**, **Force re-copy** et **Copy mode**.
 
 **Run** reste désactivé tant qu'il n'y a pas au moins une destination existante, et un nom de Project quand l'organisation est *Project + day*.
 
@@ -227,7 +231,9 @@ Das Fenster ist etwa 900 pt breit und hat zwei Spalten: **Copy From** und **Sett
   - **Organization**: None, Date only oder Project + day.
 - Abschnitt **Organization** (bei organisierten Ordnern): **Project** und **Day** (Day ist optional), dann eine Live-Vorschau der Ordner, die angelegt werden, immer vollständig aufgeklappt, neue hervorgehoben. Ein einziger Baum **Folders on every drive** erscheint, wenn alle Ziele dieselben Ordner erhalten, sonst ein Baum pro Laufwerk. Der oberste Ordner und der Camera/Sound-Ordner (`Camera_Media`, `Sound_Media`) haben einen Stift: Ein Klick benennt den Ordner direkt für diese Kopie um; der Pfeil stellt den Namen des Films wieder her.
 
-Project und Day werden vor der Verwendung bereinigt: Leerzeichen und von Netflix verbotene Zeichen werden zu `_`.
+Ohne Film werden Project und Day vor der Verwendung bereinigt: Leerzeichen und von Netflix verbotene Zeichen werden zu `_`. Mit einem Film werden sie wie im Hauptfenster geschrieben: Beide Fenster kopieren in denselben Ordner.
+
+Auch die übrigen Einstellungen des Films gelten und erscheinen als Chips, wenn sie aktiv sind: nummerierte Rolls (die Kopie nimmt die nächste Nummer des Films), festes Datum, **Re-verify on resume**, **Force re-copy** und **Copy mode**.
 
 **Run** bleibt deaktiviert, bis mindestens ein vorhandenes Ziel gewählt ist, und bei der Organisation *Project + day* auch ein Project-Name.
 
@@ -323,7 +329,9 @@ La ventana mide unos 900 pt de ancho y tiene dos columnas: **Copy From** y **Set
   - **Organization**: None, Date only o Project + day.
 - Sección **Organization** (cuando se organiza): **Project** y **Day** (Day es opcional), luego una vista previa en directo de las carpetas que se crearán, siempre desplegadas por completo, con las nuevas resaltadas. Se muestra un solo árbol **Folders on every drive** cuando todos los destinos reciben las mismas carpetas; si no, un árbol por unidad. La carpeta superior y la carpeta Camera/Sound (`Camera_Media`, `Sound_Media`) tienen un lápiz: haga clic para renombrarla en el sitio para esta copia; la flecha restaura el nombre de la película.
 
-Project y Day se limpian antes de usarse: los espacios y los caracteres que Netflix prohíbe pasan a `_`.
+Sin película, Project y Day se limpian antes de usarse: los espacios y los caracteres que Netflix prohíbe pasan a `_`. Con una película se escriben como en la ventana principal: las dos ventanas copian en la misma carpeta.
+
+Los demás ajustes de la película también se aplican, y aparecen como etiquetas cuando están activos: rolls numerados (la copia toma el número siguiente de la película), fecha fija, **Re-verify on resume**, **Force re-copy** y **Copy mode**.
 
 **Run** permanece desactivado hasta que haya al menos un destino existente, y un nombre de Project cuando la organización es *Project + day*.
 

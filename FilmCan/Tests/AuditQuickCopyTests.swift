@@ -296,4 +296,146 @@ final class AuditQuickCopyTests: XCTestCase {
         wait(for: [gaveUp], timeout: 3)
         PendingMessages.end()
     }
+
+    // MARK: QCK-08
+
+    func test_QCK08_everySettingOfTheMovie_reachesTheCopy() {
+        var film = BackupConfiguration()
+        film.hashListStyle = .simpleHidden
+        film.reVerifyExistingOnResume = true
+        film.forceRecopy = true
+        film.destinationCopyMode = .sequential
+        film.rollNumbering.enabled = true
+        film.dayAutoAdvance = true
+        film.day = "Day01"
+        film.offOrganizationUseCustomDate = true
+        film.offOrganizationCustomDate = Date(timeIntervalSince1970: 1_780_000_000)
+        var form = QuickCopyFormModel(items: [item("A001")])
+        form.savedFilms = [film]
+        form.numberedRollNames = { _, items in Dictionary(uniqueKeysWithValues: items.map { ($0.path, "A007") }) }
+        form.selectFilm(film.id)
+        form.refreshGenericRollNames()
+        let config = form.makeConfiguration()
+        XCTAssertEqual(config.hashListStyle, .simpleHidden)
+        XCTAssertTrue(config.reVerifyExistingOnResume)
+        XCTAssertTrue(config.forceRecopy)
+        XCTAssertEqual(config.destinationCopyMode, .sequential)
+        XCTAssertEqual(config.rollNumbering, film.rollNumbering)
+        XCTAssertTrue(config.dayAutoAdvance)
+        XCTAssertEqual(config.runRollNames, ["/Volumes/CARD/A001": "A007"])
+        XCTAssertEqual(form.runPreset()?.customDate, film.offOrganizationCustomDate)
+        XCTAssertEqual(form.runPreset()?.useCustomDate, true)
+        let chips = form.presetChips ?? []
+        for chip in [HashListStyle.simpleHidden.shortName, "Numbered rolls", "Re-verify on resume", "Force re-copy",
+                     DestinationCopyMode.sequential.displayName] {
+            XCTAssertTrue(chips.contains(chip), "\(chip) in \(chips)")
+        }
+
+        form.day = "Day09"
+        XCTAssertFalse(form.makeConfiguration().dayAutoAdvance, "a day typed here leaves the movie's counter alone")
+        form.selectFilm(nil)
+        form.refreshGenericRollNames()
+        XCTAssertNil(form.pickedDate, "the date of the movie leaves with it")
+        XCTAssertEqual(form.rollNameOverrides, [:])
+    }
+
+    func test_QCK08_numberedRolls_followTheMovieFromEitherWindow() async throws {
+        var film = BackupConfiguration()
+        film.rollNumbering.enabled = true
+        defer { RollNumberingStore.shared.remove(configId: film.id) }
+        var known = RollNumberingStore.ConfigState()
+        known.assignments = ["other|": "A001"]
+        RollNumberingStore.shared.update(known, for: film.id)
+        let (card, dest) = (try dir("CARD_X"), try dir("BK"))
+        try write(card + "/C1.MOV")
+        let first = session([card], films: [film])
+        first.selectFilm(film.id)
+        first.addDestinations([dest])
+        XCTAssertEqual(first.form.rollNameOverrides[card], "A002")
+        XCTAssertEqual(first.form.relativePaths(for: dest), ["A002"], "the preview shows the number")
+        XCTAssertEqual(RollNumberingStore.shared.state(for: film.id), known, "nothing taken before Run")
+        try await run(first)
+        XCTAssertTrue(fm.fileExists(atPath: dest + "/A002/C1.MOV"))
+        XCTAssertEqual(RollNumberingStore.shared.state(for: film.id)
+            .assignments[RollNumberer.cardKey(forPath: card)], "A002")
+
+        let second = session([card], films: [film])
+        second.selectFilm(film.id)
+        XCTAssertEqual(second.form.rollNameOverrides[card], "A002", "the same card keeps its roll")
+    }
+
+    func test_QCK08_aNameTypedForANumberedCard_neverFreesItsNumber() {
+        var state = RollNumberingStore.ConfigState()
+        state.assignments = ["card|": "A002"]
+        state.give("B-roll", to: "card|")
+        XCTAssertEqual(state.assignments["card|"], "B-roll")
+        XCTAssertEqual(RollNumberer.nextName(kind: .camera, settings: RollNumbering(),
+                                             assigned: Array(state.assignments.values)), "A003")
+    }
+
+    func test_QCK08_forceRecopy_countsNothingAsAlreadyThere() async throws {
+        var film = BackupConfiguration()
+        let (card, dest) = (try dir("A001"), try dir("BK"))
+        try write(card + "/C1.MOV")
+        let first = session([card], films: [film])
+        first.selectFilm(film.id)
+        first.addDestinations([dest])
+        try await run(first)
+        film.forceRecopy = true
+        let again = session([card], films: [film])
+        again.selectFilm(film.id)
+        again.addDestinations([dest])
+        try await waitForHeld(again)
+        XCTAssertFalse(again.holdsBackup(at: dest))
+        try await run(again)
+        XCTAssertEqual(again.worker.results.first?.filesTransferred, 1)
+    }
+
+    // MARK: QCK-09
+
+    private func projectFolder(_ episode: String, root: String) -> String {
+        var preset = OrganizationPreset()
+        preset.useFolderTemplate = true
+        preset.folderTemplate = "{episode}_{day}/Camera_Media"
+        return OrganizationTemplate.resolve(
+            preset: preset, sourcePath: "/Volumes/A001", destinationRoot: root, counter: 0, date: Date(),
+            metadata: ShootMetadata(episode: episode, day: "Day01")).folderPath
+    }
+
+    func test_QCK09_aMoviesProject_givesTheSameFolderFromBothWindows() throws {
+        var film = BackupConfiguration()
+        film.episode = "Docu Truc"
+        film.day = "Day01"
+        film.offOrganizationFolderTemplate = "{episode}_{day}/Camera_Media"
+        film.offOrganizationUseFolderTemplate = true
+        var form = QuickCopyFormModel(items: [item("A001")])
+        form.savedFilms = [film]
+        form.selectFilm(film.id)
+        XCTAssertEqual(form.makeConfiguration().episode, "Docu Truc")
+        form.selectFilm(nil)
+        form.project = "Docu Truc"
+        XCTAssertEqual(form.makeConfiguration().episode, "Docu_Truc", "without a movie nothing changes")
+
+        let root = try dir("BK")
+        XCTAssertEqual(projectFolder("Docu Truc", root: root), "Docu Truc_Day01/Camera_Media")
+        _ = try dir("BK/Docu_Truc_Day01")
+        XCTAssertEqual(projectFolder("Docu Truc", root: root), "Docu_Truc_Day01/Camera_Media",
+                       "the folder an older Quick Copy made goes on being used")
+        _ = try dir("BK/Docu Truc_Day01")
+        XCTAssertEqual(projectFolder("Docu Truc", root: root), "Docu Truc_Day01/Camera_Media")
+    }
+
+    // MARK: QCK-11
+
+    func test_QCK11_emptyShootDay_runsAndLeavesTheDayOut() throws {
+        var form = QuickCopyFormModel(items: [item("A001")])
+        form.pathExists = { _ in true }
+        form.destinations = ["/Volumes/SSD"]
+        form.organization = .projectAndDay
+        form.project = "Docu"
+        XCTAssertTrue(form.showsDayField)
+        XCTAssertNil(form.blocker)
+        let path = try XCTUnwrap(form.relativePaths(for: "/Volumes/SSD").first)
+        XCTAssertTrue(path.hasSuffix("_Docu/Camera_Media/A001"), path)
+    }
 }

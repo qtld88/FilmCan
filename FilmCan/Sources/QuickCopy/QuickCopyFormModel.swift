@@ -78,6 +78,11 @@ struct QuickCopyFormModel {
     /// What the movie put in Episode and Shoot day: a value the user typed is kept.
     private(set) var loadedProject = ""
     private(set) var loadedDay = ""
+    /// The movie's "Custom date in names", when it has one.
+    private(set) var loadedDate: Date?
+    /// Roll names the movie's automatic numbering gives these cards. Saves nothing.
+    var numberedRollNames: (BackupConfiguration, [Item]) -> [String: String] = { _, _ in [:] }
+    private(set) var numberedPaths: Set<String> = []
 
     // MARK: Building items
     static func items(for paths: [String], fileManager: FileManager = .default) -> [Item] {
@@ -117,6 +122,17 @@ struct QuickCopyFormModel {
     mutating func refreshGenericRollNames() {
         let paths = Set(items.map(\.path))
         rollNameOverrides = rollNameOverrides.filter { paths.contains($0.key) }
+        for path in numberedPaths where !editedRollNames.contains(path) { rollNameOverrides[path] = nil }
+        numberedPaths = []
+        if let film = selectedFilm, film.rollNumbering.enabled {
+            // Edited names first: a number already typed for one card is taken for the others.
+            for (path, name) in numberedRollNames(film, items)
+            where paths.contains(path) && !editedRollNames.contains(path) {
+                rollNameOverrides[path] = name
+                numberedPaths.insert(path)
+            }
+            return
+        }
         guard !effectiveCopyFolderContents else { return }
         let candidates = items.filter { isGenericItem($0) && !editedRollNames.contains($0.path) }
         for item in candidates { rollNameOverrides[item.path] = nil }
@@ -130,6 +146,10 @@ struct QuickCopyFormModel {
         let name = Self.sanitizeName(raw).filter { $0 != "{" && $0 != "}" }
         if name.isEmpty {
             rollNameOverrides[path] = nil
+            if selectedFilm?.rollNumbering.enabled == true {
+                editedRollNames.remove(path)   // back to the movie's number
+                return
+            }
             dismissedGenericCards.insert(path)
         } else {
             rollNameOverrides[path] = name
@@ -169,13 +189,19 @@ struct QuickCopyFormModel {
     var sanitizedProject: String {
         // A hidden field's leftover text must not override the movie's project name.
         if selectedPreset == nil || showsProjectField {
-            let typed = Self.sanitizeName(project)
+            let typed = nameAsWritten(project)
             if !typed.isEmpty { return typed }
         }
-        return Self.sanitizeName(selectedPreset?.projectName ?? "")
+        return nameAsWritten(selectedPreset?.projectName ?? "")
     }
 
-    var sanitizedDay: String { Self.sanitizeName(day) }
+    var sanitizedDay: String { nameAsWritten(day) }
+
+    /// Under a movie, a name goes to the folders as the main window sends it: the same
+    /// card copied from either window lands in the same folder.
+    private func nameAsWritten(_ raw: String) -> String {
+        selectedFilm == nil ? Self.sanitizeName(raw) : raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     // MARK: Film
     var selectedFilm: BackupConfiguration? {
@@ -201,6 +227,8 @@ struct QuickCopyFormModel {
             if hadFilm {
                 if project == loadedProject { project = "" }
                 if day == loadedDay { day = "" }
+                if pickedDate == loadedDate { pickedDate = nil }
+                loadedDate = nil
             }
             return
         }
@@ -218,8 +246,10 @@ struct QuickCopyFormModel {
         }
         loadedProject = film.episode
         loadedDay = shootDay(film)
+        loadedDate = customDate
         project = loadedProject
         day = loadedDay
+        pickedDate = loadedDate
         copyFolderContentsOverride = nil
     }
 
@@ -253,8 +283,14 @@ struct QuickCopyFormModel {
         let newDay = shootDay(film)
         if project == loadedProject { project = film.episode }
         if day == loadedDay { day = newDay }
+        if pickedDate == loadedDate { pickedDate = customDate }
         loadedProject = film.episode
         loadedDay = newDay
+        loadedDate = customDate
+    }
+
+    private var customDate: Date? {
+        selectedPreset.flatMap { $0.useCustomDate ? $0.customDate : nil }
     }
 
     /// Follows the drives of the picked movie: adds those plugged in since the last look
@@ -461,7 +497,10 @@ struct QuickCopyFormModel {
             copyFolderContents = value
         }
     }
-    var effectiveHashListStyle: HashListStyle { selectedPreset?.hashListStyle ?? .ascMHL }
+    var effectiveHashListStyle: HashListStyle { selectedFilm?.hashListStyle ?? .ascMHL }
+
+    /// The movie copies everything again: what a drive already holds saves no space.
+    var copiesEverythingAgain: Bool { selectedFilm?.forceRecopy ?? false }
 
     // MARK: Run preset
     /// The preset the engine runs with (nil ⇒ no organization). A picked date lands
@@ -576,6 +615,14 @@ extension QuickCopyFormModel {
             c.duplicateCounterTemplate = p.duplicateCounterTemplate
             c.runInParallel = p.runInParallel
         }
+        if let film = selectedFilm {
+            c.destinationCopyMode = film.destinationCopyMode
+            c.reVerifyExistingOnResume = film.reVerifyExistingOnResume
+            c.forceRecopy = film.forceRecopy
+            c.rollNumbering = film.rollNumbering
+            // A day typed for this copy does not move the movie's counter.
+            c.dayAutoAdvance = film.dayAutoAdvance && day == loadedDay
+        }
         c.selectedOrganizationPresetId = selectedPresetId
         // The PDF report switch belongs to the movie, not to a preset: a copy filed
         // under a movie follows that movie's switch. With no movie there is none.
@@ -609,7 +656,6 @@ extension QuickCopyFormModel {
         case noDestination
         case noConnectedDestination
         case missingProject
-        case missingDay
         case invalidRollName(String)
         case multipleFiles
         case missingMediaFolder(SourceMediaKind)
@@ -618,7 +664,7 @@ extension QuickCopyFormModel {
         /// Something still to fill in, not a mistake.
         var isNextStep: Bool {
             switch self {
-            case .noSources, .noDestination, .missingProject, .missingDay, .missingMediaFolder: return true
+            case .noSources, .noDestination, .missingProject, .missingMediaFolder: return true
             case .noConnectedDestination, .invalidRollName, .multipleFiles, .notEnoughSpace: return false
             }
         }
@@ -629,7 +675,6 @@ extension QuickCopyFormModel {
             case .noDestination: return "Add a destination to continue."
             case .noConnectedDestination: return "No destination is connected."
             case .missingProject: return "Fill in Episode / Project to continue."
-            case .missingDay: return "Fill in Shoot day to continue."
             case .invalidRollName(let name):
                 let chars = String(Array(Set(name.filter { NetflixNameValidator.prohibited.contains($0) })))
                 return "\u{201C}\(name)\u{201D} contains characters Netflix prohibits (\(chars)). Rename the folder first."
@@ -649,7 +694,6 @@ extension QuickCopyFormModel {
         if destinations.isEmpty { return .noDestination }
         if connectedDestinations.isEmpty { return .noConnectedDestination }
         if showsProjectField, sanitizedProject.isEmpty, rootFolderOverride == nil { return .missingProject }
-        if showsDayField, sanitizedDay.isEmpty, rootFolderOverride == nil { return .missingDay }
         if let kind = missingMediaFolderKind { return .missingMediaFolder(kind) }
         if selectedPreset?.name == OrganizationPreset.netflixIngestName {
             for issue in NetflixNameValidator.validate(rollNames: items.map { rollNameOverrides[$0.path] ?? $0.name }) {
@@ -697,7 +741,19 @@ extension QuickCopyFormModel {
         case .verify: existing = "Ask if files exist"
         }
         return [verify, existing, effectiveCopyFolderContents ? "Contents only" : "Whole folder",
-                effectiveHashListStyle.shortName]
+                effectiveHashListStyle.shortName] + movieOnlyChips
+    }
+
+    /// Settings with no field in this window: shown only when the movie turns them on.
+    private var movieOnlyChips: [String] {
+        guard let film = selectedFilm else { return [] }
+        var chips: [String] = []
+        if film.rollNumbering.enabled { chips.append("Numbered rolls") }
+        if let date = pickedDate { chips.append("Date \(date.formatted(date: .abbreviated, time: .omitted))") }
+        if film.reVerifyExistingOnResume { chips.append("Re-verify on resume") }
+        if film.forceRecopy { chips.append("Force re-copy") }
+        if film.destinationCopyMode != .automatic { chips.append(film.destinationCopyMode.displayName) }
+        return chips
     }
 
     /// Tooltip for the "Ask each time" to Skip mapping (nil when it does not apply).

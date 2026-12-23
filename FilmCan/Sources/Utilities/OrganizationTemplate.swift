@@ -65,7 +65,7 @@ enum OrganizationTemplate {
         let resolvedFolder = (!preset.useFolderTemplate || folderTemplate.isEmpty)
             ? ""
             : keepingFoldersWrittenBefore(substituteTokens(folderTemplate, values: tokenValues),
-                                          under: destinationRoot)
+                                          under: destinationRoot, typed: [metadata.episode, metadata.day])
 
         let renameTemplate = preset.renameTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
         let renameOnly = preset.renameOnlyPatterns
@@ -134,12 +134,17 @@ enum OrganizationTemplate {
 
     /// The folder path as a run writes it now, except where the drive already holds the
     /// folder under the name older versions gave it ("Am_lie" for "Amélie"): that one goes
-    /// on being used, so a movie never ends up with two folders.
-    private static func keepingFoldersWrittenBefore(_ raw: String, under root: String) -> String {
+    /// on being used, so a movie never ends up with two folders. Same for the project and
+    /// day as Quick Copy used to write them ("Docu_Truc" for "Docu Truc").
+    private static func keepingFoldersWrittenBefore(_ raw: String, under root: String, typed: [String]) -> String {
         var path = ""
         for part in raw.replacingOccurrences(of: "\\", with: "/").split(separator: "/") {
             guard let name = folderNameAsWritten(String(part)) else { continue }
-            let old = sanitizePathComponent(String(part), asciiOnly: true).map(collapseUnderscores)
+            var quickCopy = String(part)
+            for value in typed where !value.isEmpty {
+                quickCopy = quickCopy.replacingOccurrences(of: value, with: QuickCopyFormModel.sanitizeName(value))
+            }
+            let old = [String(part), quickCopy].map { sanitizePathComponent($0, asciiOnly: true).map(collapseUnderscores) }
             let parent = (root as NSString).appendingPathComponent(path)
             path = (path as NSString).appendingPathComponent(nameInUse(name, old: old, under: parent))
         }
@@ -149,20 +154,19 @@ enum OrganizationTemplate {
     private static func keepingNameWrittenBefore(_ raw: String, under parent: String) -> String {
         let raw = raw.replacingOccurrences(of: "\\", with: "/")
         return nameInUse(sanitizeTemplate(raw, allowPathSeparators: false),
-                         old: sanitizePathComponent(raw, asciiOnly: true), under: parent)
+                         old: [sanitizePathComponent(raw, asciiOnly: true)], under: parent)
     }
 
     /// Same rule for an assigned roll name, already cleaned.
     static func rollNameInUse(_ name: String, under parent: String) -> String {
-        nameInUse(name, old: sanitizePathComponent(name, asciiOnly: true).map(collapseUnderscores), under: parent)
+        nameInUse(name, old: [sanitizePathComponent(name, asciiOnly: true).map(collapseUnderscores)], under: parent)
     }
 
-    private static func nameInUse(_ name: String, old: String?, under parent: String) -> String {
-        guard let old, !old.isEmpty, old != name else { return name }
-        let fm = FileManager.default
-        let parent = parent as NSString
-        return !fm.fileExists(atPath: parent.appendingPathComponent(name))
-            && fm.fileExists(atPath: parent.appendingPathComponent(old)) ? old : name
+    private static func nameInUse(_ name: String, old: [String?], under parent: String) -> String {
+        let older = old.compactMap { $0 }.filter { !$0.isEmpty && $0 != name }
+        guard !older.isEmpty else { return name }
+        let exists = { FileManager.default.fileExists(atPath: (parent as NSString).appendingPathComponent($0)) }
+        return exists(name) ? name : older.first(where: exists) ?? name
     }
 
     private static func baseTokenValues(

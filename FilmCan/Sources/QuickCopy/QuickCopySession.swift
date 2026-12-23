@@ -40,6 +40,8 @@ final class QuickCopySession: ObservableObject, Identifiable {
     private var sizeFilters: [[String]] = []
     /// `roll.json` of the folders already looked at, so typing does not read them again.
     private var rollIdentities: [String: RollIdentity?] = [:]
+    /// What numbering needs to know of each card, read once until the drives change.
+    private var cardFacts: [String: (key: String, signature: CardSignature?)] = [:]
 
     let worker = TransferViewModel(isBackgroundWorker: true)
     weak var window: NSWindow?
@@ -93,6 +95,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         self.form = form
         self.form.existingRollNames = { [weak self] path in self?.existingRollNames(for: path) ?? [] }
         self.form.ownRollName = { [weak self] path in self?.ownRollName(for: path) }
+        self.form.numberedRollNames = { [weak self] film, items in self?.numberedRollNames(film, items) ?? [:] }
         refreshGenericRollNames()
 
         workerObserver = worker.objectWillChange.sink { [weak self] _ in
@@ -191,6 +194,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         let destinationsBefore = form.destinations
         var updated = form
         guard updated.updateFilmDrives(drives, gone: gone) else { return }
+        cardFacts = [:]
         form = updated
         loadSizes(for: form.items.filter { !before.contains($0.path) })
         if form.destinations != destinationsBefore { refreshCapacities() }
@@ -221,6 +225,24 @@ final class QuickCopySession: ObservableObject, Identifiable {
             source: path, destinations: form.destinations, preset: form.runPreset(),
             date: form.today, metadata: form.shootMetadata,
             mediaKind: form.items.first { $0.path == path }?.kind ?? .camera)
+    }
+
+    /// Same rule as `TransferViewModel.applyRollNumberingAndDay`, without saving: the
+    /// numbers are taken when the copy starts.
+    private func numberedRollNames(_ film: BackupConfiguration, _ items: [QuickCopyFormModel.Item]) -> [String: String] {
+        for item in items where item.isDirectory && cardFacts[item.path] == nil {
+            cardFacts[item.path] = (RollNumberer.cardKey(forPath: item.path), CameraCardDetector.detect(rootPath: item.path))
+        }
+        var taken = RollNumberingStore.shared.state(for: film.id).assignments
+        for path in form.editedRollNames {
+            if let name = form.rollNameOverrides[path], let key = cardFacts[path]?.key { taken[key] = name }
+        }
+        return RollNumberer.assign(
+            sources: items.map(\.path), isDirectory: { path in items.contains { $0.path == path && $0.isDirectory } },
+            kinds: Dictionary(items.map { ($0.path, $0.kind) }, uniquingKeysWith: { first, _ in first }),
+            settings: film.rollNumbering, existing: taken,
+            keyFor: { self.cardFacts[$0]?.key ?? $0 },
+            signatureFor: { self.cardFacts[$0]?.signature }).names
     }
 
     private func refreshGenericRollNames() {
@@ -411,6 +433,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
     /// Why Run is disabled: the form's own blockers, then a connected destination too small.
     var runBlocker: QuickCopyFormModel.Blocker? {
         if let blocker = form.blocker { return blocker }
+        let heldOnDrive = form.copiesEverythingAgain ? [:] : self.heldOnDrive
         guard let heldOnDrive else { return nil }
         let short = QuickCopyFormModel.destinationsShortOfSpace(
             form.connectedDestinations, totalBytes: totalBytes, capacities: capacities,
@@ -423,6 +446,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
     /// window put exactly this selection there and the folders are still there: the bar
     /// says "already there", not "to copy".
     func holdsBackup(at destination: String) -> Bool {
+        if form.copiesEverythingAgain { return false }
         if totalBytes > 0, (heldOnDrive?[destination] ?? 0) >= totalBytes { return true }
         guard let held = heldBackups[destination], held.bytes > 0, held.bytes == totalBytes,
               held.paths == form.relativePaths(for: destination) else { return false }
@@ -456,6 +480,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
 
     func run() {
         guard phase == .setup else { return }
+        cardFacts = [:]   // another card may be mounted at the same place since
         reloadFilms()
         guard runBlocker == nil else { return }
         form.editedRollNames.formUnion(form.rollNameOverrides.keys)

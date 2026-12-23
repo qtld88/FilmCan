@@ -77,6 +77,15 @@ final class RollNumberingStore {
         var assignments: [String: String] = [:]
         var currentDay: String?
         var lastRunDate: Date?
+
+        /// A name the user chose for a card. The number it had stays taken: a folder of
+        /// that name may be on a drive.
+        mutating func give(_ name: String, to card: String) {
+            if let old = assignments[card], old != name {
+                assignments[RollNumberingStore.forgottenKeyPrefix + old] = old
+            }
+            assignments[card] = name
+        }
     }
 
     private let fileURL: URL

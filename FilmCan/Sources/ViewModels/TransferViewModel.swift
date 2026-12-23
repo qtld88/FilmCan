@@ -173,7 +173,7 @@ class TransferViewModel: ObservableObject {
                                         detectCameras: included.rollNumbering.enabled)
         // Roll numbers and the shoot day are fixed before anything else reads the config,
         // and saved before the copy starts, so a cancelled run resumes into the same roll.
-        let activeConfig = applyRollNumberingAndDay(to: included, probe: probe)
+        let activeConfig = applyRollNumberingAndDay(to: included, movie: recordAs?.id ?? included.id, probe: probe)
             .withGenericRollNames(keyFor: { probe.cardKey(for: $0) })
             .withRollNameFallbacks(rollNameFallbacks)
         self.config = activeConfig
@@ -1000,11 +1000,13 @@ class TransferViewModel: ObservableObject {
     /// Apply automatic roll numbering and the shoot-day counter to this run's copy of the
     /// config. State lives in `RollNumberingStore` (not the config) so a stale editor save
     /// can never overwrite it.
-    private func applyRollNumberingAndDay(to stored: BackupConfiguration, probe: RunProbe) -> BackupConfiguration {
+    /// `movie`: whose numbers these are. A Quick Copy runs a config of its own for a movie.
+    private func applyRollNumberingAndDay(to stored: BackupConfiguration, movie: UUID,
+                                          probe: RunProbe) -> BackupConfiguration {
         guard stored.dayAutoAdvance || stored.rollNumbering.enabled else { return stored }
         var config = stored
         let store = RollNumberingStore.shared
-        var state = store.state(for: config.id)
+        var state = store.state(for: movie)
         let now = Date()
 
         if config.dayAutoAdvance {
@@ -1018,6 +1020,10 @@ class TransferViewModel: ObservableObject {
 
         if config.rollNumbering.enabled {
             let kinds = effectiveSourceMediaKinds(for: config, sources: config.sourcePaths)
+            // Names already shown or typed in the Quick Copy window.
+            for (path, name) in config.runRollNames where probe.isDirectory[path] == true {
+                state.give(name, to: probe.cardKey(for: path))
+            }
             let result = RollNumberer.assign(
                 sources: config.sourcePaths,
                 isDirectory: { probe.isDirectory[$0] ?? false },
@@ -1030,7 +1036,7 @@ class TransferViewModel: ObservableObject {
             state.assignments = result.assignments
         }
 
-        store.update(state, for: config.id)
+        store.update(state, for: movie)
         return config
     }
 
