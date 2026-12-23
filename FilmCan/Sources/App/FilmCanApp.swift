@@ -263,6 +263,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         let isBusy = transferViewModel.hasActiveTransfers()
             || quickCopy.hasRunningQuickCopy
             || ReportJobs.shared.running > 0
+            || DriveWork.shared.running > 0
             || progress.isRunning
             || progress.verificationPhase == .verifying
             || progress.verificationPhase == .generatingHashList
@@ -275,7 +276,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         let onlyReports = isBusy && ReportJobs.shared.running > 0 && !transferViewModel.hasActiveTransfers()
             && !quickCopy.hasRunningQuickCopy && !progress.isRunning && progress.verificationPhase != .verifying
             && progress.verificationPhase != .generatingHashList && !progress.sourceHashingActive
-        alert.informativeText = onlyReports
+        let copying = transferViewModel.hasActiveTransfers() || quickCopy.hasRunningQuickCopy
+        alert.informativeText = !copying && DriveWork.shared.running > 0
+            ? "A data check, a repair or a report is still running. Quitting now stops it."
+            : onlyReports
             ? "A backup report is still being written. Quitting now stops it; the backup itself is complete."
             : "A copy or verification is in progress. Quitting now stops it. Running the backup again picks up where it stopped."
         alert.alertStyle = .warning

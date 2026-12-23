@@ -21,6 +21,8 @@ struct TransferResult: Identifiable {
     var organizationRoots: [String: String] = [:]
     var logFilePath: String? = nil
     var hashListPath: String? = nil
+    /// Every card's checksum list at this destination; `hashListPath` is the first one.
+    var hashListPaths: [String] = []
     var hashRoots: [String] = []
     var transferredPaths: [String] = []
     var usedItemizedOutput: Bool = false

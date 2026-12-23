@@ -546,6 +546,31 @@ class ConfigurationStorage: ObservableObject {
         }
     }
 
+    /// A failed destination completed with Retry: its line, and the entry when no other
+    /// destination is left failed, become a success that says it was repaired.
+    func recordRepair(destination: String, startTime: Date, filesHeld: Int, hashListPaths: [String],
+                      at date: Date = Date()) {
+        for e in transferHistory.indices {
+            guard let r = transferHistory[e].results.firstIndex(where: {
+                $0.destination == destination && abs($0.startTime.timeIntervalSince(startTime)) < 0.001
+            }) else { continue }
+            var line = transferHistory[e].results[r]
+            line.success = true
+            line.errorMessage = nil
+            line.repairedAt = date
+            line.filesTransferred = max(0, filesHeld - line.filesSkipped)
+            line.visibleFilesTransferred = nil
+            if !hashListPaths.isEmpty {
+                line.hashListPaths = hashListPaths
+                line.hashListPath = hashListPaths.first
+            }
+            transferHistory[e].results[r] = line
+            transferHistory[e].success = transferHistory[e].results.allSatisfy(\.success)
+            save()
+            return
+        }
+    }
+
     func clearHistory() {
         transferHistory = []
         save()

@@ -34,6 +34,8 @@ class TransferViewModel: ObservableObject {
     /// Set when a Run found everything already backed up (nothing to copy). The
     /// UI shows an "already backed up" popup instead of adding a history card.
     @Published var alreadyBackedUp: AlreadyBackedUpInfo? = nil
+    /// Repairs (Retry) under way; Run waits for them.
+    @Published private(set) var repairsRunning = 0
     @Published var verifiedDestinationsByConfig: [UUID: Set<String>] = [:]
     /// Planned size of the run that verified `verifiedDestinationsByConfig`.
     private var verifiedJobBytesByConfig: [UUID: Int64] = [:]
@@ -85,6 +87,17 @@ class TransferViewModel: ObservableObject {
     private var config: BackupConfiguration?
     private var transferStartTime: Date?
     private var lastRunContext: RunContext?
+    /// What the last run set out to do, so a repair can complete its records.
+    private struct LastRun {
+        let config: BackupConfiguration
+        let sources: [String]
+        let destinations: [String]
+        let plan: RunPlan?
+        let preset: OrganizationPreset?
+        let mediaKinds: [String: SourceMediaKind]
+        let startedAt: Date
+    }
+    private var lastRun: LastRun?
     /// Per-destination results of the last fan-out pass that threw before copying.
     private var lastFailedRunResults: [TransferResult] = []
     private var isPausingAll: Bool = false
@@ -393,8 +406,16 @@ class TransferViewModel: ObservableObject {
                     preset: organizationPreset,
                     metadata: ShootMetadata(config: activeConfig),
                     mediaKinds: effectiveKinds,
-                    copyFolderContents: activeConfig.copyFolderContents
+                    copyFolderContents: activeConfig.copyFolderContents,
+                    rollFolders: Dictionary(perDestResults.compactMap { result in
+                        result.destinationResults.first.map { (result.destination, $0.plannedRollFolders) }
+                    }, uniquingKeysWith: { $1 })
                 )
+                // Everything was there already: this run may be the first to prove it.
+                await MediaCatalogStore.shared.record(
+                    config: Self.recordConfig(activeConfig, recordAs: recordAs), sources: sources,
+                    results: perDestResults, runDate: transferStartTime ?? Date(),
+                    plan: runPlan, mediaKinds: effectiveKinds)
                 await announce(perDestResults, sources: sources, config: activeConfig, plan: runPlan)
             } else {
                 // Log files are written off the main thread; the run waits for them
@@ -406,11 +427,15 @@ class TransferViewModel: ObservableObject {
                     preset: organizationPreset
                 )
                 let recordConfig = Self.recordConfig(activeConfig, recordAs: recordAs)
+                lastRun = LastRun(config: recordConfig, sources: sources, destinations: destinations,
+                                  plan: runPlan, preset: organizationPreset, mediaKinds: effectiveKinds,
+                                  startedAt: transferStartTime ?? Date())
                 await recordHistory(
                     config: recordConfig,
                     sources: sources,
                     results: perDestResults,
                     preset: organizationPreset,
+                    mediaKinds: effectiveKinds,
                     // The run's own tokens: a Quick Copy filed under a film keeps its own.
                     shootMetadata: ShootMetadata(config: activeConfig)
                 )
@@ -631,6 +656,18 @@ class TransferViewModel: ObservableObject {
         for dest in destinations where verifiedVolumeIds[dest] == nil {
             verifiedVolumeIds[dest] = DriveUtilities.volumeUUID(for: dest)
         }
+    }
+
+    /// "Check data" read one destination again: only that one gains or loses its
+    /// "holds the backup" mark.
+    func noteDataCheck(of destination: String, confirmed: Bool, for configId: UUID) {
+        var holding = verifiedDestinationsByConfig[configId] ?? []
+        if confirmed { holding.insert(destination) } else { holding.remove(destination) }
+        setVerifiedDestinations(holding, for: configId, jobBytes: verifiedJobBytesByConfig[configId])
+        guard !confirmed else { return }
+        partialHeldBytesByConfig[configId]?.removeValue(forKey: destination)
+        savePartialHeld(for: configId)
+        clearLastRun(for: configId)
     }
 
     /// Volume UUID each verified destination path was on when it was recorded.
@@ -922,22 +959,6 @@ class TransferViewModel: ObservableObject {
         return preset
     }
 
-    private func resolvedPreset(from ctx: RunContext) -> OrganizationPreset? {
-        guard let id = ctx.organizationPresetId,
-              var preset = AppState.shared.storage.organizationPresets.first(where: { $0.id == id }) else {
-            return nil
-        }
-        if preset.name == OrganizationPreset.netflixIngestName {
-            if let cam = ctx.cameraFolderTemplate, !cam.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                preset.folderTemplate = cam
-            }
-            if let snd = ctx.soundFolderTemplate, !snd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                preset.soundFolderTemplate = snd
-            }
-        }
-        return preset
-    }
-
     /// Apply automatic roll numbering and the shoot-day counter to this run's copy of the
     /// config. State lives in `RollNumberingStore` (not the config) so a stale editor save
     /// can never overwrite it.
@@ -1046,22 +1067,31 @@ class TransferViewModel: ObservableObject {
 
     /// Re-verify an already-backed-up config against its hash lists (the same
     /// check as "Check data" in History). Runs off the main thread.
-    func verifyAlreadyBackedUp(_ info: AlreadyBackedUpInfo) async -> (total: Int, missing: Int, mismatched: Int) {
-        await Task.detached(priority: .utility) { Self.verifyBackedUp(info) }.value
+    func verifyAlreadyBackedUp(_ info: AlreadyBackedUpInfo) async -> BackedUpCheck {
+        await DriveWork.shared.hold(info.destinations) {
+            await Task.detached(priority: .utility) { Self.verifyBackedUp(info) }.value
+        }
     }
 
-    /// Reads every roll the run placed (same names, preset, tokens and Camera/Sound
-    /// routing as the run itself) and checks the files against its newest readable
-    /// ASC MHL generation. Blocking: call off the main thread.
-    nonisolated static func verifyBackedUp(_ info: AlreadyBackedUpInfo) -> (total: Int, missing: Int, mismatched: Int) {
+    /// Reads every roll the run placed and checks the files against its newest readable
+    /// list, ASC MHL or simple. The folder is the one the engine used ("A001-2" when A001
+    /// belongs to another card); without it, the run's names, preset, tokens and
+    /// Camera/Sound routing give it. Blocking: call off the main thread.
+    nonisolated static func verifyBackedUp(_ info: AlreadyBackedUpInfo) -> BackedUpCheck {
         let fm = FileManager.default
         let dirSources = info.sources.filter { path in
             var isDir: ObjCBool = false
             return fm.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
         }
         let names = FanOutCopier.plannedRootNames(directorySources: dirSources, rollNames: info.rollNames)
-        var total = 0, missing = 0, mismatched = 0
+        var check = BackedUpCheck()
+        func add(_ report: HashListVerifier.Report) {
+            check.total += report.total
+            check.missing += report.missing
+            check.mismatched += report.mismatched
+        }
         for dest in info.destinations {
+            var unread: [String] = []
             // Flat rolls ("Copy folder contents only") of several cards share one folder
             // and one manifest: verify each folder once, with the old per-card ascmhl/
             // of rolls written before the fix merged in (newest place wins).
@@ -1072,49 +1102,56 @@ class TransferViewModel: ObservableObject {
                 let rootName = names[src] ?? (src as NSString).lastPathComponent
                 let assigned = isDir
                     && info.rollNames[src].flatMap(OrganizationTemplate.rollNameAsWritten) != nil
-                let rollFolder = FanOutCopier.resolveRollFolder(
+                let computed = FanOutCopier.resolveRollFolder(
                     destRoot: dest, rootName: rootName,
                     rootPath: src, isDirectoryRoot: isDir, preset: info.preset,
                     copyFolderContents: info.copyFolderContents,
                     date: info.date, metadata: info.metadata, mediaKind: info.mediaKinds[src] ?? .camera,
                     rollNameIsAssigned: assigned)
-                if isDir, FanOutCopier.isFlatRoll(rootName: rootName, rootPath: src,
-                                                  copyFolderContents: info.copyFolderContents,
-                                                  rollNameIsAssigned: assigned) {
+                let rollFolder = info.rollFolders[dest]?[src] ?? computed
+                if isDir, rollFolder == computed,
+                   FanOutCopier.isFlatRoll(rootName: rootName, rootPath: src,
+                                           copyFolderContents: info.copyFolderContents,
+                                           rollNameIsAssigned: assigned) {
                     let legacy = FanOutCopier.resolveDestFilePath(
                         destRoot: dest, rootName: rootName, rootPath: src, relPath: "",
                         preset: info.preset, copyFolderContents: info.copyFolderContents,
                         date: info.date, metadata: info.metadata,
                         mediaKind: info.mediaKinds[src] ?? .camera, rollNameIsAssigned: assigned)
                     var merged = flatEntriesByFolder[rollFolder] ?? [:]
-                    for dir in [rollFolder, legacy] {
-                        for manifest in ASCMHLChain.manifestFilesNewestFirst(
-                            ascmhlDir: FanOutCopier.ascMHLDir(rollFolder: dir)) {
-                            guard let entries = HashListVerifier.readEntries(url: manifest) else { continue }
-                            for e in entries where merged[e.relPath] == nil { merged[e.relPath] = e }
-                            break
-                        }
+                    let simple = URL(fileURLWithPath: dest)
+                        .appendingPathComponent(FilmCanPaths.hidden).appendingPathComponent("hashlists")
+                        .appendingPathComponent("\(rootName).mhl")
+                    var read = false
+                    for lists in [rollFolder, legacy].map({
+                        ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: FanOutCopier.ascMHLDir(rollFolder: $0))
+                    }) + [[simple]] {
+                        guard let entries = lists.lazy.compactMap({ HashListVerifier.readEntries(url: $0) }).first
+                        else { continue }
+                        read = true
+                        for e in entries where merged[e.relPath] == nil { merged[e.relPath] = e }
                     }
+                    if !read { unread.append(rootName) }
                     flatEntriesByFolder[rollFolder] = merged
                     continue
                 }
                 guard seenFolders.insert(rollFolder).inserted else { continue }
-                let ascDir = FanOutCopier.ascMHLDir(rollFolder: rollFolder)
                 // A damaged newest generation falls back to the previous readable one.
-                for manifest in ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: ascDir) {
-                    if let r = HashListVerifier.verify(hashListPath: manifest.path, rootsFallback: [rollFolder]) {
-                        total += r.total; missing += r.missing; mismatched += r.mismatched
-                        break
-                    }
+                if let list = HashListVerifier.newestList(rollFolder: rollFolder, destination: dest),
+                   let entries = HashListVerifier.readEntries(url: list),
+                   let report = HashListVerifier.verify(entries: entries, base: rollFolder) {
+                    add(report)
+                } else {
+                    unread.append((rollFolder as NSString).lastPathComponent)
                 }
             }
             for (folder, entries) in flatEntriesByFolder {
-                if let r = HashListVerifier.verify(entries: Array(entries.values), base: folder) {
-                    total += r.total; missing += r.missing; mismatched += r.mismatched
-                }
+                if let report = HashListVerifier.verify(entries: Array(entries.values), base: folder) { add(report) }
             }
+            let drive = (dest as NSString).lastPathComponent
+            check.unchecked += unread.map { "\($0) on \(drive)" }
         }
-        return (total, missing, mismatched)
+        return check
     }
 
     /// The destinations of a pass that is not run because the user stopped them
@@ -1190,7 +1227,9 @@ class TransferViewModel: ObservableObject {
     /// Every warning of a destination that succeeded or not: an unsealed manifest, and
     /// a card history that was not continued.
     static func destinationWarning(_ dr: DestResult) -> String? {
-        let parts = [manifestUnsealedWarning(dr.success ? dr.manifestUnsealedReason : nil), notRereadWarning(dr.sourceNotRereadFiles)]
+        let unsealed = HistoryRecorder.manifestUnsealedWarning(
+            dr.success ? dr.manifestUnsealedReason : nil, verified: dr.verifyMode != .off)
+        let parts = [unsealed, notRereadWarning(dr.sourceNotRereadFiles)]
             .compactMap { $0 } + dr.historyNotes
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
@@ -1226,6 +1265,8 @@ class TransferViewModel: ObservableObject {
             // Truthful "transferred items" list: exactly the files copied this run,
             // not the (cumulative) hash list which also carries forward prior entries.
             r.transferredPaths = dr.transferredFileNames
+            r.hashListPaths = dr.mhlPaths.compactMap { Self.recordedHashListPath($0, success: dr.success) }
+            r.hashRoots = Set(dr.plannedRollFolders.merging(dr.rollFolders, uniquingKeysWith: { $1 }).values).sorted()
             r.destinationResults = [dr]
             r.sourceHealth = fanOut.sourceHealth
             return r
@@ -1495,6 +1536,7 @@ class TransferViewModel: ObservableObject {
         sources: [String],
         results: [TransferResult],
         preset: OrganizationPreset?,
+        mediaKinds: [String: SourceMediaKind],
         shootMetadata: ShootMetadata? = nil
     ) async {
         guard !results.isEmpty else { return }
@@ -1505,7 +1547,8 @@ class TransferViewModel: ObservableObject {
             preset: preset,
             transferStartTime: transferStartTime,
             retentionLimit: historyRetentionLimit,
-            shootMetadata: shootMetadata
+            shootMetadata: shootMetadata,
+            mediaKinds: mediaKinds
         )
         lastRunContext = ctx
     }
@@ -1631,7 +1674,8 @@ class TransferViewModel: ObservableObject {
 
     /// User-facing entry-point invoked by `FailedDestRetryPanel`'s onRepair closure.
     /// Branches on the chosen repair source. Mutates `results` so the UI flips the
-    /// failed dest entry to `.success == true` when every file lands and verifies.
+    /// failed dest entry to `.success == true` when every file lands and verifies,
+    /// then completes the run's records: history, catalog, card seal.
     /// Returns `true` only when ALL files repaired successfully.
     @discardableResult
     func repairFailedDest(
@@ -1639,36 +1683,79 @@ class TransferViewModel: ObservableObject {
         sibling: DestResult,
         choice: RetryRepairSheet.RepairChoice
     ) async -> Bool {
+        repairsRunning += 1
+        defer { repairsRunning -= 1 }
+        var held = [failed.destinationPath]
+        if choice == .fromSibling { held.append(sibling.destinationPath) } else { held += currentSources }
+        guard let repaired = await DriveWork.shared.hold(held, {
+            await repair(failed: failed, sibling: sibling, choice: choice)
+        }) else { return false }
+        patchDestResultToSuccess(repaired)
+        await recordRepair(of: repaired)
+        return true
+    }
+
+    /// The failed destination as it stands once every file landed; nil when one did not.
+    private func repair(failed: DestResult, sibling: DestResult,
+                        choice: RetryRepairSheet.RepairChoice) async -> DestResult? {
+        var repaired = failed
+        repaired.success = true
+        repaired.failureReason = nil
+        repaired.filesFailedAfterCopy = 0
         switch choice {
         case .fromSibling:
             let outcome = await RepairCoordinator.repairFromSibling(failed: failed, sibling: sibling)
-            if outcome.allOK {
-                patchDestResultToSuccess(destPath: failed.destinationPath, filesTransferred: outcome.fileCount)
-            }
-            return outcome.allOK
+            guard outcome.allOK else { return nil }
+            repaired.filesTransferred = outcome.fileCount
+            // Each file was read back against the sibling's checksum.
+            repaired.verifiedSourcePaths.formUnion(sibling.verifiedSourcePaths)
         case .fromSource:
-            let sources = currentSources
-            guard !sources.isEmpty else { return false }
-            let repairCtx = lastRunContext
-            let repairPreset = repairCtx.flatMap { resolvedPreset(from: $0) }
+            guard !currentSources.isEmpty else { return nil }
+            let context = lastRunContext
             let outcome = await RepairCoordinator.repairFromSource(
                 failed: failed,
-                sources: sources,
-                organizationPreset: repairPreset,
-                copyFolderContents: repairCtx?.copyFolderContents ?? false,
-                duplicatePolicy: repairCtx?.duplicatePolicy ?? .ask,
-                sourceMediaKinds: repairCtx?.sourceMediaKinds ?? [:],
-                hashListStyle: repairCtx?.hashListStyle ?? .ascMHL,
-                rollNames: repairCtx?.rollNames ?? [:],
-                shootMetadata: repairCtx?.shootMetadata ?? .empty
+                sources: currentSources,
+                organizationPreset: context?.preset,
+                copyFolderContents: context?.copyFolderContents ?? false,
+                duplicatePolicy: context?.duplicatePolicy ?? .ask,
+                duplicateCounterTemplate: context?.settings?.duplicateCounterTemplate ?? "_001",
+                sourceMediaKinds: context?.sourceMediaKinds ?? [:],
+                hashListStyle: context?.hashListStyle ?? .ascMHL,
+                rollNames: context?.rollNames ?? [:],
+                shootMetadata: context?.shootMetadata ?? .empty
             )
-            if outcome.allOK {
-                patchDestResultToSuccess(
-                    destPath: failed.destinationPath,
-                    filesTransferred: outcome.filesTransferred
-                )
-            }
-            return outcome.allOK
+            guard outcome.allOK, let done = outcome.recovered?.destinationResults.first else { return nil }
+            repaired.filesTransferred = done.filesTransferred + done.filesSkipped
+            repaired.verifiedSourcePaths.formUnion(done.verifiedSourcePaths)
+            repaired.rollFolders.merge(done.rollFolders) { $1 }
+            repaired.plannedRollFolders.merge(done.plannedRollFolders) { $1 }
+            repaired.flatRollFiles.merge(done.flatRollFiles) { $1 }
+        }
+        let folders = Set(repaired.plannedRollFolders.merging(repaired.rollFolders, uniquingKeysWith: { $1 }).values)
+        let lists = folders.sorted().compactMap {
+            HashListVerifier.newestList(rollFolder: $0, destination: failed.destinationPath)?.path
+        }
+        if !lists.isEmpty {
+            repaired.mhlPaths = lists
+            repaired.mhlPath = lists.first
+        }
+        return repaired
+    }
+
+    /// Without this the drive stayed "FAILED" in History and missing in the Catalog, and
+    /// the card was never sealed, although nothing was left to copy.
+    private func recordRepair(of repaired: DestResult) async {
+        guard let run = lastRun,
+              let result = results.last(where: { $0.destination == repaired.destinationPath }) else { return }
+        AppState.shared.storage.recordRepair(
+            destination: repaired.destinationPath, startTime: result.startTime,
+            filesHeld: repaired.filesTransferred, hashListPaths: repaired.mhlPaths)
+        await MediaCatalogStore.shared.record(
+            config: run.config, sources: run.sources, results: [result],
+            runDate: run.startedAt, plan: run.plan, mediaKinds: run.mediaKinds)
+        if CardSealService.isSealable(configId: run.config.id) {
+            await sealVerifiedSources(sources: run.sources, plannedDestinations: run.destinations,
+                                      results: results, plan: run.plan, preset: run.preset)
         }
     }
 
@@ -1699,30 +1786,20 @@ class TransferViewModel: ObservableObject {
     }
 
     /// Find the most recent TransferResult whose `destinationResults` contains the failed
-    /// dest, and flip that DestResult entry's `success` to true. UI re-renders via
+    /// dest, and replace that entry with the repaired one. UI re-renders via
     /// @Published `results`.
-    private func patchDestResultToSuccess(destPath: String, filesTransferred: Int) {
-        if let idx = progress.perDestProgress.firstIndex(where: { $0.id == destPath }) {
-            progress.perDestProgress[idx].status = .complete
-            progress.perDestProgress[idx].failureReason = nil
-            progress.perDestProgress[idx].bytesCompleted = progress.perDestProgress[idx].bytesTotal
-            progress.perDestProgress[idx].verifyBytesCompleted = progress.perDestProgress[idx].verifyBytesTotal
-            progress.syncFromPerDest()
-        }
+    private func patchDestResultToSuccess(_ repaired: DestResult) {
         for resultIndex in results.indices.reversed() {
-            if let destIdx = results[resultIndex].destinationResults.firstIndex(where: { $0.destinationPath == destPath }) {
-                results[resultIndex].destinationResults[destIdx].success = true
-                results[resultIndex].destinationResults[destIdx].failureReason = nil
-                results[resultIndex].destinationResults[destIdx].filesTransferred = filesTransferred
-                results[resultIndex].destinationResults[destIdx].filesFailedAfterCopy = 0
+            if let destIdx = results[resultIndex].destinationResults
+                .firstIndex(where: { $0.destinationPath == repaired.destinationPath }) {
+                results[resultIndex].destinationResults[destIdx] = repaired
                 // Recompute parent overall success
                 let stillFailing = results[resultIndex].destinationResults.contains(where: { !$0.success })
                 results[resultIndex].success = !stillFailing
                 if !stillFailing {
                     results[resultIndex].errorMessage = nil
                 }
-                let planned = results[resultIndex].destinationResults[destIdx].bytesPlanned
-                markRepaired(destPath: destPath, plannedBytes: planned)
+                markRepaired(destPath: repaired.destinationPath, plannedBytes: repaired.bytesPlanned)
                 return
             }
         }

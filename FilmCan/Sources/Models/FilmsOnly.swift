@@ -137,6 +137,56 @@ enum FilmStarter {
         return Result(config: config, preset: copy)
     }
 
+    /// "New Movie from These Settings" in History: the settings of that run, cards and
+    /// drives included, with its own settings record. An older entry kept only a part of
+    /// them; `notes` says what the user must check.
+    static func recalling(_ entry: TransferHistoryEntry, name: String,
+                          presets: [OrganizationPreset]) -> (started: Result, notes: [String]) {
+        var config: BackupConfiguration
+        var preset = entry.runContext?.preset
+        var notes: [String] = []
+        if let settings = entry.runContext?.settings {
+            config = settings
+            config.runRollNames = [:]
+            config.genericRollNames = [:]
+        } else {
+            config = BackupConfiguration.empty
+            config.sourcePaths = entry.sources
+            config.destinationPaths = entry.destinations
+            config.copyFolderContents = entry.options.copyFolderContents
+            config.runInParallel = entry.options.runInParallel
+            config.logEnabled = entry.options.logEnabled
+            if let policy = OrganizationPreset.DuplicatePolicy(rawValue: entry.options.duplicatePolicy) {
+                config.duplicatePolicy = policy
+            }
+            config.duplicateCounterTemplate = entry.options.duplicateCounterTemplate
+            config.engineOptions.postVerify = entry.options.postVerify
+            config.engineOptions.onlyCopyChanged = entry.options.onlyCopyChanged
+            config.engineOptions.allowResume = entry.options.allowResume
+            notes.append("This older entry does not say how the copy was verified: the new movie uses Fast check.")
+            if let context = entry.runContext {
+                config.sourceMediaKinds = context.sourceMediaKinds
+                config.hashListStyle = context.hashListStyle
+                if let camera = context.cameraFolderTemplate { config.cameraFolderTemplate = camera }
+                if let sound = context.soundFolderTemplate { config.soundFolderTemplate = sound }
+                preset = presets.first { $0.id == context.organizationPresetId }
+            }
+            notes.append(preset == nil
+                ? "Folders, renaming and filters are not in this entry: set them in Movie settings."
+                : "Folders, renaming and filters are the ones the movie has today.")
+        }
+        config.id = UUID()
+        config.name = name
+        config.createdAt = Date()
+        config.lastUsedAt = nil
+        config.selectedOrganizationPresetId = nil
+        guard let preset else { return (Result(config: config, preset: nil), notes) }
+        let copy = FilmPresetOwnership.ownCopy(of: preset, for: config.id)
+        config.selectedOrganizationPresetId = copy.id
+        config.mirrorOrganization(from: copy)
+        return (Result(config: config, preset: copy), notes)
+    }
+
     /// "Movie 3": numbered after the existing ones, skipping names already taken.
     static func nextName(existing: [String]) -> String {
         let taken = Set(existing)

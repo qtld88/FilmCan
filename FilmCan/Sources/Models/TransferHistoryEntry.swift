@@ -13,12 +13,18 @@ struct RunContext: Codable {
     /// Episode / day / unit / camera format / movie of the run (Netflix folder tokens).
     /// Nil for entries recorded before it was kept.
     var shootMetadata: ShootMetadata? = nil
+    /// The folder, naming and filter settings the run really used. The movie's own record
+    /// can change or be deleted afterwards. Nil: the run had none, or an older entry.
+    var preset: OrganizationPreset? = nil
+    /// The run's settings as they were, to start another movie from. Nil in older entries.
+    var settings: BackupConfiguration? = nil
 }
 
 extension RunContext {
     private enum CodingKeys: String, CodingKey {
         case organizationPresetId, cameraFolderTemplate, soundFolderTemplate, copyFolderContents
         case sourceMediaKinds, duplicatePolicy, hashListStyle, rollNames, shootMetadata
+        case preset, settings
     }
 
     init(from decoder: Decoder) throws {
@@ -32,6 +38,8 @@ extension RunContext {
         hashListStyle = try c.decode(HashListStyle.self, forKey: .hashListStyle)
         rollNames = try c.decodeIfPresent([String: String].self, forKey: .rollNames) ?? [:]
         shootMetadata = try c.decodeIfPresent(ShootMetadata.self, forKey: .shootMetadata)
+        preset = try c.decodeIfPresent(OrganizationPreset.self, forKey: .preset)
+        settings = try c.decodeIfPresent(BackupConfiguration.self, forKey: .settings)
     }
 }
 
@@ -66,6 +74,10 @@ struct TransferResultRecord: Codable, Identifiable {
     var endTime: Date?
     var logFilePath: String?
     var hashListPath: String?
+    /// One list per card of the run. Empty in older entries, which kept the first only.
+    var hashListPaths: [String] = []
+    /// Set when a failed destination was completed afterwards with Retry.
+    var repairedAt: Date?
     var hashRoots: [String] = []
     var visibleFilesTransferred: Int?
     var visibleFilesSkipped: Int?
@@ -165,7 +177,7 @@ extension TransferOptionsSnapshot {
 
 extension TransferResultRecord {
     private enum CodingKeys: String, CodingKey {
-        case reportPath, reportProblem
+        case reportPath, reportProblem, hashListPaths, repairedAt
         case id, destination, success, errorMessage, warningMessage, alertMessage, filesTransferred, filesSkipped, bytesTransferred
         case totalBytes, startTime, endTime, logFilePath, hashListPath, hashRoots
         case visibleFilesTransferred, visibleFilesSkipped, wasPaused, wasVerified
@@ -189,6 +201,8 @@ extension TransferResultRecord {
         logFilePath = try c.decodeIfPresent(String.self, forKey: .logFilePath)
         hashListPath = try c.decodeIfPresent(String.self, forKey: .hashListPath)
         hashRoots = try c.decodeIfPresent([String].self, forKey: .hashRoots) ?? []
+        hashListPaths = try c.decodeIfPresent([String].self, forKey: .hashListPaths) ?? []
+        repairedAt = try c.decodeIfPresent(Date.self, forKey: .repairedAt)
         visibleFilesTransferred = try c.decodeIfPresent(Int.self, forKey: .visibleFilesTransferred)
         visibleFilesSkipped = try c.decodeIfPresent(Int.self, forKey: .visibleFilesSkipped)
         wasPaused = try c.decodeIfPresent(Bool.self, forKey: .wasPaused) ?? false
@@ -218,6 +232,8 @@ extension TransferResultRecord {
         try c.encodeIfPresent(logFilePath, forKey: .logFilePath)
         try c.encodeIfPresent(hashListPath, forKey: .hashListPath)
         try c.encode(hashRoots, forKey: .hashRoots)
+        if !hashListPaths.isEmpty { try c.encode(hashListPaths, forKey: .hashListPaths) }
+        try c.encodeIfPresent(repairedAt, forKey: .repairedAt)
         try c.encodeIfPresent(visibleFilesTransferred, forKey: .visibleFilesTransferred)
         try c.encodeIfPresent(visibleFilesSkipped, forKey: .visibleFilesSkipped)
         try c.encode(wasPaused, forKey: .wasPaused)
@@ -244,6 +260,7 @@ extension TransferResultRecord {
         endTime = result.endTime
         logFilePath = result.logFilePath
         hashListPath = result.hashListPath
+        hashListPaths = result.hashListPaths
         hashRoots = result.hashRoots
         visibleFilesTransferred = result.visibleFilesTransferred
         visibleFilesSkipped = result.visibleFilesSkipped

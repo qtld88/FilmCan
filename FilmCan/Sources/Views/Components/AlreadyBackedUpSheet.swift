@@ -19,15 +19,29 @@ struct AlreadyBackedUpInfo: Identifiable {
     var metadata: ShootMetadata = .empty
     var mediaKinds: [String: SourceMediaKind] = [:]
     var copyFolderContents: Bool = false
+    /// Destination → source → the roll folder the engine used there. A card whose name was
+    /// taken by another one sits in "A001-2", which the names above do not say.
+    var rollFolders: [String: [String: String]] = [:]
+}
+
+/// Result of "Verify data".
+struct BackedUpCheck: Equatable {
+    var total = 0
+    var missing = 0
+    var mismatched = 0
+    /// "A001 on SSD_B": rolls without a readable checksum list, so not checked.
+    var unchecked: [String] = []
+
+    var allMatch: Bool { total > 0 && missing == 0 && mismatched == 0 && unchecked.isEmpty }
 }
 
 struct AlreadyBackedUpSheet: View {
     let info: AlreadyBackedUpInfo
-    let onVerify: (AlreadyBackedUpInfo) async -> (total: Int, missing: Int, mismatched: Int)
+    let onVerify: (AlreadyBackedUpInfo) async -> BackedUpCheck
     let onDone: () -> Void
 
     @State private var verifying = false
-    @State private var result: (total: Int, missing: Int, mismatched: Int)?
+    @State private var result: BackedUpCheck?
 
     private var destNames: String { Self.destinationNames(info.destinations) }
 
@@ -61,7 +75,7 @@ struct AlreadyBackedUpSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             if let r = result {
-                let ok = r.total > 0 && r.missing == 0 && r.mismatched == 0
+                let ok = r.allMatch
                 HStack(spacing: 8) {
                     Image(systemName: ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                         .foregroundColor(ok ? FilmCanTheme.brandGreen : FilmCanTheme.brandRed)
@@ -76,6 +90,12 @@ struct AlreadyBackedUpSheet: View {
                     }
                 }
                 .font(.callout)
+                if r.total > 0, !r.unchecked.isEmpty {
+                    Text("Not checked, no checksum list: \(r.unchecked.joined(separator: ", ")).")
+                        .font(.callout)
+                        .foregroundColor(FilmCanTheme.brandRed)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             HStack {

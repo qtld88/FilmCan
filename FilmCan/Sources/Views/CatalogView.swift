@@ -228,7 +228,9 @@ struct CatalogView: View {
         guard reportInProgress == nil else { return }
         reportInProgress = "\(roll.rollName) on \(copy.destVolumeName)"
         Task.detached(priority: .userInitiated) {
-            let path = await BackupReportWriter.recreate(roll: roll, copy: copy, recheck: recheck)
+            let path = await DriveWork.shared.hold([copy.rollFolderPath]) {
+                await BackupReportWriter.recreate(roll: roll, copy: copy, recheck: recheck)
+            }
             await MainActor.run {
                 reportInProgress = nil
                 if let path {

@@ -102,7 +102,11 @@ final class MediaCatalogStore: ObservableObject {
 
         for result in results {
             guard let dr = result.destinationResults.first else { continue }
-            for (sourcePath, rollFolder) in dr.rollFolders {
+            // A card already there in full wrote nothing, but this run proved it.
+            let alreadyThere = dr.plannedRollFolders.filter {
+                dr.rollFolders[$0.key] == nil && Self.isProven(dr, sourcePath: $0.key, plan: plan)
+            }
+            for (sourcePath, rollFolder) in dr.rollFolders.merging(alreadyThere, uniquingKeysWith: { a, _ in a }) {
                 let info = Self.volumeInfo(for: rollFolder)
                 let copy = CatalogCopy(
                     destVolumeUUID: info.uuid,

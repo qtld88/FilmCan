@@ -19,10 +19,43 @@ enum HashListVerifier {
         }
         if parent.lastPathComponent == "hashlists",
            parent.deletingLastPathComponent().lastPathComponent == FilmCanPaths.hidden {
-            return parent.deletingLastPathComponent().deletingLastPathComponent().path
+            let destRoot = parent.deletingLastPathComponent().deletingLastPathComponent()
+            return simpleListFolder(url: url, destRoot: destRoot, rollFolders: rootsFallback)
         }
         if rootsFallback.count == 1, let root = rootsFallback.first { return root }
         return parent.path
+    }
+
+    /// A simple list names files relative to their roll folder but sits at the destination
+    /// root: the roll folder is the recorded one named like the list, else the folder of
+    /// that name, whichever holds the listed files; the destination root for old lists.
+    private static func simpleListFolder(url: URL, destRoot: URL, rollFolders: [String]) -> String {
+        let name = url.deletingPathExtension().lastPathComponent
+        let named = rollFolders.filter { ($0 as NSString).lastPathComponent == name }
+        let candidates = named + [destRoot.appendingPathComponent(name).path] + rollFolders + [destRoot.path]
+        let sample = ((try? SimpleMHLReader.read(url: url)) ?? []).prefix(50)
+        func found(_ folder: String) -> Int {
+            sample.filter {
+                FileManager.default.fileExists(atPath: (folder as NSString).appendingPathComponent($0.relPath))
+            }.count
+        }
+        var best = destRoot.path, most = 0
+        for folder in candidates {
+            let count = found(folder)
+            if count > most { (best, most) = (folder, count) }
+        }
+        return best
+    }
+
+    /// The newest readable list of one roll at a destination: its ASC MHL generations,
+    /// then the simple hidden list.
+    static func newestList(rollFolder: String, destination: String) -> URL? {
+        let asc = URL(fileURLWithPath: rollFolder).appendingPathComponent("ascmhl")
+        let simple = URL(fileURLWithPath: destination)
+            .appendingPathComponent(FilmCanPaths.hidden).appendingPathComponent("hashlists")
+            .appendingPathComponent((rollFolder as NSString).lastPathComponent + ".mhl")
+        return (ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: asc) + [simple])
+            .first { readEntries(url: $0) != nil }
     }
 
     /// Verify every entry in a manifest against the files on disk.
@@ -63,5 +96,77 @@ enum HashListVerifier {
             return simple
         }
         return nil
+    }
+}
+
+/// "Check data" in History: every checksum list of one destination of one run, read
+/// again. Says what was really checked, and never turns a failed backup green.
+struct HistoryDataCheck: Equatable {
+    var destination: String
+    var recordedSuccess: Bool
+    var total = 0
+    var missing = 0
+    var mismatched = 0
+    /// Cards whose list could not be read.
+    var unreadable: [String] = []
+    /// The one card checked, when an older entry kept a single list for several cards.
+    var onlyCard: String?
+
+    var filesMatch: Bool { total > 0 && missing == 0 && mismatched == 0 && unreadable.isEmpty }
+    /// Green only when the backup itself succeeded: a list never names the files that failed.
+    var isConfirmed: Bool { recordedSuccess && filesMatch }
+
+    static func lists(for result: TransferResultRecord, entry: TransferHistoryEntry) -> [String] {
+        if !result.hashListPaths.isEmpty { return result.hashListPaths }
+        return [result.hashListPath ?? entry.hashListPath].compactMap { $0 }
+    }
+
+    /// Blocking: call off the main thread.
+    static func run(entry: TransferHistoryEntry, result: TransferResultRecord) -> HistoryDataCheck {
+        var check = HistoryDataCheck(destination: result.destination, recordedSuccess: result.success)
+        let lists = lists(for: result, entry: entry)
+        let roots = result.hashRoots.isEmpty ? entry.hashRoots : result.hashRoots
+        for path in lists {
+            guard let report = HashListVerifier.verify(hashListPath: path, rootsFallback: roots) else {
+                check.unreadable.append(cardName(ofList: path))
+                continue
+            }
+            check.total += report.total
+            check.missing += report.missing
+            check.mismatched += report.mismatched
+        }
+        if result.hashListPaths.isEmpty, entry.sources.count > 1, let path = lists.first {
+            check.onlyCard = cardName(ofList: path)
+        }
+        return check
+    }
+
+    static func cardName(ofList path: String) -> String {
+        let url = URL(fileURLWithPath: path)
+        let parent = url.deletingLastPathComponent()
+        return parent.lastPathComponent == "ascmhl"
+            ? parent.deletingLastPathComponent().lastPathComponent
+            : url.deletingPathExtension().lastPathComponent
+    }
+
+    var lines: [String] {
+        let drive = (destination as NSString).lastPathComponent
+        var out: [String] = []
+        if total > 0 {
+            let files = UIStrings.files(total)
+            out.append(missing == 0 && mismatched == 0
+                ? "\(files) checked, all match their checksum."
+                : "\(files) checked: \(missing) missing, \(mismatched) different.")
+        }
+        if !unreadable.isEmpty {
+            out.append("The checksum list of \(unreadable.joined(separator: ", ")) could not be read: nothing was checked there.")
+        }
+        if let onlyCard {
+            out.append("Only \(onlyCard) was checked. This older entry does not say where the lists of the other cards are.")
+        }
+        if !recordedSuccess {
+            out.append("This backup did not finish on \(drive): it is incomplete, and the files that were never copied are not in the list. Run the backup again to complete it.")
+        }
+        return out
     }
 }

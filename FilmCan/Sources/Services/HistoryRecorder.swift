@@ -25,7 +25,8 @@ final class HistoryRecorder {
         preset: OrganizationPreset?,
         transferStartTime: Date?,
         retentionLimit: Int,
-        shootMetadata: ShootMetadata? = nil
+        shootMetadata: ShootMetadata? = nil,
+        mediaKinds: [String: SourceMediaKind]? = nil
     ) async -> RunContext {
         let start = results.map { $0.startTime }.min() ?? (transferStartTime ?? Date())
         let end = results.compactMap { $0.endTime }.max() ?? Date()
@@ -37,6 +38,14 @@ final class HistoryRecorder {
         for index in recordedResults.indices {
             if recordedResults[index].visibleFilesTransferred != nil
                 && recordedResults[index].visibleFilesSkipped != nil {
+                continue
+            }
+            // The engine knows what was already there; the rest of the card may have been
+            // filtered out or unreadable.
+            if !recordedResults[index].destinationResults.isEmpty {
+                recordedResults[index].visibleFilesTransferred =
+                    Self.visibleTransferredCount(from: recordedResults[index].transferredPaths)
+                recordedResults[index].visibleFilesSkipped = recordedResults[index].filesSkipped
                 continue
             }
             if let logFile = recordedResults[index].logFilePath {
@@ -75,17 +84,19 @@ final class HistoryRecorder {
             hashListPath: backupHashPath,
             hashRoots: backupHashRoots
         )
-        let ctx = RunContext(
+        var ctx = RunContext(
             organizationPresetId: config.selectedOrganizationPresetId,
             cameraFolderTemplate: config.cameraFolderTemplate,
             soundFolderTemplate: config.soundFolderTemplate,
             copyFolderContents: config.copyFolderContents,
-            sourceMediaKinds: config.sourceMediaKinds,
+            sourceMediaKinds: mediaKinds ?? config.sourceMediaKinds,
             duplicatePolicy: config.duplicatePolicy,
             hashListStyle: config.hashListStyle,
             rollNames: config.runRollNames,
             shootMetadata: shootMetadata ?? ShootMetadata(config: config)
         )
+        ctx.preset = preset
+        ctx.settings = config
         entry.runContext = ctx
         storage.appendHistory(entry, retentionLimit: retentionLimit)
         return ctx
@@ -109,8 +120,13 @@ final class HistoryRecorder {
     /// User-facing warning for a destination that copied and verified cleanly but
     /// whose ASC MHL manifest could not be sealed. Reassures that the footage is
     /// safe and points at the fix (re-run regenerates the manifest only).
-    static func manifestUnsealedWarning(_ reason: String?) -> String? {
+    /// With Verification Off nothing was read back: the text says copied, not verified.
+    static func manifestUnsealedWarning(_ reason: String?, verified: Bool = true) -> String? {
         guard let reason, !reason.isEmpty else { return nil }
+        guard verified else {
+            return "Files copied, not verified, and the checksum list couldn't be written (\(reason)). "
+                + "Re-run the backup with verification on to check the copy and write the list."
+        }
         return "Files copied and verified, but the checksum list couldn't be written "
             + "(\(reason)). Your footage is safe and verified — only the "
             + "checksum list is incomplete. Re-run the backup for this "
