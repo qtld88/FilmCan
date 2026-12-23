@@ -192,6 +192,27 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertEqual(try chainedNames("d1/A001"), ["a1.mov", "a2.mov"])
     }
 
+    /// A card closed on d1, then sent to d1 and d2 with a Stop: d1 needs nothing, so its
+    /// chain stays valid with no stray partial (it gets the same generation as after a
+    /// run that ends, listing the files already there).
+    func test_MHL05_stopWhileAnotherDriveCatchesUp_leavesTheClosedDriveValid() async throws {
+        try write("cards/A001/a1.mov"); try write("cards/A001/a2.mov")
+        _ = try dir("d1"); _ = try dir("d2")
+        _ = try await FanOutCopier(config: config(["cards/A001"], ["d1"])).run()
+        var cfg = config(["cards/A001"], ["d1", "d2"])
+        stop(&cfg, whenReading: "/A001/a2")
+        _ = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(unchained("d1/A001"), [])
+        XCTAssertEqual(chain("d1/A001").map(\.seq), [1, 2])
+        XCTAssertEqual(try chainedNames("d1/A001"), ["a1.mov", "a2.mov"])
+        XCTAssertEqual(chain("d2/A001").count, 0)
+
+        _ = try await FanOutCopier(config: config(["cards/A001"], ["d1", "d2"])).run()
+        XCTAssertEqual(unchained("d1/A001") + unchained("d2/A001"), [])
+        XCTAssertEqual(chain("d2/A001").map(\.seq), [1])
+        XCTAssertEqual(try chainedNames("d2/A001"), ["a1.mov", "a2.mov"])
+    }
+
     /// "Copy folder contents only": both cards share one list, which stays open until
     /// every card of the run is complete.
     func test_MHL05_flatRollsSharingOneList_closeOnlyWhenBothAreComplete() async throws {
