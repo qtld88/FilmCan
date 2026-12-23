@@ -445,4 +445,34 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertEqual(files("d1"), ["T1.WAV": foreign, "T1_002.WAV": t1, "T1_001.WAV": other])
         XCTAssertEqual(files("d2"), ["T1.WAV": t1, "T1_001.WAV": other])
     }
+
+    // MARK: PDF-02, PDF-16
+
+    func test_PDF02_PDF16_eachCardsOwnOutcome_isInTheDestinationResult() async throws {
+        try write("c/A001/C1.mov"); try write("c/B001/C1.mov")
+        _ = try dir("d1")
+        let (a, b) = (tmp.appendingPathComponent("c/A001").path, tmp.appendingPathComponent("c/B001").path)
+        func folders(_ dest: String) -> [String: String] {
+            [a: tmp.appendingPathComponent("\(dest)/A001").path, b: tmp.appendingPathComponent("\(dest)/B001").path]
+        }
+        _ = try await FanOutCopier(config: config(["c/A001"], ["d1"])).run()
+
+        let both = try await FanOutCopier(config: config(["c/A001", "c/B001"], ["d1"])).run()
+        XCTAssertEqual(both.first?.plannedRollFolders, folders("d1"))
+        XCTAssertEqual(both.first?.transferredByRoot, [b: ["C1.mov"]])
+        XCTAssertEqual(both.first?.transferredFileNames, ["C1.mov"])
+        XCTAssertEqual(both.first?.rollFolders, [b: folders("d1")[b]!], "unchanged: written rolls only")
+
+        let nothing = try await FanOutCopier(config: config(["c/A001", "c/B001"], ["d1"])).run()
+        XCTAssertEqual(nothing.first?.plannedRollFolders, folders("d1"))
+        XCTAssertEqual(nothing.first?.transferredByRoot, [:])
+
+        _ = try dir("d2")
+        var failing = config(["c/A001", "c/B001"], ["d2"])
+        failing._testDestWriteFailsFileNames = ["C1.mov"]
+        let failed = try await FanOutCopier(config: failing).run()
+        XCTAssertEqual(failed.first?.success, false)
+        XCTAssertEqual(failed.first?.plannedRollFolders, folders("d2"))
+        XCTAssertEqual(failed.first?.transferredByRoot, [:])
+    }
 }

@@ -65,7 +65,9 @@ struct DestResultBuilder {
     var manifestUnsealedReason: String? = nil
     /// Names of files actually copied this run (for a truthful transferred-items list).
     var transferredNames: [String] = []
+    var transferredByRoot: [String: [String]] = [:]
     var rollFolders: [String: String] = [:]
+    var plannedRollFolders: [String: String] = [:]
     var flatRollFiles: [String: [String]] = [:]
     /// Source files whose bytes at this destination were compared by hash this run.
     var verifiedSourcePaths: Set<String> = []
@@ -105,6 +107,7 @@ struct DestResultBuilder {
         }
         if result.success, let name = result.transferredRelPath {
             transferredNames.append(name)
+            if let root = result.rootPath { transferredByRoot[root, default: []].append(name) }
         }
         totalDuration += result.durationSec
     }
@@ -160,6 +163,8 @@ struct DestResultBuilder {
             verifyMode: verifyMode,
             transferredFileNames: transferredNames,
             rollFolders: rollFolders,
+            plannedRollFolders: plannedRollFolders,
+            transferredByRoot: transferredByRoot,
             flatRollFiles: flatRollFiles,
             verifiedSourcePaths: verifiedSourcePaths,
             bytesPlanned: bytesPlanned,
@@ -1345,6 +1350,8 @@ actor FanOutCopier {
                 }
             }
             existingMHLByDest[dest.destPath] = byRoot
+            let planned = rollFolderByDestRoot[dest.destPath] ?? [:]
+            builders[dest.destPath]?.plannedRollFolders = rollNameByRoot.compactMapValues { planned[$0] }
         }
 
         // Remove crash-leftover temp files now that roll folders are known. Scoped to
