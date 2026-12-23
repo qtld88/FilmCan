@@ -222,20 +222,20 @@ struct BasicOptionsView: View {
             OptionsToggleRow(
                 icon: "checkmark.shield",
                 title: "Re-verify on resume",
-                subtitle: "Re-reads files already backed up before skipping them",
+                subtitle: "Re-reads the card and the copies already on the drives before skipping them",
                 isOn: $viewModel.reVerifyExistingOnResume,
                 info: InfoPopoverContent(
                     title: "Re-verify existing files on resume",
-                    description: "When resuming a backup, re-read each already-copied source file to confirm it hasn't changed since the last run.",
+                    description: "When resuming a backup, read each file already backed up again, on the card and on every drive, and compare both with the checksum list. A damaged copy is copied again.",
                     options: [
-                        .init("Off (trust size)",
-                              good: ["Fast resume — skips based on file size match"],
-                              bad: ["Won't catch same-size content changes"]),
-                        .init("On (re-read source)",
-                              good: ["Detects same-size file replacements cryptographically"],
-                              bad: ["Slower — re-reads every already-backed-up file"])
+                        .init("Off (trust size and date)",
+                              good: ["Fast resume: only a file whose date changed is read again on the card"],
+                              bad: ["Won't see a copy damaged on a drive"]),
+                        .init("On (re-read card and copies)",
+                              good: ["Finds a file replaced on the card, and a copy damaged on a drive"],
+                              bad: ["Slower: reads every file already backed up, on the card and on each drive"])
                     ],
-                    notes: ["Use when card contents may have been silently corrupted or replaced with same-size data."]
+                    notes: ["Use it when you doubt the card or a drive."]
                 ),
                 availableWidth: availableWidth
             )

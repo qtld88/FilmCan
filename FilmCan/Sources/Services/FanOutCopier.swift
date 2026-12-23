@@ -292,9 +292,9 @@ actor FanOutCopier {
         var runDate: Date? = nil
         /// Polled cooperatively to abort the run when the user hits Stop.
         var shouldCancel: (@Sendable () -> Bool)?
-        /// When true, resume re-hashes the current source and compares to the recorded
-        /// manifest hash before skipping — cryptographic certainty at the cost of a full
-        /// re-read. When false (default), resume trusts a size and date match.
+        /// When true, resume re-hashes the current source and each copy already there, and
+        /// compares them to the recorded manifest hash before skipping — cryptographic
+        /// certainty at the cost of a full re-read. When false (default), resume trusts a size and date match.
         var reVerifyExistingOnResume: Bool = false
         var duplicatePolicy: OrganizationPreset.DuplicatePolicy = .overwrite
         var duplicateCounterTemplate: String = "_001"
@@ -1431,7 +1431,7 @@ actor FanOutCopier {
         // another date is hashed on the card: same hash → skip, other
         // hash → conflict. One same whole-hour shift for the whole card is not another date
         // (`CardFingerprint.cardClockShift`). `reVerifyExistingOnResume` adds a full
-        // re-hash of the source. A file a Verification-Off run wrote is listed in the
+        // re-hash of the source and of each copy: a damaged copy is copied again. A file a Verification-Off run wrote is listed in the
         // unverified ledger: a verified run re-hashes it at the destination against the
         // manifest and recopies it on a mismatch, so a skip never rests on a hash nobody
         // compared. Skipped files that pass count as proven in this run's result.
@@ -1464,7 +1464,7 @@ actor FanOutCopier {
         let isStopped: @Sendable () -> Bool = { [config] in
             config.shouldCancel?() == true || config.shouldAbandonVerify?() == true
         }
-        func resumeHash(_ path: String, _ perfKey: String, sourceRoot: String? = nil) async throws -> String? {
+        @Sendable func resumeHash(_ path: String, _ perfKey: String, sourceRoot: String? = nil) async throws -> String? {
             do {
                 return try await Self.rereadHashDetached(
                     url: URL(fileURLWithPath: path), chunkSz: 8 * 1024 * 1024, perfKey: perfKey,
@@ -1475,6 +1475,22 @@ actor FanOutCopier {
             } catch {
                 return nil
             }
+        }
+        /// A copy already on a drive, past the pages left in memory.
+        @Sendable func copyHash(_ path: String) async throws -> String? {
+            if let handle = FileHandle(forReadingAtPath: path) {
+                Hashing.readPastCache(handle.fileDescriptor)
+                try? handle.close()
+            }
+            return try await resumeHash(path, "resume re-verify copy")
+        }
+        func copyPath(of f: PlannedFile, at dest: DestWriter.Config) -> String {
+            Self.resolveDestFilePath(
+                destRoot: dest.destPath, rootName: f.rootName, rootPath: f.rootPath,
+                relPath: f.relPath, preset: config.organizationPreset,
+                copyFolderContents: config.copyFolderContents, date: jobStartTime,
+                metadata: config.shootMetadata, mediaKind: mediaKind(forRoot: f.rootPath),
+                rollNameIsAssigned: isAssignedRoll(f.rootPath))
         }
         var clockShiftByDestRoot: [String: [String: Int64]] = [:]
         if !config.forceRecopy {
@@ -1504,21 +1520,30 @@ actor FanOutCopier {
                         .first(where: { $0.fileName == name }),
                           recorded.size != 0, recorded.size != f.logicalSize, recorded.size != f.size
                     else { continue }
-                    changedManifestedPaths.insert(Self.resolveDestFilePath(
-                        destRoot: dest.destPath, rootName: f.rootName, rootPath: f.rootPath,
-                        relPath: f.relPath, preset: config.organizationPreset,
-                        copyFolderContents: config.copyFolderContents, date: jobStartTime,
-                        metadata: config.shootMetadata, mediaKind: mediaKind(forRoot: f.rootPath),
-                        rollNameIsAssigned: isAssignedRoll(f.rootPath)))
+                    changedManifestedPaths.insert(copyPath(of: f, at: dest))
                 }
                 return config.destinations
             }
             let proofKey = PlannedSourceFile.proofKey(f.absPath)
             var sourceHashForReverify: String?
+            var copyHashByPath: [String: String?] = [:]
             if config.reVerifyExistingOnResume {
-                // Unchanged resume semantics: an unreadable source has no hash
-                // and is therefore re-copied.
-                sourceHashForReverify = try await resumeHash(f.absPath, "resume re-verify", sourceRoot: f.rootPath)
+                // The card and every copy at once: they are on different drives.
+                let copies = config.destinations.compactMap { dest -> String? in
+                    guard existingMHLByDest[dest.destPath]?[f.rootName]?.contains(where: { $0.fileName == name }) == true
+                    else { return nil }
+                    let path = copyPath(of: f, at: dest)
+                    return Self.fileByteCount(atPath: path) == f.logicalSize ? path : nil
+                }
+                try await withThrowingTaskGroup(of: (String?, String?).self) { group in
+                    group.addTask { (nil, try await resumeHash(f.absPath, "resume re-verify", sourceRoot: f.rootPath)) }
+                    for path in copies { group.addTask { (path, try await copyHash(path)) } }
+                    for try await (path, hash) in group {
+                        // Unchanged resume semantics: an unreadable source has no hash
+                        // and is therefore re-copied.
+                        if let path { copyHashByPath[path] = .some(hash) } else { sourceHashForReverify = hash }
+                    }
+                }
             }
             // A file Fast kept while the card failed its second read: read it from the
             // card once (for every destination) before trusting the skip.
@@ -1526,11 +1551,7 @@ actor FanOutCopier {
             var needed: [DestWriter.Config] = []
             for dest in config.destinations {
                 let entries = existingMHLByDest[dest.destPath]?[f.rootName] ?? []
-                let target = Self.resolveDestFilePath(
-                    destRoot: dest.destPath, rootName: f.rootName, rootPath: f.rootPath,
-                    relPath: f.relPath, preset: config.organizationPreset,
-                    copyFolderContents: config.copyFolderContents, date: jobStartTime,
-                    metadata: config.shootMetadata, mediaKind: mediaKind(forRoot: f.rootPath), rollNameIsAssigned: isAssignedRoll(f.rootPath))
+                let target = copyPath(of: f, at: dest)
 
                 /// Is `path`, recorded as `recorded`, this source file's backup?
                 /// `checkDate`: the entry may be another clip's, so its name and size are
@@ -1583,6 +1604,13 @@ actor FanOutCopier {
                         // The source no longer hashes to what was backed up.
                         return sourceHashForReverify != nil ? .otherContent : .copyAgain
                     }
+                    if config.reVerifyExistingOnResume {
+                        if copyHashByPath[path] == nil { copyHashByPath[path] = .some(try await copyHash(path)) }
+                        if (copyHashByPath[path] ?? nil)?.lowercased() != recorded.hash.lowercased() {
+                            DebugLog.warn("\(path) is damaged or unreadable: copied again")
+                            return .copyAgain
+                        }
+                    }
                     return .same
                 }
 
@@ -1615,7 +1643,10 @@ actor FanOutCopier {
                     let rollFolder = rollFolderByDestRoot[dest.destPath]?[f.rootName] ?? ""
                     if ledgerAtStart[rollFolder]?.contains(recorded.fileName) == true {
                         // Unreadable → no hash → recopied (resume semantics unchanged).
-                        let destHash = try await resumeHash(path, "resume re-hash")
+                        let destHash: String?
+                        if let known = copyHashByPath[path] { destHash = known } else {
+                            destHash = try await resumeHash(path, "resume re-hash")
+                        }
                         guard let destHash, destHash.lowercased() == recorded.hash.lowercased() else {
                             needed.append(dest); continue
                         }

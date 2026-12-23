@@ -480,4 +480,60 @@ final class AuditEngineDecisionsTests: XCTestCase {
         try write("empty.bin", Data())
         XCTAssertNotNil(Hashing.hash(for: url("empty.bin"), algorithm: .xxh128))
     }
+
+    // MARK: DOC-01 — "Re-verify on resume" reads the card and the drives
+
+    func test_DOC01_reverify_copiesADamagedCopyAgain_onlyWhereItIsDamaged() async throws {
+        for style in [HashListStyle.ascMHL, .simpleHidden] {
+            let a = try write("cards/A001/a.mov"), b = try write("cards/A001/b.mov")
+            try dir("d1"); try dir("d2")
+            var cfg = config(["cards/A001"], ["d1", "d2"])
+            cfg.hashListStyle = style
+            _ = try await run(cfg)
+            try write("d1/A001/a.mov")   // same size, other bytes
+
+            cfg.reVerifyExistingOnResume = true
+            let o = try await run(cfg)
+            XCTAssertEqual(o.results.map(\.filesTransferred), [1, 0], "\(style)")
+            XCTAssertTrue(o.results.allSatisfy(\.success))
+            XCTAssertEqual(read("d1/A001/a.mov"), a)
+            XCTAssertEqual(read("d1/A001/b.mov"), b)
+            XCTAssertTrue(o.seals)
+            let again = try await run(cfg)
+            XCTAssertEqual(again.results.map(\.filesSkipped), [2, 2])
+            for d in ["d1", "d2"] { try fm.removeItem(at: url(d)) }
+        }
+    }
+
+    func test_DOC01_reverify_aCopyThatCannotBeRead_isNeverSkipped() async throws {
+        let a = try write("cards/A001/a.mov")
+        try dir("d1")
+        _ = try await run(config(["cards/A001"], ["d1"]))
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: url("d1/A001/a.mov").path)
+        var cfg = config(["cards/A001"], ["d1"])
+        cfg.reVerifyExistingOnResume = true
+        let o = try await run(cfg)
+        XCTAssertEqual(o.first.filesSkipped, 0)
+        XCTAssertTrue(o.first.success)
+        XCTAssertEqual(read("d1/A001/a.mov"), a)
+    }
+
+    func test_DOC01_stopWhileTheCopyIsReadAgain_isAStop() async throws {
+        try write("cards/A001/a.mov", bytes: 4096)
+        try write("cards/A001/z.mov", bytes: 40 << 20)
+        try dir("d1")
+        _ = try await run(config(["cards/A001"], ["d1"]))
+        let damaged = try write("d1/A001/z.mov", bytes: 40 << 20)
+        let started = Log()
+        var cfg = config(["cards/A001"], ["d1"])
+        cfg.reVerifyExistingOnResume = true
+        cfg._testSourceReadAttempt = { path, _, _ in if path.hasSuffix("z.mov") { started.add("z") } }
+        cfg.shouldCancel = { started.count("z") > 0 }
+        do {
+            let o = try await run(cfg)
+            XCTAssertFalse(o.first.success)
+            XCTAssertFalse(o.seals)
+        } catch {}
+        XCTAssertEqual(read("d1/A001/z.mov"), damaged)
+    }
 }
