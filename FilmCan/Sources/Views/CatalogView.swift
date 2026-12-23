@@ -31,6 +31,8 @@ struct CatalogView: View {
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
+        // The list's rows read `mounted` lazily, which alone does not redraw them.
+        let _ = mounted
         VStack(spacing: 0) {
             searchField
             Divider().background(FilmCanTheme.cardStroke)
