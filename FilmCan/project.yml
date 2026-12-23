@@ -11,6 +11,13 @@ packages:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.6.4
 
+# Testing: the scheme's test action only. Its own bundle id keeps the suite out of
+# the user's preferences (AppFolders does the same for Application Support).
+configs:
+  Debug: debug
+  Testing: debug
+  Release: release
+
 settings:
   base:
     ARCHS: "arm64 x86_64"
@@ -31,9 +38,6 @@ targets:
       - Sources
     dependencies:
       - package: Sparkle
-    scheme:
-      testTargets:
-        - FilmCanTests
     preBuildScripts:
       - name: Embed rsync
         script: |
@@ -155,6 +159,9 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
         ENABLE_HARDENED_RUNTIME: YES
+      configs:
+        Testing:
+          PRODUCT_BUNDLE_IDENTIFIER: com.filmcan.app.tests
     entitlements:
       path: Sources/FilmCan.entitlements
       properties:
@@ -177,3 +184,22 @@ targets:
         INFOPLIST_FILE: Tests/Info.plist
         PRODUCT_MODULE_NAME: FilmCanTests
         SWIFT_INSTALL_OBJC_HEADER: NO
+
+schemes:
+  FilmCan:
+    build:
+      targets:
+        FilmCan: all
+        FilmCanTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Testing
+      targets:
+        - FilmCanTests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

@@ -23,9 +23,7 @@ enum DemoSession {
     }
 
     static func defaultRoot() -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return base.appendingPathComponent("FilmCan", isDirectory: true)
+        AppFolders.applicationSupport.appendingPathComponent("FilmCan", isDirectory: true)
             .appendingPathComponent("Demo", isDirectory: true)
     }
 

@@ -66,6 +66,7 @@
 		2C80BC542AAA4FCA0CA72F31 /* PhonePush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2233EED236664F3F2189EAE9 /* PhonePush.swift */; };
 		2E372B345407C3DFAE943E92 /* BackupConfigurationCodableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2385EEBD2967F607E913824F /* BackupConfigurationCodableTests.swift */; };
 		2FA02E97B025A34C03A61BB3 /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE80C99EBE7DB27893D4D33 /* DemoMode.swift */; };
+		30B8002B384E2E5611A44DD4 /* TestIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4FFA582E0E33615885A3C1 /* TestIsolationTests.swift */; };
 		31751F288510D7BF06F7DF9B /* DryRunSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25785302A4FCE3EF859B358F /* DryRunSheet.swift */; };
 		33E2A4274E6A38C89E43992A /* HashListVerifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A05E04DE7CC4AF1995192BD /* HashListVerifier.swift */; };
 		34073B4616ABDE8530009780 /* NamingOptionsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4DFFE10C2BCA3F6D1F6683A /* NamingOptionsSection.swift */; };
@@ -138,6 +139,7 @@
 		75F20BB5BE48A513C05B946A /* NewMovieChoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = B132E5AD66757FC5F3900DCA /* NewMovieChoice.swift */; };
 		76FFAC074FCE73E27D1D935B /* MediaCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C12EAE285D77C1BCB10BD3E /* MediaCatalogTests.swift */; };
 		7802B6BFE8D3301E9B5A90AB /* GenericRollNameScannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65C074242FE3C149F988D2F /* GenericRollNameScannerTests.swift */; };
+		7873981E67C3503E27E09804 /* AppFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = F25F2886E9D3F6531966D3A0 /* AppFolders.swift */; };
 		787DD0894D87EF93B4C3D695 /* MainThreadWatchdogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 461775DA159F8BCD137BF26C /* MainThreadWatchdogTests.swift */; };
 		79458448EEA736E0D35A9E42 /* QuickCopyViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A9D8D70328C2CB09CE64786 /* QuickCopyViews.swift */; };
 		7A9B503E6B5097B65FC075A1 /* FCCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 312EFE8F6ADBEC0FC91E0A38 /* FCCard.swift */; };
@@ -524,6 +526,7 @@
 		9DC45AE48AB7E0431686A6DB /* BackupEditorViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupEditorViewModel.swift; sourceTree = "<group>"; };
 		9DE863A538198FD3BD6AD287 /* RecognitionPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecognitionPageTests.swift; sourceTree = "<group>"; };
 		9E7D1C85C0145852D123513D /* SpotlightIndexing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightIndexing.swift; sourceTree = "<group>"; };
+		9F4FFA582E0E33615885A3C1 /* TestIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestIsolationTests.swift; sourceTree = "<group>"; };
 		A00BE60DE15265BA3F27886D /* AlreadyBackedUpSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlreadyBackedUpSheet.swift; sourceTree = "<group>"; };
 		A010A934559300C76E021129 /* CustomCopierServiceE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomCopierServiceE2ETests.swift; sourceTree = "<group>"; };
 		A13571D2149AF730C60F05DA /* NotificationDispatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationDispatcher.swift; sourceTree = "<group>"; };
@@ -615,6 +618,7 @@
 		EE85CF10556574825D5BBA50 /* LegacyCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyCleanupTests.swift; sourceTree = "<group>"; };
 		EF371D249BB433DDD658E2F5 /* OrganizationEditorModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrganizationEditorModelTests.swift; sourceTree = "<group>"; };
 		EF842D326F7D722735E2C588 /* SpeedAdviceProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedAdviceProbe.swift; sourceTree = "<group>"; };
+		F25F2886E9D3F6531966D3A0 /* AppFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppFolders.swift; sourceTree = "<group>"; };
 		F40F951445F8238F0B740353 /* PreviewCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewCalculator.swift; sourceTree = "<group>"; };
 		F570E4E93F3AA7F0C77ECF02 /* ASCMHLChainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ASCMHLChainTests.swift; sourceTree = "<group>"; };
 		F5DFBDD35613BFE6D05623D8 /* QuickCopyFormModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCopyFormModel.swift; sourceTree = "<group>"; };
@@ -664,6 +668,7 @@
 		1A3AE896260F508D68713690 /* Utilities */ = {
 			isa = PBXGroup;
 			children = (
+				F25F2886E9D3F6531966D3A0 /* AppFolders.swift */,
 				AA669B461FC0CEFB345CB023 /* BackupLogWriter.swift */,
 				01775FD7053AF831126757D6 /* C4Hash.swift */,
 				4AA5039ECB5C1CDC05BE6ED3 /* DayFolderResolver.swift */,
@@ -905,6 +910,7 @@
 				461C5B2FF45D415A0D871F16 /* SpeedAdviceTests.swift */,
 				EC812F2EC72F2A09FD510F13 /* SpotlightIndexingTests.swift */,
 				DB3DA51D0F708DEBD0FEB2A1 /* SymlinkedSourcePathTests.swift */,
+				9F4FFA582E0E33615885A3C1 /* TestIsolationTests.swift */,
 				5FDD6B9621C1F795EFCF1D2E /* TodayClockTests.swift */,
 				F9D99A9948745B469ACD3E0F /* TransferProgressTests.swift */,
 				B61935666133D368CD1A9EB3 /* UIWordingRulesTests.swift */,
@@ -1319,6 +1325,7 @@
 				B035B6E1740489B7A9505621 /* SpeedAdviceTests.swift in Sources */,
 				85B89550BA97C96DCC304796 /* SpotlightIndexingTests.swift in Sources */,
 				561A1A549253A1475BC9B749 /* SymlinkedSourcePathTests.swift in Sources */,
+				30B8002B384E2E5611A44DD4 /* TestIsolationTests.swift in Sources */,
 				FEA7B0F181386FE844FD98B3 /* TodayClockTests.swift in Sources */,
 				6A1495C244606EC2E72C29E9 /* TransferProgressTests.swift in Sources */,
 				DA017AC89ACC4856E94D6649 /* UIWordingRulesTests.swift in Sources */,
@@ -1336,6 +1343,7 @@
 				3E6DB6C9100888E1E70240C3 /* ASCMHLReader.swift in Sources */,
 				BB139DE65C23A5F6FA8328AC /* ASCMHLWriter.swift in Sources */,
 				CB10BBAE07DBB48A5E304FA0 /* AlreadyBackedUpSheet.swift in Sources */,
+				7873981E67C3503E27E09804 /* AppFolders.swift in Sources */,
 				EB135DDE8A17EF04263A2AB2 /* AppState.swift in Sources */,
 				FB7D70D2B4DDAD1D631A4156 /* BackupConfiguration.swift in Sources */,
 				C9BB15A21E833EA6850E5D34 /* BackupEditorView+Actions.swift in Sources */,
@@ -1634,6 +1642,109 @@
 			};
 			name = Release;
 		};
+		6E0036CC80A1EE0088AEBF08 /* Testing */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Sources/FilmCan.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Sources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.filmcan.app.tests;
+				SDKROOT = macosx;
+			};
+			name = Testing;
+		};
+		7A97F391DF87F5FC9853B206 /* Testing */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = Tests/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.filmcan.FilmCanTests;
+				PRODUCT_MODULE_NAME = FilmCanTests;
+				SDKROOT = macosx;
+				SWIFT_INSTALL_OBJC_HEADER = NO;
+				SWIFT_VERSION = 5.9;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FilmCan.app/Contents/MacOS/FilmCan";
+			};
+			name = Testing;
+		};
+		90DB9C3176F38099AC239ED5 /* Testing */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = "arm64 x86_64";
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 38;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.5.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = NO;
+				PRODUCT_NAME = FilmCan;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+			};
+			name = Testing;
+		};
 		9DB79EB09BCFC002AC668157 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1752,6 +1863,7 @@
 			buildConfigurations = (
 				D9C16DB3BB8B723FCA27BB66 /* Debug */,
 				DA07FE9A8FA86D38AF6D5262 /* Release */,
+				7A97F391DF87F5FC9853B206 /* Testing */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -1761,6 +1873,7 @@
 			buildConfigurations = (
 				9DB79EB09BCFC002AC668157 /* Debug */,
 				0A50FBFC3515D9E37665C00D /* Release */,
+				90DB9C3176F38099AC239ED5 /* Testing */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -1770,6 +1883,7 @@
 			buildConfigurations = (
 				049D209C2C07BF79DB8BDF6E /* Debug */,
 				389BF05ED3D1A71AC904E6A8 /* Release */,
+				6E0036CC80A1EE0088AEBF08 /* Testing */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

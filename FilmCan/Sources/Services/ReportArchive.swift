@@ -20,12 +20,12 @@ enum ReportArchive {
         defaults.object(forKey: DefaultsKey.enabled) as? Bool ?? true
     }
 
-    static func defaultBaseURL(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+    static func defaultBaseURL(home: URL = AppFolders.home) -> URL {
         home.appendingPathComponent("Documents").appendingPathComponent(defaultFolderName)
     }
 
     static func baseURL(defaults: UserDefaults = .standard,
-                        home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+                        home: URL = AppFolders.home) -> URL {
         let custom = (defaults.string(forKey: DefaultsKey.folder) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return custom.isEmpty ? defaultBaseURL(home: home) : URL(fileURLWithPath: custom)

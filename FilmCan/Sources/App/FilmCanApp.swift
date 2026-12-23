@@ -206,14 +206,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         // Starts Sparkle's background update scheduler (skipped under XCTest —
         // the test host launches the real app, and tests shouldn't depend on
         // network reachability to the production update feed)
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+        if !AppFolders.isRunningTests {
             _ = UpdaterService.shared
         }
 
         #if DEBUG
         // Skip under XCTest — the background timer firing into the test host's
         // launch/teardown intermittently crashed the runner at bootstrap.
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+        if !AppFolders.isRunningTests {
             MainThreadWatchdog.shared.start()
         }
         #endif

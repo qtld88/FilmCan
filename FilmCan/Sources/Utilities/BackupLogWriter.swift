@@ -252,9 +252,7 @@ enum BackupLogWriter {
 
     static func appSupportLogDirectory() -> String {
         let fm = FileManager.default
-        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        guard let base else { return NSTemporaryDirectory() }
-        let dir = base.appendingPathComponent("FilmCan/logs", isDirectory: true)
+        let dir = AppFolders.applicationSupport.appendingPathComponent("FilmCan/logs", isDirectory: true)
         if !fm.fileExists(atPath: dir.path) {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }

@@ -12,8 +12,7 @@ final class MediaCatalogStore: ObservableObject {
         if let fileURL {
             self.fileURL = fileURL
         } else {
-            let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            let folder = appSupport.appendingPathComponent("FilmCan", isDirectory: true)
+            let folder = AppFolders.applicationSupport.appendingPathComponent("FilmCan", isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             self.fileURL = folder.appendingPathComponent("catalog.json")
         }

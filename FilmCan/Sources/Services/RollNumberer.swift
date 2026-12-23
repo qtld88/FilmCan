@@ -86,8 +86,7 @@ final class RollNumberingStore {
         if let fileURL {
             self.fileURL = fileURL
         } else {
-            let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            self.fileURL = base.appendingPathComponent("FilmCan", isDirectory: true)
+            self.fileURL = AppFolders.applicationSupport.appendingPathComponent("FilmCan", isDirectory: true)
                 .appendingPathComponent("roll-numbering.json")
         }
         load()

@@ -27,8 +27,7 @@ class ConfigurationStorage: ObservableObject {
     private static let legacyStorageFolderNames = ["RushesTransfer"]
     
     private static func resolveStorageFolderURL(fileManager: FileManager) -> URL {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let folder = appSupport.appendingPathComponent(storageFolderName, isDirectory: true)
+        let folder = AppFolders.applicationSupport.appendingPathComponent(storageFolderName, isDirectory: true)
         if !fileManager.fileExists(atPath: folder.path) {
             try? fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
         }
