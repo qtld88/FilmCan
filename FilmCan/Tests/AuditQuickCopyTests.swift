@@ -111,6 +111,17 @@ final class AuditQuickCopyTests: XCTestCase {
         XCTAssertEqual(form.presetChips?.first, VerifyMode.paranoid.displayName)
     }
 
+    /// Quick Copy asked for a Camera folder and kept Run grey for a movie without folders.
+    func test_QCK02_movieWithoutFolders_asksForNoCameraFolder() {
+        let film = BackupConfiguration()
+        var form = QuickCopyFormModel(items: [item("A001")])
+        form.savedFilms = [film]
+        form.selectFilm(film.id)
+        XCTAssertFalse(form.organizationActive)
+        XCTAssertNil(form.missingMediaFolderKind)
+        XCTAssertFalse(form.lacksMediaFolder)
+    }
+
     // MARK: QCK-03, QCK-10
 
     func test_QCK03_shootDay_isTheRunningOne() {

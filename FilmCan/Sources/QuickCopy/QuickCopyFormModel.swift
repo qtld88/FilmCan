@@ -335,9 +335,10 @@ struct QuickCopyFormModel {
     var showsMediaKind: Bool { organizationActive }
 
     /// The preset has no separate Camera/Sound folder: the user must name one per
-    /// kind in use, or both kinds would land in the same folder.
+    /// kind in use, or both kinds would land in the same folder. A movie without
+    /// folders has none to split.
     var lacksMediaFolder: Bool {
-        guard let p = organizedPreset() else { return false }
+        guard organizationActive, let p = organizedPreset() else { return false }
         return Self.isBlank(p.soundFolderTemplate) || p.soundFolderTemplate == p.folderTemplate
     }
 
