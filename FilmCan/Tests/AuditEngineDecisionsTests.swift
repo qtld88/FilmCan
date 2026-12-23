@@ -183,4 +183,22 @@ final class AuditEngineDecisionsTests: XCTestCase {
         XCTAssertNotNil(read("d1/A001/a.bin"))
         XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("d1/A001").path).contains("a.bin"))
     }
+
+    // MARK: VER-09 — a file FilmCan did not write
+
+    func test_VER09_adoptedFile_isNeverMovedNorDeleted_whenItsRereadFails() async throws {
+        for mode in [VerifyMode.fast, .paranoid] {
+            let clip = try write("cards/A001/clip.bin")
+            try write("d1/A001/clip.bin", clip)
+            var cfg = config(["cards/A001"], ["d1"], mode: mode)
+            cfg.duplicatePolicy = .skip
+            cfg._testForceDestReadHashNil = true
+            let o = try await run(cfg)
+            XCTAssertFalse(o.first.success)
+            XCTAssertEqual(read("d1/A001/clip.bin"), clip, "\(mode): the user's own file stays where it was")
+            XCTAssertFalse(fm.fileExists(atPath: url("d1/A001/clip.bin").path + FanOutCopier.quarantineSuffix))
+            XCTAssertEqual(listed("d1", "A001"), [])
+            try fm.removeItem(at: url("d1"))
+        }
+    }
 }

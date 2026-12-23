@@ -3291,6 +3291,11 @@ actor FanOutCopier {
             let writtenPathByDest: [String: String] = Dictionary(
                 uniqueKeysWithValues: c.writerResults.map { ($0.destPath, $0.writtenFilePath) }
             )
+            // Only a file this run wrote may be moved aside: one it found there and adopted
+            // is the user's own.
+            let ownPathByDest: [String: String] = Dictionary(
+                uniqueKeysWithValues: c.writerResults.filter(\.wroteFileThisRun).map { ($0.destPath, $0.writtenFilePath) }
+            )
             // This re-read runs for fast AND paranoid. The green verify bar is
             // shown in both modes (only .off hides it); gate on each dest's real
             // mode so an .off dest stays green-free and the bar never flickers.
@@ -3402,12 +3407,12 @@ actor FanOutCopier {
                     let hashMatchesExpected = hash == c.verifiedSourceHash
                     if let h = hash, h != c.verifiedSourceHash {
                         verifyFailed.insert(destPath)
-                        if let wp = writtenPathByDest[destPath] { Self.quarantine(wp) }
+                        if let wp = ownPathByDest[destPath] { Self.quarantine(wp) }
                     } else if hash == nil {
                         // nil hash (read failure, drive gone or test seam): a verify
                         // failure. The file leaves its real name and the manifest.
                         verifyFailed.insert(destPath)
-                        if let wp = writtenPathByDest[destPath] { Self.quarantine(wp) }
+                        if let wp = ownPathByDest[destPath] { Self.quarantine(wp) }
                     } else if let wp = writtenPathByDest[destPath] {
                         Self.removeStaleQuarantine(of: wp)
                     }
