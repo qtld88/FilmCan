@@ -59,10 +59,9 @@ enum ASCMHLChain {
     /// supersedes. A cancelled run leaves a FilmCan partial outside the chain; the
     /// next run reads it for resume, carries its entries and takes its number, so the
     /// chain has no hole and no stray manifest is left for ASC tools (the reference
-    /// `ascmhl` loads every .mhl in the folder as a generation). A complete FilmCan list
-    /// the chain could not take (the chain file was locked) is superseded the same way.
-    /// Anything else unchained (a foreign or damaged file, a lost chain) keeps its number
-    /// and the new generation goes after all of them.
+    /// `ascmhl` loads every .mhl in the folder as a generation). Only readable FilmCan
+    /// partials are superseded: anything else unchained (a foreign or damaged file, a
+    /// lost chain) keeps its number and the new generation goes after all of them.
     static func planGeneration(ascmhlDir: URL) -> (sequence: Int, superseded: [URL]) {
         let disk = manifestFilesOnDisk(ascmhlDir: ascmhlDir)
         let diskMax = disk.map { $0.seq }.max() ?? 0
@@ -70,27 +69,29 @@ enum ASCMHLChain {
         let chainMax = refs.map { $0.seq }.max() ?? 0
         let chained = Set(refs.map { $0.path })
         let unchained = disk.filter { $0.seq > chainMax && !chained.contains($0.url.lastPathComponent) }
-        // Above the proof floor only: a card's own generation is never replaced.
-        lazy var isProof = filmCanProofFilter(ascmhlDir: ascmhlDir)
-        if !unchained.isEmpty, unchained.allSatisfy({
-            isReadablePartial($0.url) || (chainMax > 0 && isProof($0.url) && isReadable($0.url))
-        }) {
+        if !unchained.isEmpty, unchained.allSatisfy({ isReadablePartial($0.url) }) {
             return (chainMax + 1, unchained.map { $0.url })
         }
         return (max(chainMax, diskMax) + 1, [])
     }
 
-    /// FilmCan's newest list of this roll is not in its chain: the run that wrote it was
-    /// stopped, failed, or could not write the chain.
-    static func hasOpenList(ascmhlDir: URL) -> Bool {
+    /// For a roll with nothing left to copy, whose newest FilmCan list is outside its
+    /// chain. A complete list the chain could not take (locked, disk full) is added to it
+    /// now, as it is: nothing is written again or removed. Returns true when only a new
+    /// generation can close the roll: the list is partial, or does not follow the chain
+    /// (a lost one). Throws when the chain still cannot be written.
+    static func closeOpenList(ascmhlDir: URL) throws -> Bool {
         guard let refs = try? readStrict(ascmhlDir: ascmhlDir) else { return false }
         let isProof = filmCanProofFilter(ascmhlDir: ascmhlDir)
-        guard let newest = manifestFilesNewestFirst(ascmhlDir: ascmhlDir).first(where: isProof) else { return false }
-        return !refs.contains { $0.path == newest.lastPathComponent } && isReadable(newest)
-    }
-
-    private static func isReadable(_ url: URL) -> Bool {
-        (try? ASCMHLReader.read(url: url)) != nil
+        guard let newest = manifestFilesNewestFirst(ascmhlDir: ascmhlDir).first(where: isProof),
+              !refs.contains(where: { $0.path == newest.lastPathComponent }),
+              (try? ASCMHLReader.read(url: newest)) != nil else { return false }
+        let next = (refs.map(\.seq).max() ?? 0) + 1
+        guard !isReadablePartial(newest), CardHistory.sequence(inName: newest.lastPathComponent) == next
+        else { return true }
+        try append(ascmhlDir: ascmhlDir, sequence: next, manifestFileName: newest.lastPathComponent,
+                   manifestData: Data(contentsOf: newest))
+        return false
     }
 
     private static func isReadablePartial(_ url: URL) -> Bool {

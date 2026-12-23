@@ -1288,7 +1288,14 @@ final class AuditEngineTests: XCTestCase {
         let second = try await FanOutCopier(config: cfg).run()
         XCTAssertEqual(second.first?.success, true)
         XCTAssertNotNil(second.first?.manifestUnsealedReason)
-        XCTAssertEqual(unchained("d/A001").count, 1)
+        let open = unchained("d/A001")
+        XCTAssertEqual(open.count, 1)
+
+        // Still locked: the warning comes back, and no other list piles up.
+        let locked = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(locked.first?.success, true)
+        XCTAssertNotNil(locked.first?.manifestUnsealedReason)
+        XCTAssertEqual(unchained("d/A001"), open)
 
         try fm.setAttributes([.immutable: false], ofItemAtPath: index.path)
         for _ in 0..<2 {
@@ -1299,6 +1306,7 @@ final class AuditEngineTests: XCTestCase {
             XCTAssertEqual(chain("d/A001").map(\.seq), [1, 2], "no hole, and no new list once closed")
             XCTAssertEqual(try chainedNames("d/A001"), ["a.mov", "b.mov"])
             XCTAssertEqual(unchained("d/A001"), [])
+            XCTAssertEqual(chain("d/A001").last?.path, open.first, "the same file, not a new one")
         }
     }
 
