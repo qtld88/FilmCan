@@ -3,7 +3,6 @@ import UniformTypeIdentifiers
 import AppKit
 
 struct SettingsView: View {
-    @AppStorage("defaultLogLocation") private var defaultLogLocation: String = "same"
     @AppStorage("notifyOnComplete") private var notifyOnComplete: Bool = true
     @AppStorage("notifyOnError") private var notifyOnError: Bool = true
     @AppStorage("ntfyEnabled") private var ntfyEnabled: Bool = false
