@@ -275,7 +275,7 @@ struct SourceOptionsView: View {
                     InfoPopoverButton(
                         content: InfoPopoverContent(
                             title: "Include patterns",
-                            description: "Only include files that match these patterns. Everything else is ignored.",
+                            description: "Only copy files whose own name matches one of these patterns. Everything else is ignored. The name of the card is not looked at.",
                             notes: [
                                 "Start of the file name: `A*` includes `A001C001_240101_0010.MOV`.",
                                 "ARRI clip files: `*.ari` or `*.mov`.",
