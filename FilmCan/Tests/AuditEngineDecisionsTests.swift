@@ -290,4 +290,46 @@ final class AuditEngineDecisionsTests: XCTestCase {
         _ = try await run(cfg)
         XCTAssertGreaterThan(reads.count("b.wav"), 0, "no time zone is 15 hours away")
     }
+
+    // MARK: MHL-03 — the general "never verified" mark
+
+    func test_MHL03_generalMark_survivesAnotherCard_simpleLists() async throws {
+        for (sub, damagedList) in [("d1", false), ("d2", true)] {
+            let a = try write("cards/A001/A1.MOV")
+            try write("cards/B001/B1.MOV"); try write("cards/C001/C1.MOV")
+            try dir(sub)
+            func cfg(_ cards: [String], _ mode: VerifyMode) -> FanOutCopier.Configuration {
+                var c = config(cards.map { "cards/\($0)" }, [sub], mode: mode)
+                c.copyFolderContents = true
+                c.hashListStyle = .simpleHidden
+                return c
+            }
+            _ = try await run(cfg(["A001"], .off))
+            // What a crash of that run leaves: the general mark.
+            let dest = url(sub).path
+            try UnverifiedLedger.save(UnverifiedLedger(allUnverified: true, names: []), rollFolder: dest)
+            let listA = SimpleMHLWriter.listURL(destRoot: dest, rollFolder: dest, rollName: "A001")
+            let goodList = try Data(contentsOf: listA)
+            if damagedList {
+                try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: listA.path)
+            }
+
+            _ = try await run(cfg(["B001", "C001"], .fast))
+            if damagedList {
+                try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: listA.path)
+                XCTAssertEqual(try Data(contentsOf: listA), goodList)
+            }
+            let ledger = UnverifiedLedger.load(rollFolder: dest)
+            XCTAssertTrue(ledger.contains("A1.MOV"), "\(sub): \(ledger)")
+            XCTAssertEqual(ledger.allUnverified, damagedList)
+            if !damagedList { XCTAssertEqual(ledger.names, ["A1.MOV"]) }
+
+            // The copy nobody ever compared is damaged: it is copied again, not proven.
+            try write("\(sub)/A1.MOV")
+            let again = try await run(cfg(["A001"], .paranoid))
+            XCTAssertEqual(again.first.filesTransferred, 1)
+            XCTAssertEqual(read("\(sub)/A1.MOV"), a)
+            try fm.removeItem(at: url("cards"))
+        }
+    }
 }

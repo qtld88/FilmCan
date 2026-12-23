@@ -2436,9 +2436,26 @@ actor FanOutCopier {
         }
     }
 
+    /// Names in every simple list of the folder, other cards' included. Nil when one of
+    /// them cannot be read: the names it holds are unknown.
+    private nonisolated static func namesInSimpleLists(destPath: String, rollFolder: String, rootName: String) -> Set<String>? {
+        var names = Set<String>()
+        for url in SimpleMHLWriter.listURLs(destRoot: destPath, rollFolder: rollFolder, rollName: rootName)
+        where FileManager.default.fileExists(atPath: url.path) {
+            guard let entries = try? SimpleMHLReader.read(url: url) else {
+                DebugLog.warn("Hash list \(url.path) not readable: every file of \(rollFolder) stays listed as unverified")
+                return nil
+            }
+            names.formUnion(entries.map(\.relPath))
+        }
+        return names
+    }
+
     /// Bring each roll's unverified ledger up to date: a verifying destination clears
     /// what it compared (or re-hashed) this run; one running with Verification Off
-    /// replaces its start-of-run marker with the precise list. Best-effort.
+    /// replaces its start-of-run marker with the precise list. The general mark gives way
+    /// to names only once every list of the folder was read: other cards may share it.
+    /// Best-effort.
     private func persistUnverifiedLedgers(
         existingMHLByDest: [String: [String: [(fileName: String, hash: String, size: Int64, mtime: Int64?)]]]
     ) {
@@ -2448,9 +2465,13 @@ actor FanOutCopier {
                 let old = ledgerAtStart[rollFolder] ?? UnverifiedLedger()
                 var updated = old
                 if verifying {
-                    if old.allUnverified {
+                    if old.allUnverified,
+                       let others = Self.namesInSimpleLists(destPath: dest.destPath, rollFolder: rollFolder, rootName: rootName) {
                         updated.allUnverified = false
-                        updated.names = Set((existingMHLByDest[dest.destPath]?[rootName] ?? []).map(\.fileName))
+                        for (root, folder) in rollFolderByDestRoot[dest.destPath] ?? [:] where folder == rollFolder {
+                            updated.names.formUnion((existingMHLByDest[dest.destPath]?[root] ?? []).map(\.fileName))
+                        }
+                        updated.names.formUnion(others)
                     }
                     updated.names.subtract(verifiedNamesByRollFolder[rollFolder] ?? [])
                     updated.names.subtract(rehashedNamesByRollFolder[rollFolder] ?? [])

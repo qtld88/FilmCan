@@ -26,6 +26,20 @@ actor SimpleMHLWriter: MHLWriting {
             .appendingPathComponent("\(rollName).mhl")
     }
 
+    /// Every list on disk that may name files of `rollFolder`. Cards copied into one folder
+    /// ("Copy folder contents only", loose files) each keep their own list there.
+    static func listURLs(destRoot: String, rollFolder: String, rollName: String) -> [URL] {
+        let own = listURL(destRoot: destRoot, rollFolder: rollFolder, rollName: rollName)
+        let roll = URL(fileURLWithPath: rollFolder)
+        guard roll.path != URL(fileURLWithPath: destRoot).appendingPathComponent(rollName).path else { return [own] }
+        // Older versions kept the lists at the destination whatever the folder.
+        let folders = Set([own, listURL(destRoot: destRoot, rollFolder: destRoot, rollName: rollName)]
+            .map { $0.deletingLastPathComponent() })
+        return folders.flatMap {
+            (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? []
+        }.filter { $0.pathExtension == "mhl" }
+    }
+
     /// `rollFolder`: the folder the listed paths start from; the destination when nil.
     init(destRoot: String, rollFolder: String? = nil, rollName: String, unverifiedReason: String? = nil) throws {
         self.unverifiedReason = unverifiedReason
