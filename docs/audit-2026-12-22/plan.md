@@ -345,7 +345,7 @@ Parts à faire ici pour d'autres lots : DOC-01 (lot 1c), EJC-10 (lot 1b), MOV-04
 
 ## Décisions à prendre
 
-Réponds « tout comme recommandé », ou donne les numéros à changer.
+**Réponse du 23 décembre 2026 : tout comme recommandé.** Les 25 sont codées ou réglées, voir [bilan-nuit.md](bilan-nuit.md).
 
 ### Vérification et mode Fast
 

@@ -1,17 +1,17 @@
 # Audit FilmCan, 2026-12-22 : bilan de la nuit du 23 décembre
 
-Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné dans `main`. État final au 23 décembre, 07:25.
+Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné dans `main`. Bilan de la nuit à 07:25, complété dans la journée du 23 décembre.
 
 ## En bref
 
 | | |
 |---|---|
-| Constats corrigés | **172 sur 197**, dont 27 par les branches réunies. Les 25 autres attendent ta décision. |
-| Joués dans l'app de test | **96** : 95 passent, 1 passent en partie, 0 en échec |
-| Documentation relue (rien à jouer) | 22 |
-| Lignes graves ou bloquantes pas encore jouées | aucune |
-| Autres lignes pas jouées (gênes, cosmétiques) | 53, couvertes par les tests seulement |
-| Dernière suite complète | **1 335 tests, 0 échec**, 5 sautés, à 07:17, sur `328c4f7`, le dernier commit de code. Vraies données et préférences intactes. |
+| Constats corrigés | **197 sur 197** : 172 dans la nuit (dont 27 par les branches réunies), puis les 25 que tu as validés le 23 décembre. |
+| Joués dans l'app de test | **105** : 104 passent, 1 en partie (NOT-01), 0 en échec |
+| Documentation relue (rien à jouer) | 24 |
+| Lignes graves pas jouées dans l'app | 4, toutes couvertes par des tests : MOV-04, SET-01, VER-09 (aucun geste ne la provoque), EJC-10 (vrai disque USB). Aucune bloquante. |
+| Autres lignes pas jouées (gênes, cosmétiques) | les autres, couvertes par les tests seulement |
+| Dernière suite complète | **1 388 tests, 0 échec**, 5 sautés, sur `ea4c800`, le dernier commit de code. Vraies données et préférences intactes. |
 
 **Échecs vus dans l'app cette nuit.** Tous corrigés, puis rejoués avec succès.
 
@@ -24,6 +24,60 @@ Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné
 - PDF-01 : le journal texte disait « SUCCESS » sans nommer les éléments illisibles. Corrigé, rejoué, passe.
 - HIS-09 : après une réparation, le disque était listé deux fois dans le Catalog. Corrigé, rejoué, passe.
 
+## Les 25 décisions (23 décembre, dans la journée)
+
+Tu as répondu « tout comme recommandé ». Tout est codé sur la même branche, le commit de chaque constat est dans le tableau. Suite complète sur `ea4c800`, le dernier commit de code : **1 388 tests, 0 échec, 5 sautés**. Vraies données et préférences intactes.
+
+| Constat | Gravité | Correction | Dans l'app |
+|---|---|---|---|
+| VER-01 | bloquant | `a62f1cb` `ffeeed6` | **passe** |
+| ENG-03 | bloquant | `3f47a1d` | **passe** |
+| MHL-03 | bloquant | `47c3068` | **passe** |
+| MOV-01 | bloquant | `95455be` `6ef8e14` | **passe** |
+| VER-09 | grave | `b16fea0` | tests seulement |
+| VER-11 | grave | `24c31ae` `04cf77f` | **passe** |
+| EJC-10 | grave | `2c9e454` | tests seulement |
+| MOV-04 | grave | `771d203` | tests seulement |
+| SET-01 | grave | `f0f2632` | tests seulement |
+| NOT-05 | grave | `03381a8` | relu |
+| VER-14 | gêne | `8f4c162` | **passe** |
+| VER-17 | gêne | `e982fe4` | tests seulement |
+| DOC-01 | gêne | `65602b6` | **passe** |
+| MHL-10 | gêne | `6645dc0` | tests seulement |
+| MHL-11 | gêne | `9e0aac8` | **passe** |
+| MOV-07 | gêne | `f7d8cae` | **passe** |
+| SET-05 | gêne | `f0f2632` | tests seulement |
+| SET-06 | gêne | `f0f2632` | tests seulement |
+| QCK-18 | gêne | `f0f2632` | tests seulement |
+| QCK-08 | gêne | `dbd00c4` | tests seulement |
+| QCK-09 | gêne | `dbd00c4` | tests seulement |
+| QCK-11 | gêne | `dbd00c4` | tests seulement |
+| NOT-13 | gêne | `03381a8` | tests seulement |
+| EJC-09 | gêne | `5d3125a` | tests seulement |
+| DOC-05 | gêne | `7cd955c` | relu |
+
+« tests seulement » : pas joué dans l'app. EJC-10 et EJC-09 demandent un vrai disque USB et un vrai partage réseau.
+
+**Questions de branches.** N° 24 : le sondage de la carte en mode Fast est gardé. N° 25 : rien à reprendre d'`audit-ui-cleanup`, un commit de même contenu (`10338e7`) est déjà dans `main`.
+
+**Défaut trouvé en relisant, corrigé (`0ff7aa6`), sérieux.** Une « Force re-copy » arrêtée avant son contrôle laissait l'ancienne liste garantir la nouvelle copie. Une copie abîmée passait pour vérifiée et la carte recevait son sceau. Reproduit par un test, puis corrigé : les fichiers à réécrire sont notés « non vérifiés » sur le disque avant le premier octet.
+
+**Question en trop après une carte arrachée, corrigée (`ea4c800`).** L'app disait « rebranche la carte et relance pour contrôler », puis demandait quoi faire de fichiers qu'elle avait écrits elle-même. Elle les compare maintenant à la carte, et ne pose la question que s'ils diffèrent. Vu dans l'app.
+
+**Chrono refait sur `ea4c800`**, même copie que plus bas, en alternant les deux versions, rien d'autre en cours :
+
+| Version | Essai 1 | Essai 2 | Essai 3 | Médiane |
+|---|---|---|---|---|
+| `main` 29a7c5a | 13,87 s | 13,83 s | 14,01 s | 13,87 s |
+| Branche | 14,04 s | 14,74 s | 13,96 s | 14,04 s |
+
++1,2 % sur la médiane, moins que l'écart entre deux essais : pas de ralentissement mesurable. Une première paire de mesures a été écartée, une compilation tournait en même temps.
+
+**À savoir.**
+- Les listes écrites par FilmCan 1.3.0 et avant n'ont pas de dates : un fichier de même taille y est toujours cru.
+- Un fichier isolé écarté par les filtres, à côté d'autres sources, n'est pas signalé (une carte entière l'est).
+- Si `not-reread.json` est illisible dans un dossier partagé par plusieurs cartes, le run suivant oublie les fichiers des autres cartes. Lu dans le code, pas reproduit, pas corrigé.
+
 ## Défauts nouveaux, pas corrigés
 
 **Questions en trop sur une carte enregistrée sous « A077-2 » (gêne).** Deux cartes différentes portent le même nom. FilmCan recommande de ranger la seconde sous « A077-2 », ce qui est juste. Mais si tu relances cette seconde carte, il pose deux questions : « already copied under another name », puis de nouveau « This is a DIFFERENT card ». Il devrait reconnaître « A077-2 » tout seul. Aucun fichier n'est en danger. Je ne l'ai pas corrigé : ce n'est pas un des 197 constats, et cela touche au choix du dossier de la carte.
@@ -35,12 +89,6 @@ Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné
 | Constat | Vu dans l'app | Manque |
 |---|---|---|
 | NOT-01 | webhook : disque plein pendant la copie, le message de BK1 ne nomme que BK1 et dit « Done » | la même chose par le récepteur ntfy : pas joué exprès, l'app de test lirait ton vrai jeton ntfy dans le trousseau |
-
-## À décider ensemble
-
-Les 25 questions sont à la fin de [plan.md](plan.md), chacune avec ma recommandation. Réponds « tout comme recommandé », ou donne les numéros à changer.
-
-Constats concernés : VER-01, ENG-03, VER-09, MHL-03, VER-11, VER-14, VER-17, DOC-01, MHL-10, EJC-10, MOV-01, MOV-04, MOV-07, QCK-09, SET-01, SET-05, QCK-18, SET-06, QCK-08, QCK-11, MHL-11, NOT-05, NOT-13, EJC-09, DOC-05. Plus deux questions de branches : le sondage de la carte en mode Fast (n° 24), et `audit-ui-cleanup` (n° 25).
 
 ## Chrono : même copie avant et après
 
