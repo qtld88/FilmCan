@@ -161,6 +161,9 @@ private struct NewWindowMenuItems: View {
 
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // FilmCan is always dark. Without this, a Mac in light mode gives the settings
+        // pages a white background under the app's own near-white text.
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         // Finder → Services → FilmCan Copy. Refresh the registry at every launch so
         // the entry appears without a logout.
         NSApp.servicesProvider = QuickCopyServiceProvider.shared

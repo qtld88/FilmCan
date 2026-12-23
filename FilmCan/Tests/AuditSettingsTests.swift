@@ -30,6 +30,14 @@ final class AuditSettingsTests: XCTestCase {
         XCTAssertEqual(storage.totalTransferCount - before, 1)
     }
 
+    // MARK: SET-02
+
+    func test_SET02_everyWindowIsDark() {
+        XCTAssertEqual(NSApp.appearance?.name, .darkAqua)
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        XCTAssertEqual(window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]), .darkAqua)
+    }
+
     // MARK: SET-03, SET-08
 
     private final class FakeSecrets: SecretStore {
