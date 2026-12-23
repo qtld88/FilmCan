@@ -11,14 +11,24 @@ enum Hashing {
         defer { try? handle.close() }
 
         let bufferSize = DriveUtilities.isExFAT(path: url.path) ? (4 * 1024 * 1024) : (1024 * 1024)
+        return hashData(handle: handle, bufferSize: bufferSize, algorithm: algorithm)
+    }
 
+    /// Nil when a read fails (bad sector, pulled drive).
+    static func hashData(handle: FileHandle, bufferSize: Int, algorithm: FilmCanHashAlgorithm) -> Data? {
         guard let hasher = makeHasher(algorithm: algorithm) else { return nil }
-        while autoreleasepool(invoking: {
-            let data = handle.readData(ofLength: bufferSize)
-            if data.isEmpty { return false }
-            hasher.update(data: data)
-            return true
-        }) {}
+        do {
+            // `read(upToCount:)`, never `readData(ofLength:)`: that one reports a read
+            // error as an Objective-C exception, which Swift cannot catch.
+            while try autoreleasepool(invoking: {
+                guard let data = try handle.read(upToCount: bufferSize), !data.isEmpty else { return false }
+                hasher.update(data: data)
+                return true
+            }) {}
+        } catch {
+            DebugLog.warn("Read error while hashing: \(error.localizedDescription)")
+            return nil
+        }
 
         return hasher.finalize()
     }

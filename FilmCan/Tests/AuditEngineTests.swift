@@ -594,4 +594,43 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertEqual(r.map(\.filesTransferred), [0, 0, 1])
         XCTAssertTrue(queries.all.isEmpty)
     }
+
+    // MARK: VER-02
+
+    /// A real read(2) error in the middle of the check, as a bad sector or a pulled drive
+    /// gives: the handle's descriptor is replaced by a write-only one (EBADF). It used to
+    /// raise an Objective-C exception, which ends the process.
+    func test_VER02_readError_givesNoHash_andNeverStopsTheApp() throws {
+        try write("clip.mov"); try write("other.mov")   // not empty: an empty file is never read
+        let handle = try FileHandle(forReadingFrom: tmp.appendingPathComponent("clip.mov"))
+        let writeOnly = open(tmp.appendingPathComponent("other.mov").path, O_WRONLY)
+        XCTAssertGreaterThanOrEqual(writeOnly, 0)
+        XCTAssertEqual(dup2(writeOnly, handle.fileDescriptor), handle.fileDescriptor)
+        close(writeOnly)
+        XCTAssertNil(Hashing.hashData(handle: handle, bufferSize: 4096, algorithm: .xxh128))
+        try? handle.close()
+    }
+
+    /// "Check data" goes on after a file it cannot read.
+    func test_VER02_unreadableFile_isCounted_andTheCheckGoesOn() throws {
+        let clip = try write("d/A001/good.mov")
+        try write("d/A001/bad.mov")
+        let bad = tmp.appendingPathComponent("d/A001/bad.mov").path
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: bad)
+        defer { try? fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: bad) }
+        let good = tmp.appendingPathComponent("d/A001/good.mov")
+
+        let hasher = try XCTUnwrap(XXH128StreamingHasher())
+        hasher.update(data: clip)
+        let hash = hasher.finalize().hexString
+        XCTAssertEqual(Hashing.hash(for: good, algorithm: .xxh128), hash)
+        let report = HashListVerifier.verify(
+            entries: [MHLEntry(relPath: "bad.mov", size: 1, hash: hash, mtime: nil),
+                      MHLEntry(relPath: "good.mov", size: 8192, hash: hash, mtime: nil),
+                      MHLEntry(relPath: "gone.mov", size: 1, hash: hash, mtime: nil)],
+            base: tmp.appendingPathComponent("d/A001").path)
+        XCTAssertEqual(report?.total, 3)
+        XCTAssertEqual(report?.mismatched, 1, "the check goes on after the unreadable file")
+        XCTAssertEqual(report?.missing, 1)
+    }
 }
