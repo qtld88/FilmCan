@@ -97,6 +97,18 @@ final class AuditSettingsTests: XCTestCase {
         XCTAssertNil(defaults.string(forKey: DeliveryLog.key(.webhook)))
     }
 
+    // MARK: NOT-04
+
+    func test_NOT04_aWebhookThatCannotWorkSaysWhy() async throws {
+        let rejected = await post(to: "http://192.168.1.20:5678/webhook/x")
+        XCTAssertEqual(rejected, .rejectedURL)
+        XCTAssertTrue(rejected.webhookMessage.contains("https://"))
+        let server = try LocalServer(statuses: [403])
+        let refused = await post(to: server.url)
+        XCTAssertEqual(refused, .httpFailure(status: 403, tokenWasSent: false))
+        XCTAssertTrue(refused.webhookMessage.contains("403"))
+    }
+
     // MARK: SET-02
 
     func test_SET02_everyWindowIsDark() {

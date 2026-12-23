@@ -317,6 +317,9 @@ struct NotificationsSettingsView: View {
 
     @State private var ntfyTesting = false
     @State private var ntfyTestResult: NtfyOutcome?
+    @State private var webhookTesting = false
+    @State private var webhookTestResult: NtfyOutcome?
+    @AppStorage(DeliveryLog.key(.webhook)) private var webhookFailure: String = ""
     @AppStorage(DeliveryLog.key(.ntfy)) private var ntfyFailure: String = ""
     @AppStorage(PhonePush.DefaultsKey.topic) private var phoneTopic: String = ""
     /// Own server / own topic instead of the QR code. Loaded in `onAppear` because an
@@ -357,8 +360,35 @@ struct NotificationsSettingsView: View {
             DispatchQueue.main.async {
                 ntfyTesting = false
                 ntfyTestResult = outcome
+                if outcome.isSuccess { ntfyFailure = "" }
             }
         }
+    }
+
+    /// Same request as after a backup, with what is in the fields now.
+    private func sendWebhookTest() {
+        webhookTesting = true
+        webhookTestResult = nil
+        WebhookService.sendJSON(
+            urlString: webhookURL,
+            headers: WebhookService.parseHeaders(from: webhookHeaders),
+            payload: ["title": "FilmCan test", "message": "If you can read this, FilmCan can reach this address.",
+                      "fields": [String: String]()],
+            retries: false
+        ) { outcome in
+            DispatchQueue.main.async {
+                webhookTesting = false
+                webhookTestResult = outcome
+                if outcome.isSuccess { webhookFailure = "" }
+            }
+        }
+    }
+
+    private func testResult(_ outcome: NtfyOutcome, _ text: String) -> some View {
+        Label(text, systemImage: outcome.isSuccess ? "checkmark.circle.fill" : "xmark.octagon.fill")
+            .font(FCType.meta)
+            .foregroundColor(outcome.isSuccess ? .green : .red)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     var body: some View {
@@ -402,15 +432,7 @@ struct NotificationsSettingsView: View {
                 HStack(spacing: 10) {
                     Button(ntfyTesting ? "Sending…" : "Send a Test") { sendNtfyTest() }
                         .disabled(!ntfyEnabled || ntfyTesting || ntfyTarget == nil)
-                    if let outcome = ntfyTestResult {
-                        Label(
-                            outcome.userMessage,
-                            systemImage: outcome.isSuccess ? "checkmark.circle.fill" : "xmark.octagon.fill"
-                        )
-                        .font(FCType.meta)
-                        .foregroundColor(outcome.isSuccess ? .green : .red)
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
+                    if let outcome = ntfyTestResult { testResult(outcome, outcome.userMessage) }
                 }
                 if ntfyEnabled, !ntfyFailure.isEmpty { warning(ntfyFailure) }
                 Text(useCustomServer
@@ -462,6 +484,11 @@ struct NotificationsSettingsView: View {
                 TextField("Webhook URL", text: $webhookURL, prompt: Text("https://example.com/hook"))
                     .textFieldStyle(.roundedBorder)
                     .disabled(!webhookEnabled)
+                    .onChange(of: webhookURL) { _ in webhookTestResult = nil }
+                if webhookEnabled, !webhookURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                   !WebhookService.isAllowedURL(webhookURL) {
+                    warning(WebhookService.addressRule)
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Custom headers")
                     Text("One per line, for example: Authorization: Bearer <token>")
@@ -486,6 +513,12 @@ struct NotificationsSettingsView: View {
                 }
                 .tint(FilmCanTheme.toggleTint)
                 .disabled(!webhookEnabled)
+                HStack(spacing: 10) {
+                    Button(webhookTesting ? "Sending…" : "Send a Test") { sendWebhookTest() }
+                        .disabled(!webhookEnabled || webhookTesting || !WebhookService.isAllowedURL(webhookURL))
+                    if let outcome = webhookTestResult { testResult(outcome, outcome.webhookMessage) }
+                }
+                if webhookEnabled, !webhookFailure.isEmpty { warning(webhookFailure) }
             } header: {
                 Text("Webhook")
             } footer: {
