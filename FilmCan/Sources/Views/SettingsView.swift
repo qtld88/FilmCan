@@ -702,10 +702,18 @@ struct GeneralSettingsView: View {
     }
 
     var body: some View {
-        Form {
+        let leaving = storage.historyEntriesOver(limit: historyRetentionLimit)
+        return Form {
             Section("History") {
                 HStack(spacing: 6) {
-                    Text("Backups to keep in History")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Backups to keep in History, per movie")
+                        if leaving > 0 {
+                            Text("The next backup removes the \(leaving) oldest entr\(leaving == 1 ? "y" : "ies") over this limit.")
+                                .font(FCType.meta)
+                                .foregroundColor(.orange)
+                        }
+                    }
                     Spacer()
                     TextField("Backups to keep", value: retentionBinding, format: .number)
                         .labelsHidden()
@@ -729,7 +737,12 @@ struct GeneralSettingsView: View {
 
             Section("Import and export") {
                 HStack {
-                    Text("All movies and their history")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("All movies and their history")
+                        Text("Roll numbers go with them. The Catalog and the PDF reports do not.")
+                            .font(FCType.meta)
+                            .foregroundColor(.secondary)
+                    }
                     Spacer()
                     Button("Export…") {
                         let movies = storage.configurations
@@ -772,6 +785,7 @@ struct GeneralSettingsView: View {
                     historyImportData = data
                     historyImportConfigurations = configs
                     historyImportSelection = Set(configs.map(\.id))
+                        .subtracting(storage.moviesAlreadyHere(among: configs))
                     showHistoryImportPicker = true
                 } catch {
                     importErrorMessage = "Failed to import movies and history: \(error.localizedDescription)"
@@ -804,6 +818,7 @@ struct GeneralSettingsView: View {
             MovieSelectionSheet(
                 title: "Select movies to import",
                 movies: historyImportConfigurations,
+                alreadyHere: storage.moviesAlreadyHere(among: historyImportConfigurations),
                 selection: $historyImportSelection,
                 primaryActionTitle: "Import selected"
             ) {
@@ -843,6 +858,7 @@ struct GeneralSettingsView: View {
 private struct MovieSelectionSheet: View {
     let title: String
     let movies: [BackupConfiguration]
+    var alreadyHere: Set<UUID> = []
     @Binding var selection: Set<UUID>
     let primaryActionTitle: String
     let onPrimary: () -> Void
@@ -867,6 +883,11 @@ private struct MovieSelectionSheet: View {
                 ForEach(movies) { movie in
                     Toggle(isOn: binding(for: movie.id)) {
                         Text(movieDisplayName(movie))
+                        if alreadyHere.contains(movie.id) {
+                            Text("Already here. Importing it replaces its settings, cards and drives.")
+                                .font(FCType.meta)
+                                .foregroundColor(.secondary)
+                        }
                     }
                 }
             }

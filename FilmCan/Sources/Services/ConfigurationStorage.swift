@@ -22,6 +22,8 @@ class ConfigurationStorage: ObservableObject {
     private let configBackupFileURL: URL
     private let presetsBackupFileURL: URL
     private let historyBackupFileURL: URL
+    /// Roll numbers and shoot days already given, kept next to the movies.
+    let rollStore: RollNumberingStore
     private let totalTransferCountKey = "totalTransferCount"
     private static let storageFolderName = "FilmCan"
     private static let legacyStorageFolderNames = ["RushesTransfer"]
@@ -107,10 +109,13 @@ class ConfigurationStorage: ObservableObject {
         /// Each exported movie's own settings (absent in exports made before movies
         /// owned their settings).
         var filmPresets: [OrganizationPreset]? = nil
+        /// Roll numbers already given, by movie id (absent in older exports).
+        var rollNumbers: [String: RollNumberingStore.ConfigState]? = nil
     }
     
     private init() {
         userDefaults = .standard
+        rollStore = .shared
         let storageFolder = Self.resolveStorageFolderURL(fileManager: fileManager)
         Self.migrateLegacyStorageIfNeeded(fileManager: fileManager, targetFolder: storageFolder)
         configFileURL = storageFolder.appendingPathComponent("configs.json")
@@ -124,6 +129,7 @@ class ConfigurationStorage: ObservableObject {
 
     init(baseDirectory: URL, userDefaults: UserDefaults = .standard) {
         self.userDefaults = userDefaults
+        rollStore = RollNumberingStore(fileURL: baseDirectory.appendingPathComponent("roll-numbering.json"))
         configFileURL = baseDirectory.appendingPathComponent("configs.json")
         presetsFileURL = baseDirectory.appendingPathComponent("presets.json")
         historyFileURL = baseDirectory.appendingPathComponent("history.json")
@@ -437,7 +443,8 @@ class ConfigurationStorage: ObservableObject {
             configurations: filteredConfigs,
             transferHistory: filteredHistory,
             lastUsedConfigId: filteredLastUsed,
-            filmPresets: organizationPresets.filter { $0.ownerFilmId.map(configIds.contains) ?? false }
+            filmPresets: organizationPresets.filter { $0.ownerFilmId.map(configIds.contains) ?? false },
+            rollNumbers: rollStore.allStates.filter { id, _ in UUID(uuidString: id).map(configIds.contains) ?? false }
         )
         return try encoder.encode(payload)
     }
@@ -459,13 +466,19 @@ class ConfigurationStorage: ObservableObject {
             configurations: filteredConfigs,
             transferHistory: filteredHistory,
             lastUsedConfigId: filteredLastUsed,
-            filmPresets: payload.filmPresets?.filter { $0.ownerFilmId.map(selectedConfigIds.contains) ?? false }
+            filmPresets: payload.filmPresets?.filter { $0.ownerFilmId.map(selectedConfigIds.contains) ?? false },
+            rollNumbers: payload.rollNumbers
         )
         applyMoviesHistoryImport(filteredPayload, retentionLimit: retentionLimit)
     }
 
     func decodeMoviesHistoryConfigurations(from data: Data) throws -> [BackupConfiguration] {
         try decodeMoviesHistoryPayload(from: data).configurations
+    }
+
+    /// Movies an import would replace: their disks, cards and settings here would be lost.
+    func moviesAlreadyHere(among offered: [BackupConfiguration]) -> Set<UUID> {
+        Set(offered.map(\.id)).intersection(configurations.map(\.id))
     }
 
     private func decodeMoviesHistoryPayload(from data: Data) throws -> MoviesHistoryExport {
@@ -497,6 +510,9 @@ class ConfigurationStorage: ObservableObject {
             }
         }
         organizationPresets = updatedPresets
+        for id in importedIds {
+            if let numbers = payload.rollNumbers?[id.uuidString] { rollStore.merge(numbers, for: id) }
+        }
 
         var updatedHistory = transferHistory
         for entry in payload.transferHistory {
@@ -507,10 +523,7 @@ class ConfigurationStorage: ObservableObject {
             }
         }
         updatedHistory.sort { $0.endedAt > $1.endedAt }
-        if retentionLimit > 0, updatedHistory.count > retentionLimit {
-            updatedHistory = Array(updatedHistory.prefix(retentionLimit))
-        }
-        transferHistory = updatedHistory
+        transferHistory = trimmed(updatedHistory, limit: retentionLimit)
 
         if let lastUsed = payload.lastUsedConfigId {
             lastUsedConfigId = lastUsed
@@ -522,11 +535,26 @@ class ConfigurationStorage: ObservableObject {
         save()
     }
 
-    func appendHistory(_ entry: TransferHistoryEntry, retentionLimit: Int) {
-        transferHistory.insert(entry, at: 0)
-        if retentionLimit > 0, transferHistory.count > retentionLimit {
-            transferHistory = Array(transferHistory.prefix(retentionLimit))
+    /// Keeps the newest `limit` entries of each movie. Copies filed under no movie share
+    /// one limit of their own, so they never push a movie's backups out.
+    private func trimmed(_ history: [TransferHistoryEntry], limit: Int) -> [TransferHistoryEntry] {
+        guard limit > 0 else { return history }
+        let movies = Set(configurations.map(\.id))
+        var kept: [UUID?: Int] = [:]
+        return history.filter { entry in
+            let movie = entry.configId.flatMap { movies.contains($0) ? $0 : nil }
+            kept[movie, default: 0] += 1
+            return kept[movie, default: 0] <= limit
         }
+    }
+
+    /// Entries the next backup would drop with this limit.
+    func historyEntriesOver(limit: Int) -> Int {
+        transferHistory.count - trimmed(transferHistory, limit: limit).count
+    }
+
+    func appendHistory(_ entry: TransferHistoryEntry, retentionLimit: Int) {
+        transferHistory = trimmed([entry] + transferHistory, limit: retentionLimit)
         // "You have completed N backups": a failed or stopped run is not one.
         if entry.success { incrementTotalTransferCount() }
         save()

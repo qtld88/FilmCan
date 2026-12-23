@@ -101,6 +101,18 @@ final class RollNumberingStore {
         save()
     }
 
+    /// Numbers coming from another Mac or an older export: added to those given here, which
+    /// win for a card known on both sides. The most recent shoot day stays.
+    func merge(_ imported: ConfigState, for configId: UUID) {
+        var state = state(for: configId)
+        state.assignments.merge(imported.assignments) { here, _ in here }
+        if let day = imported.lastRunDate, day > (state.lastRunDate ?? .distantPast) {
+            state.lastRunDate = day
+            state.currentDay = imported.currentDay
+        }
+        update(state, for: configId)
+    }
+
     /// Drops everything stored for a film (used by tests to leave no trace).
     func remove(for configId: UUID) { remove(configId: configId) }
 

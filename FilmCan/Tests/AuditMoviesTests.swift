@@ -286,4 +286,76 @@ final class AuditMoviesTests: XCTestCase {
         let model = OrganizationEditorModel(viewModel: try editor())
         XCTAssertFalse(model.tokenList.contains { $0.token == "{counter}" })
     }
+
+    // MARK: SET-01
+
+    func test_SET01_moviesAlreadyHereAreNamedBeforeAnImport() throws {
+        let storage = ConfigurationStorage(baseDirectory: try store())
+        var a = BackupConfiguration(); a.name = "A"; a.destinationPaths = ["/Volumes/OLD"]
+        var b = BackupConfiguration(); b.name = "B"
+        storage.add(a); storage.add(b)
+        let file = try storage.exportMoviesHistoryData()
+        a.destinationPaths = ["/Volumes/NEW"]
+        storage.update(a); storage.delete(b)
+
+        let offered = try storage.decodeMoviesHistoryConfigurations(from: file)
+        XCTAssertEqual(storage.moviesAlreadyHere(among: offered), [a.id])
+        let ticked = Set(offered.map(\.id)).subtracting(storage.moviesAlreadyHere(among: offered))
+        try storage.importMoviesHistory(from: file, retentionLimit: 0, selectedConfigIds: ticked)
+        XCTAssertEqual(storage.configurations.map(\.name).sorted(), ["A", "B"])
+        XCTAssertEqual(storage.configurations.first { $0.id == a.id }?.destinationPaths, ["/Volumes/NEW"])
+    }
+
+    // MARK: SET-05, QCK-18
+
+    func test_SET05_theHistoryLimitIsPerMovie() throws {
+        let storage = ConfigurationStorage(baseDirectory: try store())
+        let a = BackupConfiguration(), b = BackupConfiguration()
+        storage.add(a); storage.add(b)
+        storage.appendHistory(historyEntry(a.id), retentionLimit: 5)
+        for _ in 0..<6 { storage.appendHistory(historyEntry(b.id), retentionLimit: 5) }
+        XCTAssertEqual(storage.transferHistory.filter { $0.configId == a.id }.count, 1)
+        XCTAssertEqual(storage.transferHistory.filter { $0.configId == b.id }.count, 5)
+        XCTAssertEqual(storage.historyEntriesOver(limit: 2), 3, "said before they go")
+        XCTAssertEqual(storage.historyEntriesOver(limit: 5), 0)
+    }
+
+    func test_QCK18_quickCopiesWithoutAMoviePushNoMovieOut() throws {
+        let storage = ConfigurationStorage(baseDirectory: try store())
+        let movie = BackupConfiguration()
+        storage.add(movie)
+        for _ in 0..<5 { storage.appendHistory(historyEntry(movie.id), retentionLimit: 5) }
+        for _ in 0..<7 { storage.appendHistory(historyEntry(UUID()), retentionLimit: 5) }
+        XCTAssertEqual(storage.transferHistory.filter { $0.configId == movie.id }.count, 5)
+        XCTAssertEqual(storage.transferHistory.count, 10, "they share a limit of their own")
+    }
+
+    // MARK: SET-06
+
+    func test_SET06_rollNumbersTravelWithTheMovies() throws {
+        let storage = ConfigurationStorage(baseDirectory: try store())
+        var movie = BackupConfiguration(); movie.rollNumbering.enabled = true
+        storage.add(movie)
+        let day = Date(timeIntervalSince1970: 1_780_000_000)
+        storage.rollStore.update(.init(assignments: ["U1|": "A001", "U2|": "A002", "U3|": "A003"],
+                                       currentDay: "Day03", lastRunDate: day), for: movie.id)
+        let file = try storage.exportMoviesHistoryData()
+
+        let newMac = dir.appendingPathComponent("mac2")
+        try fm.createDirectory(at: newMac, withIntermediateDirectories: true)
+        let other = ConfigurationStorage(baseDirectory: newMac)
+        try other.importMoviesHistory(from: file, retentionLimit: 0)
+        let state = other.rollStore.state(for: movie.id)
+        XCTAssertEqual(RollNumberer.nextName(kind: .camera, settings: movie.rollNumbering,
+                                             assigned: Array(state.assignments.values)), "A004")
+        XCTAssertEqual(state.currentDay, "Day03")
+
+        // Importing an old file never takes a number back.
+        storage.rollStore.update(.init(assignments: ["U1|": "A001", "U4|": "A004"],
+                                       currentDay: "Day04", lastRunDate: day.addingTimeInterval(86_400)), for: movie.id)
+        try storage.importMoviesHistory(from: file, retentionLimit: 0)
+        let kept = storage.rollStore.state(for: movie.id)
+        XCTAssertEqual(kept.assignments.values.sorted(), ["A001", "A002", "A003", "A004"])
+        XCTAssertEqual(kept.currentDay, "Day04")
+    }
 }
