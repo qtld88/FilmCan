@@ -14,7 +14,10 @@ final class QuickCopySession: ObservableObject, Identifiable {
 
     let id = UUID()
     @Published var form: QuickCopyFormModel {
-        didSet { refreshGenericRollNames() }
+        didSet {
+            refreshGenericRollNames()
+            formChanged()
+        }
     }
     @Published private(set) var phase: Phase = .setup
     /// Set when the user asked to stop; drives the "Stopping…" button state.
@@ -27,6 +30,16 @@ final class QuickCopySession: ObservableObject, Identifiable {
     /// that macOS reclaims at any moment, so per-redraw reads made the bars jump
     /// whenever an unrelated control changed.
     @Published private(set) var capacities: [String: (total: Int64?, available: Int64?)] = [:]
+    /// Mounted volume of each destination: folders on one drive share its free space.
+    private var volumes: [String: String] = [:]
+    /// Bytes of the selection each destination already holds, from the checksum lists on
+    /// the drives. Nil while they are being read: Run is not refused for space meanwhile.
+    @Published private(set) var heldOnDrive: [String: Int64]?
+    private var heldKey: HeldKey?
+    private var heldTask: Task<Void, Never>?
+    private var sizeFilters: [[String]] = []
+    /// `roll.json` of the folders already looked at, so typing does not read them again.
+    private var rollIdentities: [String: RollIdentity?] = [:]
 
     let worker = TransferViewModel(isBackgroundWorker: true)
     weak var window: NSWindow?
@@ -38,6 +51,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
     private let defaults: UserDefaults
     private var workerObserver: AnyCancellable?
     private var dayObserver: AnyCancellable?
+    private var storageObserver: AnyCancellable?
     private var stopTask: Task<Void, Never>?
     /// Destinations the current run writes to: those connected when Run was clicked.
     private(set) var runDestinations: [String] = []
@@ -61,36 +75,65 @@ final class QuickCopySession: ObservableObject, Identifiable {
         var form = QuickCopyFormModel(items: QuickCopyFormModel.items(for: paths))
         form.savedPresets = storage.organizationPresets
         // Quick Copy keeps its own "last used" keys — never the main app's lastUsedConfigId.
-        form.destinations = (defaults.stringArray(forKey: Self.lastDestinationsKey) ?? [])
+        let remembered = (defaults.stringArray(forKey: Self.lastDestinationsKey) ?? [])
             .filter { FileManager.default.fileExists(atPath: $0) }
+        form.destinations = remembered
         form.savedFilms = storage.configurations
+        form.shootDay = { film in
+            MainActor.assumeIsolated {
+                ShootDayCounter.day(of: film, state: RollNumberingStore.shared.state(for: film.id))
+            }
+        }
         if let raw = defaults.string(forKey: Self.lastFilmKey),
            let filmId = UUID(uuidString: raw),
            let film = form.savedFilms.first(where: { $0.id == filmId }) {
-            form.selectFilm(filmId, drives: Self.drives(for: film))
+            form.selectFilm(filmId, drives: Self.drives(for: film), missing: Self.missingDestinations(of: film))
+            form.attachToFilm(remembered)
         }
         self.form = form
         self.form.existingRollNames = { [weak self] path in self?.existingRollNames(for: path) ?? [] }
+        self.form.ownRollName = { [weak self] path in self?.ownRollName(for: path) }
         refreshGenericRollNames()
 
         workerObserver = worker.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
         // A window left open past midnight must preview the date the run will use.
+        // A copy under way keeps the date it started with: its folders carry it.
         dayObserver = TodayClock.shared.$today.dropFirst().sink { [weak self] day in
-            self?.form.today = day
+            guard let self, self.phase == .setup else { return }
+            self.form.today = day
+            self.reloadFilms()
         }
+        // "Edit in FilmCan": the change must reach this window.
+        storageObserver = storage.objectWillChange
+            .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.reloadFilms() }
+        sizeFilters = PreviewCalculator.filters(of: form.runPreset())
         loadSizes()
         refreshCapacities()
+        formChanged()
     }
 
     /// Picks a movie and adds its mounted cards and destinations to the form.
     func selectFilm(_ id: UUID?) {
         guard phase == .setup else { return }
         let before = Set(form.items.map(\.path))
-        form.selectFilm(id, drives: Self.drives(for: form.savedFilms.first { $0.id == id }))
+        let film = form.savedFilms.first { $0.id == id }
+        form.selectFilm(id, drives: Self.drives(for: film), missing: Self.missingDestinations(of: film))
         loadSizes(for: form.items.filter { !before.contains($0.path) })
         refreshCapacities()
+    }
+
+    /// Takes the movies as they are now in the main window. Before a copy only.
+    private func reloadFilms() {
+        guard phase == .setup else { return }
+        let before = form.selectedFilm
+        var updated = form
+        updated.reloadFilms(storage.configurations, presets: storage.organizationPresets)
+        form = updated
+        guard let film = form.selectedFilm, film != before else { return }
+        Task { await refreshFilmDrives() }
     }
 
     // MARK: Following the movie's drives
@@ -153,6 +196,26 @@ final class QuickCopySession: ObservableObject, Identifiable {
         if form.destinations != destinationsBefore { refreshCapacities() }
     }
 
+    /// A movie's destinations that are not connected right now.
+    private nonisolated static func missingDestinations(of film: BackupConfiguration?) -> [String] {
+        (film?.includedDestinationPaths ?? []).filter { !FileManager.default.fileExists(atPath: $0) }
+    }
+
+    /// The folder where an earlier copy put this same card, if a destination has one.
+    private func ownRollName(for path: String) -> String? {
+        GenericRollNameScanner.ownName(
+            source: path, volumeUUID: FanOutCopier.sourceVolumeUUID(path),
+            names: existingRollNames(for: path), destinations: form.destinations, preset: form.runPreset(),
+            date: form.today, metadata: form.shootMetadata,
+            mediaKind: form.items.first { $0.path == path }?.kind ?? .camera,
+            identity: { [weak self] folder in
+                if let known = self?.rollIdentities[folder] { return known }
+                let read = RollIdentityStore.read(rollFolder: folder)
+                self?.rollIdentities[folder] = .some(read)
+                return read
+            })
+    }
+
     private func existingRollNames(for path: String) -> [String] {
         GenericRollNameScanner.existingNames(
             source: path, destinations: form.destinations, preset: form.runPreset(),
@@ -183,6 +246,9 @@ final class QuickCopySession: ObservableObject, Identifiable {
     }
 
     func refreshCapacities() {
+        volumes = Dictionary(form.destinations.map { path in
+            (path, FilmDriveDetector.volumeRoot(path)?.path ?? path)
+        }, uniquingKeysWith: { first, _ in first })
         capacities = Dictionary(form.destinations.map { ($0, DriveUtilities.capacity(for: $0)) },
                                 uniquingKeysWith: { first, _ in first })
     }
@@ -284,7 +350,57 @@ final class QuickCopySession: ObservableObject, Identifiable {
         stopRequested = false
         stopNowRequested = false
         phase = .setup
+        rollIdentities = [:]
+        heldKey = nil
+        form.today = TodayClock.shared.today
+        reloadFilms()
         refreshCapacities()
+    }
+
+    // MARK: What the drives already hold
+
+    private struct HeldKey: Equatable {
+        let sources: [String]
+        let destinations: [String]
+        let preset: OrganizationPreset?
+        let contents: Bool
+        let date: Date
+        let metadata: ShootMetadata
+        let kinds: [String: SourceMediaKind]
+        let rollNames: [String: String]
+    }
+
+    /// Reads again what depends on the form: the sizes when the filters changed, and what
+    /// each connected destination already holds.
+    private func formChanged() {
+        guard phase == .setup else { return }
+        let preset = form.runPreset()
+        let filters = PreviewCalculator.filters(of: preset)
+        if filters != sizeFilters {
+            sizeFilters = filters
+            loadSizes()
+        }
+        let key = HeldKey(sources: form.items.map(\.path), destinations: form.connectedDestinations, preset: preset,
+                          contents: form.effectiveCopyFolderContents, date: form.today, metadata: form.shootMetadata,
+                          kinds: Dictionary(form.items.map { ($0.path, $0.kind) }, uniquingKeysWith: { a, _ in a }),
+                          rollNames: form.rollNameOverrides)
+        guard key != heldKey else { return }
+        heldKey = key
+        heldOnDrive = nil
+        heldTask?.cancel()
+        heldTask = Task { [weak self] in
+            // Typing changes the folders at every key.
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            let held = await Task.detached(priority: .utility) {
+                DestinationSpaceCheck.manifestHeld(
+                    sources: key.sources, destinations: key.destinations,
+                    placement: .init(preset: key.preset, copyFolderContents: key.contents, date: key.date,
+                                     metadata: key.metadata, mediaKinds: key.kinds, rollNames: key.rollNames))
+            }.value
+            guard let self, self.heldKey == key else { return }
+            self.heldOnDrive = held
+        }
     }
 
     /// Total bytes of the selection, once every item's size is known (0 until then).
@@ -295,18 +411,23 @@ final class QuickCopySession: ObservableObject, Identifiable {
     /// Why Run is disabled: the form's own blockers, then a connected destination too small.
     var runBlocker: QuickCopyFormModel.Blocker? {
         if let blocker = form.blocker { return blocker }
+        guard let heldOnDrive else { return nil }
         let short = QuickCopyFormModel.destinationsShortOfSpace(
             form.connectedDestinations, totalBytes: totalBytes, capacities: capacities,
+            held: heldOnDrive, volumeKey: { volumes[$0] ?? $0 },
             holdsBackup: holdsBackup(at:))
         return short.isEmpty ? nil : .notEnoughSpace(short)
     }
 
-    /// The last run in this window put exactly this selection, at these paths, on the
-    /// drive, and the folders are still there: the bar says "already there", not "to copy".
+    /// The checksum list on the drive covers the whole selection, or the last run in this
+    /// window put exactly this selection there and the folders are still there: the bar
+    /// says "already there", not "to copy".
     func holdsBackup(at destination: String) -> Bool {
+        if totalBytes > 0, (heldOnDrive?[destination] ?? 0) >= totalBytes { return true }
         guard let held = heldBackups[destination], held.bytes > 0, held.bytes == totalBytes,
               held.paths == form.relativePaths(for: destination) else { return false }
-        return MainScreenChrome.treeStartsCollapsed(form.treePreview(for: destination))
+        // The "contents of" line stands for files, not for a folder that can exist.
+        return !form.treePreview(for: destination).contains { $0.isNew && $0.role != .contents }
     }
 
     private func rememberHeldBackups() {
@@ -334,12 +455,14 @@ final class QuickCopySession: ObservableObject, Identifiable {
     }
 
     func run() {
-        guard phase == .setup, runBlocker == nil else { return }
+        guard phase == .setup else { return }
+        reloadFilms()
+        guard runBlocker == nil else { return }
         form.editedRollNames.formUnion(form.rollNameOverrides.keys)
         TodayClock.shared.refresh()
         form.today = TodayClock.shared.today
 
-        defaults.set(form.destinations, forKey: Self.lastDestinationsKey)
+        defaults.set(form.destinationsToRemember, forKey: Self.lastDestinationsKey)
         defaults.set(form.selectedFilmId?.uuidString, forKey: Self.lastFilmKey)
 
         guard let config = prepareRunConfiguration() else { return }
@@ -415,13 +538,16 @@ final class QuickCopySession: ObservableObject, Identifiable {
     // MARK: Sizes
 
     private func loadSizes(for items: [QuickCopyFormModel.Item]? = nil) {
+        let preset = form.runPreset()
+        let filters = PreviewCalculator.filters(of: preset)
         for item in items ?? form.items {
             let path = item.path
             Task { @MainActor [weak self] in
                 let bytes = await Task.detached(priority: .utility) {
-                    PreviewCalculator.calculateTotalsAndSizes(for: [path]).0
+                    PreviewCalculator.calculateTotalsAndSizes(for: [path], preset: preset).0
                 }.value
-                self?.sizes[path] = bytes
+                guard let self, self.sizeFilters == filters else { return }
+                self.sizes[path] = bytes
             }
         }
     }

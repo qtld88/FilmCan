@@ -639,11 +639,7 @@ class BackupEditorViewModel: ObservableObject {
     /// Shoot day a run started now would use — same computation as
     /// `TransferViewModel.applyRollNumberingAndDay`, so the folder preview matches the copy.
     func effectiveShootDay(now: Date = Date()) -> String {
-        guard config.dayAutoAdvance else { return config.day }
-        let state = RollNumberingStore.shared.state(for: config.id)
-        return ShootDayCounter.advance(
-            day: state.currentDay ?? config.day, lastRun: state.lastRunDate,
-            now: now, calendar: .current)
+        ShootDayCounter.day(of: config, state: RollNumberingStore.shared.state(for: config.id), now: now)
     }
 
     /// The one way to change the shoot day (movie header and Destinations › Naming).

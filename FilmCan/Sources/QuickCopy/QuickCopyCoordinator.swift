@@ -42,7 +42,9 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
     /// a later request is never a launch-for-quick-copy.
     private var userClaimedApp = false
 
-    var hasRunningQuickCopy: Bool { sessions.values.contains { $0.isRunning } }
+    /// `phase`, not `isRunning`: once the results are on screen, the seal, the log, the
+    /// history and the catalog are still being written.
+    var hasRunningQuickCopy: Bool { sessions.values.contains { $0.phase == .running } }
 
     func cancelAllRunning() {
         sessions.values.forEach { $0.stop() }
@@ -160,11 +162,21 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
         quitIfIdle()
     }
 
+    private var canQuit: Bool {
+        Self.shouldQuit(launchedForQuickCopy: launchedForQuickCopy, hasSessions: !sessions.isEmpty,
+                        transfersActive: TransferViewModel.shared.hasActiveTransfers(),
+                        reportsRunning: ReportJobs.shared.running)
+    }
+
+    /// Phone and webhook messages of the last copy leave first, for 15 s at most.
     private func quitIfIdle() {
-        guard Self.shouldQuit(launchedForQuickCopy: launchedForQuickCopy, hasSessions: !sessions.isEmpty,
-                              transfersActive: TransferViewModel.shared.hasActiveTransfers(),
-                              reportsRunning: ReportJobs.shared.running) else { return }
-        NSApp.terminate(nil)
+        guard canQuit else { return }
+        PendingMessages.whenSent(timeout: 15) { [weak self] in
+            MainActor.assumeIsolated {
+                guard self?.canQuit == true else { return }
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     /// A quick-copy launch quits once its windows are gone, nothing copies and no report is
@@ -222,8 +234,11 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
     }
 
     /// The user wants the real app (Dock click with no window, "Edit in FilmCan…"):
-    /// stop auto-quitting and bring the main window back.
-    func showMainWindow() {
+    /// stop auto-quitting and bring the main window back. `film`: the movie to show there.
+    func showMainWindow(film: UUID? = nil) {
+        if let film, AppState.shared.storage.configurations.contains(where: { $0.id == film }) {
+            AppState.shared.selectedConfigId = film
+        }
         userClaimedApp = true
         launchedForQuickCopy = false
         NSApp.activate(ignoringOtherApps: true)

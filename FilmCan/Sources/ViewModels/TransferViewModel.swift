@@ -98,6 +98,8 @@ class TransferViewModel: ObservableObject {
         let startedAt: Date
     }
     private var lastRun: LastRun?
+    /// Items of the cards this run left out because they could not be read (the user agreed).
+    @Published private(set) var ignoredUnreadable: Set<String> = []
     /// Per-destination results of the last fan-out pass that threw before copying.
     private var lastFailedRunResults: [TransferResult] = []
     private var isPausingAll: Bool = false
@@ -197,6 +199,7 @@ class TransferViewModel: ObservableObject {
         driveCapacitySnapshot = probe.capacity
         verifiedDestinationsByConfig.removeValue(forKey: activeConfig.id)
         transferStartTime = Date()
+        ignoredUnreadable = []
         NotificationSecrets.shared.prepare(for: makeNotificationSettings(for: activeConfig.id))
         // Reset progress before starting new transfer
         progress.resetProgress()
@@ -921,11 +924,20 @@ class TransferViewModel: ObservableObject {
     func resolveUnreadable(paths: [String]) async -> Bool {
         guard !paths.isEmpty else { return true }
         let items = paths.count == 1 ? "1 item" : "\(paths.count) items"
-        return await whileWaiting(on: "\(items) on the card cannot be read.") {
+        let goOn = await whileWaiting(on: "\(items) on the card cannot be read.") {
             await withCheckedContinuation { continuation in
                 duplicates.setUnreadableContinuation(continuation, paths: paths)
             }
         }
+        if goOn { ignoredUnreadable.formUnion(paths) }
+        return goOn
+    }
+
+    /// "2 items could not be read and were not copied.", nil when the run left none out.
+    var unreadableNote: String? {
+        guard !ignoredUnreadable.isEmpty else { return nil }
+        let n = ignoredUnreadable.count
+        return "\(n) item\(n == 1 ? "" : "s") could not be read and \(n == 1 ? "was" : "were") not copied."
     }
 
     @MainActor
@@ -973,19 +985,7 @@ class TransferViewModel: ObservableObject {
         )
         let hasCustomDate = config.offOrganizationUseCustomDate
         guard hasTemplate || hasRename || hasPatterns || hasCustomDate else { return nil }
-        var preset = OrganizationPreset()
-        preset.name = "Custom"
-        preset.folderTemplate = config.offOrganizationFolderTemplate
-        preset.renameTemplate = config.offOrganizationRenameTemplate
-        preset.useFolderTemplate = config.offOrganizationUseFolderTemplate
-        preset.useRenameTemplate = config.offOrganizationUseRenameTemplate
-        preset.renameOnlyPatterns = config.offOrganizationRenameOnlyPatterns
-        preset.includePatterns = config.offOrganizationIncludePatterns
-        preset.excludePatterns = config.offOrganizationExcludePatterns
-        preset.copyOnlyPatterns = config.offOrganizationCopyOnlyPatterns
-        preset.useCustomDate = config.offOrganizationUseCustomDate
-        preset.customDate = config.offOrganizationCustomDate
-        return preset
+        return OrganizationPreset.ownSettings(of: config)
     }
 
     /// Apply automatic roll numbering and the shoot-day counter to this run's copy of the

@@ -71,6 +71,13 @@ struct QuickCopyFormModel {
     var editedRollNames: Set<String> = []
     var dismissedGenericCards: Set<String> = []
     var existingRollNames: (String) -> [String] = { _ in [] }
+    /// The roll a destination already holds for this very card: its copy goes on there.
+    var ownRollName: (String) -> String? = { _ in nil }
+    /// The movie's shoot day as the main window shows it (its day counter included).
+    var shootDay: (BackupConfiguration) -> String = { $0.day }
+    /// What the movie put in Episode and Shoot day: a value the user typed is kept.
+    private(set) var loadedProject = ""
+    private(set) var loadedDay = ""
 
     // MARK: Building items
     static func items(for paths: [String], fileManager: FileManager = .default) -> [Item] {
@@ -100,9 +107,11 @@ struct QuickCopyFormModel {
     }
 
     func suggestedRollName(for item: Item) -> String {
-        GenericCardName.nextNumberedName(
+        let others = otherRollNames(except: item.path)
+        if let own = ownRollName(item.path), !others.contains(own) { return own }
+        return GenericCardName.nextNumberedName(
             base: GenericCardName.baseName(item.name),
-            taken: existingRollNames(item.path) + otherRollNames(except: item.path))
+            taken: existingRollNames(item.path) + others)
     }
 
     mutating func refreshGenericRollNames() {
@@ -177,19 +186,21 @@ struct QuickCopyFormModel {
     /// Loads the film's preset (when it still exists), project and day. The preset
     /// can still be changed afterwards for this copy only.
     /// `drives`: the movie's mounted cards (kinds already resolved) and destinations,
-    /// added next to what the window was opened with.
-    mutating func selectFilm(_ id: UUID?, drives: (sources: [Item], destinations: [String]) = ([], [])) {
+    /// added next to what the window was opened with. `missing`: its destinations that are
+    /// not connected, listed too, so that the copy never leaves one out unnoticed.
+    mutating func selectFilm(_ id: UUID?, drives: (sources: [Item], destinations: [String]) = ([], []),
+                             missing: [String] = []) {
         items.removeAll { filmAddedSources.contains($0.path) }
         destinations.removeAll { filmAddedDestinations.contains($0) }
         filmAddedSources = []
         filmAddedDestinations = []
-        let previous = selectedFilm
+        let hadFilm = selectedFilm != nil
         selectedFilmId = id
         guard let film = selectedFilm else {
             // The project and day loaded from the previous movie are not this copy's.
-            if let previous {
-                if project == previous.episode { project = "" }
-                if day == previous.day { day = "" }
+            if hadFilm {
+                if project == loadedProject { project = "" }
+                if day == loadedDay { day = "" }
             }
             return
         }
@@ -201,9 +212,49 @@ struct QuickCopyFormModel {
             }
         }
         addNewlyOffered(drives)
-        project = film.episode
-        day = film.day
+        for destination in missing where !destinations.contains(destination) {
+            destinations.append(destination)
+            filmAddedDestinations.append(destination)
+        }
+        loadedProject = film.episode
+        loadedDay = shootDay(film)
+        project = loadedProject
+        day = loadedDay
         copyFolderContentsOverride = nil
+    }
+
+    /// Destinations remembered from the last window that are the picked movie's own: they
+    /// leave with it when another movie is picked.
+    mutating func attachToFilm(_ remembered: [String]) {
+        guard let film = selectedFilm else { return }
+        filmAddedDestinations += remembered.filter {
+            film.includedDestinationPaths.contains($0) && !filmAddedDestinations.contains($0)
+        }
+    }
+
+    /// Destinations to propose again in the next window: the user's own choice, not what a
+    /// movie brought in.
+    var destinationsToRemember: [String] { destinations.filter { !filmAddedDestinations.contains($0) } }
+
+    /// The movies changed in the main window, or the day did: take their settings as they
+    /// are now. What the user typed or picked here stays.
+    mutating func reloadFilms(_ films: [BackupConfiguration], presets: [OrganizationPreset]) {
+        savedFilms = films
+        savedPresets = presets
+        guard selectedFilmId != nil else { return }
+        guard let film = selectedFilm else {
+            items.removeAll { filmAddedSources.contains($0.path) }
+            destinations.removeAll { filmAddedDestinations.contains($0) }
+            filmAddedSources = []
+            filmAddedDestinations = []
+            selectedFilmId = nil
+            return
+        }
+        let newDay = shootDay(film)
+        if project == loadedProject { project = film.episode }
+        if day == loadedDay { day = newDay }
+        loadedProject = film.episode
+        loadedDay = newDay
     }
 
     /// Follows the drives of the picked movie: adds those plugged in since the last look
@@ -257,15 +308,20 @@ struct QuickCopyFormModel {
     }
 
     // MARK: Movie settings / organization state
-    /// The picked movie's own settings record (nil without a movie, or when the movie
-    /// has none). Read only: a change made in this window never reaches the record.
+    /// The picked movie's settings: its own record or, when it has none yet, what the
+    /// movie itself holds, as in the main window. Nil without a movie. Read only: a
+    /// change made in this window never reaches the movie.
     var selectedPreset: OrganizationPreset? {
-        guard let film = selectedFilm,
-              let id = film.selectedOrganizationPresetId else { return nil }
+        guard let film = selectedFilm else { return nil }
+        return storedRecord ?? .ownSettings(of: film)
+    }
+
+    private var storedRecord: OrganizationPreset? {
+        guard let film = selectedFilm, let id = film.selectedOrganizationPresetId else { return nil }
         return savedPresets.first { $0.id == id && $0.ownerFilmId == film.id }
     }
 
-    var selectedPresetId: UUID? { selectedPreset?.id }
+    var selectedPresetId: UUID? { storedRecord?.id }
 
     private static func isBlank(_ s: String) -> Bool {
         s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -605,18 +661,24 @@ extension QuickCopyFormModel {
 
     var canRun: Bool { blocker == nil }
 
-    /// Connected destinations whose free space is below the selection (the engine's
-    /// preflight would refuse the whole run). Same rule as the "Not enough space" label;
-    /// a drive that already holds this backup needs nothing.
+    /// Connected destinations whose free space is below what is left to copy there (the
+    /// engine's preflight would refuse the whole run). `held`: bytes of this selection a
+    /// destination already has. Folders on one drive share its space, so their needs add up.
     static func destinationsShortOfSpace(_ destinations: [String], totalBytes: Int64,
                                          capacities: [String: (total: Int64?, available: Int64?)],
+                                         held: [String: Int64] = [:],
+                                         volumeKey: (String) -> String = { $0 },
                                          holdsBackup: (String) -> Bool) -> [String] {
-        guard totalBytes > 0 else { return [] }
-        return destinations.filter { path in
-            guard let capacity = capacities[path], let total = capacity.total, total > 0,
-                  let available = capacity.available else { return false }
-            return totalBytes > available && !holdsBackup(path)
-        }
+        let full = Dictionary(destinations.filter(holdsBackup).map { ($0, totalBytes) },
+                              uniquingKeysWith: { first, _ in first })
+        return DestinationSpaceCheck.shortfalls(
+            destinations: destinations, requiredBytes: totalBytes,
+            probe: { path in
+                guard let capacity = capacities[path], let total = capacity.total, total > 0 else { return nil }
+                return .init(volumeKey: volumeKey(path), available: capacity.available,
+                             writableNow: capacity.available)
+            },
+            held: DestinationSpaceCheck.mergingHeld(held, full)).map(\.destination)
     }
 
     // MARK: Summary
@@ -692,9 +754,23 @@ extension QuickCopyFormModel {
         return folders.isEmpty ? [destination] : folders
     }
 
+    /// The folders a finished run really used at its destination, in the order of the
+    /// selection. The name can differ from the preview (another card of the same name).
+    func writtenFolders(_ rollFolders: [String: String]) -> [String] {
+        var seen = Set<String>()
+        return items.compactMap { rollFolders[$0.path] }.filter { seen.insert($0).inserted }
+    }
+
     /// Folder to reveal in Finder after the copy: the top folder the run created
     /// under `destination` (or the destination itself when nothing nests below it).
-    func revealPath(for destination: String) -> String {
+    /// `rollFolders`: where the engine wrote each source, when the run says so.
+    func revealPath(for destination: String, rollFolders: [String: String] = [:]) -> String {
+        if let written = writtenFolders(rollFolders).first {
+            let prefix = destination.hasSuffix("/") ? destination : destination + "/"
+            guard written.hasPrefix(prefix),
+                  let top = written.dropFirst(prefix.count).split(separator: "/").first else { return destination }
+            return prefix + top
+        }
         guard let rel = relativePaths(for: destination).first else { return destination }
         let parts = rel.split(separator: "/")
         if effectiveCopyFolderContents, items.first?.isDirectory == true, parts.count == 1 {

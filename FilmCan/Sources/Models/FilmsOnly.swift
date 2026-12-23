@@ -38,34 +38,13 @@ extension FilmPresetOwnership {
             let film = configs[index]
             guard let recordIndex = all.firstIndex(where: { $0.ownerFilmId == film.id }) else { continue }
             let aside = all[recordIndex]
-            var record = OrganizationPreset()
+            var record = OrganizationPreset.ownSettings(of: film)
             record.id = aside.id
-            record.ownerFilmId = film.id
-            record.name = "Custom"
-            record.useFolderTemplate = film.offOrganizationUseFolderTemplate
-            record.folderTemplate = film.offOrganizationUseFolderTemplate
-                ? film.offOrganizationFolderTemplate : aside.folderTemplate
             if !film.offOrganizationUseFolderTemplate {
+                record.folderTemplate = aside.folderTemplate
                 record.soundFolderTemplate = aside.soundFolderTemplate
             }
-            record.useRenameTemplate = film.offOrganizationUseRenameTemplate
-            record.renameTemplate = film.offOrganizationUseRenameTemplate
-                ? film.offOrganizationRenameTemplate : aside.renameTemplate
-            record.renameOnlyPatterns = film.offOrganizationRenameOnlyPatterns
-            record.includePatterns = film.offOrganizationIncludePatterns
-            record.excludePatterns = film.offOrganizationExcludePatterns
-            record.copyOnlyPatterns = film.offOrganizationCopyOnlyPatterns
-            record.useCustomDate = film.offOrganizationUseCustomDate
-            record.customDate = film.offOrganizationCustomDate
-            record.copyFolderContents = film.copyFolderContents
-            record.runInParallel = film.runInParallel
-            record.engineOptions = film.engineOptions
-            record.logEnabled = film.logEnabled
-            record.logLocation = film.logLocation
-            record.customLogPath = film.customLogPath
-            record.logFileNameTemplate = film.logFileNameTemplate
-            record.duplicatePolicy = film.duplicatePolicy
-            record.duplicateCounterTemplate = film.duplicateCounterTemplate
+            if !film.offOrganizationUseRenameTemplate { record.renameTemplate = aside.renameTemplate }
             all[recordIndex] = record
             configs[index].mirrorOrganization(from: record)
             configs[index].selectedOrganizationPresetId = record.id
@@ -302,5 +281,36 @@ struct MovieSettingsFile: Codable, Equatable {
         var number = 2
         while taken.contains("\(base) \(number)") { number += 1 }
         return "\(base) \(number)"
+    }
+}
+
+extension OrganizationPreset {
+    /// The settings a movie holds itself, as a record: what it runs with while it has no
+    /// record of its own (its folder layout was never touched).
+    static func ownSettings(of film: BackupConfiguration) -> OrganizationPreset {
+        var record = OrganizationPreset()
+        record.ownerFilmId = film.id
+        record.name = "Custom"
+        record.useFolderTemplate = film.offOrganizationUseFolderTemplate
+        record.folderTemplate = film.offOrganizationFolderTemplate
+        record.useRenameTemplate = film.offOrganizationUseRenameTemplate
+        record.renameTemplate = film.offOrganizationRenameTemplate
+        record.renameOnlyPatterns = film.offOrganizationRenameOnlyPatterns
+        record.includePatterns = film.offOrganizationIncludePatterns
+        record.excludePatterns = film.offOrganizationExcludePatterns
+        record.copyOnlyPatterns = film.offOrganizationCopyOnlyPatterns
+        record.useCustomDate = film.offOrganizationUseCustomDate
+        record.customDate = film.offOrganizationCustomDate
+        record.copyFolderContents = film.copyFolderContents
+        record.runInParallel = film.runInParallel
+        record.engineOptions = film.engineOptions
+        record.logEnabled = film.logEnabled
+        record.logLocation = film.logLocation
+        record.customLogPath = film.customLogPath
+        record.logFileNameTemplate = film.logFileNameTemplate
+        record.duplicatePolicy = film.duplicatePolicy
+        record.duplicateCounterTemplate = film.duplicateCounterTemplate
+        record.hashListStyle = film.hashListStyle
+        return record
     }
 }

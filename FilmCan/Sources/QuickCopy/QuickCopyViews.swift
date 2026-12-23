@@ -391,7 +391,9 @@ struct QuickCopySetupView: View {
                         .foregroundColor(FilmCanTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button("Edit in FilmCan") { QuickCopyCoordinator.shared.showMainWindow() }
+                Button("Edit in FilmCan") {
+                    QuickCopyCoordinator.shared.showMainWindow(film: session.form.selectedFilmId)
+                }
                     .buttonStyle(.link)
             } else {
                 QCSettingRow(label: "Verification") {
@@ -499,6 +501,17 @@ struct QuickCopyProgressView: View {
         worker.results.last { $0.destination == destination }
     }
 
+    /// Where the engine put each source, once the destination has its result.
+    private func rollFolders(for destination: String) -> [String: String] {
+        guard let dest = result(for: destination)?.destinationResults.first else { return [:] }
+        return dest.plannedRollFolders.merging(dest.rollFolders) { $1 }
+    }
+
+    private func shownFolders(for destination: String) -> [String] {
+        let written = session.form.writtenFolders(rollFolders(for: destination))
+        return written.isEmpty ? session.form.copyFolders(for: destination) : written
+    }
+
     private var anySuccess: Bool { worker.results.contains { $0.success } }
 
     private var allActiveDestsVerifying: Bool {
@@ -523,6 +536,7 @@ struct QuickCopyProgressView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     header
+                    if !fullyFinished { DriveFlushBanner(activeDests: worker.progress.perDestProgress) }
                     ForEach(destinations, id: \.self) { destination in
                         destinationCard(destination)
                     }
@@ -616,7 +630,7 @@ struct QuickCopyProgressView: View {
     private func destinationCard(_ destination: String) -> some View {
         let name = (destination as NSString).lastPathComponent
         QCPanel(title: name, style: .data(icon: "externaldrive.fill", accent: cardAccent(for: destination))) {
-            ForEach(session.form.copyFolders(for: destination), id: \.self) { folder in
+            ForEach(shownFolders(for: destination), id: \.self) { folder in
                 Button { openInFinder(folder, under: destination) } label: {
                     Label(folder, systemImage: "folder")
                         .font(FCType.meta).lineLimit(1).truncationMode(.middle)
@@ -649,9 +663,15 @@ struct QuickCopyProgressView: View {
             VStack(alignment: .leading, spacing: 4) {
                 FanOutProgressBar(copyFraction: 1, verifyFraction: 1, status: .complete)
                 let verified = session.form.effectiveVerification != .off
-                Label(verified ? "Copied and verified" : "Copied",
-                      systemImage: "checkmark.circle.fill")
-                    .foregroundColor(FilmCanTheme.successText)
+                if let left = worker.unreadableNote {
+                    Label((verified ? "Copied and verified, but incomplete. " : "Copied, but incomplete. ") + left,
+                          systemImage: "exclamationmark.triangle.fill")
+                        .foregroundColor(FilmCanTheme.brandOrange)
+                } else {
+                    Label(verified ? "Copied and verified" : "Copied",
+                          systemImage: "checkmark.circle.fill")
+                        .foregroundColor(FilmCanTheme.successText)
+                }
                 Text("\(result.filesTransferred) file\(result.filesTransferred == 1 ? "" : "s") copied"
                      + (result.filesSkipped > 0 ? ", \(result.filesSkipped) already there" : ""))
                     .font(FCType.meta).foregroundColor(FilmCanTheme.textSecondary)
@@ -720,7 +740,7 @@ struct QuickCopyProgressView: View {
             guard let ok = worker.results.first(where: { $0.success }) else { return }
             destination = ok.destination
         }
-        let path = session.form.revealPath(for: destination)
+        let path = session.form.revealPath(for: destination, rollFolders: rollFolders(for: destination))
         let target = FileManager.default.fileExists(atPath: path) ? path : destination
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: target)])
     }

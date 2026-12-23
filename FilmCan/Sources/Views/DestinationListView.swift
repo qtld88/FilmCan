@@ -926,6 +926,12 @@ struct DestinationListView: View {
                 .foregroundColor(FilmCanTheme.dangerText)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        if let note = run.unreadableNote, presentation.status == .done {
+            Label(note, systemImage: "exclamationmark.triangle.fill")
+                .font(FCType.body)
+                .foregroundColor(FilmCanTheme.brandOrange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         if let warning = presentation.warningMessage, !warning.isEmpty {
             Label(warning, systemImage: "exclamationmark.triangle")
                 .font(FCType.body)
