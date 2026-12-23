@@ -2,6 +2,8 @@
 
 Une ligne par constat du [rapport](report.md). Chaque résultat attendu décrit l'app **corrigée** : la ligne doit échouer sur `main` 29a7c5a et réussir après la correction. Les lignes ISO, qui valident le matériel de test, sont jouées. Côté constats, seul ENG-15 a été vu en échec dans l'app ; les autres restent à jouer.
 
+**Lignes cochées (☑)** : vues réussies dans l'app de test, disques virtuels, pendant la nuit du 23 décembre 2026. Entre parenthèses, le commit de la correction ; l'essai a eu lieu sur ce commit ou un plus récent. Les réserves sont dans [bilan-nuit.md](bilan-nuit.md).
+
 ## Compte
 
 | Méthode | Lignes |
@@ -73,42 +75,42 @@ Joué sur main 29a7c5a, build `com.filmcan.app.qa`. Préférences et données r�
 
 | ID | Préparation | Action | Résultat attendu | ☐ |
 |---|---|---|---|---|
-| **ENG-01** (bloquant) | Dossier `QA_BK1/A001` avec 3 clips. Même disque comme destination. Réglage « Skip ». | (a) Fenêtre principale : source `QA_BK1/A001`, destination `QA_BK1`, Run. (b) Quick Copy : même chose. (c) Quick Copy : destination placée dans la source. | Refus avant toute écriture, avec la raison. Aucun succès annoncé, pas de `.filmcan/seal.json` dans la source, aucune ligne « réussie » dans History. | ☐ |
-| **ENG-02** (bloquant) | `BK1/<roll>` contient déjà `C0001.MOV` et `C0001_01.MOV`, contenus différents de la carte. « Add counter », style `_01`. Noter les checksums. | (a) Run. (b) Faire échouer BK2, puis « Retry » depuis la carte avec un homonyme étranger sur BK2. | Les fichiers étrangers gardent leur checksum dans les deux cas. Le clip de la carte est sous un nom libre, ou le fichier est annoncé en échec. | ☐ |
+| **ENG-01** (bloquant) | Dossier `QA_BK1/A001` avec 3 clips. Même disque comme destination. Réglage « Skip ». | (a) Fenêtre principale : source `QA_BK1/A001`, destination `QA_BK1`, Run. (b) Quick Copy : même chose. (c) Quick Copy : destination placée dans la source. | Refus avant toute écriture, avec la raison. Aucun succès annoncé, pas de `.filmcan/seal.json` dans la source, aucune ligne « réussie » dans History. | ☑ 2026-12-23 (aa66d04) |
+| **ENG-02** (bloquant) | `BK1/<roll>` contient déjà `C0001.MOV` et `C0001_01.MOV`, contenus différents de la carte. « Add counter », style `_01`. Noter les checksums. | (a) Run. (b) Faire échouer BK2, puis « Retry » depuis la carte avec un homonyme étranger sur BK2. | Les fichiers étrangers gardent leur checksum dans les deux cas. Le clip de la carte est sous un nom libre, ou le fichier est annoncé en échec. | ☑ 2026-12-23 (bff12cd) |
 | **ENG-03** (bloquant) | Carte de 60 petits clips (5 Mo), Paranoid, BK1 et BK2. Script : arracher la carte dès que le dernier clip a sa taille finale. | (a) Run puis arrachage. (b) Refaire sur un backup déjà vérifié, avec « Force re-copy ». | Aucune copie complète n'est effacée : 60 fichiers sur chaque disque, checksums justes. Le run est en échec et dit quels fichiers n'ont pas été vérifiés ; ils ne sont pas dans la liste comme vérifiés. | ☐ |
-| **ENG-04** (bloquant) | `BK1/<roll>/T1.WAV` étranger. La carte contient `T1.WAV` et `T1_001.WAV`, contenus différents. « Add counter », style `_001`. | Run, puis comparer les checksums. | Trois contenus différents sur BK1 : l'étranger et les deux clips de la carte. Le nombre annoncé est égal au nombre de fichiers présents. | ☐ |
-| **ENG-05** (grave) | Backup de 6 clips déjà fait. Changer la taille des 6 sur la carte. Verrouiller le 2e sur BK1 (`chflags uchg`). « Overwrite ». | (a) Run. (b) Refaire avec un nom de fichier de 220 octets. | (a) 5 clips copiés sur BK1, 1 en échec et nommé ; BK2 complet. (b) Le fichier au nom long est copié, ou seul en échec. | ☐ |
-| **ENG-06** (grave) | Deux fichiers seuls `a.mov` et `b.mov` copiés sur BK1. | Ajouter `c.mov` aux sources, Run. Lire la dernière liste dans `ascmhl/`, puis relancer. | La dernière liste cite a, b et c. La relance ne pose aucune question et ne recopie rien. | ☐ |
-| **ENG-07** (grave) | Carte de 60 petits clips, « Ask each time », Fast. | Stop vers la moitié. Relancer. Refaire avec « Add counter ». | Aucune question sur les fichiers de FilmCan. Aucun double `_001`. La place demandée ne compte pas deux fois ce qui est déjà copié. | ☐ |
-| **ENG-08** (grave) | `C0001.MOV` étranger dans le dossier du roll sur BK1. « Add counter ». | Trois runs identiques de suite. | Un seul `C0001_001.MOV`. Runs 2 et 3 : rien n'est recopié. | ☐ |
-| **ENG-09** (grave) | Faire un roll A001 sur NAVETTE avec FilmCan (il a donc un dossier `ascmhl/`). | Copier `NAVETTE/A001` vers BK1, deux fois. « Check data » dans History. | « All files match ». Aucune entrée `ascmhl/` parmi les médias. Le 2e run ne recopie rien. L'historique d'origine est encore lisible. | ☐ |
-| **ENG-10** (grave) | Liste « Simple (hidden) ». Arracher BK2 pendant le run, puis le remonter. | « Retry » : ouvrir la feuille, choisir l'autre disque s'il est proposé. | Si l'autre disque est proposé, la réparation réussit et BK2 est complet. Sinon le choix n'apparaît pas. Jamais un choix proposé qui échoue toujours. | ☐ |
+| **ENG-04** (bloquant) | `BK1/<roll>/T1.WAV` étranger. La carte contient `T1.WAV` et `T1_001.WAV`, contenus différents. « Add counter », style `_001`. | Run, puis comparer les checksums. | Trois contenus différents sur BK1 : l'étranger et les deux clips de la carte. Le nombre annoncé est égal au nombre de fichiers présents. | ☑ 2026-12-23 (bec514c) |
+| **ENG-05** (grave) | Backup de 6 clips déjà fait. Changer la taille des 6 sur la carte. Verrouiller le 2e sur BK1 (`chflags uchg`). « Overwrite ». | (a) Run. (b) Refaire avec un nom de fichier de 220 octets. | (a) 5 clips copiés sur BK1, 1 en échec et nommé ; BK2 complet. (b) Le fichier au nom long est copié, ou seul en échec. | ☑ 2026-12-23 (89bd665) |
+| **ENG-06** (grave) | Deux fichiers seuls `a.mov` et `b.mov` copiés sur BK1. | Ajouter `c.mov` aux sources, Run. Lire la dernière liste dans `ascmhl/`, puis relancer. | La dernière liste cite a, b et c. La relance ne pose aucune question et ne recopie rien. | ☑ 2026-12-23 (813bca1) |
+| **ENG-07** (grave) | Carte de 60 petits clips, « Ask each time », Fast. | Stop vers la moitié. Relancer. Refaire avec « Add counter ». | Aucune question sur les fichiers de FilmCan. Aucun double `_001`. La place demandée ne compte pas deux fois ce qui est déjà copié. | ☑ 2026-12-23 (branches réunies) |
+| **ENG-08** (grave) | `C0001.MOV` étranger dans le dossier du roll sur BK1. « Add counter ». | Trois runs identiques de suite. | Un seul `C0001_001.MOV`. Runs 2 et 3 : rien n'est recopié. | ☑ 2026-12-23 (2250519) |
+| **ENG-09** (grave) | Faire un roll A001 sur NAVETTE avec FilmCan (il a donc un dossier `ascmhl/`). | Copier `NAVETTE/A001` vers BK1, deux fois. « Check data » dans History. | « All files match ». Aucune entrée `ascmhl/` parmi les médias. Le 2e run ne recopie rien. L'historique d'origine est encore lisible. | ☑ 2026-12-23 (branches réunies) |
+| **ENG-10** (grave) | Liste « Simple (hidden) ». Arracher BK2 pendant le run, puis le remonter. | « Retry » : ouvrir la feuille, choisir l'autre disque s'il est proposé. | Si l'autre disque est proposé, la réparation réussit et BK2 est complet. Sinon le choix n'apparaît pas. Jamais un choix proposé qui échoue toujours. | ☑ 2026-12-23 (9333f99) |
 | ENG-11 (gêne) | GROSSE déjà copiée. « Re-verify on resume » activé. | (a) Run, puis Stop pendant la relecture de la carte. (b) Run normal, Stop pendant la barre verte. | L'arrêt est effectif en 2 s environ. Le run est annoncé arrêté, jamais réussi. | ☐ |
-| ENG-12 (gêne) | GROSSE vers BK1 puis BK2, « One destination at a time ». | Stop pendant BK1. | BK2 est marqué « arrêté avant le départ » (ou équivalent) sur sa carte et dans History. Rien ne reste sur « Preparing… ». (même run : NOT-18) | ☐ |
-| ENG-13 (gêne) | Dater les clips de la carte à une date passée (`touch -t 202611010900`). | Run, puis `stat` sur les copies. | Les copies ont la date de modification de la source. | ☐ |
+| ENG-12 (gêne) | GROSSE vers BK1 puis BK2, « One destination at a time ». | Stop pendant BK1. | BK2 est marqué « arrêté avant le départ » (ou équivalent) sur sa carte et dans History. Rien ne reste sur « Preparing… ». (même run : NOT-18) | ☑ 2026-12-23 (branches réunies) |
+| ENG-13 (gêne) | Dater les clips de la carte à une date passée (`touch -t 202611010900`). | Run, puis `stat` sur les copies. | Les copies ont la date de modification de la source. | ☑ 2026-12-23 (branches réunies) |
 | ENG-14 (gêne) | Carte copiée avec « ASC MHL », puis passer à « Simple (hidden) ». | Ajouter un clip, Run. Relancer sans rien changer. | Le 2e run ne pose aucune question et ne recopie pas le clip ajouté. | ☐ |
-| ENG-15 (gêne) | CARTE remise à neuf (`qa_disks.sh fresh QA_A001`), récepteur local. | Run, lire le log, le webhook et la liste `.mhl`. | 6 fichiers partout. `.metadata_never_index` n'est ni dans la liste ni dans le dossier du roll sur BK1. | ☐ |
+| ENG-15 (gêne) | CARTE remise à neuf (`qa_disks.sh fresh QA_A001`), récepteur local. | Run, lire le log, le webhook et la liste `.mhl`. | 6 fichiers partout. `.metadata_never_index` n'est ni dans la liste ni dans le dossier du roll sur BK1. | ☑ 2026-12-23 (8f6b747) |
 
 ### Moteur : vérification et sceau (18)
 
 | ID | Préparation | Action | Résultat attendu | ☐ |
 |---|---|---|---|---|
 | **VER-01** (bloquant) | Backup de référence réussi. Remplacer le contenu d'un clip de la carte, même taille, date plus récente. | Relancer en Fast, puis en Paranoid. | Soit le disque contient le nouveau contenu, soit la carte n'est PAS scellée et le clip est signalé. Jamais « Backed up & verified » avec l'ancien contenu. | ☐ |
-| **VER-02** (bloquant) | GROSSE copiée sur BK1. Une autre copie tourne vers BK2. | « Check data » sur BK1, arracher BK1 pendant la lecture. Refaire avec « Verify data » et « Create report… (re-reading every file) ». | FilmCan reste ouvert. Les fichiers non lus sont annoncés illisibles. La copie vers BK2 se termine normalement. | ☐ |
-| **VER-03** (grave) | GROSSE, Paranoid, BK1 seul. | Arracher BK1 au milieu d'un clip. | Le message dit que BK1 a été perdu. Il ne parle ni de la carte ni de la RAM. | ☐ |
-| **VER-04** (grave) | Source : dossier de 20 clips sur NAVETTE. | Run, et ajouter 10 octets au dernier clip juste après le départ. | Seul ce clip est en échec, il est nommé. Les 19 autres sont sur les deux disques. | ☐ |
-| **VER-05** (grave) | GROSSE vers BK1 et BK2. | Arracher BK2 quand la barre verte avance. | BK2 : « disconnected » (ou équivalent), sur la carte et dans History. Pas de « mismatch », pas de « did not match ». BK1 réussit. | ☐ |
-| **VER-06** (grave) | Un homonyme différent d'un clip sur BK1, « Skip ». | Run, puis lire `ascmhl/` sur BK1. | BK1 est en échec. La liste est marquée partielle et n'est pas dans `ascmhl_chain.xml`. | ☐ |
-| **VER-07** (grave) | Rendre `ascmhl_chain.xml` illisible sur BK1 (`chflags uchg` sur un contenu abîmé). | (a) Ajouter un clip, Verification Off, Run, dans la fenêtre principale et dans Quick Copy. (b) Même chose avec un homonyme qui fait échouer BK1. | « safe and verified » n'apparaît nulle part (écran, log, PDF). (a) dit « copied, not verified ». | ☐ |
-| **VER-08** (grave) | Même préparation que VER-07, vérification Fast. | Ajouter un clip, Run. Lire la fenêtre principale. Retirer le verrou, relancer sans rien changer. | L'avertissement sur la checksum list est visible. Après la relance, `ascmhl_chain.xml` existe et cite la dernière liste. | ☐ |
+| **VER-02** (bloquant) | GROSSE copiée sur BK1. Une autre copie tourne vers BK2. | « Check data » sur BK1, arracher BK1 pendant la lecture. Refaire avec « Verify data » et « Create report… (re-reading every file) ». | FilmCan reste ouvert. Les fichiers non lus sont annoncés illisibles. La copie vers BK2 se termine normalement. | ☑ 2026-12-23 (aa1ca84 32e7d1b 328c4f7) |
+| **VER-03** (grave) | GROSSE, Paranoid, BK1 seul. | Arracher BK1 au milieu d'un clip. | Le message dit que BK1 a été perdu. Il ne parle ni de la carte ni de la RAM. | ☑ 2026-12-23 (6603f5c fa9b0ea) |
+| **VER-04** (grave) | Source : dossier de 20 clips sur NAVETTE. | Run, et ajouter 10 octets au dernier clip juste après le départ. | Seul ce clip est en échec, il est nommé. Les 19 autres sont sur les deux disques. | ☑ 2026-12-23 (3ecb9d7) |
+| **VER-05** (grave) | GROSSE vers BK1 et BK2. | Arracher BK2 quand la barre verte avance. | BK2 : « disconnected » (ou équivalent), sur la carte et dans History. Pas de « mismatch », pas de « did not match ». BK1 réussit. | ☑ 2026-12-23 (branches réunies) |
+| **VER-06** (grave) | Un homonyme différent d'un clip sur BK1, « Skip ». | Run, puis lire `ascmhl/` sur BK1. | BK1 est en échec. La liste est marquée partielle et n'est pas dans `ascmhl_chain.xml`. | ☑ 2026-12-23 (branches réunies) |
+| **VER-07** (grave) | Rendre `ascmhl_chain.xml` illisible sur BK1 (`chflags uchg` sur un contenu abîmé). | (a) Ajouter un clip, Verification Off, Run, dans la fenêtre principale et dans Quick Copy. (b) Même chose avec un homonyme qui fait échouer BK1. | « safe and verified » n'apparaît nulle part (écran, log, PDF). (a) dit « copied, not verified ». | ☑ 2026-12-23 (58f986b) |
+| **VER-08** (grave) | Même préparation que VER-07, vérification Fast. | Ajouter un clip, Run. Lire la fenêtre principale. Retirer le verrou, relancer sans rien changer. | L'avertissement sur la checksum list est visible. Après la relance, `ascmhl_chain.xml` existe et cite la dernière liste. | ☑ 2026-12-23 (7f80c99 0bc907f ce3bd34) |
 | **VER-09** (grave) | [test] Pas de geste fiable : il faut une lecture ratée juste après une lecture réussie. Prise `_testForceDestReadHashNil`, fichier identique déjà présent, Skip. | Lancer le test unitaire ajouté. | Le fichier de l'utilisateur existe toujours. La destination est en échec. | ☐ |
-| **VER-10** (grave) | Liste « Simple (hidden) », run réussi. | Relancer : « Already backed up », puis « Verify data ». | Tous les fichiers sont relus et justes. Abîmer un octet sur BK1 et recommencer : 1 fichier différent. | ☐ |
+| **VER-10** (grave) | Liste « Simple (hidden) », run réussi. | Relancer : « Already backed up », puis « Verify data ». | Tous les fichiers sont relus et justes. Abîmer un octet sur BK1 et recommencer : 1 fichier différent. | ☑ 2026-12-23 (58f986b) |
 | **VER-11** (grave) | Dossier source sur NAVETTE avec 2 clips et un lien symbolique vers un autre dossier. | Run. | Le lien est annoncé comme non copié. Le dossier n'est pas scellé sans accord. | ☐ |
 | VER-12 (gêne) | Roll sur BK1 avec une liste ASC MHL d'un autre outil, en md5, sur des fichiers intacts. Ajouter un clip avec FilmCan. | « Check data ». | 0 fichier « mismatched ». Les entrées md5 sont dites non contrôlées, ou contrôlées en md5. | ☐ |
-| VER-13 (gêne) | Carte montée en lecture seule (`hdiutil attach -readonly`). | Run réussi, puis icône d'éjection. | Un message dit que le sceau n'a pas pu être écrit. L'éjection ne dit pas que le backup n'est pas vérifié. | ☐ |
+| VER-13 (gêne) | Carte montée en lecture seule (`hdiutil attach -readonly`). | Run réussi, puis icône d'éjection. | Un message dit que le sceau n'a pas pu être écrit. L'éjection ne dit pas que le backup n'est pas vérifié. | ☑ 2026-12-23 (ea848bb) |
 | VER-14 (gêne) | Backup réussi, carte scellée. Décaler toutes les dates de la carte d'une heure (`touch -A 010000`). | Remonter la carte, lire son badge. Puis décaler un seul fichier de 7 minutes. | Décalage commun d'une heure : « Backed up & verified ». Un seul fichier décalé : « 1 file changed ». | ☐ |
 | VER-15 (gêne) | Arracher BK2 pendant le run, le remonter. | « Retry » jusqu'au vert, puis icône d'éjection de la carte. | La carte est scellée. L'éjection ne montre pas d'avertissement. | ☐ |
-| VER-16 (gêne) | Récepteur local, webhook activé, Fast. | Un run Fast, un Paranoid, un Off. | `wasVerified` : true, true, false. (même run : HIS-20) | ☐ |
+| VER-16 (gêne) | Récepteur local, webhook activé, Fast. | Un run Fast, un Paranoid, un Off. | `wasVerified` : true, true, false. (même run : HIS-20) | ☑ 2026-12-23 (branches réunies) |
 | VER-17 (gêne) | [test] GROSSE copiée sur BK1, puis lue une fois en entier (`cat > /dev/null`). | « Check data » et `iostat` en parallèle, ou test qui contrôle `F_NOCACHE`. | Les octets sont relus depuis le disque, pas depuis la mémoire. | ☐ |
 | VER-18 (gêne) | [doc] `copy-engines.md` et `hash-lists.md`, 4 langues. | Relire Fast, Off et la règle de saut. | Fast relit chaque destination. Off écrit une liste jamais contrôlée. Le saut se décide disque par disque. | ☐ |
 
@@ -116,33 +118,33 @@ Joué sur main 29a7c5a, build `com.filmcan.app.qa`. Préférences et données r�
 
 | ID | Préparation | Action | Résultat attendu | ☐ |
 |---|---|---|---|---|
-| **MHL-01** (bloquant) | Roll A001 fait par FilmCan sur NAVETTE, 2 générations. Paranoid. | Copier vers BK1, Stop avant la fin. Changer un octet d'un clip déjà copié mais non vérifié. Relancer. | Le clip abîmé est recopié ou annoncé en échec. Jamais succès avec le clip abîmé. | ☐ |
-| **MHL-02** (bloquant) | Deux cartes différentes nommées pareil, X et Y. X déjà sur BK1, Y déjà sur BK2. | Copier X vers BK1 et BK2. Refaire avec « Overwrite ». | Aucun fichier de Y ne change sur BK2. FilmCan pose la question ou crée un dossier à part. Rien de X n'est mêlé à Y. | ☐ |
+| **MHL-01** (bloquant) | Roll A001 fait par FilmCan sur NAVETTE, 2 générations. Paranoid. | Copier vers BK1, Stop avant la fin. Changer un octet d'un clip déjà copié mais non vérifié. Relancer. | Le clip abîmé est recopié ou annoncé en échec. Jamais succès avec le clip abîmé. | ☑ 2026-12-23 (branches réunies) |
+| **MHL-02** (bloquant) | Deux cartes différentes nommées pareil, X et Y. X déjà sur BK1, Y déjà sur BK2. | Copier X vers BK1 et BK2. Refaire avec « Overwrite ». | Aucun fichier de Y ne change sur BK2. FilmCan pose la question ou crée un dossier à part. Rien de X n'est mêlé à Y. | ☑ 2026-12-23 (f1c93e0) |
 | **MHL-03** (bloquant) | Liste Simple, « Copy folder contents only », Verification Off. | Carte A : Run puis Stop. Carte B vers le même dossier, en Fast. Relancer la carte A en Fast. | Les fichiers de A écrits en Off sont encore traités comme non vérifiés : relus ou recopiés, pas sautés comme prouvés. | ☐ |
-| **MHL-04** (bloquant) | Source sur NAVETTE avec `001.wav` et ` 001.wav` (espace au début). | Run. Ajouter un fichier, Run. « Check data ». | Pas de plantage. Les deux fichiers sont sur le disque et dans la liste. 0 manquant. | ☐ |
-| **MHL-05** (grave) | Deux cartes, CARTE puis GROSSE, un seul run. | Stop pendant GROSSE. Relancer jusqu'au bout. | Les deux rolls ont `ascmhl_chain.xml` avec une génération complète. | ☐ |
-| **MHL-06** (grave) | Roll A001 sur NAVETTE avec sa génération 1. Garder une copie de son `ascmhl/`. | Copier vers BK1. Lire la chaîne. « Check data ». | La génération 1 d'origine est toujours dans la chaîne. 0 « mismatched ». (même run : ENG-09) | ☐ |
-| **MHL-07** (grave) | Liste Simple, dossiers par jour. Même nom de carte sur deux jours, contenus différents. | Copier jour 1, puis jour 2. « Check data » sur le run du jour 1. | Les checksums des deux jours sont sur le disque. « Check data » du jour 1 relit les fichiers du jour 1. | ☐ |
-| **MHL-08** (grave) | Liste Simple, run réussi. | « Check data » dans History. | « All files match », 0 manquant. | ☐ |
-| **MHL-09** (grave) | Carte X dans `A001`, carte Y de même nom dans `A001-2`. Changer un octet d'un clip de `A001-2`. | Relancer Y : « Already backed up », puis « Verify data ». | 1 fichier différent est annoncé. | ☐ |
-| **MHL-12** (grave) | Dossiers `x/CARD` et `y/Card` sur NAVETTE, contenus différents. | Un seul run vers BK1. | Deux dossiers, ou un dossier dont la liste cite tous les fichiers. Aucun checksum perdu. | ☐ |
+| **MHL-04** (bloquant) | Source sur NAVETTE avec `001.wav` et ` 001.wav` (espace au début). | Run. Ajouter un fichier, Run. « Check data ». | Pas de plantage. Les deux fichiers sont sur le disque et dans la liste. 0 manquant. | ☑ 2026-12-23 (1ccfd06) |
+| **MHL-05** (grave) | Deux cartes, CARTE puis GROSSE, un seul run. | Stop pendant GROSSE. Relancer jusqu'au bout. | Les deux rolls ont `ascmhl_chain.xml` avec une génération complète. | ☑ 2026-12-23 (898f3f1 06fe266) |
+| **MHL-06** (grave) | Roll A001 sur NAVETTE avec sa génération 1. Garder une copie de son `ascmhl/`. | Copier vers BK1. Lire la chaîne. « Check data ». | La génération 1 d'origine est toujours dans la chaîne. 0 « mismatched ». (même run : ENG-09) | ☑ 2026-12-23 (branches réunies) |
+| **MHL-07** (grave) | Liste Simple, dossiers par jour. Même nom de carte sur deux jours, contenus différents. | Copier jour 1, puis jour 2. « Check data » sur le run du jour 1. | Les checksums des deux jours sont sur le disque. « Check data » du jour 1 relit les fichiers du jour 1. | ☑ 2026-12-23 (bbed430 697d394) |
+| **MHL-08** (grave) | Liste Simple, run réussi. | « Check data » dans History. | « All files match », 0 manquant. | ☑ 2026-12-23 (1d5b010) |
+| **MHL-09** (grave) | Carte X dans `A001`, carte Y de même nom dans `A001-2`. Changer un octet d'un clip de `A001-2`. | Relancer Y : « Already backed up », puis « Verify data ». | 1 fichier différent est annoncé. | ☑ 2026-12-23 (58f986b) |
+| **MHL-12** (grave) | Dossiers `x/CARD` et `y/Card` sur NAVETTE, contenus différents. | Un seul run vers BK1. | Deux dossiers, ou un dossier dont la liste cite tous les fichiers. Aucun checksum perdu. | ☑ 2026-12-23 (2051e78) |
 | MHL-10 (gêne) | Dossier de 10 000 images de 10 Ko. | Run vers BK1. Noter le temps des 1 000 premiers et des 1 000 derniers fichiers, et les octets écrits par la liste. | Les derniers fichiers vont aussi vite que les premiers (écart de 20 % au plus). La liste écrit moins de 50 Mo au total. | ☐ |
 | MHL-11 (gêne) | « Copy folder contents only » vers le même dossier de BK1. Deux sources différentes. | Lancer la fenêtre principale et Quick Copy en même temps. | Soit le 2e run est refusé, soit la chaîne finale cite tous les fichiers des deux runs. | ☐ |
-| MHL-13 (gêne) | Dossier source nommé `ascmhl`, plus un clip seul. | Run vers BK1. | Refus avant toute écriture, avec la raison. | ☐ |
-| MHL-14 (gêne) | Verification Off. | Run, puis lire la liste `.mhl`. Comparer avec un run Fast. | La liste du run Off dit que rien n'a été relu. | ☐ |
+| MHL-13 (gêne) | Dossier source nommé `ascmhl`, plus un clip seul. | Run vers BK1. | Refus avant toute écriture, avec la raison. | ☑ 2026-12-23 (branches réunies) |
+| MHL-14 (gêne) | Verification Off. | Run, puis lire la liste `.mhl`. Comparer avec un run Fast. | La liste du run Off dit que rien n'a été relu. | ☑ 2026-12-23 (branches réunies) |
 | MHL-15 (cosmétique) | [doc] `netflix-asc-mhl-requirements.md` section B, `technical-debt.md`. | Comparer chaque phrase au code. | Chaîne, préréglage Netflix et contrôle des noms décrits comme existants. Aucun test disparu cité. | ☐ |
 
 ### Fenêtre principale (12)
 
 | ID | Préparation | Action | Résultat attendu | ☐ |
 |---|---|---|---|---|
-| **WIN-01** (grave) | Movies A et B prêts à copier, A affiché. | Clic droit sur l'onglet B › « Run Now ». | B s'affiche et sa copie part, ou une question s'affiche. | ☐ |
-| **WIN-02** (grave) | A et B enregistrent dans le même dossier de BK1. | Copier A, ouvrir B. Puis lancer A et B ensemble et changer d'onglet. | B ne montre ni barre pleine ni « Complete » avant sa propre copie. Chaque onglet montre son propre run. | ☐ |
-| **WIN-03** (grave) | A copie GROSSE vers BK1. B copie un dossier de gros clips vers BK2. | Stop sur B, puis cliquer tout de suite sur le bouton. | « Stopping… » jusqu'à la vraie fin. Pas de 2e copie vers les mêmes dossiers. Un nouveau run de B garde son bouton Stop et ses questions. | ☐ |
-| **WIN-04** (grave) | A copie. B utilise Netflix Ingest, source nommée `A 001#`. | Run sur B, « Auto-fix & run ». | Le dossier écrit porte le nom corrigé, sans espace ni `#`. | ☐ |
-| **WIN-06** (grave) | Dossier isolé seulement : abîmer `configs.json` et sa copie, garder `history.json` et `presets.json` sains. | Lancer, quitter, relancer, créer un movie. | L'historique et les fiches sont encore là, à l'écran et dans les fichiers. | ☐ |
-| **WIN-08** (grave) | Deux images nommées pareil : une carte son, une carte caméra. | Ajouter la carte son (Sound), copier, retirer. Ajouter la carte caméra. | La carte caméra est sur Camera et part dans le dossier caméra. | ☐ |
-| **WIN-09** (grave) | CARTE copiée, éjectée. Ajouter 3 clips à la carte, la remonter. | Lire Save To sans cliquer « Refresh Drives ». | La taille et le nombre de fichiers sont les nouveaux. L'écran ne dit pas que tout est déjà là. | ☐ |
+| **WIN-01** (grave) | Movies A et B prêts à copier, A affiché. | Clic droit sur l'onglet B › « Run Now ». | B s'affiche et sa copie part, ou une question s'affiche. | ☑ 2026-12-23 (ea848bb) |
+| **WIN-02** (grave) | A et B enregistrent dans le même dossier de BK1. | Copier A, ouvrir B. Puis lancer A et B ensemble et changer d'onglet. | B ne montre ni barre pleine ni « Complete » avant sa propre copie. Chaque onglet montre son propre run. | ☑ 2026-12-23 (ea848bb) |
+| **WIN-03** (grave) | A copie GROSSE vers BK1. B copie un dossier de gros clips vers BK2. | Stop sur B, puis cliquer tout de suite sur le bouton. | « Stopping… » jusqu'à la vraie fin. Pas de 2e copie vers les mêmes dossiers. Un nouveau run de B garde son bouton Stop et ses questions. | ☑ 2026-12-23 (ea848bb) |
+| **WIN-04** (grave) | A copie. B utilise Netflix Ingest, source nommée `A 001#`. | Run sur B, « Auto-fix & run ». | Le dossier écrit porte le nom corrigé, sans espace ni `#`. | ☑ 2026-12-23 (ea848bb) |
+| **WIN-06** (grave) | Dossier isolé seulement : abîmer `configs.json` et sa copie, garder `history.json` et `presets.json` sains. | Lancer, quitter, relancer, créer un movie. | L'historique et les fiches sont encore là, à l'écran et dans les fichiers. | ☑ 2026-12-23 (a6259df) |
+| **WIN-08** (grave) | Deux images nommées pareil : une carte son, une carte caméra. | Ajouter la carte son (Sound), copier, retirer. Ajouter la carte caméra. | La carte caméra est sur Camera et part dans le dossier caméra. | ☑ 2026-12-23 (1e6820a) |
+| **WIN-09** (grave) | CARTE copiée, éjectée. Ajouter 3 clips à la carte, la remonter. | Lire Save To sans cliquer « Refresh Drives ». | La taille et le nombre de fichiers sont les nouveaux. L'écran ne dit pas que tout est déjà là. | ☑ 2026-12-23 (ea848bb 4041174) |
 | WIN-10 (gêne) | Un run réussi. | Comparer la barre et le schéma de Save To. « Check data », puis changer de source. | La barre et le schéma disent la même chose à chaque étape. | ☐ |
 | WIN-11 (gêne) | GROSSE (5 Go) copiée à 80 % sur un disque où il ne reste que 1,5 Go. | Run. | Pas d'alerte « Not enough space » : il ne manque que 1 Go. | ☐ |
 | WIN-12 (gêne) | A copie GROSSE. B est déjà complet. | Run sur B. | Le même message « Already backed up » que pour un run seul. | ☐ |
@@ -154,13 +156,13 @@ Joué sur main 29a7c5a, build `com.filmcan.app.qa`. Préférences et données r�
 | ID | Préparation | Action | Résultat attendu | ☐ |
 |---|---|---|---|---|
 | **MOV-01** (bloquant) | Sources A001 (clips `A001C001.mxf`) et A002 (clips `C0101.MP4`). Include patterns : `A*`. | Run, puis lire l'aide du champ. | A002 est copiée, ou l'écran dit clairement que rien n'a été retenu sur A002. L'aide décrit ce qui se passe vraiment. | ☐ |
-| **MOV-02** (grave) | Movie vierge, « Rename files » `{date}_{filename}`, exclusion `*.THM`. Arracher BK2 pendant le run, le remonter. | Changer le modèle de renommage, puis « Retry » depuis la carte. | BK2 a le même dossier et les mêmes noms que BK1. Aucun `.THM`. | ☐ |
-| **MOV-03** (grave) | « Add sound drives by name », mot `SOUND`. Carte caméra `SOUNDSTAGE_A`. Dossiers Camera et Sound séparés. | Lire l'interrupteur, le mettre sur Camera, Run. | La carte part dans Camera. L'écran et le run disent la même chose. | ☐ |
+| **MOV-02** (grave) | Movie vierge, « Rename files » `{date}_{filename}`, exclusion `*.THM`. Arracher BK2 pendant le run, le remonter. | Changer le modèle de renommage, puis « Retry » depuis la carte. | BK2 a le même dossier et les mêmes noms que BK1. Aucun `.THM`. | ☑ 2026-12-23 (58f986b bfc85d6) |
+| **MOV-03** (grave) | « Add sound drives by name », mot `SOUND`. Carte caméra `SOUNDSTAGE_A`. Dossiers Camera et Sound séparés. | Lire l'interrupteur, le mettre sur Camera, Run. | La carte part dans Camera. L'écran et le run disent la même chose. | ☑ 2026-12-23 (b0e4852) |
 | **MOV-04** (grave) | Dossier `{date}_{counter}`, deux cartes. | Run. Lire l'aide. | Deux dossiers numérotés, ou `{counter}` n'est plus proposé pour les dossiers (aide et doc comprises). | ☐ |
-| **MOV-05** (grave) | Carte avec `PROXIES/`, `Cache/` et `CLIPS/x.ari`. | Essayer chaque exemple de l'aide : `*/PROXIES/`, `*/Cache/`, `A*/CLIPS/*.ari`. | Chaque exemple affiché dans l'aide fait ce qu'il annonce. | ☐ |
-| **MOV-11** (grave) | Movie « Film A », dossiers `{movie}/{day}/Camera`. | Duplicate. Changer les dossiers de la copie. Lire Film A. Supprimer Film A sans relancer, puis Run sur la copie. | Film A n'a pas changé. La copie garde ses propres dossiers après la suppression. | ☐ |
-| **MOV-12** (grave) | SON (6 WAV et 8 fichiers de projet) : (a) déjà dans la liste au lancement, (b) ajoutée par une règle de nom, (c) branchée à neuf. | Lire l'étiquette et l'interrupteur, Run. | Étiquette « Sound recorder card » = interrupteur Sound = dossier Sound, dans les trois cas. Un choix fait à la main reste. | ☐ |
-| MOV-06 (gêne) | Dossier `{datetime}`, BK1 et BK2, « One destination at a time ». | Run avec GROSSE. | Le même nom de dossier sur les deux disques. | ☐ |
+| **MOV-05** (grave) | Carte avec `PROXIES/`, `Cache/` et `CLIPS/x.ari`. | Essayer chaque exemple de l'aide : `*/PROXIES/`, `*/Cache/`, `A*/CLIPS/*.ari`. | Chaque exemple affiché dans l'aide fait ce qu'il annonce. | ☑ 2026-12-23 (6db4a3e) |
+| **MOV-11** (grave) | Movie « Film A », dossiers `{movie}/{day}/Camera`. | Duplicate. Changer les dossiers de la copie. Lire Film A. Supprimer Film A sans relancer, puis Run sur la copie. | Film A n'a pas changé. La copie garde ses propres dossiers après la suppression. | ☑ 2026-12-23 (2a6783a) |
+| **MOV-12** (grave) | SON (6 WAV et 8 fichiers de projet) : (a) déjà dans la liste au lancement, (b) ajoutée par une règle de nom, (c) branchée à neuf. | Lire l'étiquette et l'interrupteur, Run. | Étiquette « Sound recorder card » = interrupteur Sound = dossier Sound, dans les trois cas. Un choix fait à la main reste. | ☑ 2026-12-23 (8514dd2) |
+| MOV-06 (gêne) | Dossier `{datetime}`, BK1 et BK2, « One destination at a time ». | Run avec GROSSE. | Le même nom de dossier sur les deux disques. | ☑ 2026-12-23 (bfc85d6 ea848bb) |
 | MOV-07 (gêne) | Movies « Amélie », « Été » et « 東京 », dossier `{movie}`. | Run avec chacun. | Chaque movie a son dossier, reconnaissable. Aucune lettre remplacée par `_`. L'aperçu est identique au disque. | ☐ |
 | MOV-08 (gêne) | Carte de 5 Go dont 4,8 Go exclus par un filtre. Destination QA_SMALL. | Lire la taille, Run. | La taille et le nombre de fichiers sont ceux qui seront copiés. Pas d'alerte d'espace. | ☐ |
 | MOV-09 (gêne) | Movie avec « Custom date in names » au 1er novembre. | « + » › « Same settings as » ce movie. Refaire par export et « From a settings file… ». | Le nouveau movie n'a pas de date personnalisée. | ☐ |
@@ -171,7 +173,7 @@ Joué sur main 29a7c5a, build `com.filmcan.app.qa`. Préférences et données r�
 | ID | Préparation | Action | Résultat attendu | ☐ |
 |---|---|---|---|---|
 | **SET-01** (grave) | Exporter tous les movies. Changer les disques du movie A, supprimer B. | Import… avec ce fichier. | A est signalé comme déjà là. Sans action volontaire sur A, ses réglages actuels restent. B revient. | ☐ |
-| SET-02 (gêne) | App de test forcée en clair : `defaults write com.filmcan.app.qa NSRequiresAquaSystemAppearance -bool YES`. | Ouvrir les 6 pages des Réglages, capture de Shortcuts et Notifications. | Tout le texte est lisible, contraste d'au moins 4,5:1. | ☐ |
+| SET-02 (gêne) | App de test forcée en clair : `defaults write com.filmcan.app.qa NSRequiresAquaSystemAppearance -bool YES`. | Ouvrir les 6 pages des Réglages, capture de Shortcuts et Notifications. | Tout le texte est lisible, contraste d'au moins 4,5:1. | ☑ 2026-12-23 (bd63287 727d298) |
 | SET-03 (gêne) | [test] Trousseau simulé qui refuse l'écriture, puis la lecture. Ne pas toucher au vrai trousseau. | Lancer le test ; relire l'écran avec un état « refusé » forcé. | Le refus est dit sous le champ. « Vide » et « refusé » sont deux états différents. | ☐ |
 | SET-04 (gêne) | Copie des rapports vers un dossier de NAVETTE, puis démonter NAVETTE. PDF activé. | Run, puis Réglages › General. | L'écran dit que le dossier est introuvable, et que la copie du rapport a manqué. | ☐ |
 | SET-05 (gêne) | Limite d'historique à 5. Movie A avec 1 entrée. | 6 runs du movie B. Baisser la limite à 2. | L'écran dit que la limite vaut pour tous les movies, ou l'entrée de A reste. Baisser la limite annonce combien d'entrées partiront. | ☐ |
@@ -180,7 +182,7 @@ Joué sur main 29a7c5a, build `com.filmcan.app.qa`. Préférences et données r�
 | SET-08 (gêne) | [test] Ancien « webhook secret » et des en-têtes, trousseau simulé. | Vider les en-têtes, relancer la migration. | Les en-têtes restent vides. L'ancien secret est effacé. | ☐ |
 | SET-09 (gêne) | Thème ARRI (`#015CA5`). | Capture des boutons principaux et des textes en couleur d'accent, mesurer le contraste. | Au moins 4,5:1 partout. | ☐ |
 | SET-10 (cosmétique) | Réglages › Appearance. | Ouvrir le sélecteur de couleur. | Pas de curseur d'opacité. | ☐ |
-| SET-11 (cosmétique) | Réglages › Shortcuts. | Comparer la page avec les menus de l'app. | ⌘N, ⌥⌘N, ⇧⌘N et ⇧⌘K sont dans la liste. | ☐ |
+| SET-11 (cosmétique) | Réglages › Shortcuts. | Comparer la page avec les menus de l'app. | ⌘N, ⌥⌘N, ⇧⌘N et ⇧⌘K sont dans la liste. | ☑ 2026-12-23 (9dc2608) |
 | SET-12 (cosmétique) | 1 run réussi, 1 en échec, 1 arrêté. | Faire afficher la demande de don (ou lire son calcul dans le test). | Le nombre annoncé est 1. | ☐ |
 | SET-13 (cosmétique) | [code] `SettingsView.swift`. | `grep defaultLogLocation`. | Aucune ligne. | ☐ |
 
@@ -188,11 +190,11 @@ Joué sur main 29a7c5a, build `com.filmcan.app.qa`. Préférences et données r�
 
 | ID | Préparation | Action | Résultat attendu | ☐ |
 |---|---|---|---|---|
-| **QCK-01** (grave) | Carte « Untitled » avec 5 gros clips, BK1. | Quick Copy, Stop à moitié, fermer. Nouvelle Quick Copy de la même carte, Run. | Le nom proposé est encore `Untitled_01`. Les clips déjà copiés ne le sont pas à nouveau. Un seul dossier. | ☐ |
-| **QCK-02** (grave) | Movie vierge, Paranoid, exclusion `*.THM`, « Add counter », dossiers non touchés. | Quick Copy avec ce movie, lire les puces, Run. | Les puces disent Paranoid et la bonne règle. Aucun `.THM` copié. | ☐ |
-| **QCK-03** (grave) | Movie avec `{movie}/{day}/Camera`, jour automatique. Amener la fenêtre principale à Day03 (avancer la date du 1er run dans le dossier isolé). | Quick Copy avec ce movie. | « Shoot day » dit Day03 et la carte part dans Day03. | ☐ |
-| **QCK-04** (grave) | GROSSE copiée à 80 % puis Stop. Remplir BK1 pour laisser 1,5 Go. | Nouvelle Quick Copy vers BK1. Puis refaire une fois la carte complète. | Run est possible et finit la copie. Carte complète : « Already backed up », pas de blocage. | ☐ |
-| **QCK-05** (grave) | Movie avec BK1 et BK2. Démonter BK2. | Quick Copy, choisir ce movie. | BK2 est listé comme non connecté, avec l'avertissement, avant Run. | ☐ |
+| **QCK-01** (grave) | Carte « Untitled » avec 5 gros clips, BK1. | Quick Copy, Stop à moitié, fermer. Nouvelle Quick Copy de la même carte, Run. | Le nom proposé est encore `Untitled_01`. Les clips déjà copiés ne le sont pas à nouveau. Un seul dossier. | ☑ 2026-12-23 (440b133) |
+| **QCK-02** (grave) | Movie vierge, Paranoid, exclusion `*.THM`, « Add counter », dossiers non touchés. | Quick Copy avec ce movie, lire les puces, Run. | Les puces disent Paranoid et la bonne règle. Aucun `.THM` copié. | ☑ 2026-12-23 (440b133 22f8a7e) |
+| **QCK-03** (grave) | Movie avec `{movie}/{day}/Camera`, jour automatique. Amener la fenêtre principale à Day03 (avancer la date du 1er run dans le dossier isolé). | Quick Copy avec ce movie. | « Shoot day » dit Day03 et la carte part dans Day03. | ☑ 2026-12-23 (440b133) |
+| **QCK-04** (grave) | GROSSE copiée à 80 % puis Stop. Remplir BK1 pour laisser 1,5 Go. | Nouvelle Quick Copy vers BK1. Puis refaire une fois la carte complète. | Run est possible et finit la copie. Carte complète : « Already backed up », pas de blocage. | ☑ 2026-12-23 (440b133) |
+| **QCK-05** (grave) | Movie avec BK1 et BK2. Démonter BK2. | Quick Copy, choisir ce movie. | BK2 est listé comme non connecté, avec l'avertissement, avant Run. | ☑ 2026-12-23 (440b133) |
 | QCK-06 (gêne) | (a) Movie « contents only », carte déjà copiée. (b) Fenêtre fermée puis rouverte, disque presque plein. | Lire l'état de la destination. | L'écran dit que le backup est déjà là. Run n'est pas bloqué. | ☐ |
 | QCK-07 (gêne) | Movie A vers BK1, movie B vers BK2. | Quick Copy avec A, fermer. Nouvelle fenêtre, choisir B. | Save To ne contient que BK2. | ☐ |
 | QCK-08 (gêne) | Movie : liste Simple, numérotation, date personnalisée, « Re-verify on resume », « Force re-copy », « One destination at a time ». | Quick Copy avec ce movie. | Chaque réglage est appliqué, ou la fenêtre nomme ceux qui ne le sont pas. | ☐ |
@@ -213,50 +215,50 @@ Joué sur main 29a7c5a, build `com.filmcan.app.qa`. Préférences et données r�
 
 | ID | Préparation | Action | Résultat attendu | ☐ |
 |---|---|---|---|---|
-| **HIS-03** (bloquant) | Un fichier différent, même nom qu'un clip, sur BK2. « Skip ». Noter son checksum. | Run (BK2 échoue), puis « Retry » depuis BK1, puis depuis la carte. | Le fichier de BK2 garde son checksum. La ligne reste en échec et nomme ce fichier. | ☐ |
-| **HIS-01** (grave) | CARTE vérifiée sur BK1 et BK2. Ajouter 2 clips. | (a) Copier sur BK1 seul, ouvrir le Catalog. (b) `NAVETTE/D1/SOUND` vers BK1 et BK2, puis `NAVETTE/D2/SOUND` vers BK1 seul, dossiers par jour. | (a) Le roll est annoncé sur un seul disque tant que BK2 n'a pas tout. (b) Deux rolls « SOUND » séparés, le 2e sur un seul disque. | ☐ |
-| **HIS-02** (grave) | Dossier source avec un sous-dossier illisible (`chmod 000`), BK1 et BK2. | Run, continuer sans lui, ouvrir le Catalog. | Le roll n'est pas « 2× ✓ ». L'écran dit que des éléments manquent. (même run : PDF-01, NOT-10) | ☐ |
-| **HIS-04** (grave) | Même situation que HIS-03, et un run arrêté par Stop. | « Check data » sur BK2. | Le message dit que la copie est incomplète. La croix rouge reste. | ☐ |
-| **HIS-05** (grave) | Run réussi vers BK1 et BK2. | « Check data » pour BK1 seulement. | « Checked » cite BK1 seul. BK2 est dans « Not checked » et n'est marqué nulle part. | ☐ |
-| **HIS-06** (grave) | Un run avec CARTE, SON et un dossier de NAVETTE vers BK1. Changer un octet d'un fichier du 3e roll sur BK1. | « Check data » pour BK1. | Les 3 rolls sont relus et le fichier abîmé est trouvé, ou le message dit quel roll a été relu. | ☐ |
-| **HIS-07** (grave) | GROSSE sous le nom « Untitled » vers BK1, Stop après un clip. | Relancer sous le nom « A001 ». | Aucune alerte ne dit que la carte est déjà copiée. | ☐ |
-| **HIS-08** (grave) | GROSSE vers BK1. | (a) `kill -9` de l'app à moitié. (b) ⌘Q › « Stop and Quit ». Relancer. | Une ligne « interrompu » (ou équivalent) dans History, dans les deux cas. | ☐ |
-| **HIS-09** (grave) | Arracher BK2 pendant le run, le remonter. | « Retry » jusqu'au vert. Lire History et le Catalog. Refaire : run Off relancé en Fast. | Le Catalog compte BK2. History montre la réparation. Le run relancé en Fast devient vérifié. | ☐ |
-| **HIS-10** (grave) | (a) « Custom folder » pour les logs, BK1 et BK2, BK1 en échec. (b) Nom de log avec `{counter}`, 3 runs. (c) « Custom date in names » et `{datetime}`, 2 runs. | Compter les logs après chaque cas. | (a) 2 logs, dont celui de l'échec. (b) 3 logs. (c) 2 logs. Aucun n'est remplacé. | ☐ |
-| **HIS-11** (grave) | Run Paranoid, dossiers par jour, une source Sound, liste Simple. | History › « New Movie from These Settings ». | Le nouveau movie a les mêmes réglages, ou une phrase dit lesquels ne sont pas repris. Paranoid ne devient jamais Fast sans le dire. | ☐ |
-| HIS-12 (gêne) | BK1 libre, QA_SMALL trop petit, parallèle. | GROSSE, Run, « Continue Anyway ». Lire History. | L'erreur est sous QA_SMALL. BK1 est dit non commencé. (même run : NOT-09) | ☐ |
-| HIS-13 (gêne) | « One destination at a time », BK1 et BK2. | Arracher BK1 pendant sa copie, laisser finir BK2. | BK1 a un bouton « Retry ». | ☐ |
+| **HIS-03** (bloquant) | Un fichier différent, même nom qu'un clip, sur BK2. « Skip ». Noter son checksum. | Run (BK2 échoue), puis « Retry » depuis BK1, puis depuis la carte. | Le fichier de BK2 garde son checksum. La ligne reste en échec et nomme ce fichier. | ☑ 2026-12-23 (fbc4a0c) |
+| **HIS-01** (grave) | CARTE vérifiée sur BK1 et BK2. Ajouter 2 clips. | (a) Copier sur BK1 seul, ouvrir le Catalog. (b) `NAVETTE/D1/SOUND` vers BK1 et BK2, puis `NAVETTE/D2/SOUND` vers BK1 seul, dossiers par jour. | (a) Le roll est annoncé sur un seul disque tant que BK2 n'a pas tout. (b) Deux rolls « SOUND » séparés, le 2e sur un seul disque. | ☑ 2026-12-23 (fd815d1) |
+| **HIS-02** (grave) | Dossier source avec un sous-dossier illisible (`chmod 000`), BK1 et BK2. | Run, continuer sans lui, ouvrir le Catalog. | Le roll n'est pas « 2× ✓ ». L'écran dit que des éléments manquent. (même run : PDF-01, NOT-10) | ☑ 2026-12-23 (fd815d1) |
+| **HIS-04** (grave) | Même situation que HIS-03, et un run arrêté par Stop. | « Check data » sur BK2. | Le message dit que la copie est incomplète. La croix rouge reste. | ☑ 2026-12-23 (branches réunies) |
+| **HIS-05** (grave) | Run réussi vers BK1 et BK2. | « Check data » pour BK1 seulement. | « Checked » cite BK1 seul. BK2 est dans « Not checked » et n'est marqué nulle part. | ☑ 2026-12-23 (branches réunies) |
+| **HIS-06** (grave) | Un run avec CARTE, SON et un dossier de NAVETTE vers BK1. Changer un octet d'un fichier du 3e roll sur BK1. | « Check data » pour BK1. | Les 3 rolls sont relus et le fichier abîmé est trouvé, ou le message dit quel roll a été relu. | ☑ 2026-12-23 (58f986b) |
+| **HIS-07** (grave) | GROSSE sous le nom « Untitled » vers BK1, Stop après un clip. | Relancer sous le nom « A001 ». | Aucune alerte ne dit que la carte est déjà copiée. | ☑ 2026-12-23 (branches réunies) |
+| **HIS-08** (grave) | GROSSE vers BK1. | (a) `kill -9` de l'app à moitié. (b) ⌘Q › « Stop and Quit ». Relancer. | Une ligne « interrompu » (ou équivalent) dans History, dans les deux cas. | ☑ 2026-12-23 (branches réunies) |
+| **HIS-09** (grave) | Arracher BK2 pendant le run, le remonter. | « Retry » jusqu'au vert. Lire History et le Catalog. Refaire : run Off relancé en Fast. | Le Catalog compte BK2. History montre la réparation. Le run relancé en Fast devient vérifié. | ☑ 2026-12-23 (58f986b ce3bd34) |
+| **HIS-10** (grave) | (a) « Custom folder » pour les logs, BK1 et BK2, BK1 en échec. (b) Nom de log avec `{counter}`, 3 runs. (c) « Custom date in names » et `{datetime}`, 2 runs. | Compter les logs après chaque cas. | (a) 2 logs, dont celui de l'échec. (b) 3 logs. (c) 2 logs. Aucun n'est remplacé. | ☑ 2026-12-23 (58f986b) |
+| **HIS-11** (grave) | Run Paranoid, dossiers par jour, une source Sound, liste Simple. | History › « New Movie from These Settings ». | Le nouveau movie a les mêmes réglages, ou une phrase dit lesquels ne sont pas repris. Paranoid ne devient jamais Fast sans le dire. | ☑ 2026-12-23 (58f986b) |
+| HIS-12 (gêne) | BK1 libre, QA_SMALL trop petit, parallèle. | GROSSE, Run, « Continue Anyway ». Lire History. | L'erreur est sous QA_SMALL. BK1 est dit non commencé. (même run : NOT-09) | ☑ 2026-12-23 (8f3bf3f) |
+| HIS-13 (gêne) | « One destination at a time », BK1 et BK2. | Arracher BK1 pendant sa copie, laisser finir BK2. | BK1 a un bouton « Retry ». | ☑ 2026-12-23 (branches réunies) |
 | HIS-14 (gêne) | Deux runs dans History. | Vue « List view », puis l'autre. | Les deux vues ont la date et le même menu. | ☐ |
-| HIS-15 (gêne) | Carte de 6 clips dont 2 exclus par un filtre. Premier run. | Lire « already there » dans History. | 0 fichier déjà là. | ☐ |
-| HIS-16 (gêne) | GROSSE. | Stop à moitié, ouvrir le log. | Le total est la taille prévue (5 Go), pas la taille copiée. | ☐ |
+| HIS-15 (gêne) | Carte de 6 clips dont 2 exclus par un filtre. Premier run. | Lire « already there » dans History. | 0 fichier déjà là. | ☑ 2026-12-23 (58f986b) |
+| HIS-16 (gêne) | GROSSE. | Stop à moitié, ouvrir le log. | Le total est la taille prévue (5 Go), pas la taille copiée. | ☑ 2026-12-23 (branches réunies) |
 | HIS-17 (gêne) | Arracher BK2 au milieu d'un clip, le remonter. | « Retry » depuis BK1, puis `find -name '.filmcan-*'` sur BK2. | Aucun fichier temporaire. | ☐ |
 | HIS-18 (gêne) | CARTE copiée sur BK1 et BK2 en Verification Off. | Lire le bandeau du Catalog. | Il ne dit pas « on one drive only ». Il dit que le roll n'est pas vérifié. | ☐ |
-| HIS-19 (gêne) | Arracher BK2 avant la fin du 1er clip. | Lire la ligne de BK2 dans History. | Aucun chemin « Checksum list ». | ☐ |
-| HIS-20 (gêne) | Récepteur local, webhook activé. | Run Fast réussi. | `wasVerified` vaut true. (même run : VER-16) | ☐ |
+| HIS-19 (gêne) | Arracher BK2 avant la fin du 1er clip. | Lire la ligne de BK2 dans History. | Aucun chemin « Checksum list ». | ☑ 2026-12-23 (fa9b0ea) |
+| HIS-20 (gêne) | Récepteur local, webhook activé. | Run Fast réussi. | `wasVerified` vaut true. (même run : VER-16) | ☑ 2026-12-23 (branches réunies) |
 | HIS-21 (cosmétique) | CARTE copiée sous le même nom de roll dans les movies A et B. | Run dans un 3e movie. | L'alerte cite ce nom une seule fois. | ☐ |
 
 ### Rapports PDF (19)
 
 | ID | Préparation | Action | Résultat attendu | ☐ |
 |---|---|---|---|---|
-| **PDF-01** (grave) | Même run que HIS-02, avec PDF et log. | Ouvrir le PDF et le log. | Pas de « Verified ✓ ». Les éléments non copiés sont listés dans les deux. | ☐ |
-| **PDF-02** (grave) | CARTE déjà copiée. Ajouter SON au movie. PDF activé. | Run, ouvrir les PDF. Puis ajouter BK2 vide à côté de BK1 à jour. | Chaque PDF cite les deux cartes, CARTE avec « already there ». BK1 a aussi son PDF. | ☐ |
-| **PDF-03** (grave) | Deux cartes « Untitled » rangées dans A001 et A002. | Un run avec PDF pour chacune, ou un run commun. | Les sections s'appellent A001 et A002. | ☐ |
-| **PDF-04** (grave) | Liste Simple, Paranoid, PDF activé. | Run réussi, ouvrir le PDF. | Aucun « not verified ». Le statut dit que tout est vérifié. | ☐ |
-| **PDF-05** (grave) | Destinations `BK1/Master` et `BK1/Safety`, l'une en échec. PDF activé. | Run, ouvrir `Documents/FilmCan Reports` du dossier isolé. | Deux PDF et deux listes, dont celui de l'échec. | ☐ |
-| **PDF-06** (grave) | Roll copié. Supprimer 3 clips, changer la taille de 2, abîmer une liste. | Catalog › « Create report from… ». Lire l'en-tête. | « 3 missing » et « 2 changed size » sont écrits en entier. L'avertissement aussi. | ☐ |
-| PDF-07 (gêne) | (a) BK2 arraché pendant le run. (b) Run arrêté par Stop. PDF activé. | Ouvrir les PDF. | (a) La raison et « N of M files ». (b) « Stopped », pas « Failed ». | ☐ |
+| **PDF-01** (grave) | Même run que HIS-02, avec PDF et log. | Ouvrir le PDF et le log. | Pas de « Verified ✓ ». Les éléments non copiés sont listés dans les deux. | ☑ 2026-12-23 (f02f5e1 9ef56c4) |
+| **PDF-02** (grave) | CARTE déjà copiée. Ajouter SON au movie. PDF activé. | Run, ouvrir les PDF. Puis ajouter BK2 vide à côté de BK1 à jour. | Chaque PDF cite les deux cartes, CARTE avec « already there ». BK1 a aussi son PDF. | ☑ 2026-12-23 (26f3e19 f02f5e1 286767f) |
+| **PDF-03** (grave) | Deux cartes « Untitled » rangées dans A001 et A002. | Un run avec PDF pour chacune, ou un run commun. | Les sections s'appellent A001 et A002. | ☑ 2026-12-23 (f02f5e1) |
+| **PDF-04** (grave) | Liste Simple, Paranoid, PDF activé. | Run réussi, ouvrir le PDF. | Aucun « not verified ». Le statut dit que tout est vérifié. | ☑ 2026-12-23 (f02f5e1) |
+| **PDF-05** (grave) | Destinations `BK1/Master` et `BK1/Safety`, l'une en échec. PDF activé. | Run, ouvrir `Documents/FilmCan Reports` du dossier isolé. | Deux PDF et deux listes, dont celui de l'échec. | ☑ 2026-12-23 (f02f5e1) |
+| **PDF-06** (grave) | Roll copié. Supprimer 3 clips, changer la taille de 2, abîmer une liste. | Catalog › « Create report from… ». Lire l'en-tête. | « 3 missing » et « 2 changed size » sont écrits en entier. L'avertissement aussi. | ☑ 2026-12-23 (f02f5e1 328c4f7) |
+| PDF-07 (gêne) | (a) BK2 arraché pendant le run. (b) Run arrêté par Stop. PDF activé. | Ouvrir les PDF. | (a) La raison et « N of M files ». (b) « Stopped », pas « Failed ». | ☑ 2026-12-23 (f02f5e1) |
 | PDF-08 (gêne) | Run en Verification Off. | Comparer le PDF du run et le rapport recréé. | Les deux disent que les fichiers n'ont jamais été contrôlés. | ☐ |
 | PDF-09 (gêne) | Dossier des logs non inscriptible sur BK1 (`chmod 555`). Dossier de rapports absent. | Run avec PDF. | L'écran dit que le PDF ou sa copie n'a pas pu être écrit. | ☐ |
 | PDF-10 (gêne) | [test] Écriture du PDF coupée au milieu. À la main : remplir QA_SMALL pour laisser 50 Ko. | Run avec PDF par-dessus un ancien PDF. | L'ancien PDF s'ouvre encore. L'échec est annoncé. Rien de tronqué dans l'archive. | ☐ |
 | PDF-11 (gêne) | [test] Lecture d'un clip qui ne répond jamais (faux lecteur). | Créer le rapport. | La main revient en 15 s au plus. Le rapport sort sans cette vignette. Le Catalog n'est plus grisé. | ☐ |
 | PDF-12 (gêne) | Dossier de 5 000 images. PDF activé. | Run, noter la mémoire de l'app et le nombre de pages. | Le PDF groupe les images par dossier. La mémoire ne monte pas avec leur nombre. | ☐ |
-| PDF-13 (gêne) | « Create log file » coupé, PDF activé. | Run, menu de l'entrée dans History. | « Open report » est là et ouvre le PDF. | ☐ |
+| PDF-13 (gêne) | « Create log file » coupé, PDF activé. | Run, menu de l'entrée dans History. | « Open report » est là et ouvre le PDF. | ☑ 2026-12-23 (f02f5e1) |
 | PDF-14 (gêne) | SON reconnue seulement au lancement (voir MOV-12). PDF activé. | Run, ouvrir le PDF. | La carte est « Sound », comme son dossier. | ☐ |
-| PDF-15 (gêne) | Roll renommé, liste Simple, PDF activé. | Run, ouvrir le dossier de rapports du Mac. | La liste `.mhl` du roll est à côté du PDF. | ☐ |
-| PDF-16 (gêne) | Deux cartes avec un clip `C1.mov`. La 1re déjà copiée. | Run avec les deux, ouvrir le PDF. | Le clip de la 1re est « already there », celui de la 2e « Verified this run ». | ☐ |
+| PDF-15 (gêne) | Roll renommé, liste Simple, PDF activé. | Run, ouvrir le dossier de rapports du Mac. | La liste `.mhl` du roll est à côté du PDF. | ☑ 2026-12-23 (f02f5e1) |
+| PDF-16 (gêne) | Deux cartes avec un clip `C1.mov`. La 1re déjà copiée. | Run avec les deux, ouvrir le PDF. | Le clip de la 1re est « already there », celui de la 2e « Verified this run ». | ☑ 2026-12-23 (26f3e19 f02f5e1 286767f) |
 | PDF-17 (cosmétique) | Un run avec log. | Lire « Started » et « Ended ». | Heure locale, la même que dans le nom du log. | ☐ |
-| PDF-18 (cosmétique) | Carte d'un seul clip, PDF activé. | Run, ouvrir le PDF. | « 1 file ». | ☐ |
+| PDF-18 (cosmétique) | Carte d'un seul clip, PDF activé. | Run, ouvrir le PDF. | « 1 file ». | ☑ 2026-12-23 (branches réunies) |
 | PDF-19 (cosmétique) | [doc] Aide du log dans l'app et page du rapport PDF, 4 langues. | Comparer avec un run Off. | L'aide n'exige plus Fast ou Paranoid. Les 4 langues ont le bon statut et « Create a report later ». | ☐ |
 
 ### Notifications (21)
@@ -264,23 +266,23 @@ Joué sur main 29a7c5a, build `com.filmcan.app.qa`. Préférences et données r�
 | ID | Préparation | Action | Résultat attendu | ☐ |
 |---|---|---|---|---|
 | **NOT-01** (grave) | Récepteur local comme webhook et comme serveur ntfy. BK1 bon, QA_SMALL trop petit en cours de copie. | Run. | Le message de BK1 ne nomme que BK1. « No backup failed » n'apparaît pas. | ☐ |
-| **NOT-02** (grave) | Récepteur local. « One destination at a time », « Ask each time », homonyme différent sur BK2. | Run, ne pas toucher l'app. | Un message « réponse attendue » arrive quand la question s'affiche. Refaire avec des fichiers illisibles. | ☐ |
-| **NOT-03** (grave) | Destinations `BK1/Rushes` et `BK2/Rushes`. | Run avec BK2 en échec. | Chaque message nomme son disque. | ☐ |
-| **NOT-04** (grave) | Réglages › Notifications : URL `http://192.168.1.20/x`. Puis récepteur local qui répond 403. | Lire l'écran, bouton d'essai, puis un run. | Avertissement sous le champ pour l'URL. L'échec 403 est visible dans l'app. | ☐ |
+| **NOT-02** (grave) | Récepteur local. « One destination at a time », « Ask each time », homonyme différent sur BK2. | Run, ne pas toucher l'app. | Un message « réponse attendue » arrive quand la question s'affiche. Refaire avec des fichiers illisibles. | ☑ 2026-12-23 (dbd19b0 bda2c22) |
+| **NOT-03** (grave) | Destinations `BK1/Rushes` et `BK2/Rushes`. | Run avec BK2 en échec. | Chaque message nomme son disque. | ☑ 2026-12-23 (dbd19b0) |
+| **NOT-04** (grave) | Réglages › Notifications : URL `http://192.168.1.20/x`. Puis récepteur local qui répond 403. | Lire l'écran, bouton d'essai, puis un run. | Avertissement sous le champ pour l'URL. L'échec 403 est visible dans l'app. | ☑ 2026-12-23 (95089f3) |
 | **NOT-05** (grave) | [doc] `push-notifications.md`. Récepteur local. | Lire la page. Si Slack ou Discord sont encore promis, comparer le corps envoyé. | Slack et Discord ne sont plus promis, ou le corps contient `text` (Slack) et `content` (Discord). | ☐ |
 | **NOT-06** (grave) | [test] Trousseau simulé qui répond après 30 s. Ne pas toucher au vrai trousseau. | Run complet avec jeton. | Le run finit sans attendre le trousseau. History et le Catalog sont écrits. | ☐ |
 | NOT-07 (gêne) | Récepteur local, interrupteur « file names only » dans les deux positions. | Un run réussi et un en échec dans chaque position. | Le contenu envoyé change avec l'interrupteur. « File names only » : aucun chemin complet, même dans l'erreur. | ☐ |
-| NOT-08 (gêne) | Récepteur local. CARTE et SON dans un run. | Run. | Les deux cartes sont nommées. `{sources}` contient les deux. | ☐ |
-| NOT-09 (gêne) | Même run que HIS-12, récepteur local. | Lire les messages. | Aucun message n'accuse BK1. | ☐ |
-| NOT-10 (gêne) | Récepteur local. Trois runs : Off, fichiers illisibles ignorés, checksum list non écrite (VER-08). | Lire les messages. | Chaque message dit la réserve. | ☐ |
-| NOT-11 (gêne) | Récepteur local. Backup déjà complet, « Re-verify on resume ». | Relancer. | Un message « already in place » arrive. | ☐ |
+| NOT-08 (gêne) | Récepteur local. CARTE et SON dans un run. | Run. | Les deux cartes sont nommées. `{sources}` contient les deux. | ☑ 2026-12-23 (dbd19b0) |
+| NOT-09 (gêne) | Même run que HIS-12, récepteur local. | Lire les messages. | Aucun message n'accuse BK1. | ☑ 2026-12-23 (8f3bf3f) |
+| NOT-10 (gêne) | Récepteur local. Trois runs : Off, fichiers illisibles ignorés, checksum list non écrite (VER-08). | Lire les messages. | Chaque message dit la réserve. | ☑ 2026-12-23 (dbd19b0) |
+| NOT-11 (gêne) | Récepteur local. Backup déjà complet, « Re-verify on resume ». | Relancer. | Un message « already in place » arrive. | ☑ 2026-12-23 (dbd19b0) |
 | NOT-12 (gêne) | Récepteur local qui attend 3 s avant de répondre. Quick Copy depuis l'app de test. | Fermer la fenêtre pendant « Finalizing… ». Refaire avec Stop. | Le message arrive entier dans les deux cas. FilmCan quitte en 15 s au plus. | ☐ |
 | NOT-13 (gêne) | Récepteur local. README et doc ouverts. | Un run. | Les clés sont `movie`, `source`… sans accolades, comme dans la doc. Le README ne promet que ce qu'un écran permet. | ☐ |
 | NOT-14 (gêne) | [utilisateur] Notifications refusées pour l'app de test dans Réglages Système. | « Send a Test ». | L'écran dit que macOS bloque et propose d'ouvrir Réglages Système. | ☐ |
 | NOT-15 (gêne) | Récepteur arrêté, puis relancé 10 s plus tard. Puis récepteur qui répond 401. | Un run à chaque fois. | Le 1er message arrive par un nouvel essai. L'échec 401 est visible dans l'app. | ☐ |
-| NOT-16 (gêne) | Récepteur local. 4 clips sur 6 déjà copiés. | Run. Puis un run en échec total. | `{files}` et `{bytes}` parlent des mêmes fichiers. | ☐ |
+| NOT-16 (gêne) | Récepteur local. 4 clips sur 6 déjà copiés. | Run. Puis un run en échec total. | `{files}` et `{bytes}` parlent des mêmes fichiers. | ☑ 2026-12-23 (dbd19b0) |
 | NOT-17 (gêne) | Récepteur local, dossier illisible dans la source. | À la question, choisir Annuler. | Le message dit « Cancelled ». Le mot « CancellationError » n'apparaît pas. | ☐ |
-| NOT-18 (gêne) | Même run que ENG-12, récepteur local. | Lire les messages. | Chaque disque a un message ou est cité comme arrêté. | ☐ |
+| NOT-18 (gêne) | Même run que ENG-12, récepteur local. | Lire les messages. | Chaque disque a un message ou est cité comme arrêté. | ☑ 2026-12-23 (branches réunies) |
 | NOT-19 (gêne) | [doc] `privacy.md`, `architecture.md`. | Relire « What FilmCan Sends Off-Device ». | La recherche de mise à jour, ntfy.sh en mode QR et les champs du webhook sont dits. | ☐ |
 | NOT-20 (gêne) | Webhook `http://exemple.invalid/SECRET123`. | Un run, puis `log show` filtré sur `SECRET123`. | Aucune ligne. | ☐ |
 | NOT-21 (cosmétique) | Récepteur local. | Un échec, puis un Stop. Lire les Réglages, la page téléphone et la doc. | Phrases correctes. Un Stop n'est pas compté comme échec. « Notifications » et « New Channel… » partout. | ☐ |
@@ -289,10 +291,10 @@ Joué sur main 29a7c5a, build `com.filmcan.app.qa`. Préférences et données r�
 
 | ID | Préparation | Action | Résultat attendu | ☐ |
 |---|---|---|---|---|
-| **EJC-01** (grave) | QA_EXF comme destination, GROSSE. | Run dans la fenêtre principale, puis dans Quick Copy. Regarder du début à la fin. | Le bandeau est là pendant la copie et la vérification, puis disparaît. Son texte est celui des docs. | ☐ |
-| **EJC-02** (grave) | PDF activé, dossier de 60 vrais clips vidéo courts. | (a) Éjecter BK1 dès la notification de fin. (b) Quick Copy : fermer la fenêtre dès la fin. | Le PDF existe et s'ouvre. L'éjection et ⌘Q attendent ou disent pourquoi. | ☐ |
-| **EJC-03** (grave) | `NAVETTE/D1` copié et scellé, `NAVETTE/D2` jamais copié. Les deux dans les sources. | Icône d'éjection sur D1, dans la fenêtre principale puis dans Quick Copy. Annuler. | L'avertissement s'affiche et nomme D2. | ☐ |
-| **EJC-04** (grave) | A copie GROSSE vers BK1. B copie un dossier de gros clips vers BK2. | « Stop Backup » sur A. | A s'arrête. B finit et réussit. | ☐ |
+| **EJC-01** (grave) | QA_EXF comme destination, GROSSE. | Run dans la fenêtre principale, puis dans Quick Copy. Regarder du début à la fin. | Le bandeau est là pendant la copie et la vérification, puis disparaît. Son texte est celui des docs. | ☑ 2026-12-23 (440b133) |
+| **EJC-02** (grave) | PDF activé, dossier de 60 vrais clips vidéo courts. | (a) Éjecter BK1 dès la notification de fin. (b) Quick Copy : fermer la fenêtre dès la fin. | Le PDF existe et s'ouvre. L'éjection et ⌘Q attendent ou disent pourquoi. | ☑ 2026-12-23 (branches réunies) |
+| **EJC-03** (grave) | `NAVETTE/D1` copié et scellé, `NAVETTE/D2` jamais copié. Les deux dans les sources. | Icône d'éjection sur D1, dans la fenêtre principale puis dans Quick Copy. Annuler. | L'avertissement s'affiche et nomme D2. | ☑ 2026-12-23 (ea848bb) |
+| **EJC-04** (grave) | A copie GROSSE vers BK1. B copie un dossier de gros clips vers BK2. | « Stop Backup » sur A. | A s'arrête. B finit et réussit. | ☑ 2026-12-23 (ea848bb) |
 | **EJC-10** (grave) | [matériel] Vrai disque USB exFAT. Test unitaire en plus : ordre des écritures et `F_FULLFSYNC` final. | Débrancher sans éjecter dès « done », rebrancher. | Tous les clips ont leur nom final, la liste et le sceau sont là. Sinon, la doc dit d'éjecter d'abord. | ☐ |
 | EJC-05 (gêne) | GROSSE copiée. Puis « Check data », « Verify data », « Retry », rapport recréé. | Pendant chacun : éjecter dans FilmCan, ⌘Q, `pmset -g assertions`, Run Now. | Éjection grisée, question à ⌘Q, veille bloquée. Run Now ne détruit pas le travail en cours. | ☐ |
 | EJC-06 (gêne) | Image avec deux partitions, P1 et P2. P2 est une destination en cours de copie. | Éjecter P1. Refaire sans copie. | Bouton grisé pendant la copie. Sans copie : P2 est nommée et FilmCan demande. | ☐ |
@@ -329,7 +331,7 @@ Joué sur main 29a7c5a, build `com.filmcan.app.qa`. Préférences et données r�
 
 | ID | Préparation | Action | Résultat attendu | ☐ |
 |---|---|---|---|---|
-| TST-01 (gêne) | Copier d'abord le vrai `Application Support/FilmCan` à part : sans la correction, la suite écrit dedans. Puis `qa_iso.sh snap`. | Lancer toute la suite XCTest, puis `qa_iso.sh check`. | PREFS IDENTICAL et DATA IDENTICAL. | ☐ |
+| TST-01 (gêne) | Copier d'abord le vrai `Application Support/FilmCan` à part : sans la correction, la suite écrit dedans. Puis `qa_iso.sh snap`. | Lancer toute la suite XCTest, puis `qa_iso.sh check`. | PREFS IDENTICAL et DATA IDENTICAL. | ☑ 2026-12-23 (3f7fdec) |
 
 ## Gates existants à rejouer
 
