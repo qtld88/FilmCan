@@ -41,7 +41,7 @@ Compares destination's files against the saved hashes.
 **New Movie from These Settings**  
 Creates a new movie with the settings of a past run.
 
-**Delete history card**  
+**Delete Entry…**  
 Remove this history entry.
 
 ---
@@ -55,7 +55,7 @@ Remove this history entry.
 
 ## Retention
 
-History is kept based on your settings. Delete entries anytime.
+FilmCan keeps the last 200 backups of each movie. Change the number in **Settings › General**. You can delete an entry at any time. Deleting history never touches your files.
 
 ---
 
@@ -108,7 +108,7 @@ Compare les fichiers de la destination par rapport aux hachages enregistrés.
 **New Movie from These Settings**  
 Crée un nouveau film avec les réglages d'une sauvegarde passée.
 
-**Delete history card**  
+**Delete Entry…**  
 Supprimez cette entrée d'historique.
 
 ---
@@ -122,7 +122,7 @@ Supprimez cette entrée d'historique.
 
 ## Rétention
 
-L'historique est conservé selon vos paramètres. Supprimez les entrées à tout moment.
+FilmCan garde les 200 dernières sauvegardes de chaque film. Changez ce nombre dans **Settings › General**. Vous pouvez supprimer une entrée à tout moment. Supprimer l'historique ne touche jamais à vos fichiers.
 
 ---
 
@@ -175,7 +175,7 @@ Vergleichen Sie die Dateien des Ziels mit den gespeicherten Hashes.
 **New Movie from These Settings**  
 Legt einen neuen Film mit den Einstellungen eines früheren Laufs an.
 
-**Delete history card**  
+**Delete Entry…**  
 Entfernen Sie diesen Verlaufseintrag.
 
 ---
@@ -189,7 +189,7 @@ Entfernen Sie diesen Verlaufseintrag.
 
 ## Aufbewahrung
 
-Der Verlauf wird basierend auf Ihren Einstellungen aufbewahrt. Einträge können jederzeit gelöscht werden.
+FilmCan behält die letzten 200 Backups jedes Films. Ändern Sie die Zahl unter **Settings › General**. Einträge können jederzeit gelöscht werden. Das Löschen des Verlaufs ändert nie etwas an Ihren Dateien.
 
 ---
 
@@ -242,7 +242,7 @@ Compara los archivos del destino con los hashes guardados.
 **New Movie from These Settings**  
 Crea una película nueva con los ajustes de una ejecución anterior.
 
-**Delete history card**  
+**Delete Entry…**  
 Elimine esta entrada del historial.
 
 ---
@@ -256,7 +256,7 @@ Elimine esta entrada del historial.
 
 ## Retención
 
-El historial se conserva según su configuración. Elimine entradas en cualquier momento.
+FilmCan conserva las últimas 200 copias de cada película. Cambie el número en **Settings › General**. Puede eliminar una entrada en cualquier momento. Borrar el historial nunca toca sus archivos.
 
 ---
 

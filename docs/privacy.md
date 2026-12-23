@@ -6,7 +6,7 @@ FilmCan is a local macOS app. It does not require an account and it does not inc
 ## What FilmCan Processes
 - File and folder paths you choose as sources and destinations.
 - Drive metadata needed to show capacity and availability.
-- Optional log files (if enabled) and hash lists generated on successful transfers when hash verification is enabled.
+- Optional log files (if enabled) and the checksum list written with each backup.
 - Local history of transfers you run.
 
 All of this stays on your device.
@@ -41,7 +41,7 @@ FilmCan est une application macOS locale. Elle ne nécessite pas de compte et n'
 ## Ce que FilmCan traite
 - Les chemins de fichiers et de dossiers que vous choisissez comme sources et destinations.
 - Les métadonnées du disque nécessaires pour afficher la capacité et la disponibilité.
-- Les fichiers journaux optionnels (s'ils sont activés) et les listes de hash générées lors de transferts réussis quand la vérification de hash est activée.
+- Les fichiers journaux optionnels (s'ils sont activés) et la liste de sommes de contrôle écrite avec chaque sauvegarde.
 - L'historique local des transferts que vous effectuez.
 
 Tout cela reste sur votre appareil.
@@ -63,7 +63,7 @@ Deux petits fichiers cachés à la racine de la carte, jamais vos clips :
 - `.metadata_never_index`, pour que macOS n'indexe pas une carte ou un disque externe pendant la copie. À couper dans Settings › General, **Disable Spotlight indexing on backup drives**.
 
 ## Emplacements de stockage
-FilmCan stocke les données locales telles que les présets et l'historique dans son dossier de support d'application. Les journaux et les listes de hash sont stockés dans les emplacements que vous choisissez (destinations ou dossiers journaux personnalisés). Vous pouvez supprimer les présets et l'historique depuis l'application et supprimer le dossier de support d'application pour effacer les paramètres locaux.
+FilmCan stocke les données locales telles que les films, leurs réglages et l'historique dans son dossier de support d'application. Les journaux et les listes de hash sont stockés dans les emplacements que vous choisissez (destinations ou dossiers journaux personnalisés). Vous pouvez supprimer les présets et l'historique depuis l'application et supprimer le dossier de support d'application pour effacer les paramètres locaux.
 
 ## Contact
 Si vous avez des questions, voir [Support](/#support).
@@ -76,7 +76,7 @@ FilmCan ist eine lokale macOS-App. Sie benötigt kein Konto und enthält keine A
 ## Was FilmCan verarbeitet
 - Datei- und Ordnerpfade, die Sie als Quellen und Ziele wählen.
 - Laufwerk-Metadaten, die zur Anzeige von Kapazität und Verfügbarkeit erforderlich sind.
-- Optionale Protokolldateien (falls aktiviert) und Hash-Listen, die bei erfolgreichen Übertragungen generiert werden, wenn die Hash-Verifizierung aktiviert ist.
+- Optionale Protokolldateien (falls aktiviert) und die Prüfsummenliste, die mit jedem Backup geschrieben wird.
 - Lokale Historik der von Ihnen durchgeführten Übertragungen.
 
 All dies bleibt auf Ihrem Gerät.
@@ -98,7 +98,7 @@ Zwei kleine versteckte Dateien im Stammverzeichnis der Karte, nie Ihre Clips:
 - `.metadata_never_index`, damit macOS eine externe Karte oder ein Laufwerk während des Kopierens nicht indexiert. Abschaltbar unter Settings › General, **Disable Spotlight indexing on backup drives**.
 
 ## Speicherorte
-FilmCan speichert lokale Daten wie Voreinstellungen und Historik in seinem App-Supportordner. Protokolle und Hash-Listen werden an den Orten gespeichert, die Sie wählen (Ziele oder benutzerdefinierte Protokollordner). Sie können Voreinstellungen und Historik aus der App löschen und den App-Supportordner entfernen, um lokale Einstellungen zu löschen.
+FilmCan speichert lokale Daten wie Filme, ihre Einstellungen und den Verlauf in seinem App-Supportordner. Protokolle und Hash-Listen werden an den Orten gespeichert, die Sie wählen (Ziele oder benutzerdefinierte Protokollordner). Sie können Voreinstellungen und Historik aus der App löschen und den App-Supportordner entfernen, um lokale Einstellungen zu löschen.
 
 ## Kontakt
 Wenn Sie Fragen haben, siehe [Support](/#support).
@@ -111,7 +111,7 @@ FilmCan es una aplicación macOS local. No requiere una cuenta y no incluye SDK 
 ## Qué procesa FilmCan
 - Rutas de archivos y carpetas que elige como origen y destino.
 - Metadatos de unidad necesarios para mostrar capacidad y disponibilidad.
-- Archivos de registro opcionales (si está habilitado) y listas de hash generadas en transferencias exitosas cuando la verificación de hash está habilitada.
+- Archivos de registro opcionales (si está habilitado) y la lista de checksums que se escribe con cada copia.
 - Historial local de transferencias que realiza.
 
 Todo esto permanece en su dispositivo.
@@ -133,7 +133,7 @@ Dos pequeños archivos ocultos en la raíz de la tarjeta, nunca sus clips:
 - `.metadata_never_index`, para que macOS no indexe una tarjeta o un disco externo durante la copia. Se desactiva en Settings › General, **Disable Spotlight indexing on backup drives**.
 
 ## Ubicaciones de almacenamiento
-FilmCan almacena datos locales como presets e historial en su carpeta de soporte de aplicación. Los registros y listas de hash se almacenan en las ubicaciones que elige (destinos o carpetas de registro personalizadas). Puede eliminar presets e historial desde la aplicación y quitar la carpeta de soporte de aplicación para borrar la configuración local.
+FilmCan almacena datos locales como las películas, sus ajustes y el historial en su carpeta de soporte de aplicación. Los registros y listas de hash se almacenan en las ubicaciones que elige (destinos o carpetas de registro personalizadas). Puede eliminar presets e historial desde la aplicación y quitar la carpeta de soporte de aplicación para borrar la configuración local.
 
 ## Contacto
 Si tiene preguntas, consulte [Support](/#support).

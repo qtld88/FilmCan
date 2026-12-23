@@ -1,7 +1,7 @@
 <!-- lang:en -->
 # Hash Lists
 
-Hash files for later verification. Hash lists are generated for successful transfers when verification is enabled and FilmCan can write the list file.
+Checksum files to check a copy later. FilmCan writes one for every backup, whatever the Verification mode. With **Verification Off** the files are marked as never checked: having a list does not prove the copy is good.
 
 ---
 
@@ -19,9 +19,9 @@ Hash files for later verification. Hash lists are generated for successful trans
 | Style | What it writes | For |
 |-------|----------------|-----|
 | **ASC MHL** (default) | Visible `ascmhl/` folder: a per-generation manifest + `ascmhl_chain.xml` (C4 chain of custody) | Delivery-grade, Netflix-conformant |
-| **Simple (hidden)** | One hidden `.filmcan/hashlists/<roll>.mhl` per roll, no chain | Users who just want verification, clean destination |
+| **Simple (hidden)** | One hidden `.filmcan/hashlists/<roll>.mhl` per roll, in the folder that holds the roll, no chain | Users who just want verification, clean destination |
 
-Resume-skip and verification behave the same either way. The **Netflix Ingest** preset
+Resume-skip and verification behave the same either way. A movie with the **Netflix Ingest** folders
 always forces ASC MHL (the picker is locked).
 
 ---
@@ -67,8 +67,10 @@ the destination):
 **Simple**, one hidden file per roll:
 
 ```
-<destination>/.filmcan/hashlists/<roll>.mhl
+<folder that holds the roll>/.filmcan/hashlists/<roll>.mhl
 ```
+
+For a roll copied straight to the drive, that folder is the destination itself. Filed by day, the list sits in the day's folder.
 
 (Backups made before 1.3 used the `.filmcan/hashlists/` location for all styles;
 resume still reads those once.)
@@ -82,7 +84,7 @@ Some cards already carry their own `ascmhl/` folder at the root, written by the 
 FilmCan continues the history only when all of this is true:
 
 - The hash list style is **ASC MHL**.
-- The roll folder mirrors the card exactly (the **Copy folder contents** layout).
+- The card keeps its own folder at the destination, with its folders as they are (**Copy folder contents only** is off).
 - Every file the card's history lists is in the backup and has a checksum.
 - The destination has no history yet, or already continues this one.
 - At the end, every checksum the card recorded matches what FilmCan read.
@@ -116,7 +118,7 @@ If a transfer is cancelled or fails, or the hash list cannot be written, the lis
 <!-- lang:fr -->
 # Listes de hash
 
-Fichiers de hash pour vérification ultérieure. Les listes de hash sont générées pour les transferts réussis quand la vérification est activée et que FilmCan peut écrire le fichier de liste.
+Fichiers de sommes de contrôle pour vérifier une copie plus tard. FilmCan en écrit un à chaque sauvegarde, quel que soit le mode de Verification. Avec **Verification Off**, les fichiers sont marqués comme jamais contrôlés : avoir une liste ne prouve pas que la copie est bonne.
 
 ---
 
@@ -134,9 +136,9 @@ Fichiers de hash pour vérification ultérieure. Les listes de hash sont génér
 | Style | Ce qu'il écrit | Pour |
 |-------|----------------|-----|
 | **ASC MHL** (par défaut) | Dossier visible `ascmhl/`: un manifeste par génération + `ascmhl_chain.xml` (chaîne de garde C4) | Qualité de livraison, conforme Netflix |
-| **Simple (caché)** | Un fichier caché `.filmcan/hashlists/<roll>.mhl` par roll, pas de chaîne | Les utilisateurs qui veulent juste la vérification, destination propre |
+| **Simple (caché)** | Un fichier caché `.filmcan/hashlists/<roll>.mhl` par roll, dans le dossier qui contient le roll, pas de chaîne | Les utilisateurs qui veulent juste la vérification, destination propre |
 
-Le saut de reprise et la vérification se comportent de la même façon de toute façon. Le préset **Netflix Ingest**
+Le saut de reprise et la vérification se comportent de la même façon de toute façon. Un film avec les dossiers **Netflix Ingest**
 force toujours ASC MHL (le sélecteur est verrouillé).
 
 ---
@@ -182,8 +184,10 @@ la destination):
 **Simple**, un fichier caché par roll:
 
 ```
-<destination>/.filmcan/hashlists/<roll>.mhl
+<dossier qui contient le roll>/.filmcan/hashlists/<roll>.mhl
 ```
+
+Pour un roll copié directement sur le disque, ce dossier est la destination elle-même. Avec un rangement par jour, la liste est dans le dossier du jour.
 
 (Les backups faits avant 1.3 utilisaient l'emplacement `.filmcan/hashlists/` pour tous les styles;
 la reprise lit toujours ceux-ci une fois.)
@@ -197,7 +201,7 @@ Certaines cartes portent déjà leur propre dossier `ascmhl/` à la racine, écr
 FilmCan ne poursuit l'historique que si tout ceci est vrai :
 
 - Le style de liste de hash est **ASC MHL**.
-- Le dossier du roll reproduit exactement la carte (la disposition **Copy folder contents**).
+- La carte garde son propre dossier à la destination, avec ses dossiers tels quels (**Copy folder contents only** est désactivé).
 - Chaque fichier listé par l'historique de la carte est dans la sauvegarde et a une somme de contrôle.
 - La destination n'a pas encore d'historique, ou poursuit déjà celui-ci.
 - À la fin, chaque somme de contrôle enregistrée par la carte correspond à ce que FilmCan a lu.
@@ -231,7 +235,7 @@ Si un transfert est annulé ou échoue, ou si la liste de hash ne peut pas être
 <!-- lang:de -->
 # Hash-Listen
 
-Hash-Dateien zur späteren Verifizierung. Hash-Listen werden für erfolgreiche Übertragungen generiert, wenn die Verifizierung aktiviert ist und FilmCan die Listendatei schreiben kann.
+Prüfsummendateien, um eine Kopie später zu prüfen. FilmCan schreibt bei jedem Backup eine, egal welcher Verification-Modus gewählt ist. Mit **Verification Off** sind die Dateien als nie geprüft markiert: Eine Liste allein beweist nicht, dass die Kopie gut ist.
 
 ---
 
@@ -249,9 +253,9 @@ Hash-Dateien zur späteren Verifizierung. Hash-Listen werden für erfolgreiche �
 | Style | Was es schreibt | Für |
 |-------|----------------|-----|
 | **ASC MHL** (Standard) | Sichtbarer `ascmhl/`-Ordner: ein Manifest pro Generation + `ascmhl_chain.xml` (C4-Handhabungskette) | Lieferqualität, Netflix-konform |
-| **Simple (verborgen)** | Eine verborgene Datei `.filmcan/hashlists/<roll>.mhl` pro roll, keine Kette | Benutzer, die nur Verifizierung wünschen, sauberes Ziel |
+| **Simple (verborgen)** | Eine verborgene Datei `.filmcan/hashlists/<roll>.mhl` pro Roll, im Ordner, der den Roll enthält, keine Kette | Benutzer, die nur Verifizierung wünschen, sauberes Ziel |
 
-Resume-Skip und Verifizierung verhalten sich sowieso gleich. Die **Netflix Ingest**-Voreinstellung
+Resume-Skip und Verifizierung verhalten sich sowieso gleich. Ein Film mit den **Netflix Ingest**-Ordnern
 erzwingt immer ASC MHL (die Auswahl ist gesperrt).
 
 ---
@@ -297,8 +301,10 @@ Ziel):
 **Simple**, eine verborgene Datei pro roll:
 
 ```
-<destination>/.filmcan/hashlists/<roll>.mhl
+<Ordner, der den Roll enthält>/.filmcan/hashlists/<roll>.mhl
 ```
+
+Liegt der Roll direkt auf dem Laufwerk, ist dieser Ordner das Ziel selbst. Bei Ablage nach Tagen liegt die Liste im Ordner des Tages.
 
 (Backups, die vor 1.3 erstellt wurden, verwendeten den Speicherort `.filmcan/hashlists/` für alle Styles;
 Resume liest diese immer noch einmal.)
@@ -312,7 +318,7 @@ Manche Karten tragen im Stammordner bereits einen eigenen Ordner `ascmhl/`, gesc
 FilmCan setzt die Historie nur fort, wenn alles Folgende zutrifft:
 
 - Der Hash-Listen-Stil ist **ASC MHL**.
-- Der Roll-Ordner bildet die Karte genau ab (das Layout **Copy folder contents**).
+- Die Karte behält am Ziel ihren eigenen Ordner mit unveränderter Ordnerstruktur (**Copy folder contents only** ist aus).
 - Jede Datei, die die Historie der Karte aufführt, ist im Backup und hat eine Prüfsumme.
 - Das Ziel hat noch keine Historie oder setzt diese bereits fort.
 - Am Ende stimmt jede von der Karte aufgezeichnete Prüfsumme mit dem überein, was FilmCan gelesen hat.
@@ -346,7 +352,7 @@ Wenn eine Übertragung abgebrochen oder fehlgeschlagen ist oder die Hash-Liste n
 <!-- lang:es -->
 # Listas de hash
 
-Archivos hash para verificación posterior. Las listas de hash se generan para transferencias exitosas cuando la verificación está habilitada y FilmCan puede escribir el archivo de lista.
+Archivos de checksums para comprobar una copia más tarde. FilmCan escribe uno en cada copia, sea cual sea el modo de Verification. Con **Verification Off**, los archivos quedan marcados como nunca comprobados: tener una lista no prueba que la copia sea buena.
 
 ---
 
@@ -364,9 +370,9 @@ Archivos hash para verificación posterior. Las listas de hash se generan para t
 | Estilo | Lo que escribe | Para |
 |--------|----------------|-----|
 | **ASC MHL** (predeterminado) | Carpeta visible `ascmhl/`: un manifiesto por generación + `ascmhl_chain.xml` (cadena de custodia C4) | Calidad de entrega, conforme con Netflix |
-| **Simple (oculto)** | Un archivo oculto `.filmcan/hashlists/<roll>.mhl` por roll, sin cadena | Usuarios que solo desean verificación, destino limpio |
+| **Simple (oculto)** | Un archivo oculto `.filmcan/hashlists/<roll>.mhl` por roll, en la carpeta que contiene el roll, sin cadena | Usuarios que solo desean verificación, destino limpio |
 
-El skip de reanudación y la verificación se comportan igual de todas formas. El ajuste predefinido **Netflix Ingest**
+El skip de reanudación y la verificación se comportan igual de todas formas. Una película con las carpetas **Netflix Ingest**
 siempre fuerza ASC MHL (el selector está bloqueado).
 
 ---
@@ -412,8 +418,10 @@ el destino):
 **Simple**, un archivo oculto por roll:
 
 ```
-<destination>/.filmcan/hashlists/<roll>.mhl
+<carpeta que contiene el roll>/.filmcan/hashlists/<roll>.mhl
 ```
+
+Si el roll se copia directamente en el disco, esa carpeta es el propio destino. Si se ordena por día, la lista está en la carpeta del día.
 
 (Los backups creados antes de 1.3 usaban la ubicación `.filmcan/hashlists/` para todos los estilos;
 la reanudación aún lee esos una vez.)
@@ -427,7 +435,7 @@ Algunas tarjetas ya traen su propia carpeta `ascmhl/` en la raíz, escrita por l
 FilmCan solo continúa el historial cuando se cumple todo esto:
 
 - El estilo de lista de hash es **ASC MHL**.
-- La carpeta del roll reproduce la tarjeta exactamente (la disposición **Copy folder contents**).
+- La tarjeta conserva su propia carpeta en el destino, con sus carpetas tal cual (**Copy folder contents only** está desactivado).
 - Cada archivo que lista el historial de la tarjeta está en el respaldo y tiene suma de comprobación.
 - El destino aún no tiene historial, o ya continúa este.
 - Al final, cada suma de comprobación que registró la tarjeta coincide con lo que FilmCan leyó.

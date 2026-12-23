@@ -43,6 +43,9 @@ The whole run stops:
 - `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: the drive is really too small. When the drives are copied at the same time, this one drive stops the whole run: uncheck it to copy to the others.
 - `Cannot write to "<name>". Check the drive is connected and not read-only.`: the drive is full, locked or read-only.
 - `Two or more files would be copied to the same place: <names>.` / `Two or more sources resolve to the same destination folder: <names>.`: two files or two cards would land in the same place.
+- `The include and exclude patterns leave out every file of <card>. Nothing was copied.`: check **Include**, **Exclude** and **Copy-only patterns** in **Movie settings › Source**.
+- `These files would land in the folder where FilmCan keeps its checksum lists: <names>.`: you picked an `ascmhl` folder as the source. Put it inside another folder and pick that one.
+- `Another backup is copying into the same folder right now: <folder>. Nothing was copied.`: wait for the other backup to end, then run this one again.
 - `The source is already in this destination`: the source and the destination are the same files.
 - `The destination "<name>" is inside the source "<name>".`: the destination sits inside the card.
 - `Source corruption detected during copy`: a file gave different data when read twice. Copy the card again, with another reader.
@@ -61,6 +64,7 @@ One drive fails, the others go on:
 Warnings:
 
 - `Files copied and verified, but the checksum list couldn't be written (<reason>).`: the clips are fine, only their list is unfinished: run again to write it.
+- `The card could not be read again after the copy. <N> files kept on this drive but not verified: <names>. Connect the card and run again to check.`: Paranoid only. The copies are there, but nothing proves they are good yet. Do not format the card.
 
 ---
 
@@ -81,10 +85,12 @@ Shown in History, on the destination card, in notifications and in the PDF repor
 
 - `<N> files checked, all match their checksum.`: no difference.
 - `<N> files checked: <n> missing, <n> different.`: files missing or changed on the drive.
+- `<N> files could not be read, so not checked. Is <drive> still connected?`: the drive was probably unplugged. Nothing says these files are damaged: connect it and check again.
+- `<N> files not checked: another tool listed them with a checksum type FilmCan does not compute.`: check those files with the tool that made the list.
 - `The checksum list of <card> could not be read: nothing was checked there.`: the list is damaged.
 - `Only <card> was checked. This older entry does not say where the lists of the other cards are.`: an older History entry: check the other cards from the Catalog.
 - `This backup did not finish on <drive>: it is incomplete…`: an unfinished backup: run it again to complete it.
-- `No checksum list for this backup` / `The checksum list is no longer on the drive`: the button is grey: Verification was off, or the list was deleted.
+- `No checksum list for this backup` / `The checksum list is no longer on the drive`: the button is grey: the list was never written, or it was deleted.
 
 <!-- lang:fr -->
 # Référence des erreurs de transfert
@@ -131,6 +137,9 @@ Tout le run s'arrête :
 - `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: le disque est vraiment trop petit. Quand les disques sont copiés en même temps, ce seul disque arrête tout le run : décochez-le pour copier sur les autres.
 - `Cannot write to "<name>". Check the drive is connected and not read-only.`: le disque est plein, verrouillé ou en lecture seule.
 - `Two or more files would be copied to the same place: <names>.` / `Two or more sources resolve to the same destination folder: <names>.`: deux fichiers ou deux cartes arriveraient au même endroit.
+- `The include and exclude patterns leave out every file of <card>. Nothing was copied.`: vérifiez **Include**, **Exclude** et **Copy-only patterns** dans **Movie settings › Source**.
+- `These files would land in the folder where FilmCan keeps its checksum lists: <names>.`: vous avez choisi un dossier `ascmhl` comme source. Mettez-le dans un autre dossier et choisissez celui-là.
+- `Another backup is copying into the same folder right now: <folder>. Nothing was copied.`: attendez la fin de l'autre sauvegarde, puis relancez celle-ci.
 - `The source is already in this destination`: la source et la destination sont les mêmes fichiers.
 - `The destination "<name>" is inside the source "<name>".`: la destination se trouve dans la carte.
 - `Source corruption detected during copy`: un fichier a donné des données différentes à deux lectures. Recopiez la carte, avec un autre lecteur.
@@ -149,6 +158,7 @@ Un disque échoue, les autres continuent :
 Avertissements :
 
 - `Files copied and verified, but the checksum list couldn't be written (<reason>).`: les clips sont bons, seule leur liste est inachevée : relancez pour l'écrire.
+- `The card could not be read again after the copy. <N> files kept on this drive but not verified: <names>. Connect the card and run again to check.`: Paranoid seulement. Les copies sont là, mais rien ne prouve encore qu'elles sont bonnes. Ne formatez pas la carte.
 
 ---
 
@@ -169,10 +179,12 @@ Affichés dans l'historique, sur la carte de destination, dans les notifications
 
 - `<N> files checked, all match their checksum.`: aucune différence.
 - `<N> files checked: <n> missing, <n> different.`: fichiers manquants ou modifiés sur le disque.
+- `<N> files could not be read, so not checked. Is <drive> still connected?`: le disque a sans doute été débranché. Rien ne dit que ces fichiers sont abîmés : rebranchez-le et recommencez.
+- `<N> files not checked: another tool listed them with a checksum type FilmCan does not compute.`: contrôlez ces fichiers avec l'outil qui a fait la liste.
 - `The checksum list of <card> could not be read: nothing was checked there.`: la liste est abîmée.
 - `Only <card> was checked. This older entry does not say where the lists of the other cards are.`: une ancienne entrée de l'historique : vérifiez les autres cartes depuis le Catalog.
 - `This backup did not finish on <drive>: it is incomplete…`: un backup inachevé : relancez-le pour le compléter.
-- `No checksum list for this backup` / `The checksum list is no longer on the drive`: le bouton est gris : la vérification était sur Off, ou la liste a été supprimée.
+- `No checksum list for this backup` / `The checksum list is no longer on the drive`: le bouton est gris : la liste n'a jamais été écrite, ou elle a été supprimée.
 
 <!-- lang:de -->
 # Übertragungsfehler-Referenz
@@ -219,6 +231,9 @@ Der ganze Lauf stoppt:
 - `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: das Laufwerk ist wirklich zu klein. Werden die Laufwerke gleichzeitig kopiert, stoppt dieses eine den ganzen Lauf: Wählen Sie es ab, um auf die anderen zu kopieren.
 - `Cannot write to "<name>". Check the drive is connected and not read-only.`: das Laufwerk ist voll, gesperrt oder schreibgeschützt.
 - `Two or more files would be copied to the same place: <names>.` / `Two or more sources resolve to the same destination folder: <names>.`: zwei Dateien oder zwei Karten würden am selben Ort landen.
+- `The include and exclude patterns leave out every file of <card>. Nothing was copied.`: Prüfen Sie **Include**, **Exclude** und **Copy-only patterns** unter **Movie settings › Source**.
+- `These files would land in the folder where FilmCan keeps its checksum lists: <names>.`: Sie haben einen Ordner `ascmhl` als Quelle gewählt. Legen Sie ihn in einen anderen Ordner und wählen Sie diesen.
+- `Another backup is copying into the same folder right now: <folder>. Nothing was copied.`: Warten Sie, bis das andere Backup fertig ist, und starten Sie dieses dann erneut.
 - `The source is already in this destination`: Quelle und Ziel sind dieselben Dateien.
 - `The destination "<name>" is inside the source "<name>".`: das Ziel liegt in der Karte.
 - `Source corruption detected during copy`: eine Datei lieferte beim zweiten Lesen andere Daten: Karte erneut kopieren, mit einem anderen Leser.
@@ -236,7 +251,8 @@ Ein Laufwerk schlägt fehl, die anderen laufen weiter:
 
 Warnungen:
 
-- `Files copied and verified, but the checksum list couldn't be written (<reason>).`: die Liste konnte nicht abgeschlossen werden: erneut starten, um sie fertigzustellen.
+- `Files copied and verified, but the checksum list couldn't be written (<reason>).`: die Clips sind in Ordnung, nur ihre Liste ist unvollständig: erneut starten, um sie zu schreiben.
+- `The card could not be read again after the copy. <N> files kept on this drive but not verified: <names>. Connect the card and run again to check.`: nur bei Paranoid. Die Kopien sind da, aber noch beweist nichts, dass sie gut sind. Formatieren Sie die Karte nicht.
 
 ---
 
@@ -257,10 +273,12 @@ Angezeigt im Verlauf, auf der Zielkarte, in Benachrichtigungen und im PDF-Berich
 
 - `<N> files checked, all match their checksum.`: kein Unterschied.
 - `<N> files checked: <n> missing, <n> different.`: Dateien fehlen oder wurden auf dem Laufwerk geändert.
+- `<N> files could not be read, so not checked. Is <drive> still connected?`: Das Laufwerk wurde wahrscheinlich abgezogen. Nichts deutet darauf hin, dass diese Dateien beschädigt sind: anschließen und erneut prüfen.
+- `<N> files not checked: another tool listed them with a checksum type FilmCan does not compute.`: Prüfen Sie diese Dateien mit dem Werkzeug, das die Liste erstellt hat.
 - `The checksum list of <card> could not be read: nothing was checked there.`: die Liste ist beschädigt.
 - `Only <card> was checked. This older entry does not say where the lists of the other cards are.`: ein älterer Verlaufseintrag: die anderen Karten im Catalog prüfen.
 - `This backup did not finish on <drive>: it is incomplete…`: ein unvollständiges Backup: erneut starten, um es zu vervollständigen.
-- `No checksum list for this backup` / `The checksum list is no longer on the drive`: die Schaltfläche ist grau: Verifizierung war Off, oder die Liste wurde gelöscht.
+- `No checksum list for this backup` / `The checksum list is no longer on the drive`: die Schaltfläche ist grau: Die Liste wurde nie geschrieben oder sie wurde gelöscht.
 
 <!-- lang:es -->
 # Referencia de errores de transferencia
@@ -307,6 +325,9 @@ Todo el proceso se detiene:
 - `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: el disco es realmente demasiado pequeño. Cuando los discos se copian a la vez, este solo disco detiene toda la copia: desmárquelo para copiar en los demás.
 - `Cannot write to "<name>". Check the drive is connected and not read-only.`: el disco está lleno, bloqueado o es de solo lectura.
 - `Two or more files would be copied to the same place: <names>.` / `Two or more sources resolve to the same destination folder: <names>.`: dos archivos o dos tarjetas acabarían en el mismo sitio.
+- `The include and exclude patterns leave out every file of <card>. Nothing was copied.`: revise **Include**, **Exclude** y **Copy-only patterns** en **Movie settings › Source**.
+- `These files would land in the folder where FilmCan keeps its checksum lists: <names>.`: ha elegido una carpeta `ascmhl` como origen. Póngala dentro de otra carpeta y elija esa.
+- `Another backup is copying into the same folder right now: <folder>. Nothing was copied.`: espere a que termine la otra copia y vuelva a ejecutar esta.
 - `The source is already in this destination`: el origen y el destino son los mismos archivos.
 - `The destination "<name>" is inside the source "<name>".`: el destino está dentro de la tarjeta.
 - `Source corruption detected during copy`: un archivo dio datos distintos al leerse dos veces: copie la tarjeta de nuevo, con otro lector.
@@ -324,7 +345,8 @@ Un disco falla, los demás continúan:
 
 Advertencias:
 
-- `Files copied and verified, but the checksum list couldn't be written (<reason>).`: no se pudo terminar la lista: vuelva a ejecutar para completarla.
+- `Files copied and verified, but the checksum list couldn't be written (<reason>).`: los clips están bien, solo su lista está sin terminar: vuelva a ejecutar para escribirla.
+- `The card could not be read again after the copy. <N> files kept on this drive but not verified: <names>. Connect the card and run again to check.`: solo con Paranoid. Las copias están ahí, pero nada prueba todavía que sean buenas. No formatee la tarjeta.
 
 ---
 
@@ -345,7 +367,9 @@ Se muestran en el historial, en la tarjeta de destino, en las notificaciones y e
 
 - `<N> files checked, all match their checksum.`: ninguna diferencia.
 - `<N> files checked: <n> missing, <n> different.`: archivos que faltan o han cambiado en el disco.
+- `<N> files could not be read, so not checked. Is <drive> still connected?`: seguramente se desconectó el disco. Nada indica que estos archivos estén dañados: conéctelo y vuelva a comprobar.
+- `<N> files not checked: another tool listed them with a checksum type FilmCan does not compute.`: compruebe esos archivos con la herramienta que hizo la lista.
 - `The checksum list of <card> could not be read: nothing was checked there.`: la lista está dañada.
 - `Only <card> was checked. This older entry does not say where the lists of the other cards are.`: una entrada antigua del historial: compruebe las otras tarjetas desde el Catalog.
 - `This backup did not finish on <drive>: it is incomplete…`: un backup sin terminar: ejecútelo de nuevo para completarlo.
-- `No checksum list for this backup` / `The checksum list is no longer on the drive`: el botón está gris: la verificación estaba en Off, o se borró la lista.
+- `No checksum list for this backup` / `The checksum list is no longer on the drive`: el botón está gris: la lista nunca se escribió, o se borró.

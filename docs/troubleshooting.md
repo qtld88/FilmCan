@@ -66,7 +66,7 @@ For detailed error codes, see [Transfer Errors Reference](./reference/transfer-e
 - Check permissions
 
 **Wrong organization**  
-- Verify organization preset settings
+- Check the movie's folder settings (**Movie settings › Destinations**)
 - Check Smart Date (Custom date for tokens)
 
 ---
@@ -74,21 +74,21 @@ For detailed error codes, see [Transfer Errors Reference](./reference/transfer-e
 ## Verification
 
 **Verification failed**
-- If using FilmCan Engine with paranoid verify, the failed drive(s) show a **Retry** button under their progress row
+- If at least one other drive succeeded, the failed drive shows a **Retry** button. If every drive failed, press **Run Now** again
 - Choose **Sibling: ‹drive›** to rebuild the failed drive from a verified neighbor’s MHL (the source card no longer needs to be mounted)
 - Choose **Source** if the original card is still mounted and you want a fresh re-copy of just that drive
 - If re-checking from history passes, this was likely a drive write-cache timing issue, the drive didn’t fully flush before verify ran. If it happens repeatedly on the same drive, check drive health.
 
 **Hash list not found**
-- Confirm the destination is mounted, then look where **Checksum list format** puts the list: `<roll>/ascmhl/` with ASC MHL (the default), `<destination>/.filmcan/hashlists/` (hidden) with Simple
+- Confirm the destination is mounted, then look where **Checksum list format** puts the list: `<roll>/ascmhl/` with ASC MHL (the default), `.filmcan/hashlists/` (hidden) in the folder that holds the roll with Simple
 - FilmCan Engine writes one MHL per source root (e.g. `CARD_A001.mhl`) aggregating every file
 - Re-run the backup to generate a new hash list
-- Hash lists are created automatically whenever hash verification is enabled
+- A list is written even with Verification Off, but its files are marked as never checked
 
-**"DO NOT UNPLUG" banner stays on**
-- Some external/USB drives are flagged as needing a full cache flush before FilmCan trusts the write
-- The banner clears once the drive’s verify phase finishes
-- If it persists after the run completes, the drive’s cache may not have flushed cleanly, see the os_log warnings in Console.app, filtered to subsystem `com.filmcan.app`
+**"Keep this drive connected until the backup ends" stays on**
+- This is normal. The banner stays until the whole run is over, even when all the files of that drive are copied and checked
+- FilmCan still has the checksum list, the log and the report to write. Do not unplug the drive before the banner goes away
+- It shows for drives that keep data in their own memory before writing it: most external drives, exFAT drives and network shares
 
 ---
 
@@ -105,7 +105,7 @@ For detailed error codes, see [Transfer Errors Reference](./reference/transfer-e
 - The card's history records a different checksum than FilmCan read. The backup is kept, but treat the card as suspect: copy it again, ideally with another reader.
 
 **"The card's own ASC MHL history was not continued" (warning)**
-- Your media was backed up and verified normally. FilmCan could not safely carry the card's history over (for example the layout is not "Copy folder contents", or a listed file is missing), so the destination history starts with FilmCan's own hash list. The refused history is kept in the roll's `.filmcan/card-ascmhl-refused/` folder.
+- Your media was backed up and verified normally. FilmCan could not safely carry the card's history over (for example **Copy folder contents only** is on, or a listed file is missing), so the destination history starts with FilmCan's own hash list. The refused history is kept in the roll's `.filmcan/card-ascmhl-refused/` folder.
 
 **"The card could not be read a second time"**
 - Fast kept the copies because they match the checksum read during the copy, but the card could not be read again to confirm. Run the backup again with the card connected: the card is sealed once those files read the same.
@@ -186,7 +186,7 @@ Pour les codes d’erreur détaillés, voir [Référence des erreurs de transfer
 - Vérifiez les permissions
 
 **Organisation erronée**  
-- Vérifiez les paramètres du préset d’organisation
+- Vérifiez les réglages de dossiers du film (**Movie settings › Destinations**)
 - Vérifiez Smart Date (Date personnalisée pour les tokens)
 
 ---
@@ -194,21 +194,21 @@ Pour les codes d’erreur détaillés, voir [Référence des erreurs de transfer
 ## Vérification
 
 **Vérification échouée**
-- Si vous utilisez FilmCan Engine avec vérification paranoïaque, le ou les disques défaillants affichent un bouton **Retry** sous leur ligne de progression
+- Si au moins un autre disque a réussi, le disque en échec affiche un bouton **Retry**. Si tous les disques ont échoué, cliquez de nouveau sur **Run Now**
 - Choisissez **Sibling: ‹drive›** pour reconstruire le disque défaillant à partir du MHL d’un voisin vérifié (la carte source n’a plus besoin d’être montée)
 - Choisissez **Source** si la carte d’origine est toujours montée et que vous souhaitez une re-copie fraîche de ce disque uniquement
 - Si la re-vérification depuis l’historique réussit, c’était probablement un problème de timing du cache d’écriture du disque, le disque ne s’était pas complètement vidé avant que la vérification ne s’exécute. Si cela se reproduit régulièrement sur le même disque, vérifiez la santé du disque.
 
 **Liste de hachage non trouvée**
-- Confirmez que la destination est montée, puis regardez là où **Checksum list format** range la liste : `<roll>/ascmhl/` avec ASC MHL (par défaut), `<destination>/.filmcan/hashlists/` (caché) avec Simple
+- Confirmez que la destination est montée, puis regardez là où **Checksum list format** range la liste : `<roll>/ascmhl/` avec ASC MHL (par défaut), `.filmcan/hashlists/` (caché) dans le dossier qui contient le roll avec Simple
 - FilmCan Engine écrit un MHL par racine de source (par exemple `CARD_A001.mhl`) en agrégeant chaque fichier
 - Re-exécutez le backup pour générer une nouvelle liste de hachage
-- Les listes de hachage sont créées automatiquement chaque fois que la vérification de hachage est activée
+- Une liste est écrite même avec Verification sur Off, mais ses fichiers sont marqués comme jamais contrôlés
 
-**La bannière "DO NOT UNPLUG" reste affichée**
-- Certains disques externes/USB sont signalés comme ayant besoin d’un vidage complet du cache avant que FilmCan ne fasse confiance à l’écriture
-- La bannière s’efface une fois la phase de vérification du disque terminée
-- Si elle persiste après la fin de l’exécution, le cache du disque n’a peut-être pas été vidé correctement. Consultez les avertissements os_log dans Console.app, filtrés par le sous-système `com.filmcan.app`
+**« Keep this drive connected until the backup ends » reste affiché**
+- C’est normal. La bannière reste jusqu’à la fin de toute la sauvegarde, même quand tous les fichiers de ce disque sont copiés et contrôlés
+- FilmCan doit encore écrire la liste de sommes de contrôle, le journal et le rapport. Ne débranchez pas le disque avant que la bannière disparaisse
+- Elle concerne les disques qui gardent les données dans leur propre mémoire avant de les écrire : la plupart des disques externes, les disques exFAT et les partages réseau
 
 ---
 
@@ -225,7 +225,7 @@ Pour les codes d’erreur détaillés, voir [Référence des erreurs de transfer
 - L'historique de la carte enregistre un checksum différent de celui lu par FilmCan. Le backup est conservé, mais considérez la carte comme suspecte : copiez-la de nouveau, idéalement avec un autre lecteur.
 
 **« The card's own ASC MHL history was not continued » (avertissement)**
-- Vos médias ont été sauvegardés et vérifiés normalement. FilmCan n'a pas pu reprendre l'historique de la carte en toute sécurité (par exemple l'organisation n'est pas « Copy folder contents », ou un fichier listé manque), donc l'historique de la destination commence avec la liste de hash propre de FilmCan. L'historique refusé est gardé dans le dossier `.filmcan/card-ascmhl-refused/` du rouleau.
+- Vos médias ont été sauvegardés et vérifiés normalement. FilmCan n'a pas pu reprendre l'historique de la carte en toute sécurité (par exemple **Copy folder contents only** est activé, ou un fichier listé manque), donc l'historique de la destination commence avec la liste de hash propre de FilmCan. L'historique refusé est gardé dans le dossier `.filmcan/card-ascmhl-refused/` du rouleau.
 
 **« The card could not be read a second time »**
 - Fast a gardé les copies car elles correspondent au checksum lu pendant la copie, mais la carte n'a pas pu être relue pour confirmer. Relancez le backup avec la carte connectée : la carte est scellée une fois que ces fichiers se relisent à l'identique.
@@ -306,7 +306,7 @@ Detaillierte Fehlercodes finden Sie unter [Übertragungsfehler-Referenz](./refer
 - Überprüfen Sie Berechtigungen
 
 **Falsche Organisation**  
-- Überprüfen Sie die Voreinstellungen der Organisation
+- Prüfen Sie die Ordnereinstellungen des Films (**Movie settings › Destinations**)
 - Überprüfen Sie Smart Date (Benutzerdatum für Tokens)
 
 ---
@@ -314,21 +314,21 @@ Detaillierte Fehlercodes finden Sie unter [Übertragungsfehler-Referenz](./refer
 ## Verifizierung
 
 **Verifizierung fehlgeschlagen**
-- Wenn Sie die FilmCan Engine mit paranoider Verifizierung verwenden, zeigen die fehlgeschlagenen Laufwerke eine **Retry**-Schaltfläche unter ihrer Fortschrittsreihe an
+- War mindestens ein anderes Laufwerk erfolgreich, zeigt das fehlgeschlagene Laufwerk eine **Retry**-Schaltfläche. Sind alle Laufwerke fehlgeschlagen, klicken Sie erneut auf **Run Now**
 - Wählen Sie **Sibling: ‹drive›**, um das fehlgeschlagene Laufwerk aus dem MHL eines verifizierten Nachbarn neu zu erstellen (die Quellkarte muss nicht mehr angehängt sein)
 - Wählen Sie **Source**, wenn die ursprüngliche Karte noch angehängt ist und Sie eine frische Neukopie nur für dieses Laufwerk möchten
 - Wenn die Neuüberprüfung aus dem Verlauf erfolgreich ist, war dies wahrscheinlich ein Timing-Problem beim Schreib-Cache des Laufwerks, das Laufwerk wurde nicht vollständig geleert, bevor die Verifizierung ausgeführt wurde. Wenn dies wiederholt auf dem gleichen Laufwerk passiert, überprüfen Sie die Laufwerkgesundheit.
 
 **Hash-Liste nicht gefunden**
-- Prüfen Sie, dass das Ziel angeschlossen ist, und suchen Sie die Liste dort, wo **Checksum list format** sie ablegt: `<roll>/ascmhl/` bei ASC MHL (Standard), `<destination>/.filmcan/hashlists/` (verborgen) bei Simple
+- Prüfen Sie, dass das Ziel angeschlossen ist, und suchen Sie die Liste dort, wo **Checksum list format** sie ablegt: `<roll>/ascmhl/` bei ASC MHL (Standard), `.filmcan/hashlists/` (verborgen) in dem Ordner, der den Roll enthält, bei Simple
 - FilmCan Engine schreibt ein MHL pro Quelle Root (z.B. `CARD_A001.mhl`), das alle Dateien zusammenfasst
 - Führen Sie das backup erneut aus, um eine neue Hash-Liste zu generieren
-- Hash-Listen werden automatisch erstellt, wenn eine Hash-Verifizierung aktiviert ist
+- Eine Liste wird auch mit Verification Off geschrieben, ihre Dateien sind dann aber als nie geprüft markiert
 
-**Banner "DO NOT UNPLUG" bleibt aktiv**
-- Einige externe/USB-Laufwerke sind gekennzeichnet, da sie einen vollständigen Cache-Flush benötigen, bevor FilmCan den Schreibvorgang vertraut
-- Das Banner wird gelöscht, wenn die Verifizierungsphase des Laufwerks beendet ist
-- Wenn es nach Abschluss der Ausführung bestehen bleibt, wurde der Cache des Laufwerks möglicherweise nicht ordnungsgemäß geleert. Sehen Sie sich die os_log-Warnungen in Console.app an, gefiltert nach dem Subsystem `com.filmcan.app`
+**„Keep this drive connected until the backup ends“ bleibt stehen**
+- Das ist normal. Das Banner bleibt, bis das ganze Backup beendet ist, auch wenn alle Dateien dieses Laufwerks schon kopiert und geprüft sind
+- FilmCan muss noch die Prüfsummenliste, das Protokoll und den Bericht schreiben. Ziehen Sie das Laufwerk nicht ab, bevor das Banner verschwindet
+- Es erscheint bei Laufwerken, die Daten erst im eigenen Speicher halten, bevor sie sie schreiben: die meisten externen Laufwerke, exFAT-Laufwerke und Netzwerkfreigaben
 
 ---
 
@@ -345,7 +345,7 @@ Detaillierte Fehlercodes finden Sie unter [Übertragungsfehler-Referenz](./refer
 - Die Historie der Karte verzeichnet eine andere Prüfsumme, als FilmCan gelesen hat. Das Backup bleibt erhalten, aber betrachten Sie die Karte als verdächtig: Kopieren Sie sie erneut, am besten mit einem anderen Leser.
 
 **„The card's own ASC MHL history was not continued“ (Warnung)**
-- Ihre Medien wurden normal gesichert und verifiziert. FilmCan konnte die Historie der Karte nicht sicher übernehmen (zum Beispiel ist das Layout nicht „Copy folder contents“, oder eine aufgeführte Datei fehlt), daher beginnt die Historie des Ziels mit der eigenen Hash-Liste von FilmCan. Die abgelehnte Historie liegt im Ordner `.filmcan/card-ascmhl-refused/` der Rolle.
+- Ihre Medien wurden normal gesichert und verifiziert. FilmCan konnte die Historie der Karte nicht sicher übernehmen (zum Beispiel ist **Copy folder contents only** an, oder eine aufgeführte Datei fehlt), daher beginnt die Historie des Ziels mit der eigenen Hash-Liste von FilmCan. Die abgelehnte Historie liegt im Ordner `.filmcan/card-ascmhl-refused/` der Rolle.
 
 **„The card could not be read a second time“**
 - Fast hat die Kopien behalten, weil sie mit der beim Kopieren gelesenen Prüfsumme übereinstimmen, die Karte aber nicht erneut zur Bestätigung gelesen werden konnte. Starten Sie das Backup mit angeschlossener Karte erneut: Die Karte wird versiegelt, sobald sich diese Dateien gleich lesen.
@@ -426,7 +426,7 @@ Para códigos de error detallados, consulte [Referencia de errores de transferen
 - Compruebe los permisos
 
 **Organización incorrecta**  
-- Verifique la configuración del preset de organización
+- Revise los ajustes de carpetas de la película (**Movie settings › Destinations**)
 - Compruebe Smart Date (Fecha personalizada para tokens)
 
 ---
@@ -434,21 +434,21 @@ Para códigos de error detallados, consulte [Referencia de errores de transferen
 ## Verificación
 
 **Verificación fallida**
-- Si utiliza FilmCan Engine con verificación paranoica, las unidades fallidas muestran un botón **Retry** debajo de su fila de progreso
+- Si al menos otro disco terminó bien, el disco fallido muestra un botón **Retry**. Si fallaron todos los discos, pulse **Run Now** de nuevo
 - Elija **Sibling: ‹drive›** para reconstruir la unidad fallida a partir del MHL de un vecino verificado (la tarjeta de origen ya no necesita estar montada)
 - Elija **Source** si la tarjeta original aún está montada y desea una re-copia fresca solo para esa unidad
 - Si la reverificación desde el historial pasa, probablemente fue un problema de sincronización del cache de escritura de la unidad, la unidad no se vaciaba completamente antes de que se ejecutara la verificación. Si ocurre repetidamente en la misma unidad, compruebe la salud de la unidad.
 
 **Lista de hash no encontrada**
-- Confirme que el destino está montado y busque la lista donde la guarda **Checksum list format**: `<roll>/ascmhl/` con ASC MHL (por defecto), `<destination>/.filmcan/hashlists/` (oculto) con Simple
+- Confirme que el destino está montado y busque la lista donde la guarda **Checksum list format**: `<roll>/ascmhl/` con ASC MHL (por defecto), `.filmcan/hashlists/` (oculto) en la carpeta que contiene el roll con Simple
 - FilmCan Engine escribe un MHL por raíz de origen (por ejemplo, `CARD_A001.mhl`) agregando cada archivo
 - Re-ejecute el backup para generar una nueva lista de hash
-- Las listas de hash se crean automáticamente siempre que la verificación de hash está habilitada
+- También se escribe una lista con Verification en Off, pero sus archivos quedan marcados como nunca comprobados
 
-**La pancarta "DO NOT UNPLUG" permanece activa**
-- Algunas unidades externas/USB están marcadas como necesitando un vaciado completo del cache antes de que FilmCan confíe en la escritura
-- La pancarta se borra una vez que se completa la fase de verificación de la unidad
-- Si persiste después de que se complete la ejecución, es posible que el cache de la unidad no se haya vaciado correctamente. Consulte las advertencias os_log en Console.app, filtradas al subsistema `com.filmcan.app`
+**«Keep this drive connected until the backup ends» sigue visible**
+- Es normal. El aviso se queda hasta que termina toda la copia, aunque todos los archivos de ese disco ya estén copiados y comprobados
+- FilmCan aún tiene que escribir la lista de checksums, el registro y el informe. No desconecte el disco antes de que desaparezca el aviso
+- Aparece con los discos que guardan los datos en su propia memoria antes de escribirlos: la mayoría de los discos externos, los discos exFAT y los recursos de red
 
 ---
 
@@ -465,14 +465,14 @@ Para códigos de error detallados, consulte [Referencia de errores de transferen
 - El historial de la tarjeta registra un checksum distinto del que FilmCan leyó. El backup se conserva, pero considere la tarjeta sospechosa: cópiela de nuevo, idealmente con otro lector.
 
 **«The card's own ASC MHL history was not continued» (aviso)**
-- Sus medios se copiaron y verificaron con normalidad. FilmCan no pudo trasladar con seguridad el historial de la tarjeta (por ejemplo, la disposición no es «Copy folder contents», o falta un archivo listado), así que el historial del destino empieza con la lista de hash propia de FilmCan. El historial rechazado se guarda en la carpeta `.filmcan/card-ascmhl-refused/` del rollo.
+- Sus medios se copiaron y verificaron con normalidad. FilmCan no pudo trasladar con seguridad el historial de la tarjeta (por ejemplo, **Copy folder contents only** está activado, o falta un archivo listado), así que el historial del destino empieza con la lista de hash propia de FilmCan. El historial rechazado se guarda en la carpeta `.filmcan/card-ascmhl-refused/` del rollo.
 
 **«The card could not be read a second time»**
 - Fast conservó las copias porque coinciden con el checksum leído durante la copia, pero la tarjeta no se pudo leer de nuevo para confirmarlo. Ejecute el backup de nuevo con la tarjeta conectada: la tarjeta se sella cuando esos archivos se leen igual.
 
 ---
 
-¿Aún atascado?
+## ¿Aún atascado?
 
 - [FAQ](./faq.md)
 - [Referencia de errores de transferencia](./reference/transfer-errors.md)

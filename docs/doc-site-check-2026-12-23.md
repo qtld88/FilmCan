@@ -1,6 +1,6 @@
 # Docs et site FilmCan : vérification du 2026-12-23
 
-Vérification seule : rien n'a été corrigé, commité, poussé ni publié.
+**Suivi, le même jour (branche `qt1/doc-site-fixes-2026-12-23`)** : D-01 à D-30, A-01 à A-06 et S-01 à S-03 sont corrigés, docs en 4 langues et captures refaites. L-01 à L-16 sont corrigés dans les docs de cette branche ; le site en ligne garde ces écarts jusqu'à la publication. Le reste de ce fichier décrit l'état **avant** correction.
 
 **Docs du `main` local : non, pas à jour.** **Site : non**, ni celui en ligne (pour la 1.5.0), ni ses sources (pour `main`).
 
