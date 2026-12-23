@@ -914,34 +914,54 @@ actor FanOutCopier {
         // `legacyFlatRollFolder`: where a "Copy folder contents only" roll kept its
         // ascmhl/ before the fix. Its entry paths are relative to the files' folder
         // (`rollFolder`), so they apply as they are. Read only when the new place has none.
+        var newestASCDate = Date.distantPast
+        func modified(_ url: URL) -> Date {
+            ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date) ?? .distantPast
+        }
         func newestReadable(_ ascDir: URL) -> [MHLEntry]? {
             let isProof = ASCMHLChain.filmCanProofFilter(ascmhlDir: ascDir)
             for url in ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: ascDir)
             where !cardGenerations.contains(url.lastPathComponent) && isProof(url) {
                 if let entries = try? ASCMHLReader.read(url: url) {
+                    newestASCDate = max(newestASCDate, modified(url))
                     return entries.map(\.carried)
                 }
                 DebugLog.error("Unreadable hash list \(url.path); falling back to the previous generation")
             }
             return nil
         }
+        func simpleEntries(_ folder: String) -> [MHLEntry]? {
+            let list = SimpleMHLWriter.listURL(destRoot: destPath, rollFolder: folder, rollName: rootName)
+            guard FileManager.default.fileExists(atPath: list.path),
+                  let entries = try? SimpleMHLReader.read(url: list) else { return nil }
+            return entries.map { e in var c = e; c.isCarried = true; return c }
+        }
+        // The movie's list style can change between two runs: the roll then has both lists.
+        // Only the roll's own simple list counts here, never the one older versions kept at
+        // the destination for every card of that name.
+        func withSimpleList(_ asc: [MHLEntry]) -> [MHLEntry] {
+            guard let simple = simpleEntries(rollFolder), !simple.isEmpty else { return asc }
+            let list = SimpleMHLWriter.listURL(destRoot: destPath, rollFolder: rollFolder, rollName: rootName)
+            let simpleIsNewer = modified(list) > newestASCDate
+            let byPath = Dictionary(simple.map { ($0.relPath, $0) }, uniquingKeysWith: { a, _ in a })
+            let known = Set(asc.map(\.relPath))
+            // Same checksum: the ASC MHL entry says more (size, date of the hash).
+            return asc.map { e in
+                guard simpleIsNewer, let other = byPath[e.relPath],
+                      other.hash.lowercased() != e.hash.lowercased() else { return e }
+                return other
+            } + simple.filter { !known.contains($0.relPath) }
+        }
         let current = newestReadable(ascMHLDir(rollFolder: rollFolder))
         // The old place is read even when the folder already has a new ascmhl/ (another
         // card copied there since): its entries count where the new list has none.
         if let legacyFlatRollFolder, let legacy = newestReadable(ascMHLDir(rollFolder: legacyFlatRollFolder)) {
             let known = Set((current ?? []).map(\.relPath))
-            return (current ?? []) + legacy.filter { !known.contains($0.relPath) }
+            return withSimpleList((current ?? []) + legacy.filter { !known.contains($0.relPath) })
         }
-        if let current { return current }
+        if let current { return withSimpleList(current) }
         // The roll's own simple list, else the one older versions kept at the destination.
-        for folder in [rollFolder, destPath] {
-            let list = SimpleMHLWriter.listURL(destRoot: destPath, rollFolder: folder, rollName: rootName)
-            if FileManager.default.fileExists(atPath: list.path),
-               let entries = try? SimpleMHLReader.read(url: list) {
-                return entries.map { e in var c = e; c.isCarried = true; return c }
-            }
-        }
-        return []
+        return simpleEntries(rollFolder) ?? simpleEntries(destPath) ?? []
     }
 
     /// ASC MHL for this run? Netflix delivery always needs it; otherwise the config style.

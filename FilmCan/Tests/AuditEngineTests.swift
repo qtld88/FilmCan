@@ -1348,4 +1348,74 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: foreign.path))
         XCTAssertEqual(chain("d/A001").map(\.seq), [1, 3])
     }
+
+    // MARK: ENG-14
+
+    /// ASC MHL, then the simple list, then back: a clip added in between stays known.
+    func test_ENG14_changingTheListStyle_keepsEveryClipKnown() async throws {
+        try write("c/A001/C1.MOV"); _ = try dir("d")
+        let asked = Flag()
+        func run(_ style: HashListStyle) async throws -> DestResult {
+            var cfg = config(["c/A001"], ["d"])
+            cfg.hashListStyle = style
+            cfg.duplicateResolver = { _ in asked.set(); return [:] }
+            let r = try await FanOutCopier(config: cfg).run()
+            return try XCTUnwrap(r.first)
+        }
+        _ = try await run(.ascMHL)
+        try write("c/A001/C2.MOV")
+        let added = try await run(.simpleHidden)
+        XCTAssertEqual(added.filesTransferred, 1)
+        let again = try await run(.simpleHidden)
+        XCTAssertTrue(again.success)
+        XCTAssertEqual(again.filesTransferred, 0)
+        XCTAssertEqual(again.verifiedSourcePaths.count, 2)
+
+        try write("c/A001/C3.MOV")
+        let back = try await run(.ascMHL)
+        XCTAssertEqual(back.filesTransferred, 1)
+        XCTAssertEqual(try chainedNames("d/A001"), ["C1.MOV", "C2.MOV", "C3.MOV"])
+        XCTAssertFalse(asked.isSet)
+    }
+
+    /// A clip replaced after the change of style: the newer list is the one believed.
+    func test_ENG14_clipReplacedAfterTheChange_newerListWins() async throws {
+        try write("c/A001/C1.MOV"); _ = try dir("d")
+        var cfg = config(["c/A001"], ["d"])
+        _ = try await FanOutCopier(config: cfg).run()
+        cfg.hashListStyle = .simpleHidden
+        cfg.duplicateResolver = { asked in
+            Dictionary(asked.map { ($0.resolvedPath, FanOutCopier.ConflictDecision(policy: .overwrite)) }, uniquingKeysWith: { a, _ in a })
+        }
+        let new = try write("c/A001/C1.MOV", bytes: 9000)
+        let replaced = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(replaced.first?.filesTransferred, 1)
+        let again = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(again.first?.success, true)
+        XCTAssertEqual(again.first?.filesTransferred, 0)
+        XCTAssertEqual(read("d/A001/C1.MOV"), new)
+    }
+
+    /// The simple list older versions kept at the destination may be another day's card
+    /// of the same name: beside an ASC MHL list it proves nothing.
+    func test_ENG14_anotherDaysSimpleList_provesNothing() async throws {
+        try write("c/A001/a.mov"); _ = try dir("d")
+        var cfg = config(["c/A001"], ["d"])
+        cfg.organizationPreset = dayPreset()
+        cfg.runDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let first = try await FanOutCopier(config: cfg).run()
+        let roll = try XCTUnwrap(first.first?.rollFolders.values.first)
+        let foreign = randomData(8192)
+        let there = URL(fileURLWithPath: roll).appendingPathComponent("b.mov")
+        try foreign.write(to: there)
+        let hash = try XCTUnwrap(Hashing.hash(for: there, algorithm: .xxh128))
+        let stale = try dir("d/.filmcan/hashlists").appendingPathComponent("A001.mhl")
+        try Data("<hashlist>\n<file name=\"b.mov\"><hash>\(hash)</hash></file>\n</hashlist>\n".utf8).write(to: stale)
+        try write("c/A001/b.mov")
+        cfg.duplicatePolicy = .skip
+        let r = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(r.first?.success, false, "another file is there: a conflict, never a proven copy")
+        XCTAssertEqual(r.first?.verifiedSourcePaths.count, 1)
+        XCTAssertEqual(try Data(contentsOf: there), foreign)
+    }
 }
