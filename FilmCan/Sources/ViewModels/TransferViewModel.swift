@@ -1444,6 +1444,8 @@ class TransferViewModel: ObservableObject {
                                                // still reaches history and notifications.
                                                sourceHealth: service.lastSourceHealth)
             lastFailedRunResults = failed
+            progress.perDestProgress = Self.rows(progress.perDestProgress, afterRefusedRun: failed)
+            progress.syncFromPerDest()
             results.append(contentsOf: failed)
             return failed.first ?? TransferResult(
                 configurationName: config.name, destination: "", startTime: transferStartTime ?? Date(),
@@ -1485,6 +1487,18 @@ class TransferViewModel: ObservableObject {
             let text = (culprit == nil || culprit == destination) ? message : "Not started: \(message)"
             return failedRunResult(message: text, configName: configName, destination: destination,
                                    startedAt: startedAt, sourceHealth: sourceHealth)
+        }
+    }
+
+    /// The live rows after the engine threw: each one shows why, a cause already there is kept.
+    nonisolated static func rows(_ rows: [DestProgress], afterRefusedRun results: [TransferResult]) -> [DestProgress] {
+        rows.map { row in
+            guard let result = results.first(where: { $0.destination == row.id }) else { return row }
+            var row = row
+            let cancelled = result.destinationResults.first?.failureReason == .userCancel
+            let reason: DestFailureReason = cancelled ? .userCancel : .notStarted(result.errorMessage ?? "Not started")
+            row.status = mergedStatus(previous: row.status, incoming: .failed(reason))
+            return row
         }
     }
 

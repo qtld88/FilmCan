@@ -173,4 +173,26 @@ final class AuditMessagesTests: XCTestCase {
             XCTAssertEqual(r.destinationResults.first?.failureReason, .userCancel)
         }
     }
+
+    /// A run the engine refuses: every card says why, none keeps "Estimating…".
+    func test_HIS12_refusedRun_isSaidOnEveryCard() {
+        let rows = ["/v/BK1", "/v/SMALL"].map { DestProgress(id: $0, displayName: $0, status: .active) }
+        let results = TransferViewModel.failedRunResults(
+            error: FanOutCopier.Error.insufficientSpace(destPath: "/v/SMALL", available: 1, required: 5),
+            configName: "M", destinations: ["/v/BK1", "/v/SMALL"], startedAt: Date())
+        let shown = TransferViewModel.rows(rows, afterRefusedRun: results).map { row -> String in
+            guard case .failed(let reason) = row.status else { return "not failed" }
+            XCTAssertEqual(InlineFanOutProgress.etaLabel(eta: nil, status: row.status), "—")
+            return reason.displayMessage
+        }
+        XCTAssertTrue(shown[0].hasPrefix("Not started: Not enough space on"), shown[0])
+        XCTAssertTrue(shown[1].hasPrefix("Not enough space on"), shown[1])
+
+        let cancelled = TransferViewModel.failedRunResults(
+            error: CancellationError(), configName: "M", destinations: ["/v/BK1"], startedAt: Date())
+        XCTAssertEqual(TransferViewModel.rows([rows[0]], afterRefusedRun: cancelled).map(\.status), [.failed(.userCancel)])
+        let alreadyLost = DestProgress(id: "/v/BK1", displayName: "", status: .failed(.driveDisconnected("BK1")))
+        XCTAssertEqual(TransferViewModel.rows([alreadyLost], afterRefusedRun: results).map(\.status), [alreadyLost.status],
+                       "a cause seen live is kept")
+    }
 }
