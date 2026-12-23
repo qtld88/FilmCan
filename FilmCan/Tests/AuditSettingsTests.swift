@@ -16,10 +16,11 @@ final class AuditSettingsTests: XCTestCase {
 
     // MARK: SET-12
 
-    func test_SET12_onlySuccessfulBackupsAreCounted() {
-        let storage = ConfigurationStorage(baseDirectory: dir)
-        let before = storage.totalTransferCount
-        defer { storage.totalTransferCount = before }
+    func test_SET12_onlySuccessfulBackupsAreCounted() throws {
+        let suite = "audit.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let storage = ConfigurationStorage(baseDirectory: dir, userDefaults: defaults)
         for success in [true, false, false] {
             storage.appendHistory(TransferHistoryEntry(
                 configId: nil, configName: "x", startedAt: Date(), endedAt: Date(), success: success,
@@ -27,7 +28,7 @@ final class AuditSettingsTests: XCTestCase {
                 options: TransferOptionsSnapshot(config: BackupConfiguration(), presetName: nil),
                 hashListPath: nil), retentionLimit: 0)
         }
-        XCTAssertEqual(storage.totalTransferCount - before, 1)
+        XCTAssertEqual(storage.totalTransferCount, 1)
     }
 
     // MARK: NOT-15

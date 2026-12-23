@@ -237,6 +237,7 @@
 		B306282364C7C6FCEB0DF636 /* BackupReportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8FA3EFE72F511E6BB341657 /* BackupReportTests.swift */; };
 		B367BE269DB7059A5820B67D /* LogFolderNamer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3622B8C4F47A914F473D8798 /* LogFolderNamer.swift */; };
 		B492A666F68B909B7222E8F3 /* CardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3F2AC2E1C95CCB91E7BEB56 /* CardHistory.swift */; };
+		B62E5565C5EB25CB39809CF2 /* AuditSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE44435C33BDEB6CB1D882EE /* AuditSettingsTests.swift */; };
 		B6CAC1814763C6C420BA5980 /* CancellationState.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFAD6C66A15CFFEE76EF71F /* CancellationState.swift */; };
 		B78B3C4D3E7FDF4D5F69F570 /* NetflixNameValidatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5DEA0246D51FEB546D543EE /* NetflixNameValidatorTests.swift */; };
 		B8153C2B42E65FE1F04E86D9 /* HashListVerifierTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0475343A79E1885E65D2710F /* HashListVerifierTests.swift */; };
@@ -623,6 +624,7 @@
 		CC3C42C19C4FE670F99C797B /* InfoPlistUsageDescriptionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoPlistUsageDescriptionTests.swift; sourceTree = "<group>"; };
 		CD7C2E3902B536D63BC8DB18 /* FanOutCopierReadFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanOutCopierReadFailureTests.swift; sourceTree = "<group>"; };
 		CE1C6F7C2490DCDF99CC6645 /* BackupConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupConfiguration.swift; sourceTree = "<group>"; };
+		CE44435C33BDEB6CB1D882EE /* AuditSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditSettingsTests.swift; sourceTree = "<group>"; };
 		CE4BBB2D2E9534130CB6CF3F /* CardSealTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardSealTests.swift; sourceTree = "<group>"; };
 		CE789DBFBCCC89E8F4705009 /* ReportArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportArchive.swift; sourceTree = "<group>"; };
 		CE87AE92E6D0FD2C5F1566BA /* TitlebarAccessory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitlebarAccessory.swift; sourceTree = "<group>"; };
@@ -878,6 +880,7 @@
 				BD9CF342642411C13186C2E1 /* ASCMHLReaderTests.swift */,
 				84612D3213C028ABF62D4FA7 /* ASCMHLWriterTests.swift */,
 				1719C048B1135FBC4225E10D /* AuditMoviesTests.swift */,
+				CE44435C33BDEB6CB1D882EE /* AuditSettingsTests.swift */,
 				2385EEBD2967F607E913824F /* BackupConfigurationCodableTests.swift */,
 				DA33115E34C847104B67968D /* BackupLogWriterTests.swift */,
 				F8FA3EFE72F511E6BB341657 /* BackupReportTests.swift */,
@@ -1310,6 +1313,7 @@
 				4536D8AE58C4A2678A9723B6 /* ASCMHLReaderTests.swift in Sources */,
 				46E99381B82C03828893F845 /* ASCMHLWriterTests.swift in Sources */,
 				1C199B3F5D11BBEA36444A88 /* AuditMoviesTests.swift in Sources */,
+				B62E5565C5EB25CB39809CF2 /* AuditSettingsTests.swift in Sources */,
 				2E372B345407C3DFAE943E92 /* BackupConfigurationCodableTests.swift in Sources */,
 				C46ED6D795647E028D695967 /* BackupLogWriterTests.swift in Sources */,
 				B306282364C7C6FCEB0DF636 /* BackupReportTests.swift in Sources */,

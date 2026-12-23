@@ -97,7 +97,7 @@ class ConfigurationStorage: ObservableObject {
         }
     }
     
-    private let userDefaults = UserDefaults.standard
+    private let userDefaults: UserDefaults
     private let lastUsedKey = "lastUsedConfigurationId"
 
     private struct MoviesHistoryExport: Codable {
@@ -110,6 +110,7 @@ class ConfigurationStorage: ObservableObject {
     }
     
     private init() {
+        userDefaults = .standard
         let storageFolder = Self.resolveStorageFolderURL(fileManager: fileManager)
         Self.migrateLegacyStorageIfNeeded(fileManager: fileManager, targetFolder: storageFolder)
         configFileURL = storageFolder.appendingPathComponent("configs.json")
@@ -121,7 +122,8 @@ class ConfigurationStorage: ObservableObject {
         load()
     }
 
-    init(baseDirectory: URL) {
+    init(baseDirectory: URL, userDefaults: UserDefaults = .standard) {
+        self.userDefaults = userDefaults
         configFileURL = baseDirectory.appendingPathComponent("configs.json")
         presetsFileURL = baseDirectory.appendingPathComponent("presets.json")
         historyFileURL = baseDirectory.appendingPathComponent("history.json")
