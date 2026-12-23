@@ -252,4 +252,19 @@ final class MediaCatalogTests: XCTestCase {
         XCTAssertEqual(store.rolls[0].coverage, .single)
         XCTAssertEqual(MediaCatalogStore(fileURL: url).rolls.count, 1)
     }
+
+    /// A drive pulled out has no identifier when its failure is recorded: once back and
+    /// repaired it is the same drive, listed once (HIS-09).
+    func test_HIS09_driveRecordedWhileGone_isListedOnceWhenItIsBack() {
+        let folder = "/Volumes/BK2/A001"
+        let lost = CatalogCopy(destVolumeUUID: nil, destVolumeName: "BK2", rollFolderPath: folder, verified: false, date: Date())
+        let back = CatalogCopy(destVolumeUUID: "U2", destVolumeName: "BK2", rollFolderPath: folder, verified: true, date: Date())
+        var rolls = MediaCatalog.merge(roll(copies: [lost]), into: [])
+        rolls = MediaCatalog.merge(roll(copies: [back]), into: rolls)
+        XCTAssertEqual(rolls.first?.copies.map(\.destVolumeUUID), ["U2"])
+        // A verified copy on a share without identifier is another place: it stays.
+        var share = lost; share.verified = true
+        rolls = MediaCatalog.merge(roll(copies: [back]), into: MediaCatalog.merge(roll(copies: [share]), into: []))
+        XCTAssertEqual(rolls.first?.copies.count, 2)
+    }
 }

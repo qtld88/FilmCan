@@ -419,7 +419,8 @@ class TransferViewModel: ObservableObject {
                     copyFolderContents: activeConfig.copyFolderContents,
                     rollFolders: Dictionary(perDestResults.compactMap { result in
                         result.destinationResults.first.map { (result.destination, $0.plannedRollFolders) }
-                    }, uniquingKeysWith: { $1 })
+                    }, uniquingKeysWith: { $1 }),
+                    warnings: Self.warningsToShow(perDestResults)
                 )
                 // Everything was there already: this run may be the first to prove it.
                 await MediaCatalogStore.shared.record(
@@ -1255,6 +1256,13 @@ class TransferViewModel: ObservableObject {
         return success || fileExists(path) ? path : nil
     }
 
+    /// The alerts and warnings of a run, each sentence once.
+    nonisolated static func warningsToShow(_ results: [TransferResult]) -> [String] {
+        var seen = Set<String>()
+        return results.flatMap { [$0.alertMessage, DestinationPresentation.warningText(for: $0)] }
+            .compactMap { $0 }.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
     /// Every warning of a destination that succeeded or not: an unsealed manifest, and
     /// a card history that was not continued.
     static func destinationWarning(_ dr: DestResult) -> String? {
@@ -1801,7 +1809,8 @@ class TransferViewModel: ObservableObject {
               let result = results.last(where: { $0.destination == repaired.destinationPath }) else { return }
         AppState.shared.storage.recordRepair(
             destination: repaired.destinationPath, startTime: result.startTime,
-            filesHeld: repaired.filesTransferred, hashListPaths: repaired.mhlPaths)
+            filesHeld: repaired.filesTransferred, hashListPaths: repaired.mhlPaths,
+            verified: repaired.verifyMode != .off)
         await MediaCatalogStore.shared.record(
             config: run.config, sources: run.sources, results: [result],
             runDate: run.startedAt, plan: run.plan, mediaKinds: run.mediaKinds)

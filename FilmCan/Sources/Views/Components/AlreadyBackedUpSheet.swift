@@ -22,6 +22,8 @@ struct AlreadyBackedUpInfo: Identifiable {
     /// Destination → source → the roll folder the engine used there. A card whose name was
     /// taken by another one sits in "A001-2", which the names above do not say.
     var rollFolders: [String: [String: String]] = [:]
+    /// What the run still has to say (a checksum list that could not be written, a worn card).
+    var warnings: [String] = []
 }
 
 /// Result of "Verify data".
@@ -75,6 +77,13 @@ struct AlreadyBackedUpSheet: View {
                 .font(.callout)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            ForEach(info.warnings, id: \.self) { warning in
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundColor(FilmCanTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if let r = result {
                 let ok = r.allMatch

@@ -157,6 +157,12 @@ enum MediaCatalog {
         for f in incoming.files { byPath[f.relPath] = f }
         roll.files = byPath.values.sorted { $0.relPath < $1.relPath }
         for copy in incoming.copies {
+            // Recorded while the drive was gone, so without its identifier: same place, now back.
+            if copy.destVolumeUUID != nil {
+                roll.copies.removeAll {
+                    $0.destVolumeUUID == nil && !$0.verified && $0.rollFolderPath == copy.rollFolderPath
+                }
+            }
             if let ci = roll.copies.firstIndex(where: { $0.driveKey == copy.driveKey }) {
                 roll.copies[ci] = copy
             } else {

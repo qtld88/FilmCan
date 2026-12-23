@@ -152,12 +152,13 @@ final class AuditHistoryTests: XCTestCase {
             configurationName: "Movie", destination: "/Volumes/A", startTime: start, success: true)), at: 0)
         storage.appendHistory(saved, retentionLimit: 10)
 
-        storage.recordRepair(destination: "/Volumes/B", startTime: start, filesHeld: 5, hashListPaths: ["/x.mhl"])
+        storage.recordRepair(destination: "/Volumes/B", startTime: start, filesHeld: 5, hashListPaths: ["/x.mhl"], verified: true)
 
         let line = try XCTUnwrap(ConfigurationStorage(baseDirectory: tmp).transferHistory.first?.results.last)
         XCTAssertTrue(line.success)
         XCTAssertNil(line.errorMessage)
         XCTAssertNotNil(line.repairedAt)
+        XCTAssertTrue(line.wasVerified)
         XCTAssertEqual(line.filesTransferred, 4)
         XCTAssertEqual(line.hashListPaths, ["/x.mhl"])
         XCTAssertEqual(storage.transferHistory.first?.success, true)

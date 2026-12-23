@@ -195,4 +195,15 @@ final class AuditMessagesTests: XCTestCase {
         XCTAssertEqual(TransferViewModel.rows([alreadyLost], afterRefusedRun: results).map(\.status), [alreadyLost.status],
                        "a cause seen live is kept")
     }
+
+    /// Nothing to copy, but a list still cannot be written: "Already backed up" says it, once.
+    func test_VER08_alreadyBackedUp_keepsTheWarnings() {
+        func result(_ dest: String, _ warning: String?) -> TransferResult {
+            TransferResult(configurationName: "M", destination: dest, startTime: Date(), endTime: Date(),
+                           success: true, warningMessage: warning)
+        }
+        XCTAssertEqual(TransferViewModel.warningsToShow([result("/a", "list not written"), result("/b", nil),
+                                                         result("/c", "list not written")]), ["list not written"])
+        XCTAssertEqual(TransferViewModel.warningsToShow([result("/a", nil)]), [])
+    }
 }
