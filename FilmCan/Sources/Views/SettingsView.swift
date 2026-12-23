@@ -810,12 +810,16 @@ struct HotkeysSettingsView: View {
     var body: some View {
         Form {
             Section("Shortcuts") {
+                HotkeyRow(title: "New Movie…", shortcut: "⌘N")
+                HotkeyRow(title: "New Window", shortcut: "⌥⌘N")
+                HotkeyRow(title: "New Quick Copy Window", shortcut: "⇧⌘N")
                 HotkeyRow(title: "Run Now", shortcut: "⌘B")
                 HotkeyRow(title: "Add Source…", shortcut: "⇧⌘O")
                 HotkeyRow(title: "Add Destination…", shortcut: "⌥⌘O")
                 HotkeyRow(title: "Refresh Drives", shortcut: "⌘R")
                 HotkeyRow(title: "Movie Settings", shortcut: "⇧⌘M")
                 HotkeyRow(title: "History", shortcut: "⌘Y")
+                HotkeyRow(title: "Catalog", shortcut: "⇧⌘K")
                 HotkeyRow(title: "Show Previous Movie", shortcut: "⇧⌘[")
                 HotkeyRow(title: "Show Next Movie", shortcut: "⇧⌘]")
             }
