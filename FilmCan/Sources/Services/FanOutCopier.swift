@@ -706,26 +706,76 @@ actor FanOutCopier {
         return "\(base)-\(n)"
     }
 
-    /// What the destinations already hold under the roll name `name` (resolved for `src`):
-    /// nil when no destination has a prior backup of that name. The name is shared by every
-    /// destination, so the least favourable one decides: another card anywhere, else an
-    /// unknown roll anywhere, else the same card everywhere.
-    private func existingRoll(name: String, src: String, date: Date, currentUUID: String?, currentPath: String)
-        -> (recommendation: RollIdentityRecommendation, recorded: RollIdentity?)? {
-        let found = config.destinations.compactMap { dest -> (recommendation: RollIdentityRecommendation, recorded: RollIdentity?)? in
-            let rf = Self.resolveRollFolder(
-                destRoot: dest.destPath, rootName: name, rootPath: src,
-                isDirectoryRoot: true, preset: config.organizationPreset,
-                copyFolderContents: config.copyFolderContents, date: date,
-                metadata: config.shootMetadata, mediaKind: mediaKind(forRoot: src), rollNameIsAssigned: isAssignedRoll(src))
-            guard Self.rollFolderHasPriorBackup(rf) else { return nil }
+    typealias ExistingRoll = (recommendation: RollIdentityRecommendation, recorded: RollIdentity?)
+
+    /// What each destination already holds under the roll name `name` (resolved for
+    /// `src`). A destination without a prior backup of that name is left out.
+    nonisolated static func existingRolls(name: String, src: String, currentUUID: String?, destinations: [String],
+                                          placement: DestinationSpaceCheck.RunPlacement) -> [ExistingRoll] {
+        destinations.compactMap { dest in
+            let rf = resolveRollFolder(
+                destRoot: dest, rootName: name, rootPath: src,
+                isDirectoryRoot: true, preset: placement.preset,
+                copyFolderContents: placement.copyFolderContents, date: placement.date,
+                metadata: placement.metadata, mediaKind: placement.mediaKinds[src] ?? .camera,
+                rollNameIsAssigned: placement.rollNames[src] != nil)
+            guard rollFolderHasPriorBackup(rf) else { return nil }
             let recorded = RollIdentityStore.read(rollFolder: rf)
-            return (RollIdentityResolver.recommend(
-                recorded: recorded, currentUUID: currentUUID, currentPath: currentPath), recorded)
+            return (RollIdentityResolver.recommend(recorded: recorded, currentUUID: currentUUID,
+                                                   currentPath: (src as NSString).standardizingPath), recorded)
         }
-        return found.first { $0.recommendation == .newCard }
+    }
+
+    /// The name is shared by every destination, so the least favourable one decides:
+    /// another card anywhere, else an unknown roll anywhere, else the same card everywhere.
+    private nonisolated static func deciding(_ found: [ExistingRoll]) -> ExistingRoll? {
+        found.first { $0.recommendation == .newCard }
             ?? found.first { $0.recommendation == .unknown }
             ?? found.first
+    }
+
+    /// The "base-N" folder an earlier run gave this very card because `candidate` holds
+    /// another one. Nil when no destination has it, when a "base-N" is not surely this
+    /// card's everywhere, or when a destination has this card under `candidate` (going on
+    /// under "base-N" would copy it there a second time).
+    nonisolated static func ownNumberedName(base: String, candidate: String, src: String, avoiding: Set<String>,
+                                            destinations: [String],
+                                            placement: DestinationSpaceCheck.RunPlacement) -> String? {
+        guard let uuid = sourceVolumeUUID(src) else { return nil }
+        func found(_ name: String) -> [ExistingRoll] {
+            existingRolls(name: name, src: src, currentUUID: uuid, destinations: destinations, placement: placement)
+        }
+        let under = found(candidate)
+        guard !under.isEmpty, !under.contains(where: { $0.recommendation == .resumeSameCard }) else { return nil }
+        let taken = Set(avoiding.map(TakenNames.key))
+        var n = 2
+        while true {
+            let name = "\(base)-\(n)"
+            n += 1
+            if taken.contains(TakenNames.key(name)) { continue }
+            let rolls = found(name)
+            if rolls.isEmpty { return nil }
+            if rolls.allSatisfy({ $0.recommendation == .resumeSameCard }) { return name }
+        }
+    }
+
+    /// Cards the next run will put back in their own "base-N" folder (`ownNumberedName`),
+    /// by source path. Reads the destinations: call off the main thread.
+    nonisolated static func recognizedRollNames(sources: [String], destinations: [String],
+                                                placement: DestinationSpaceCheck.RunPlacement) -> [String: String] {
+        let cards = sources.filter {
+            var isDir: ObjCBool = false
+            return FileManager.default.fileExists(atPath: $0, isDirectory: &isDir) && isDir.boolValue
+        }
+        let names = plannedRootNames(directorySources: cards, rollNames: placement.rollNames)
+        var own: [String: String] = [:]
+        for src in cards.sorted() {
+            guard let candidate = names[src] else { continue }
+            own[src] = ownNumberedName(
+                base: placement.rollNames[src] ?? (src as NSString).lastPathComponent, candidate: candidate, src: src,
+                avoiding: Set(names.values).union(own.values), destinations: destinations, placement: placement)
+        }
+        return own
     }
 
     /// Adjust in-run roll names for cross-run collisions. For each directory source, if a
@@ -739,10 +789,13 @@ actor FanOutCopier {
     ) async -> [String: String] {
         var assigned: [String: String] = [:]
         var takenInRun = Set(inRunNames.values)
+        let destinations = config.destinations.map(\.destPath)
+        let placement = DestinationSpaceCheck.RunPlacement(
+            preset: config.organizationPreset, copyFolderContents: config.copyFolderContents, date: jobStartTime,
+            metadata: config.shootMetadata, mediaKinds: config.sourceMediaKinds, rollNames: config.rollNames)
         for src in dirSourceRoots.sorted() {
             let base = config.rollNames[src] ?? (src as NSString).lastPathComponent
             let curUUID = Self.sourceVolumeUUID(src)
-            let curPath = (src as NSString).standardizingPath
             var candidate = inRunNames[src] ?? base
             // A flat roll has no folder of its own to collide with: same-named files are
             // handled per file (manifest conflicts, duplicate policy), never by a "-N" roll.
@@ -753,9 +806,15 @@ actor FanOutCopier {
                 takenInRun.insert(candidate)
                 continue
             }
-            while let existing = existingRoll(name: candidate, src: src, date: jobStartTime,
-                                              currentUUID: curUUID, currentPath: curPath) {
+            while let existing = Self.deciding(Self.existingRolls(
+                name: candidate, src: src, currentUUID: curUUID, destinations: destinations, placement: placement)) {
                 let reco = existing.recommendation
+                if reco != .resumeSameCard, let own = Self.ownNumberedName(
+                    base: base, candidate: candidate, src: src, avoiding: takenInRun,
+                    destinations: destinations, placement: placement) {
+                    candidate = own
+                    break
+                }
                 let proposed = Self.nextFreeName(base: base, avoiding: takenInRun)
                 let isResume: Bool
                 // A confident same-card verdict resumes silently — the common cancel/finish

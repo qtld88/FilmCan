@@ -117,9 +117,14 @@ extension BackupEditorView {
         let planned = paths.map { (path: $0, name: viewModel.plannedRollName(for: $0),
                                    kind: viewModel.mediaKind(for: $0)) }
         let keys = await CardFingerprint.keys(forSources: paths)
+        let destinations = viewModel.includedDestinationPaths
+        let placement = runPlacement
+        let own = await Task.detached(priority: .userInitiated) {
+            FanOutCopier.recognizedRollNames(sources: paths, destinations: destinations, placement: placement)
+        }.value
         let cards = planned.map { card in
             EarlierCopyWarning.Card(
-                plannedName: card.name,
+                plannedName: own[card.path] ?? card.name,
                 earlier: catalog.earlierCopies(ofClipKeys: keys[card.path] ?? [], mediaKind: card.kind))
         }
         let formatter = DateFormatter()

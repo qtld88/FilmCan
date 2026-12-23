@@ -758,6 +758,69 @@ final class FanOutCopierIntegrationTests: XCTestCase {
         XCTAssertEqual(q?.rollName, "DJI")
     }
 
+    /// A second card of the same name saved as "DJI-2" is recognised there on its next
+    /// run: no question, nothing copied again, no third folder.
+    func test_crossRun_cardSavedUnderItsOwnNumber_resumesThereWithoutAQuestion() async throws {
+        let fm = FileManager.default
+        let dest = tmpDir.appendingPathComponent("xdest5")
+        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+        var cards: [URL] = []
+        for (folder, clip) in [("cardA", "A001.mov"), ("cardB", "B001.mov"), ("cardC", "C001.mov")] {
+            let card = tmpDir.appendingPathComponent("\(folder)/DJI")
+            try fm.createDirectory(at: card, withIntermediateDirectories: true)
+            try Data((0..<20_000).map { _ in UInt8.random(in: 0...255) }).write(to: card.appendingPathComponent(clip))
+            cards.append(card)
+            _ = try await FanOutCopier(config: crossRunConfig(source: card, dest: dest, handler: nil)).run()
+        }
+        for (card, name) in [(cards[1], "DJI-2"), (cards[2], "DJI-3")] {
+            let captured = CapturedQuery()
+            let result = try await FanOutCopier(config: crossRunConfig(source: card, dest: dest, handler: { q in
+                await captured.store(q)
+                return false
+            })).run()
+            let asked = await captured.value
+            XCTAssertNil(asked, "\(name) is this card's own folder")
+            XCTAssertEqual(result.first?.filesTransferred, 0)
+            XCTAssertEqual(result.first?.plannedRollFolders[card.path], dest.appendingPathComponent(name).path)
+        }
+        XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("DJI-4").path))
+        // The main window's "already copied under another name" check plans the same names.
+        XCTAssertEqual(FanOutCopier.recognizedRollNames(sources: cards.map(\.path), destinations: [dest.path],
+                                                        placement: .init()), [:], "three cards at once: names taken in the run")
+        XCTAssertEqual(FanOutCopier.recognizedRollNames(sources: [cards[1].path], destinations: [dest.path],
+                                                        placement: .init()), [cards[1].path: "DJI-2"])
+    }
+
+    /// The card holds the plain name on one drive and "-2" on the other: going on under
+    /// "-2" would copy it a second time to the first drive, so the user is still asked.
+    func test_crossRun_cardUnderTwoNames_isStillAQuestion() async throws {
+        let fm = FileManager.default
+        let d1 = tmpDir.appendingPathComponent("two1"), d2 = tmpDir.appendingPathComponent("two2")
+        var cards: [URL] = []
+        for folder in ["cardA", "cardB"] {
+            let card = tmpDir.appendingPathComponent("\(folder)/DJI")
+            try fm.createDirectory(at: card, withIntermediateDirectories: true)
+            try Data((0..<20_000).map { _ in UInt8.random(in: 0...255) }).write(to: card.appendingPathComponent("\(folder).mov"))
+            cards.append(card)
+        }
+        for d in [d1, d2] { try fm.createDirectory(at: d, withIntermediateDirectories: true) }
+        _ = try await FanOutCopier(config: crossRunConfig(source: cards[0], dest: d2, handler: nil)).run()
+        _ = try await FanOutCopier(config: crossRunConfig(source: cards[1], dest: d1, handler: nil)).run()
+        _ = try await FanOutCopier(config: crossRunConfig(source: cards[1], dest: d2, handler: nil)).run()
+        XCTAssertTrue(fm.fileExists(atPath: d2.appendingPathComponent("DJI-2").path))
+
+        let captured = CapturedQuery()
+        var both = crossRunConfig(source: cards[1], dest: d1, handler: { q in
+            await captured.store(q)
+            return false
+        })
+        both.destinations.append(DestWriter.Config(destPath: d2.path, displayName: "D2", verifyMode: .fast,
+                                                   requiresFullFsync: false, chunkSize: 32768))
+        _ = try await FanOutCopier(config: both).run()
+        let asked = await captured.value
+        XCTAssertEqual(asked?.recommendation, .newCard)
+    }
+
     private actor CapturedQuery {
         private(set) var value: FanOutCopier.RollIdentityQuery?
         func store(_ q: FanOutCopier.RollIdentityQuery) { value = q }
