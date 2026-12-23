@@ -2,6 +2,8 @@
 
 Fenêtre seule, mode sombre, coins transparents, Retina 2×. Reprises le 2026-11-06 avec le **mode demo** (build Debug, état figé, 500 Mo/s, rien n'est copié) via `scripts/promo_screenshots.sh`, sur la branche `qt1/ui-audit-batch1` (UI des lots 1 à 3 : cartes Save To avec légende « used · to copy · left », arbre de dossiers, échelle typo, Catalogue en volet, Quick Copy en deux colonnes). Projets `Citizen K` / `Les 2048 Coups` / `Life Is A Crazy Miracle` / `MyShortMovie`. Sources `A003R1KD` (ARRI, 11 clips, 9,79 Go), `DJI_RONIN` (DJI, 13 clips, 4,9 Go) et carte son `ZOOM_F6` (10 WAV, 0,3 Go, réglée sur Sound) = 14,99 Go (Quick Copy : les deux premières, 14,69 Go). Destinations `CK_backup_01/02`, preset `Alexa35`. Aucun chemin ni nom réel.
 
+**Reprises le 2026-12-23** avec l'interface de `main` : 01 à 05, 10, 17, 20 à 24. **Encore anciennes, à ne plus utiliser :** 06 à 08 (onglets supprimés), 11 à 15 (anciens Réglages), 16.
+
 | Fichier | Contenu | Usage conseillé |
 |---------|---------|-----------------|
 | 01-backup-ready | Avant lancement, 3 cartes (dont la carte son) + 2 disques, arbre de dossiers Camera_Media / Sound_Media | étape « Add sources / destinations » |

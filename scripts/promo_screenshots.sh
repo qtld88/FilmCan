@@ -12,6 +12,8 @@
 # The fake volumes (A003R1KD, DJI_RONIN, ZOOM_F6, CK_backup_01/02) are sparse disk images made by this
 # script; any other mounted volume is never touched. If a real volume already has one of those names,
 # the script stops.
+# PROMO_BACKGROUND=1 never brings the app to the front and never moves the mouse (grey window buttons);
+# it covers the images used by the user docs: 01 02 03 04 12 17 20 24.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,6 +31,7 @@ APP="$WORK/promo-app/FilmCan.app"
 BUNDLE_ID=com.filmcan.app.promo
 CONFIG_ID=50C0C643-DAA3-4182-BCAF-50CFF5D8BE04
 SPEED=500
+BACKGROUND="${PROMO_BACKGROUND:-}"
 TOTAL_GB=14.99      # A003R1KD + DJI_RONIN + ZOOM_F6 (main window)
 QC_TOTAL_GB=14.69   # A003R1KD + DJI_RONIN only (Quick Copy)
 SEARCH_TERM=A003C00
@@ -145,13 +148,17 @@ launch() { # [FILMCAN_DEMO_*=value ...]
   quit_app
   defaults write "$BUNDLE_ID" didShowQuickTour -bool true
   defaults write "$BUNDLE_ID" donationPromptSuppressed -bool true
+  defaults write "$BUNDLE_ID" movieSettingsPanelOpen -bool "${MOVIE_SETTINGS:-false}"
+  # the window size comes from the preferences: System Events sees no window from a full-screen Space
+  defaults write "$BUNDLE_ID" mainWindowFrame -string "{{60, 40}, {1392, 873}}"
+  defaults delete "$BUNDLE_ID" "NSWindow Frame main-AppWindow-1" 2>/dev/null || true
   CFFIXED_USER_HOME="$FAKE_HOME" defaults write "$BUNDLE_ID" lastUsedConfigurationId "$CONFIG_ID"
-  CFFIXED_USER_HOME="$FAKE_HOME" defaults write "$BUNDLE_ID" quickCopy.lastPresetId \
-    "$(python3 -I -c "import json,sys;print(json.load(open(sys.argv[1]))[0]['id'])" "$FAKE_HOME/Library/Application Support/FilmCan/presets.json")"
+  CFFIXED_USER_HOME="$FAKE_HOME" defaults write "$BUNDLE_ID" quickCopy.lastFilmId "$CONFIG_ID"
   CFFIXED_USER_HOME="$FAKE_HOME" defaults write "$BUNDLE_ID" quickCopy.lastDestinations -array /Volumes/CK_backup_01 /Volumes/CK_backup_02
   local envs=(--env "CFFIXED_USER_HOME=$FAKE_HOME") e
   for e in "$@"; do envs+=(--env "$e"); done
-  open -n "${envs[@]}" "$APP"
+  [ -z "$BACKGROUND" ] || envs+=(-g)
+  open -n "${envs[@]}" "$APP" --args -ApplePersistenceIgnoreState YES
   local i; for i in $(seq 1 30); do [ -n "$(app_pid)" ] && break; sleep 0.5; done
   sleep 5
 }
@@ -162,6 +169,7 @@ window_id() { # width height
 }
 
 front() {
+  [ -z "$BACKGROUND" ] || return 0
   open -a "$APP" 2>/dev/null || true
   sleep 0.5
   osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $(app_pid)) to true" >/dev/null
@@ -170,6 +178,7 @@ front() {
 
 # the main window opens at the saved/default size; set the documented 1392x873 pt
 fit_main() {
+  [ -z "$(window_id 1392 873)" ] || return 0
   osascript -e "tell application \"System Events\" to tell (first process whose unix id is $(app_pid)) to tell window 1 to set {position, size} to {{60, 40}, {1392, 873}}" >/dev/null 2>&1 || true
   sleep 1.5
 }
@@ -207,67 +216,10 @@ menu_click() { # menu-bar item, item
   sleep 2
 }
 
-ui_click() { # AppleScript expression for the element, e.g. 'radio button "Destinations" of group 1 of window 1'
-  osascript -e "tell application \"System Events\" to tell (first process whose unix id is $(app_pid)) to click $1" >/dev/null
-  sleep 1.2
-}
-
-frontmost_is_app() {
-  [ "$(osascript -e 'tell application "System Events" to get unix id of first process whose frontmost is true')" = "$(app_pid)" ]
-}
-
-# click at screen points (window position + offset); refuses to click if FilmCan is not frontmost
-click_in_main() { # x y  (window-relative points)
-  front
-  frontmost_is_app || { echo "FilmCan not frontmost; skipping click" >&2; return 1; }
-  local pos x y
-  pos="$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $(app_pid)) to get position of window 1" | tr -d ' ')"
-  x=$(( ${pos%%,*} + $1 )); y=$(( ${pos##*,} + $2 ))
-  "$(clk_tool)" click "$x" "$y"
-  sleep 1.2
-}
-
-scroll_main() { # dy
-  frontmost_is_app || return 1
-  "$(clk_tool)" scroll 500 500 "$1"
-  sleep 1
-}
-
-clk_tool() {
-  local bin="$WORK/clk"
-  if [ ! -x "$bin" ]; then
-    cat > "$WORK/clk.swift" <<'SWIFT'
-import CoreGraphics
-import Foundation
-let a = CommandLine.arguments
-let p = CGPoint(x: Double(a[2])!, y: Double(a[3])!)
-CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
-usleep(150000)
-if a[1] == "click" {
-  for t in [CGEventType.leftMouseDown, .leftMouseUp] {
-    CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
-    usleep(80000)
-  }
-} else {
-  for _ in 0..<12 {
-    CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(a[4])!, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
-    usleep(40000)
-  }
-}
-SWIFT
-    swiftc -O "$WORK/clk.swift" -o "$bin" 2>/dev/null
-  fi
-  echo "$bin"
-}
-
 # per-image navigation lives here; filled in by the cases below
-SET_W=560; SET_H=748
-# Settings tab centres, window-relative points (window 560x748)
-settings_tab() { # name x
-  click_in_main "$2" 56
-  capture "$1" $SET_W $SET_H
-}
-open_settings() {
+SET_W=900; SET_H=692
+settings_page() { # name page (SettingsPage raw value)
+  defaults write "$BUNDLE_ID" settingsPage "$2"
   launch
   local i
   for i in 1 2 3; do
@@ -275,39 +227,47 @@ open_settings() {
     [ -n "$(window_id $SET_W $SET_H)" ] && break
     sleep 2
   done
-  capture 10-settings-appearance $SET_W $SET_H
+  capture "$1" $SET_W $SET_H
 }
-shot_10() { open_settings; }
-shot_11() { open_settings >/dev/null; settings_tab 11-settings-notifications 178; }
-shot_12() { open_settings >/dev/null; settings_tab 12-settings-push 246; }
-shot_13() { open_settings >/dev/null; settings_tab 13-settings-history 302; }
-shot_14() { open_settings >/dev/null; settings_tab 14-settings-drives 358; }
-shot_15() { open_settings >/dev/null; settings_tab 15-settings-hotkeys 414; }
+shot_10() { settings_page 10-settings-appearance appearance; }
+shot_12() { settings_page 12-settings-notifications notifications; }
+shot_13() { settings_page 13-settings-general general; }
+shot_14() { settings_page 14-settings-recognition recognition; }
+shot_15() { settings_page 15-settings-shortcuts hotkeys; }
 
-# Options tabs (main window at rest): window-relative points
-options_tab() { # name x
-  launch; fit_main; click_in_main "$2" 684
+# Movie settings panel open next to the main screen
+shot_06() { MOVIE_SETTINGS=true launch; capture 06-movie-settings 1392 873; }
+
+# write into the first text field with that placeholder or value, without the keyboard
+set_search() { # window title part, text
+  osascript - "$(app_pid)" "$1" "$2" <<'OSA'
+on run {p, t, v}
+  tell application "System Events" to tell (first process whose unix id is (p as integer))
+    repeat with e in (entire contents of (first window whose name contains t))
+      if class of e is text field then
+        set focused of e to true
+        set value of e to v
+        return
+      end if
+    end repeat
+  end tell
+  error "no text field"
+end run
+OSA
+  sleep 1.5
 }
-shot_06() { options_tab 06 166; capture 06-options-source 1392 873; }
-shot_07() { options_tab 07 249; capture 07-options-destinations 1392 873; }
-shot_08() { options_tab 08 327; scroll_main -300; capture 08-options-logs 1392 873; }
-
-type_text() { frontmost_is_app && osascript -e "tell application \"System Events\" to keystroke \"$1\"" ; sleep 1; }
 
 shot_17() {
   launch; fit_main
   menu_click Window "Catalog"
-  click_in_main 1135 135
-  type_text "$SEARCH_TERM"
+  set_search "" "$SEARCH_TERM" || echo "no search text (full-screen Space?): the pane shows the list of rolls" >&2
   capture 17-catalog-pane 1392 873
 }
 
 shot_16() {
   launch; fit_main
   menu_click Window "Open Catalog in Window"
-  front
-  click_in_main 200 28
-  type_text "$SEARCH_TERM"
+  set_search Catalog "$SEARCH_TERM"
   capture 16-catalog-search 760 592
 }
 
@@ -375,7 +335,7 @@ case "$cmd" in
   setup)   guard_home; build_app; setup_volumes; reset_fake_home; defaults delete "$BUNDLE_ID" 2>/dev/null || true ;;
   shot)    guard_home; for n in "$@"; do shot "$n"; done ;;
   all)     guard_home; build_app; setup_volumes; reset_fake_home; defaults delete "$BUNDLE_ID" 2>/dev/null || true
-           for n in 01 02 03 04 05 06 07 08 10 11 12 13 14 15 16 17 20 21 22 23 24; do shot "$n"; done
+           for n in 01 02 03 04 05 06 10 12 13 14 15 16 17 20 21 22 23 24; do shot "$n"; done
            derive; quit_app ;;
   menu)    guard_home; menu_click "$1" "$2" ;;
   wins)    "$(winid_tool)" "$(app_pid)" ;;

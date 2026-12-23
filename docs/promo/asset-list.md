@@ -65,9 +65,12 @@ Variables : `PROMO_WORK` (dossier de travail, défaut `$TMPDIR/filmcan-promo` : 
 - **Sécurité** : l'app ne tourne que sur une **copie** (`$PROMO_WORK/promo-app/FilmCan.app`, bundle id `com.filmcan.app.promo`, sans `NSServices`, signature ad hoc) avec `CFFIXED_USER_HOME=$PROMO_WORK/fakehome`. Les vraies préférences `com.filmcan.app` (URL ntfy, dernier film, cadres de fenêtre) ne sont jamais lues ni écrites. Le script refuse de tourner si le faux home est le vrai home, est dedans (`~/Library`) ou le contient, et s'arrête si un volume réel porte déjà le nom d'un faux volume.
 - **Faux home** : `scripts/promo_fixtures/{configs,presets,history,catalog}.json`, copiés à chaque `setup`. Le preset `Alexa35` a les mêmes réglages que la config `Citizen K` (vérif `fast`, parallèle), sinon le menu affiche « (modified) ». Dossiers : caméra `CITIZENK/RUSHES/Camera_Media/{source}`, son `CITIZENK/RUSHES/Sound_Media/{source}` (deux branches dans « Folders on every drive »).
 - **Volumes** : 5 `.sparseimage` APFS (`A003R1KD` 11g, `DJI_RONIN` 7g, `ZOOM_F6` 2g, `CK_backup_01/02` 32g). Les clips sont des fichiers **creux** (`truncate -s`) : 11 .mov ARRI de 890 Mo (9,79 Go), 13 .MP4 DJI de 377 Mo (4,9 Go), 10 WAV de 30 Mo (0,3 Go) = 14,99 Go, quasi aucun espace disque réel. `ZOOM_F6` (et pas `ZOOM_F8`, nom pris par une carte factice du dev) est la 3e source de `Citizen K`, réglée sur Sound. Rien n'est copié : le mode demo fige l'état.
-- **Capture** : `screencapture -o -x -l <windowID>` (ID via `CGWindowListCopyWindowInfo` sur le PID), fenêtre principale remise à 1392×873 pt, Réglages 560×748, Quick Copy 900×652, Catalogue 760×592. `open -a` avant chaque capture pour avoir les feux tricolores actifs.
+- **Capture** : `screencapture -o -x -l <windowID>` (ID via `CGWindowListCopyWindowInfo` sur le PID), fenêtre principale remise à 1392×873 pt, Quick Copy 900×652, Catalogue 760×592. `open -a` avant chaque capture pour avoir les feux tricolores actifs.
 - **Hero** : `assets/screenshot-main.png` et `website/assets/screenshot-main.png` = copie de `03-backup-copying-60.png`. `website/assets/og-image.png` = montage PIL 1200×630 (fond #1b1b1b, titre Avenir Next, capture 03 réduite à 940 px avec ombre, icône en haut à droite), généré par `scripts/promo_screenshots.sh derive`.
 - Ne jamais capturer l'onglet About (IBAN du dev).
+
+- **Sans déranger (2026-12-23)** : `PROMO_BACKGROUND=1` ne met jamais l'app devant et ne touche pas à la souris (boutons de fenêtre gris). Si l'utilisateur est en plein écran, System Events ne voit pas les fenêtres : la taille vient alors des préférences, et le Catalogue s'ouvre sans texte de recherche (`17` montre la liste des rolls, `16` échoue).
+- **Réglages** : le script écrit la page à ouvrir (`settingsPage`) dans les préférences de la copie promo, sans cliquer. Fenêtre 900×692 pt. `06` montre le panneau « Movie settings » ; il n'y a plus de `07`, `08` ni `11`.
 
 ## 6. Demo mode (fast screenshots)
 
@@ -104,4 +107,4 @@ Piège : lancer le `.app` Debug d'origine (bundle id `com.filmcan.app`) lit et �
 | 21 / 22 quickcopy-copying | idem + `STATE=copying PROGRESS=0.21` / `0.48` |
 | 23-quickcopy-verifying-88 | idem + `STATE=verifying PROGRESS=0.88` |
 | 24-quickcopy-done | idem + `STATE=done` |
-| 01, 06 à 17 | pas de demo (mode normal) ; le script clique les onglets Options (06 à 08), ouvre Réglages (10 à 15) et le Catalogue (Window > Catalog / Open Catalog in Window, recherche `A003C00`) |
+| 01, 06 à 17 | pas de demo (mode normal) ; le script ouvre le panneau Movie settings (06), Réglages (10 à 15) et le Catalogue (Window > Catalog / Open Catalog in Window, recherche `A003C00`) |

@@ -141,6 +141,7 @@ extension TransferViewModel {
         let verifying = settings.state == .verifying
 
         activeConfigId = configId
+        lastRunConfigId = configId
         currentSources = sources
         allDestinations = destinations
         isParallelRun = destinations.count > 1
