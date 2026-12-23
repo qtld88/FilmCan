@@ -85,7 +85,12 @@ enum FileEnumerator {
                                 continue
                             }
                             if values?.isDirectory == true {
-                                if excludedDirs.contains(fileURL.lastPathComponent) {
+                                // The root's own ASC MHL history is never media: it is
+                                // continued at the destination or left out (CardHistory).
+                                // Structural, so a preset's own excludes cannot bring it back.
+                                let isRootHistory = enumerator.level == 1
+                                    && fileURL.lastPathComponent.lowercased() == CardHistory.folderName
+                                if excludedDirs.contains(fileURL.lastPathComponent) || isRootHistory {
                                     enumerator.skipDescendants()
                                 }
                                 continue

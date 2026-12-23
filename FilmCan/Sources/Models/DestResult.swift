@@ -39,4 +39,12 @@ struct DestResult: Equatable {
     var verifiedSourcePaths: Set<String> = []
     /// Bytes this destination needed this run (after resume). 0 when unknown.
     var bytesPlanned: Int64 = 0
+    var historyNotes: [String] = []
+    /// Card history disagreements (the card's checksum differs from what FilmCan read):
+    /// shown as errors, apart from the harmless `historyNotes`. Also a file Fast kept
+    /// without a second card read that the card now reads differently.
+    var historyErrors: [String] = []
+    /// Fast: roll-relative names of files whose second card read failed (read error or
+    /// card gone) while the destination re-read matched the copy-time hash. Kept, with a note.
+    var sourceNotRereadFiles: [String] = []
 }

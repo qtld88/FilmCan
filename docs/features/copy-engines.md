@@ -44,8 +44,8 @@ Pick in **Movie settings → Copy & Verify → Verification**.
 | Mode | Catches | Cost |
 |---|---|---|
 | **Off** | nothing | fastest, no hashing or checking |
-| **Fast** *(default for new projects)* | RAM bit-flips, PCI/USB corruption, partial writes, via the hash computed during the copy | none beyond the copy; no re-read |
-| **Paranoid** | all of Fast **+** drive-firmware silent corruption, OS-cache lies, bit rot at rest, re-reads every destination (and the source) from disk and re-hashes | extra disk I/O, mostly overlapped with copying |
+| **Fast** *(default for new projects)* | RAM bit-flips, PCI/USB corruption, partial writes, drive-firmware silent corruption, OS-cache lies: re-reads every destination file from disk and compares it with the hash computed during the copy; also spot-checks the card (see below) | extra disk I/O on the destinations plus samples of the card, overlapped with copying |
+| **Paranoid** | all of Fast **+** a card that returns different data on a second read: re-reads every file of the card in full (not only samples) as well as every destination, and re-hashes | extra disk I/O, mostly overlapped with copying |
 
 ---
 
@@ -109,6 +109,34 @@ job succeeded.
 
 ---
 
+## Card reads and card health
+
+FilmCan watches how the card behaves while it reads it.
+
+- A read that fails is tried again, up to 5 attempts in all, with short pauses between them. A retry reads the same place again, so the drives never receive the bytes of a failed attempt.
+- A read that takes more than 5 seconds counts as slow.
+- If the card is pulled out, the retries stop and the card is marked **disconnected**.
+
+At the end each card gets a verdict: good, suspect or unreliable. It shows as **Failing card** (unreliable), **Worn card** (suspect) or **Card disconnected**, in History, on the destination card, in the PDF report and in notifications. A failing or disconnected card is never sealed. A worn card is still sealed, because every read worked in the end.
+
+### Fast also spot-checks the card
+
+After the copy, **Fast** re-reads samples of the card: 1 MiB windows spread through each file (files up to 2 MiB are re-read in full) and compares them with what was read during the copy. This runs alongside the re-read of the destinations.
+
+- If a sample differs, or the file needed a retry or was slow, the whole source file is read again and re-hashed. A file that reads differently twice means the card is the problem, and that file fails.
+- If the card cannot be read a second time (read error or disconnect) and no sample differed, the re-read of the destinations decides, as before. A copy that matches is kept, but the file is listed as **not re-read from the card** and a warning names it. The card is sealed only once a later run, with the card connected, reads that file again and it matches; if it then reads differently, that is a red alert.
+- With **Verification Off** there is no spot check. **Paranoid** is unchanged: it re-reads the whole source.
+
+---
+
+## Original dates kept
+
+Each copied file gets the creation and modification dates of its source right after it is written. At the end of the run, the folders FilmCan filled get the dates of their source folders, also when the run stops early. Folders that only exist in the template (for example `Camera_Media` in Netflix Ingest) keep today's date, and `.filmcan/` and the roll's `ascmhl/` folder are not dated. A file already present and adopted on resume keeps its own dates.
+
+Setting dates is best effort: a date that cannot be set never fails a file, and the log gets one warning per drive.
+
+---
+
 ## Related
 
 - [Multi-Destination Backups](./multi-destination.md)
@@ -162,8 +190,8 @@ Choisissez dans **Movie settings → Copy & Verify → Verification**.
 | Mode | Détecte | Coût |
 |---|---|---|
 | **Off** | rien | plus rapide, aucun hachage ou vérification |
-| **Fast** *(par défaut pour les nouveaux projets)* | Bit-flips RAM, corruption PCI/USB, écritures partielles, via le hachage calculé pendant la copie | aucun au-delà de la copie; pas de relecture |
-| **Paranoid** | tout de Fast **+** corruption silencieuse du microprogramme de disque, mensonges du cache OS, décomposition au repos, relit chaque destination (et la source) à partir du disque et rehache | I/O disque supplémentaire, principalement chevauchée avec la copie |
+| **Fast** *(par défaut pour les nouveaux projets)* | Bit-flips RAM, corruption PCI/USB, écritures partielles, corruption silencieuse du microprogramme, mensonges du cache OS : relit chaque fichier de destination depuis le disque et le compare au hachage calculé pendant la copie ; contrôle aussi la carte par échantillons (voir ci-dessous) | I/O disque supplémentaire sur les destinations plus des échantillons de la carte, chevauchés avec la copie |
+| **Paranoid** | tout de Fast **+** une carte qui renvoie d'autres données à la deuxième lecture : relit en entier chaque fichier de la carte (pas seulement des échantillons) ainsi que chaque destination, et rehache | I/O disque supplémentaire, principalement chevauchée avec la copie |
 
 ---
 
@@ -226,6 +254,34 @@ travail a réussi.
 
 ---
 
+## Lectures de la carte et santé de la carte
+
+FilmCan observe le comportement de la carte pendant la lecture.
+
+- Une lecture qui échoue est retentée, jusqu'à 5 essais au total, avec de courtes pauses entre eux. Un nouvel essai relit le même endroit, donc les disques ne reçoivent jamais les octets d'un essai raté.
+- Une lecture qui dure plus de 5 secondes est comptée comme lente.
+- Si la carte est retirée, les essais s'arrêtent et la carte est marquée **disconnected**.
+
+À la fin, chaque carte reçoit un verdict : bonne, suspecte ou peu fiable. Il s'affiche comme **Failing card** (peu fiable), **Worn card** (suspecte) ou **Card disconnected**, dans l'historique, sur la carte de destination, dans le rapport PDF et dans les notifications. Une carte défaillante ou déconnectée n'est jamais scellée. Une carte usée est quand même scellée, car chaque lecture a fini par réussir.
+
+### Fast contrôle aussi la carte par échantillons
+
+Après la copie, **Fast** relit des échantillons de la carte : des fenêtres de 1 MiB réparties dans chaque fichier (les fichiers jusqu'à 2 MiB sont relus en entier) et les compare à ce qui a été lu pendant la copie. Cela tourne en même temps que la relecture des destinations.
+
+- Si un échantillon diffère, ou si le fichier a demandé un nouvel essai ou était lent, le fichier source entier est relu et re-haché. Un fichier qui se lit différemment deux fois signifie que la carte est en cause, et ce fichier échoue.
+- Si la carte ne peut pas être lue une seconde fois (erreur de lecture ou déconnexion) et qu'aucun échantillon ne différait, la relecture des destinations tranche, comme avant. Une copie conforme est gardée, mais le fichier est listé comme **non relu depuis la carte** et un avertissement le nomme. La carte n'est scellée qu'une fois qu'une sauvegarde suivante, carte branchée, relit ce fichier et qu'il correspond ; s'il se lit alors différemment, c'est une alerte rouge.
+- Avec **Verification Off**, il n'y a pas de contrôle par échantillons. **Paranoid** ne change pas : il relit toute la source.
+
+---
+
+## Dates d'origine conservées
+
+Chaque fichier copié reçoit les dates de création et de modification de sa source juste après son écriture. À la fin du run, les dossiers remplis par FilmCan reçoivent les dates de leurs dossiers source, aussi quand le run s'arrête avant la fin. Les dossiers qui n'existent que dans le modèle (par exemple `Camera_Media` dans Netflix Ingest) gardent la date du jour, et `.filmcan/` et le dossier `ascmhl/` du rouleau ne sont pas datés. Un fichier déjà présent et repris à la reprise garde ses propres dates.
+
+Poser les dates se fait au mieux : une date impossible à poser ne fait jamais échouer un fichier, et le journal reçoit un avertissement par disque.
+
+---
+
 ## Liens
 
 - [Multi-Destination Backups](./multi-destination.md)
@@ -279,8 +335,8 @@ Wählen Sie in **Movie settings → Copy & Verify → Verification**.
 | Modus | Erfasst | Kosten |
 |---|---|---|
 | **Off** | nichts | am schnellsten, kein Hashing oder Überprüfung |
-| **Fast** *(Standard für neue Projekte)* | RAM-Bitflips, PCI/USB-Beschädigungen, Teilschreiben, über den während der Kopie berechneten Hash | nichts über die Kopie hinaus; keine Neulesevorgänge |
-| **Paranoid** | alles von Fast **+** stille Laufwerk-Firmware-Beschädigungen, OS-Cache-Lügen, Bitfäulnis im Ruhezustand, liest jedes Ziel (und die Quelle) von der Festplatte neu und hasht erneut | zusätzliche Festplatte I/O, größtenteils mit dem Kopieren überlappt |
+| **Fast** *(Standard für neue Projekte)* | RAM-Bitflips, PCI/USB-Beschädigungen, Teilschreiben, stille Firmware-Beschädigungen, OS-Cache-Lügen: liest jede Zieldatei von der Festplatte neu und vergleicht sie mit dem beim Kopieren berechneten Hash; prüft außerdem die Karte stichprobenartig (siehe unten) | zusätzliche Festplatten-I/O auf den Zielen plus Stichproben der Karte, mit dem Kopieren überlappt |
+| **Paranoid** | alles von Fast **+** eine Karte, die beim zweiten Lesen andere Daten liefert: liest jede Datei der Karte vollständig (nicht nur Stichproben) und jedes Ziel neu und hasht erneut | zusätzliche Festplatte I/O, größtenteils mit dem Kopieren überlappt |
 
 ---
 
@@ -344,6 +400,34 @@ Auftrag erfolgreich war.
 
 ---
 
+## Kartenlesen und Kartenzustand
+
+FilmCan beobachtet, wie sich die Karte beim Lesen verhält.
+
+- Ein fehlgeschlagener Lesevorgang wird wiederholt, insgesamt bis zu 5 Versuche, mit kurzen Pausen dazwischen. Ein neuer Versuch liest dieselbe Stelle erneut, daher erhalten die Laufwerke nie die Bytes eines gescheiterten Versuchs.
+- Ein Lesevorgang, der länger als 5 Sekunden dauert, gilt als langsam.
+- Wird die Karte abgezogen, enden die Versuche und die Karte wird als **disconnected** markiert.
+
+Am Ende erhält jede Karte ein Urteil: gut, verdächtig oder unzuverlässig. Es erscheint als **Failing card** (unzuverlässig), **Worn card** (verdächtig) oder **Card disconnected**, im Verlauf, auf der Zielkarte, im PDF-Bericht und in Benachrichtigungen. Eine fehlerhafte oder getrennte Karte wird nie versiegelt. Eine abgenutzte Karte wird trotzdem versiegelt, weil am Ende jeder Lesevorgang gelang.
+
+### Fast prüft die Karte auch stichprobenartig
+
+Nach dem Kopieren liest **Fast** Stichproben der Karte erneut: 1-MiB-Fenster, verteilt über jede Datei (Dateien bis 2 MiB werden vollständig gelesen), und vergleicht sie mit dem, was beim Kopieren gelesen wurde. Das läuft parallel zum erneuten Lesen der Ziele.
+
+- Weicht eine Stichprobe ab, oder brauchte die Datei einen neuen Versuch oder war langsam, wird die ganze Quelldatei erneut gelesen und neu gehasht. Eine Datei, die zweimal unterschiedlich gelesen wird, bedeutet, dass die Karte das Problem ist, und diese Datei schlägt fehl.
+- Lässt sich die Karte kein zweites Mal lesen (Lesefehler oder Trennung) und wich keine Stichprobe ab, entscheidet das erneute Lesen der Ziele, wie bisher. Eine übereinstimmende Kopie bleibt erhalten, die Datei wird aber als **nicht erneut von der Karte gelesen** aufgeführt und in einer Warnung genannt. Die Karte wird erst versiegelt, wenn ein späterer Lauf mit angeschlossener Karte diese Datei erneut liest und sie übereinstimmt; liest sie sich dann anders, ist das ein roter Alarm.
+- Bei **Verification Off** gibt es keine Stichprobenprüfung. **Paranoid** ist unverändert: Es liest die ganze Quelle erneut.
+
+---
+
+## Originaldaten bleiben erhalten
+
+Jede kopierte Datei erhält direkt nach dem Schreiben das Erstellungs- und Änderungsdatum ihrer Quelle. Am Ende des Laufs erhalten die von FilmCan gefüllten Ordner die Daten ihrer Quellordner, auch wenn der Lauf vorzeitig endet. Ordner, die nur in der Vorlage existieren (zum Beispiel `Camera_Media` in Netflix Ingest), behalten das heutige Datum, und `.filmcan/` sowie der `ascmhl/`-Ordner der Rolle werden nicht datiert. Eine beim Fortsetzen übernommene Datei behält ihre eigenen Daten.
+
+Das Setzen der Daten erfolgt nach bestem Bemühen: Ein Datum, das sich nicht setzen lässt, lässt nie eine Datei fehlschlagen, und das Protokoll erhält eine Warnung pro Laufwerk.
+
+---
+
 ## Links
 
 - [Multi-Destination Backups](./multi-destination.md)
@@ -397,8 +481,8 @@ Elija en **Movie settings → Copy & Verify → Verification**.
 | Modo | Detecta | Costo |
 |---|---|---|
 | **Off** | nada | más rápido, sin hash o verificación |
-| **Fast** *(predeterminado para nuevos proyectos)* | Cambios de bits de RAM, corrupción PCI/USB, escrituras parciales, a través del hash calculado durante la copia | nada más allá de la copia; sin relectura |
-| **Paranoid** | todo de Fast **+** corrupción silenciosa del firmware de la unidad, mentiras del caché del SO, pudrición de bits en reposo, relee cada destino (y el origen) desde el disco y rehace hash | I/O de disco adicional, principalmente superpuesto con copia |
+| **Fast** *(predeterminado para nuevos proyectos)* | Cambios de bits de RAM, corrupción PCI/USB, escrituras parciales, corrupción silenciosa del firmware, mentiras del caché del SO: relee cada archivo de destino desde el disco y lo compara con el hash calculado durante la copia; también comprueba la tarjeta por muestras (ver abajo) | I/O de disco adicional en los destinos más muestras de la tarjeta, superpuestas con la copia |
+| **Paranoid** | todo de Fast **+** una tarjeta que devuelve otros datos en una segunda lectura: relee por completo cada archivo de la tarjeta (no solo muestras) y cada destino, y rehace hash | I/O de disco adicional, principalmente superpuesto con copia |
 
 ---
 
@@ -459,6 +543,34 @@ trabajo tuvo éxito.
   buses lentos, hasta 16 MB en Thunderbolt/interno.
 - **La velocidad en vivo y ETA** utilizan un promedio móvil del rendimiento combinado reciente (copia + verificación),
   por lo que la estimación es estable y honesta desde los primeros segundos.
+
+---
+
+## Lecturas de la tarjeta y estado de la tarjeta
+
+FilmCan observa cómo se comporta la tarjeta mientras la lee.
+
+- Una lectura que falla se reintenta, hasta 5 intentos en total, con pausas cortas entre ellos. Un reintento lee el mismo lugar de nuevo, así que las unidades nunca reciben los bytes de un intento fallido.
+- Una lectura que tarda más de 5 segundos cuenta como lenta.
+- Si se extrae la tarjeta, los reintentos se detienen y la tarjeta se marca como **disconnected**.
+
+Al final cada tarjeta recibe un veredicto: buena, sospechosa o poco fiable. Aparece como **Failing card** (poco fiable), **Worn card** (sospechosa) o **Card disconnected**, en el historial, en la tarjeta de destino, en el informe PDF y en las notificaciones. Una tarjeta defectuosa o desconectada nunca se sella. Una tarjeta desgastada sí se sella, porque todas las lecturas acabaron funcionando.
+
+### Fast también comprueba la tarjeta por muestras
+
+Después de la copia, **Fast** vuelve a leer muestras de la tarjeta: ventanas de 1 MiB repartidas por cada archivo (los archivos de hasta 2 MiB se releen enteros) y las compara con lo leído durante la copia. Esto se ejecuta a la vez que la relectura de los destinos.
+
+- Si una muestra difiere, o el archivo necesitó un reintento o fue lento, se vuelve a leer y a calcular el hash de todo el archivo de origen. Un archivo que se lee distinto dos veces significa que el problema es la tarjeta, y ese archivo falla.
+- Si la tarjeta no se puede leer una segunda vez (error de lectura o desconexión) y ninguna muestra difería, decide la relectura de los destinos, como antes. Una copia que coincide se conserva, pero el archivo se lista como **no releído desde la tarjeta** y un aviso lo nombra. La tarjeta solo se sella cuando una copia posterior, con la tarjeta conectada, vuelve a leer ese archivo y coincide; si entonces se lee distinto, es una alerta roja.
+- Con **Verification Off** no hay comprobación por muestras. **Paranoid** no cambia: relee todo el origen.
+
+---
+
+## Fechas originales conservadas
+
+Cada archivo copiado recibe las fechas de creación y modificación de su origen justo después de escribirse. Al final de la ejecución, las carpetas que FilmCan llenó reciben las fechas de sus carpetas de origen, también cuando la ejecución se detiene antes. Las carpetas que solo existen en la plantilla (por ejemplo `Camera_Media` en Netflix Ingest) conservan la fecha de hoy, y `.filmcan/` y la carpeta `ascmhl/` del rollo no se fechan. Un archivo ya presente y adoptado al reanudar conserva sus propias fechas.
+
+Poner las fechas es un esfuerzo razonable: una fecha que no se puede poner nunca hace fallar un archivo, y el registro recibe un aviso por unidad.
 
 ---
 

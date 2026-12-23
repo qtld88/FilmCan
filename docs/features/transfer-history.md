@@ -21,6 +21,12 @@ Review past backups and verify data.
 
 ---
 
+## Card health and alerts
+
+Each run also keeps how its card read. A card that needed retries, read slowly or gave different data shows as **Worn card** or **Failing card**, and a card pulled out mid-copy as **Card disconnected**, with the same sentence as the notifications. A red alert (for example when a card's own ASC MHL history disagrees with what FilmCan read) is saved with the run and shown in red. See [Transfer Errors](../reference/transfer-errors.md).
+
+---
+
 ## Open History
 
 Click the **clock** icon
@@ -79,6 +85,12 @@ Examinez les backups passés et vérifiez les données.
 - Fichiers copiés / ignorés / échoués
 - Chemin de la liste de hachage (si généré)
 - Configuration utilisée
+
+---
+
+## Santé de la carte et alertes
+
+Chaque run garde aussi la façon dont sa carte a été lue. Une carte qui a demandé des essais, lu lentement ou donné des données différentes s'affiche comme **Worn card** ou **Failing card**, et une carte retirée en pleine copie comme **Card disconnected**, avec la même phrase que les notifications. Une alerte rouge (par exemple quand l'historique ASC MHL propre à une carte diffère de ce que FilmCan a lu) est enregistrée avec le run et affichée en rouge. Voir [Transfer Errors](../reference/transfer-errors.md).
 
 ---
 
@@ -143,6 +155,12 @@ L'historique est conservé selon vos paramètres. Supprimez les entrées à tout
 
 ---
 
+## Kartenzustand und Alerts
+
+Jeder Lauf speichert auch, wie seine Karte gelesen wurde. Eine Karte, die Wiederholungen brauchte, langsam las oder unterschiedliche Daten lieferte, erscheint als **Worn card** oder **Failing card**, eine mitten im Kopieren abgezogene Karte als **Card disconnected**, mit demselben Satz wie in den Benachrichtigungen. Ein roter Alert (zum Beispiel wenn die ASC-MHL-Historie einer Karte von dem abweicht, was FilmCan gelesen hat) wird mit dem Lauf gespeichert und rot angezeigt. Siehe [Transfer Errors](../reference/transfer-errors.md).
+
+---
+
 ## Backup-Verlauf öffnen
 
 Klicken Sie auf das Symbol **clock**
@@ -201,6 +219,12 @@ Revise backups anteriores y verifique datos.
 - Archivos copiados/omitidos/fallidos
 - Ruta de lista de hash (si se generó)
 - Configuración utilizada
+
+---
+
+## Estado de la tarjeta y alertas
+
+Cada ejecución guarda también cómo se leyó su tarjeta. Una tarjeta que necesitó reintentos, leyó despacio o dio datos distintos aparece como **Worn card** o **Failing card**, y una tarjeta extraída en plena copia como **Card disconnected**, con la misma frase que las notificaciones. Una alerta roja (por ejemplo cuando el historial ASC MHL propio de una tarjeta no coincide con lo que FilmCan leyó) se guarda con la ejecución y se muestra en rojo. Ver [Transfer Errors](../reference/transfer-errors.md).
 
 ---
 

@@ -220,6 +220,9 @@ enum BackupLogWriter {
         if let message = result.errorMessage, !message.isEmpty {
             lines.append("Error: \(message)")
         }
+        if let alert = result.alertMessage, !alert.isEmpty {
+            lines.append("Alert: \(alert)")
+        }
         if let warning = result.warningMessage, !warning.isEmpty {
             lines.append("Warning: \(warning)")
         }

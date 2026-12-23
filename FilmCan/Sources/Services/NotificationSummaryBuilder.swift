@@ -80,7 +80,13 @@ enum NotificationSummaryBuilder {
         }
 
         let title = "\(sourceName)'s backup for \(config.name): \(backupStatus)"
-        let body = "\(bytesText) (\(UIStrings.files(totalFiles))) from \(sourceName) has been \(backupAction) to \(destinationName) in \(durationText)."
+        var body = "\(bytesText) (\(UIStrings.files(totalFiles))) from \(sourceName) has been \(backupAction) to \(destinationName) in \(durationText)."
+        // A card that did not read cleanly is always said, whatever the template.
+        let cardHealth = SourceHealthNotice.messageLine(for: result.sourceHealth)
+        if let cardHealth { body += "\n" + cardHealth }
+        // A card history that disagrees is always said too, whatever the template.
+        let alert = result.alertMessage.flatMap { $0.isEmpty ? nil : $0 }
+        if let alert { body += "\n" + alert }
 
         let sourcesText = Self.formatQuotedList([source])
         let destinationsText = Self.formatQuotedList(config.destinationPaths)
@@ -97,16 +103,19 @@ enum NotificationSummaryBuilder {
             "{files}": "\(totalFiles)",
             "{duration}": durationText,
             "{backupStatus}": backupStatus,
-            "{backupDetails}": backupDetails
+            "{backupDetails}": backupDetails,
+            "{cardHealth}": cardHealth ?? ""
         ]
 
         let messageTitle = titleTemplate.isEmpty
             ? title
             : Self.applyTemplate(titleTemplate, replacements: replacements)
 
-        let messageBody = template.isEmpty
+        var messageBody = template.isEmpty
             ? body
             : Self.applyTemplate(template, replacements: replacements)
+        if let cardHealth, !messageBody.contains(cardHealth) { messageBody += "\n" + cardHealth }
+        if let alert, !messageBody.contains(alert) { messageBody += "\n" + alert }
 
         return DestinationNotificationSummary(
             title: title,

@@ -1,8 +1,8 @@
 import Foundation
 
 /// Keeps a copy of every backup report on this Mac, so it can be read with the
-/// drives unplugged: `<base>/<film>/<day>/<drive>/` holding the PDF and the
-/// checksum list of each roll. Local file copies only; no network.
+/// drives unplugged: `<base>/<film>/<day>/<drive>/` holding the PDF (with its CSV
+/// and JSON) and the checksum list of each roll. Local file copies only; no network.
 ///
 /// App-wide preference, on by default. It only acts when a film writes a PDF report.
 enum ReportArchive {
@@ -75,19 +75,26 @@ enum ReportArchive {
         guard let dest = result.destinationResults.first else { return [] }
         var out: [(roll: String, url: URL)] = []
         for (rootPath, rollFolder) in dest.rollFolders {
-            let roll = (rootPath as NSString).lastPathComponent
-            let ascDir = FanOutCopier.ascMHLDir(rollFolder: rollFolder)
-            let asc = ASCMHLChain.latestManifestFileName(ascmhlDir: ascDir)
-                .map { ascDir.appendingPathComponent($0) }
-            let simpleURL = URL(fileURLWithPath: dest.destinationPath)
-                .appendingPathComponent(".filmcan").appendingPathComponent("hashlists")
-                .appendingPathComponent("\(roll).mhl")
-            let simple = FileManager.default.fileExists(atPath: simpleURL.path) ? simpleURL : nil
-            if let url = (style == .ascMHL ? (asc ?? simple) : (simple ?? asc)) {
-                out.append((roll, url))
+            if let url = hashList(rootPath: rootPath, rollFolder: rollFolder,
+                                  destinationPath: dest.destinationPath, style: style) {
+                out.append(((rootPath as NSString).lastPathComponent, url))
             }
         }
         return out.sorted { $0.roll < $1.roll }
+    }
+
+    /// The checksum list of one roll: see `hashLists(for:style:)`. Nil when there is none.
+    static func hashList(rootPath: String, rollFolder: String, destinationPath: String,
+                         style: HashListStyle) -> URL? {
+        let roll = (rootPath as NSString).lastPathComponent
+        let ascDir = FanOutCopier.ascMHLDir(rollFolder: rollFolder)
+        let asc = ASCMHLChain.latestManifestFileName(ascmhlDir: ascDir)
+            .map { ascDir.appendingPathComponent($0) }
+        let simpleURL = URL(fileURLWithPath: destinationPath)
+            .appendingPathComponent(".filmcan").appendingPathComponent("hashlists")
+            .appendingPathComponent("\(roll).mhl")
+        let simple = FileManager.default.fileExists(atPath: simpleURL.path) ? simpleURL : nil
+        return style == .ascMHL ? (asc ?? simple) : (simple ?? asc)
     }
 
     static func driveName(for result: TransferResult) -> String {
@@ -108,6 +115,10 @@ enum ReportArchive {
         if let pdfPath, fm.fileExists(atPath: pdfPath) {
             let url = URL(fileURLWithPath: pdfPath)
             items.append((url, url.lastPathComponent))
+            // The CSV and JSON written next to it, when they are there.
+            for companion in BackupReportWriter.companionURLs(forPDF: url) where fm.fileExists(atPath: companion.path) {
+                items.append((companion, companion.lastPathComponent))
+            }
         }
         for list in hashLists where fm.fileExists(atPath: list.url.path) {
             items.append((list.url, hashListFileName(roll: list.roll, original: list.url.lastPathComponent)))

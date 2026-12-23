@@ -20,6 +20,8 @@ Closing the window creates nothing.
 
 **Export Settings…** (right-click a movie tab) saves `‹Movie name›.filmcan-movie`. Importing it always creates a new movie (a name already taken becomes "‹name› 2"), never overwrites one. A file from a newer FilmCan version that this one cannot read is refused with a message. Old preset files are no longer opened: *Presets no longer exist. Create a movie and export its settings instead.*
 
+**From Finder.** Double-click a `.filmcan-movie` file (FilmCan is its default app) and FilmCan opens its main window and creates a new movie from it, already selected. A file that cannot be read shows **Couldn't create the movie** and nothing is created.
+
 ## Netflix Ingest on an existing movie
 
 In **Movie settings › Destinations**, **Start from › Netflix Ingest** replaces the movie's folder and naming settings after a confirmation.
@@ -120,6 +122,8 @@ Fermer la fenêtre ne crée rien.
 ## Fichiers de réglages
 
 **Export Settings…** (clic droit sur l'onglet d'un film) enregistre `‹Nom du film›.filmcan-movie`. L'import crée toujours un nouveau film (« ‹nom› 2 » si le nom est pris), sans jamais écraser. Les anciens fichiers de présets ne s'ouvrent plus : *Presets no longer exist. Create a movie and export its settings instead.*
+
+**Depuis le Finder.** Double-cliquez sur un fichier `.filmcan-movie` (FilmCan en est l'application par défaut) : FilmCan ouvre sa fenêtre principale et crée un nouveau film à partir de ce fichier, déjà sélectionné. Un fichier illisible affiche **Couldn't create the movie** et rien n'est créé.
 
 ## Netflix Ingest sur un film existant
 
@@ -222,6 +226,8 @@ Schließen des Fensters legt nichts an.
 
 **Export Settings…** (Rechtsklick auf den Film-Tab) speichert `‹Filmname›.filmcan-movie`. Der Import legt immer einen neuen Film an („‹Name› 2", wenn der Name vergeben ist) und überschreibt nie. Alte Preset-Dateien werden nicht mehr geöffnet: *Presets no longer exist. Create a movie and export its settings instead.*
 
+**Aus dem Finder.** Doppelklicken Sie eine `.filmcan-movie`-Datei (FilmCan ist ihre Standard-App): FilmCan öffnet sein Hauptfenster und legt daraus einen neuen Film an, bereits ausgewählt. Eine nicht lesbare Datei zeigt **Couldn't create the movie**, und es wird nichts angelegt.
+
 ## Netflix Ingest für einen vorhandenen Film
 
 In **Movie settings › Destinations** ersetzt **Start from › Netflix Ingest** nach einer Bestätigung die Ordner- und Namenseinstellungen des Films.
@@ -322,6 +328,8 @@ Cerrar la ventana no crea nada.
 ## Archivos de ajustes
 
 **Export Settings…** (clic derecho en la pestaña de una película) guarda `‹Nombre›.filmcan-movie`. Importarlo siempre crea una película nueva («‹nombre› 2» si el nombre está tomado) y nunca sobrescribe. Los archivos de presets antiguos ya no se abren: *Presets no longer exist. Create a movie and export its settings instead.*
+
+**Desde el Finder.** Haga doble clic en un archivo `.filmcan-movie` (FilmCan es su aplicación predeterminada): FilmCan abre su ventana principal y crea una película nueva a partir de él, ya seleccionada. Un archivo ilegible muestra **Couldn't create the movie** y no se crea nada.
 
 ## Netflix Ingest en una película existente
 

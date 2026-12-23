@@ -15,6 +15,8 @@ If **FilmCan Copy** is missing from the menu, open FilmCan once so macOS registe
 
 Each request opens its own window, so two selections run side by side.
 
+Drop a folder together with a `.filmcan-movie` file on the Dock icon: the folder goes to Quick Copy, and the movie file opens in the main window as a new movie.
+
 ---
 
 ## The setup window
@@ -70,7 +72,7 @@ Closing the window during a copy asks whether to stop it.
 
 ## When FilmCan closes by itself
 
-If FilmCan was not running and the Quick Copy started it, FilmCan quits when you close the last Quick Copy window. If FilmCan was already open, it stays open. Opening the main window yourself (for example with **Edit in FilmCan…**) also keeps it open.
+If FilmCan was not running and the Quick Copy started it, FilmCan quits when you close the last Quick Copy window. If FilmCan was already open, it stays open. Opening the main window yourself (for example with **Edit in FilmCan…**) also keeps it open. So does opening a `.filmcan-movie` file or choosing **File › New Window**. If a PDF report is still being written when the last window closes, FilmCan waits for it before quitting.
 
 ---
 
@@ -107,6 +109,8 @@ Copiez des fichiers ou des dossiers directement depuis le Finder avec le moteur 
 Si **FilmCan Copy** manque dans le menu, ouvrez FilmCan une fois pour que macOS l'enregistre. Vérifiez ensuite dans **Réglages Système → Clavier → Raccourcis clavier → Services → Fichiers et dossiers** et cochez **FilmCan Copy**.
 
 Chaque demande ouvre sa propre fenêtre : deux sélections tournent côte à côte.
+
+Déposez un dossier avec un fichier `.filmcan-movie` sur l'icône du Dock : le dossier va dans Quick Copy, et le fichier film s'ouvre dans la fenêtre principale comme un nouveau film.
 
 ---
 
@@ -164,7 +168,7 @@ Fermer la fenêtre pendant une copie demande s'il faut l'arrêter.
 
 ## Quand FilmCan se ferme tout seul
 
-Si FilmCan n'était pas ouvert et que Quick Copy l'a lancé, FilmCan se ferme quand vous fermez la dernière fenêtre Quick Copy. Si FilmCan était déjà ouvert, il reste ouvert. Ouvrir vous-même la fenêtre principale (par exemple avec **Edit in FilmCan…**) le garde aussi ouvert.
+Si FilmCan n'était pas ouvert et que Quick Copy l'a lancé, FilmCan se ferme quand vous fermez la dernière fenêtre Quick Copy. Si FilmCan était déjà ouvert, il reste ouvert. Ouvrir vous-même la fenêtre principale (par exemple avec **Edit in FilmCan…**) le garde aussi ouvert. Il en va de même quand vous ouvrez un fichier `.filmcan-movie` ou choisissez **File › New Window**. Si un rapport PDF est encore en cours d'écriture à la fermeture de la dernière fenêtre, FilmCan l'attend avant de se fermer.
 
 ---
 
@@ -201,6 +205,8 @@ Kopieren Sie Dateien oder Ordner direkt aus dem Finder mit der FilmCan-Engine, o
 Fehlt **FilmCan Copy** im Menü, öffnen Sie FilmCan einmal, damit macOS es registriert. Prüfen Sie dann **Systemeinstellungen → Tastatur → Tastaturkurzbefehle → Dienste → Dateien und Ordner** und aktivieren Sie **FilmCan Copy**.
 
 Jede Anfrage öffnet ein eigenes Fenster, zwei Auswahlen laufen also nebeneinander.
+
+Ziehen Sie einen Ordner zusammen mit einer `.filmcan-movie`-Datei auf das Dock-Symbol: Der Ordner geht an Quick Copy, und die Filmdatei öffnet sich im Hauptfenster als neuer Film.
 
 ---
 
@@ -258,7 +264,7 @@ Schließen Sie das Fenster während des Kopierens, wird gefragt, ob gestoppt wer
 
 ## Wann sich FilmCan selbst beendet
 
-War FilmCan nicht geöffnet und Quick Copy hat es gestartet, beendet sich FilmCan, sobald Sie das letzte Quick-Copy-Fenster schließen. War FilmCan schon geöffnet, bleibt es offen. Öffnen Sie das Hauptfenster selbst (zum Beispiel mit **Edit in FilmCan…**), bleibt es ebenfalls offen.
+War FilmCan nicht geöffnet und Quick Copy hat es gestartet, beendet sich FilmCan, sobald Sie das letzte Quick-Copy-Fenster schließen. War FilmCan schon geöffnet, bleibt es offen. Öffnen Sie das Hauptfenster selbst (zum Beispiel mit **Edit in FilmCan…**), bleibt es ebenfalls offen. Das gilt auch, wenn Sie eine `.filmcan-movie`-Datei öffnen oder **File › New Window** wählen. Wird beim Schließen des letzten Fensters noch ein PDF-Bericht geschrieben, wartet FilmCan darauf, bevor es sich beendet.
 
 ---
 
@@ -295,6 +301,8 @@ Copie archivos o carpetas directamente desde el Finder con el motor de FilmCan, 
 Si **FilmCan Copy** no aparece en el menú, abra FilmCan una vez para que macOS lo registre. Después compruebe **Ajustes del Sistema → Teclado → Atajos de teclado → Servicios → Archivos y carpetas** y marque **FilmCan Copy**.
 
 Cada solicitud abre su propia ventana, así que dos selecciones se ejecutan en paralelo.
+
+Arrastre una carpeta junto con un archivo `.filmcan-movie` al icono del Dock: la carpeta va a Quick Copy y el archivo de película se abre en la ventana principal como una película nueva.
 
 ---
 
@@ -352,7 +360,7 @@ Cerrar la ventana durante una copia pregunta si desea detenerla.
 
 ## Cuándo se cierra FilmCan solo
 
-Si FilmCan no estaba abierto y Quick Copy lo inició, FilmCan se cierra cuando cierra la última ventana de Quick Copy. Si FilmCan ya estaba abierto, sigue abierto. Abrir usted mismo la ventana principal (por ejemplo con **Edit in FilmCan…**) también lo mantiene abierto.
+Si FilmCan no estaba abierto y Quick Copy lo inició, FilmCan se cierra cuando cierra la última ventana de Quick Copy. Si FilmCan ya estaba abierto, sigue abierto. Abrir usted mismo la ventana principal (por ejemplo con **Edit in FilmCan…**) también lo mantiene abierto. Lo mismo ocurre al abrir un archivo `.filmcan-movie` o elegir **File › New Window**. Si un informe PDF aún se está escribiendo al cerrar la última ventana, FilmCan lo espera antes de cerrarse.
 
 ---
 

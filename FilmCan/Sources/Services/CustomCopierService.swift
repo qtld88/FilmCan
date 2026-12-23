@@ -22,6 +22,12 @@ class CustomCopierService: ObservableObject, TransferService {
     private var smoothedEta: TimeInterval? = nil
     private let cancellationState = CancellationState()
     private var creationDateCache: [String: Date] = [:]
+    /// How each source read during the last fan-out run, kept also when the run threw.
+    private(set) var lastSourceHealth: [String: SourceHealth] = [:]
+    #if DEBUG
+    /// Test seam: adjusts the engine configuration before the run.
+    var _testAdjustConfig: ((inout FanOutCopier.Configuration) -> Void)?
+    #endif
 
     func resetProgress() {
         progress.resetProgress()
@@ -117,7 +123,12 @@ class CustomCopierService: ObservableObject, TransferService {
             }
         }
 
+        #if DEBUG
+        _testAdjustConfig?(&fanOutConfig)
+        #endif
         let copier = FanOutCopier(config: fanOutConfig)
+        lastSourceHealth = [:]
+        defer { lastSourceHealth = copier.sourceHealth }
         let destResults = try await copier.run()
 
         let totalBytes = destResults.reduce(0) { $0 + $1.bytesTransferred }
@@ -149,6 +160,7 @@ class CustomCopierService: ObservableObject, TransferService {
         )
         result.destinationResults = destResults
         result.runPlan = await copier.runPlan
+        result.sourceHealth = copier.sourceHealth
         return result
     }
 

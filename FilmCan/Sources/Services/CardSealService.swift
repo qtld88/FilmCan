@@ -68,7 +68,10 @@ enum CardSealService {
         struct Stamp: Equatable { let size: Int64; let modified: Int64 }
         let currentByRel = Dictionary(current.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
                                       uniquingKeysWith: { a, _ in a })
-        let sealByRel = Dictionary(seal.entries.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
+        // A seal written before the root's own ascmhl/ stopped being media lists it;
+        // the walk no longer does. That history is not the card's media.
+        let sealEntries = seal.entries.filter { !isRootHistory($0.relPath) }
+        let sealByRel = Dictionary(sealEntries.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
                                    uniquingKeysWith: { a, _ in a })
 
         var added: [String] = []
@@ -103,6 +106,26 @@ enum CardSealService {
         return Set(plannedDestinations).isSubset(of: provenDestinations(results, plan: plan))
     }
 
+    /// Why a card whose reads went wrong this run is not sealed, nil when it may be.
+    /// A failing card ("Do not format this card") or a disconnected one is never
+    /// declared backed up, whatever the destinations prove. A worn card still seals.
+    static func healthRefusal(source: String, results: [TransferResult]) -> String? {
+        let wanted = URL(fileURLWithPath: source).resolvingSymlinksInPath().standardizedFileURL.path
+        var failing = false, disconnected = false
+        for result in results {
+            for (root, h) in result.sourceHealth
+            where root == source
+                || URL(fileURLWithPath: root).resolvingSymlinksInPath().standardizedFileURL.path == wanted {
+                if h.verdict == .unreliable { failing = true }
+                if h.disconnected { disconnected = true }
+            }
+        }
+        let card = (source as NSString).lastPathComponent
+        if failing { return "\(card) is not sealed: the card is failing (do not format it)" }
+        if disconnected { return "\(card) is not sealed: the card was disconnected during the copy" }
+        return nil
+    }
+
     /// Destinations whose successful result proves every planned file.
     static func provenDestinations(_ results: [TransferResult], plan: RunPlan) -> Set<String> {
         let needed = Set(plan.files.map(\.sourcePath))
@@ -122,6 +145,11 @@ enum CardSealService {
     }
 
     // MARK: - Helpers
+
+    private static func isRootHistory(_ relPath: String) -> Bool {
+        relPath.split(separator: "/").first?.lowercased() == CardHistory.folderName
+            && relPath.contains("/")
+    }
 
     private static func enumerate(source: URL, preset: OrganizationPreset?) async -> [CardSeal.Entry] {
         let result = await FileEnumerator.enumerateFiles(sources: [source.path], preset: preset)

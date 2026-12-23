@@ -57,3 +57,58 @@ struct UnverifiedLedger: Equatable {
         try JSONEncoder().encode(stored).write(to: url, options: .atomic)
     }
 }
+
+/// Names Fast kept although the card failed its second read: the destination copy
+/// matches the hash read during the copy, but the card was read only once. The manifest
+/// entry is a normal one, so a later run would skip the file and count it as proven.
+/// A verifying run consults this ledger first: a listed file is read again from the
+/// card and compared with the manifest hash. A match clears the entry; anything else
+/// leaves the file unproven, so the card is never sealed while an entry remains.
+///
+/// Stored at `<roll folder>/.filmcan/not-reread.json`. An unreadable file lists
+/// everything, so the next run reads every skipped file of the roll again.
+struct NotRereadLedger: Equatable {
+    var all = false
+    var names: Set<String> = []
+
+    var isEmpty: Bool { !all && names.isEmpty }
+
+    func contains(_ name: String) -> Bool { all || names.contains(name) }
+
+    private struct Stored: Codable {
+        var schemaVersion: Int
+        var names: [String]
+    }
+
+    static let schemaVersion = 1
+
+    static func url(rollFolder: String) -> URL {
+        URL(fileURLWithPath: rollFolder, isDirectory: true)
+            .appendingPathComponent(FilmCanPaths.hidden, isDirectory: true)
+            .appendingPathComponent("not-reread.json")
+    }
+
+    static func load(rollFolder: String) -> NotRereadLedger {
+        let url = url(rollFolder: rollFolder)
+        guard FileManager.default.fileExists(atPath: url.path) else { return NotRereadLedger() }
+        guard let data = try? Data(contentsOf: url),
+              let stored = try? JSONDecoder().decode(Stored.self, from: data),
+              stored.schemaVersion == schemaVersion
+        else { return NotRereadLedger(all: true, names: []) }
+        return NotRereadLedger(all: false, names: Set(stored.names))
+    }
+
+    /// An empty ledger removes the file. `all` is never written back: the caller
+    /// resolves it into names first.
+    static func save(_ ledger: NotRereadLedger, rollFolder: String) throws {
+        let url = url(rollFolder: rollFolder)
+        if ledger.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let stored = Stored(schemaVersion: schemaVersion, names: ledger.names.sorted())
+        try JSONEncoder().encode(stored).write(to: url, options: .atomic)
+    }
+}

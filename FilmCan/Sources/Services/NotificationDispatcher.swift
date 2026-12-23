@@ -54,14 +54,10 @@ enum NotificationDispatcher {
         let sourceName = (source as NSString).lastPathComponent
         let totalBytes = results.reduce(Int64(0)) { $0 + $1.bytesTransferred }
         let bytesText = FilmCanFormatters.bytes(totalBytes, style: .decimal)
-        let destSummary = results.map { r in
-            let mark = r.success ? "✓" : "✗"
-            let name = (r.destination as NSString).lastPathComponent
-            return "\(name) \(mark)"
-        }.joined(separator: ", ")
-        let status = anyFailed ? "Done with failures" : "Done"
-        let title = "\(sourceName) → \(config.name): \(status)"
-        let body = "\(destSummary) — \(bytesText)"
+        let message = aggregatedMessage(source: source, config: config, results: results)
+        let destSummary = message.destSummary
+        let title = message.title
+        let body = message.body
 
         if allSuccess && settings.notifyOnComplete {
             NotificationService.shared.notify(title: title, body: body)
@@ -101,6 +97,8 @@ enum NotificationDispatcher {
                     "anyFailed": anyFailed,
                     "allSucceeded": allSuccess,
                     "totalBytes": totalBytes,
+                    "sourceHealth": message.verdict,
+                    "cardHealth": message.cardHealth ?? "",
                     "destinations": results.map { r in
                         [
                             "name": (r.destination as NSString).lastPathComponent,
@@ -115,6 +113,56 @@ enum NotificationDispatcher {
                     }
                 ]
             )
+        }
+    }
+
+    struct AggregatedMessage {
+        var title: String
+        var body: String
+        var destSummary: String
+        /// Worst card state of the run (`SourceHealthNotice.label`), and the sentence
+        /// saying so (nil when good).
+        var verdict: String
+        var cardHealth: String?
+    }
+
+    /// Title and body of the v2 event. Card names only, never their paths.
+    static func aggregatedMessage(source: String, config: BackupConfiguration,
+                                  results: [TransferResult]) -> AggregatedMessage {
+        let anyFailed = results.contains { !$0.success }
+        let sourceName = (source as NSString).lastPathComponent
+        let totalBytes = results.reduce(Int64(0)) { $0 + $1.bytesTransferred }
+        let bytesText = FilmCanFormatters.bytes(totalBytes, style: .decimal)
+        let destSummary = results.map { r in
+            let mark = r.success ? "✓" : "✗"
+            let name = (r.destination as NSString).lastPathComponent
+            return "\(name) \(mark)"
+        }.joined(separator: ", ")
+        let status = anyFailed ? "Done with failures" : "Done"
+        // Every result of one pass carries the same health; merge across passes.
+        var health: [String: SourceHealth] = [:]
+        for r in results {
+            for (root, h) in r.sourceHealth where (health[root].map { Self.weight($0) } ?? -1) < Self.weight(h) {
+                health[root] = h
+            }
+        }
+        let cardHealth = SourceHealthNotice.messageLine(for: health)
+        var body = "\(destSummary) — \(bytesText)"
+        if let cardHealth { body += "\n" + cardHealth }
+        // A card history that disagrees, once per distinct sentence.
+        var alerts: [String] = []
+        for a in results.compactMap(\.alertMessage) where !a.isEmpty && !alerts.contains(a) { alerts.append(a) }
+        if !alerts.isEmpty { body += "\n" + alerts.joined(separator: " ") }
+        return AggregatedMessage(title: "\(sourceName) → \(config.name): \(status)", body: body,
+                                 destSummary: destSummary,
+                                 verdict: SourceHealthNotice.label(for: health), cardHealth: cardHealth)
+    }
+
+    private static func weight(_ h: SourceHealth) -> Int {
+        switch h.verdict {
+        case .unreliable: return 3
+        case .suspect: return 2
+        case .good: return h.disconnected ? 1 : 0
         }
     }
 

@@ -56,6 +56,27 @@ final class BackupReportTests: XCTestCase {
         XCTAssertEqual(report.rolls[0].name, "CARD")
     }
 
+    /// Fast kept a file the card could not read a second time: still verified at the
+    /// destination, with the reason on its row.
+    func test_build_cardNotReread_fileVerified_withNote() async throws {
+        var (result, config, _) = try await runBackup()
+        result.destinationResults[0].sourceNotRereadFiles = ["A.mov"]
+        let report = BackupReport.build(result: result, config: config, appVersion: "1.0")
+        let a = try XCTUnwrap(report.rolls[0].clips.first { $0.relPath == "A.mov" })
+        XCTAssertEqual(a.status, .verifiedThisRun)
+        XCTAssertEqual(a.note, BackupReport.noteCardNotReread)
+        XCTAssertNil(report.rolls[0].clips.first { $0.relPath == "B.wav" }?.note)
+    }
+
+    func test_destinationWarning_namesFilesTheCardCouldNotReread() {
+        var dr = DestResult(destinationPath: "/d1", displayName: "d1")
+        XCTAssertNil(TransferViewModel.destinationWarning(dr))
+        dr.sourceNotRereadFiles = ["A001/a.mov"]
+        let w = TransferViewModel.destinationWarning(dr) ?? ""
+        XCTAssertTrue(w.contains("A001/a.mov"), w)
+        XCTAssertTrue(w.contains("could not be read a second time"), w)
+    }
+
     func test_build_fillsChecksumsFromLatestManifest() async throws {
         let (result, config, _) = try await runBackup()
         let report = BackupReport.build(result: result, config: config, appVersion: "1.0")
@@ -92,6 +113,22 @@ final class BackupReportTests: XCTestCase {
         for n in ["clip-001.mov", "clip-002.mov", "clip-003.mov", "Sample Project"] {
             XCTAssertTrue(text.contains(n), "missing \(n)")
         }
+    }
+
+    /// A long card-history note is wrapped over several lines, never cut.
+    func test_render_longWarning_wrapsWhole() throws {
+        let words = (0..<60).map { "NOTEWORD\($0)" }
+        var report = sampleReport(clipCount: 1)
+        report.warning = words.joined(separator: " ")
+        XCTAssertGreaterThan(BackupReportWriter.wrappedHeight(report.warning!, width: 500, size: 9),
+                             3 * BackupReportWriter.wrappedHeight("x", width: 500, size: 9),
+                             "measured over several lines")
+        let url = tmpDir.appendingPathComponent("w.pdf")
+        try BackupReportWriter.render(report, thumbnails: [:], durations: [:], to: url)
+        let text = (try XCTUnwrap(PDFDocument(url: url)).string ?? "")
+            .replacingOccurrences(of: "\n", with: " ")
+        for w in words { XCTAssertTrue(text.contains(w + " ") || text.hasSuffix(w) || text.contains(w + "\r"), "\(w) cut") }
+        XCTAssertTrue(text.contains("clip-001.mov"), "the rest of the report follows")
     }
 
     func test_render_paginates() throws {

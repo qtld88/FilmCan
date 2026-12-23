@@ -435,6 +435,9 @@ class TransferViewModel: ObservableObject {
                     let reportPreset = organizationPreset
                     let reportSources = sources
                     // One PDF per destination that holds a roll of this run, log on or off.
+                    let reportJob = ReportJobs.shared.begin(destinations: reportResults.map {
+                        $0.destinationResults.first?.destinationPath ?? $0.destination
+                    })
                     Task.detached(priority: .utility) {
                         for result in reportResults where result.destinationResults.first?.rollFolders.isEmpty == false {
                             if let pdf = await BackupReportWriter.generate(
@@ -443,6 +446,7 @@ class TransferViewModel: ObservableObject {
                                 ReportArchive.archive(pdfPath: pdf, result: result, config: reportConfig)
                             }
                         }
+                        await ReportJobs.shared.end(reportJob)
                     }
                 }
             }
@@ -602,6 +606,10 @@ class TransferViewModel: ObservableObject {
             let planned = plan.files(inRoot: source)
             // A loose file has no card to seal.
             guard let first = planned.first, first.isDirectoryRoot else { continue }
+            if let refusal = CardSealService.healthRefusal(source: source, results: results) {
+                DebugLog.warn(refusal)
+                continue
+            }
             do {
                 try await CardSealService.seal(
                     source: URL(fileURLWithPath: source),
@@ -1175,6 +1183,22 @@ class TransferViewModel: ObservableObject {
         return success || fileExists(path) ? path : nil
     }
 
+    /// Every warning of a destination that succeeded or not: an unsealed manifest, and
+    /// a card history that was not continued.
+    static func destinationWarning(_ dr: DestResult) -> String? {
+        let parts = [manifestUnsealedWarning(dr.success ? dr.manifestUnsealedReason : nil), notRereadWarning(dr.sourceNotRereadFiles)]
+            .compactMap { $0 } + dr.historyNotes
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
+    /// Fast kept these files: the card failed its second read, the destination matched.
+    static func notRereadWarning(_ files: [String]) -> String? {
+        guard !files.isEmpty else { return nil }
+        let shown = files.prefix(5).joined(separator: ", ") + (files.count > 5 ? ", and \(files.count - 5) more" : "")
+        return "The card could not be read a second time for \(files.count) file(s): \(shown). "
+            + "Each copy matches the checksum read during the copy."
+    }
+
     func explodeFanOutResult(_ fanOut: TransferResult, configName: String) -> [TransferResult] {
         fanOut.destinationResults.map { dr in
             var r = TransferResult(
@@ -1184,7 +1208,8 @@ class TransferViewModel: ObservableObject {
                 endTime: fanOut.endTime,
                 success: dr.success,
                 errorMessage: dr.success ? nil : dr.failureReason?.displayMessage,
-                warningMessage: dr.success ? Self.manifestUnsealedWarning(dr.manifestUnsealedReason) : nil,
+                warningMessage: Self.destinationWarning(dr),
+                alertMessage: dr.historyErrors.isEmpty ? nil : dr.historyErrors.joined(separator: " "),
                 filesTransferred: dr.filesTransferred,
                 bytesTransferred: dr.bytesTransferred,
                 totalBytes: max(dr.bytesPlanned, dr.bytesTransferred),
@@ -1198,6 +1223,7 @@ class TransferViewModel: ObservableObject {
             // not the (cumulative) hash list which also carries forward prior entries.
             r.transferredPaths = dr.transferredFileNames
             r.destinationResults = [dr]
+            r.sourceHealth = fanOut.sourceHealth
             return r
         }
     }
@@ -1337,7 +1363,10 @@ class TransferViewModel: ObservableObject {
         } catch {
             let failed = Self.failedRunResults(error: error, configName: config.name,
                                                destinations: destinations,
-                                               startedAt: transferStartTime ?? Date())
+                                               startedAt: transferStartTime ?? Date(),
+                                               // What the engine saw of the card before it stopped
+                                               // still reaches history and notifications.
+                                               sourceHealth: service.lastSourceHealth)
             lastFailedRunResults = failed
             results.append(contentsOf: failed)
             return failed.first ?? TransferResult(
@@ -1352,7 +1381,8 @@ class TransferViewModel: ObservableObject {
     /// history and the cards show every drive. An error that names a destination
     /// (no space, not writable) goes to that one; the others read "Not started".
     nonisolated static func failedRunResults(error: Swift.Error, configName: String,
-                                             destinations: [String], startedAt: Date) -> [TransferResult] {
+                                             destinations: [String], startedAt: Date,
+                                             sourceHealth: [String: SourceHealth] = [:]) -> [TransferResult] {
         let message = error.localizedDescription
         var culprit: String?
         if let engineError = error as? FanOutCopier.Error {
@@ -1367,22 +1397,8 @@ class TransferViewModel: ObservableObject {
         }
         return destinations.map { destination in
             let text = (culprit == nil || culprit == destination) ? message : "Not started: \(message)"
-            return TransferResult(
-                configurationName: configName,
-                destination: destination,
-                startTime: startedAt,
-                endTime: Date(),
-                success: false,
-                errorMessage: text,
-                warningMessage: nil,
-                filesTransferred: 0,
-                bytesTransferred: 0,
-                totalBytes: 0,
-                filesSkipped: 0,
-                errors: [text],
-                hashListPath: nil,
-                wasVerified: false
-            )
+            return failedRunResult(message: text, configName: configName, destination: destination,
+                                   startedAt: startedAt, sourceHealth: sourceHealth)
         }
     }
 
@@ -1409,6 +1425,29 @@ class TransferViewModel: ObservableObject {
                 rows.append(prog)
             }
         }
+    }
+
+    nonisolated static func failedRunResult(message: String, configName: String, destination: String,
+                                            startedAt: Date,
+                                            sourceHealth: [String: SourceHealth]) -> TransferResult {
+        var failed = TransferResult(
+            configurationName: configName,
+            destination: destination,
+            startTime: startedAt,
+            endTime: Date(),
+            success: false,
+            errorMessage: message,
+            warningMessage: nil,
+            filesTransferred: 0,
+            bytesTransferred: 0,
+            totalBytes: 0,
+            filesSkipped: 0,
+            errors: [message],
+            hashListPath: nil,
+            wasVerified: false
+        )
+        failed.sourceHealth = sourceHealth
+        return failed
     }
 
     /// `.complete` and `.failed` are sticky within a run: progress emits reach the

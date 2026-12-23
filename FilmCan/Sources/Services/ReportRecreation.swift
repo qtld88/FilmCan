@@ -63,13 +63,22 @@ enum ReportRecreation {
         func mtime(_ url: URL) -> Date {
             (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
         }
+        // Only FilmCan's own generations above any other tool's: a card's continued
+        // history is not proof. An unreadable one is still counted.
+        let floor = ASCMHLChain.proofFloor(ascmhlDir: ascDir)
         let generations = ASCMHLChain.manifestFilesOnDisk(ascmhlDir: ascDir)
+            .filter { $0.seq > floor }
             .sorted { $0.seq != $1.seq ? $0.seq < $1.seq : mtime($0.url) < mtime($1.url) }
         for generation in generations {
+            // Another tool's list is not read at all; one naming no tool is read only
+            // to count it when it is damaged.
+            let tool = ASCMHLChain.creatorTool(url: generation.url)
+            if let tool, tool != ASCMHLChain.filmCanTool { continue }
             guard let entries = try? ASCMHLReader.read(url: generation.url) else {
                 out.unreadableLists += 1
                 continue
             }
+            guard tool == ASCMHLChain.filmCanTool else { continue }
             for entry in entries {
                 guard entry.algorithm == "xxh128", let size = entry.size else {
                     // A later entry we cannot use still replaces an earlier one for that file.
@@ -92,14 +101,18 @@ enum ReportRecreation {
     /// path → checksum, nil when the file could not be read). Nil: no re-check.
     /// `existsOnDrive`: for a listed path that is not in `filesOnDisk` (which leaves
     /// hidden files out), whether it is on the drive after all.
+    /// `unverified`: files a Verification-Off run wrote; read from the roll when nil.
     static func build(roll: CatalogRoll, copy: CatalogCopy, rollFolder: String,
                       filesOnDisk: [CatalogFile], checksums: Checksums,
                       rechecked: [String: String?]? = nil,
                       existsOnDrive: (String) -> Bool = { _ in false },
+                      unverified: UnverifiedLedger? = nil,
                       now: Date, appVersion: String) -> BackupReport {
         var clips: [BackupReport.Clip] = []
         var sizeChanged = 0, notListed = 0, checked = 0, mismatched = 0
         let onDisk = Set(filesOnDisk.map(\.relPath))
+        // A Verification-Off write was never checked: its list entry proves nothing.
+        let unverified = unverified ?? UnverifiedLedger.load(rollFolder: rollFolder)
 
         for file in filesOnDisk.sorted(by: { $0.relPath < $1.relPath }) {
             let ext = (file.relPath as NSString).pathExtension.lowercased()
@@ -109,7 +122,9 @@ enum ReportRecreation {
                 size: file.size, checksum: nil, checksumAlgorithm: nil,
                 isVideo: BackupReport.videoExtensions.contains(ext),
                 isAudio: BackupReport.audioExtensions.contains(ext))
-            if let listed = checksums.byRelPath[file.relPath] {
+            if unverified.contains(file.relPath) {
+                clip.note = BackupReport.noteWrittenUnchecked
+            } else if let listed = checksums.byRelPath[file.relPath] {
                 if listed.size != file.size {
                     sizeChanged += 1
                     clip.note = noteSizeChanged
@@ -149,7 +164,8 @@ enum ReportRecreation {
             verified: false,
             warning: nil,
             rolls: [BackupReport.Roll(name: roll.rollName, folderPath: rollFolder,
-                                      mediaKind: roll.mediaKind, clips: clips)],
+                                      mediaKind: roll.mediaKind,
+                                      clips: BackupReport.oneVideoRowPerFrameFolder(clips))],
             appVersion: appVersion,
             recreated: recreated)
     }

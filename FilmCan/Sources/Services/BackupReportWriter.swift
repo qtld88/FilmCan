@@ -34,7 +34,7 @@ enum BackupReportWriter {
     }
 
     /// Stills at 1 s, the middle and the end of the clip; nil when AVFoundation can't
-    /// decode it (BRAW, R3D, ARRIRAW, or MXF without Pro Video Formats).
+    /// decode it (BRAW, R3D, ARRIRAW, or MXF without Pro Video Formats: see `RawStills`).
     private static func frameStrip(_ url: URL) async -> [NSImage]? {
         _ = proVideoFormatsRegistered
         let asset = AVURLAsset(url: url)
@@ -55,25 +55,40 @@ enum BackupReportWriter {
 
     /// Up to three stills for a video (start, middle, end); one image otherwise.
     static func stills(for path: String, isVideo: Bool, isAudio: Bool) async -> [NSImage] {
+        await stills(for: path, isVideo: isVideo, isAudio: isAudio, raw: nil).images
+    }
+
+    /// The same; when AVFoundation cannot decode the video, `raw` (a RAW tool) is asked next.
+    /// `hint` says why a RAW clip has no still: its tool is not installed, or stopped answering.
+    private static func stills(for path: String, isVideo: Bool, isAudio: Bool,
+                               raw: (() async -> RawStills.Outcome)?) async -> (images: [NSImage], hint: String?) {
         let fallback = { [NSWorkspace.shared.icon(forFile: path)] }
         if isAudio {
             let cfg = NSImage.SymbolConfiguration(pointSize: 40, weight: .regular)
             guard let wave = NSImage(systemSymbolName: "waveform", accessibilityDescription: nil)?
-                .withSymbolConfiguration(cfg) else { return fallback() }
-            return [wave]
+                .withSymbolConfiguration(cfg) else { return (fallback(), nil) }
+            return ([wave], nil)
         }
         let url = URL(fileURLWithPath: path)
         if isVideo, let strip = await withTimeout({ () async -> [NSImage]? in await frameStrip(url) }) {
-            return strip
+            return (strip, nil)
+        }
+        var hint: String?
+        if isVideo, let raw {
+            let outcome = await raw()
+            if !outcome.images.isEmpty {
+                return (outcome.images.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }, nil)
+            }
+            hint = outcome.missing?.installHint ?? outcome.tripped?.notAnsweringHint
         }
         let request = QLThumbnailGenerator.Request(
             fileAt: url, size: thumbnailSize, scale: 2, representationTypes: .thumbnail)
         if let image = await withTimeout({ () async -> NSImage? in
             try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage
         }) {
-            return [image]
+            return ([image], hint)
         }
-        return fallback()
+        return (fallback(), hint)
     }
 
     static func duration(for path: String) async -> TimeInterval? {
@@ -97,6 +112,9 @@ enum BackupReportWriter {
     private static let stillH: CGFloat = 54
     private static let stillGap: CGFloat = 4
     private static let footerHeight: CGFloat = 24
+    private static let cameraLineHeight: CGFloat = 11
+    /// Clearance between the checksum line and the first camera line.
+    private static let cameraLineGap: CGFloat = 2
 
     private static func formatBytes(_ b: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
@@ -141,13 +159,14 @@ enum BackupReportWriter {
         @discardableResult
         func text(_ s: String, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat = 14,
                   size: CGFloat, bold: Bool = false, mono: Bool = false,
-                  color: NSColor = .black, align: NSTextAlignment = .left) -> CGFloat {
+                  color: NSColor = .black, align: NSTextAlignment = .left,
+                  lineBreak: NSLineBreakMode = .byTruncatingMiddle) -> CGFloat {
             let font: NSFont = mono
                 ? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
                 : (bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size))
             let para = NSMutableParagraphStyle()
             para.alignment = align
-            para.lineBreakMode = .byTruncatingMiddle
+            para.lineBreakMode = lineBreak
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: font, .foregroundColor: color, .paragraphStyle: para]
             let prev = NSGraphicsContext.current
@@ -182,11 +201,41 @@ enum BackupReportWriter {
         }
     }
 
+    /// Height of `text` wrapped to `width` in the system font of `size`, so a block is
+    /// sized to hold all of it, never cut.
+    static func wrappedHeight(_ text: String, width: CGFloat, size: CGFloat, bold: Bool = false) -> CGFloat {
+        let font = bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size)
+        let rect = (text as NSString).boundingRect(
+            with: NSSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin], attributes: [.font: font])
+        return ceil(rect.height) + 2
+    }
+
+    /// A note drawn whole, wrapped over as many lines as it needs (next page if it
+    /// does not fit). Returns the y below it.
+    private static func wrappedNote(_ text: String, on page: Page, y start: CGFloat, width: CGFloat,
+                                    maxY: CGFloat, size: CGFloat, color: NSColor, bold: Bool = false) -> CGFloat {
+        let h = wrappedHeight(text, width: width, size: size, bold: bold)
+        var y = start
+        if y + h > maxY, y > BackupReportWriter.margin {
+            page.end(); page.begin()
+            y = page.y
+        }
+        return page.text(text, x: margin, y: y, w: width, h: min(h, maxY - y), size: size, bold: bold,
+                         color: color, lineBreak: .byWordWrapping)
+    }
+
     /// "xxh128: <hash>", followed by what this backup says about the file.
     private static func checksumLine(_ clip: BackupReport.Clip, _ sum: String) -> String {
         let line = "\(clip.checksumAlgorithm ?? "hash"): \(sum)"
         guard let status = clip.status else { return line }
         return "\(line)  ·  \(status.text)"
+    }
+
+    /// The clip's camera values (Sony clip XML), at most two lines; none without values.
+    private static func cameraLines(_ clip: BackupReport.Clip) -> [String] {
+        guard let cam = clip.camera else { return [] }
+        return [cam.exposureLine, cam.imageLine].compactMap { $0 }
     }
 
     private static func noteLine(_ clip: BackupReport.Clip) -> String? {
@@ -198,10 +247,47 @@ enum BackupReportWriter {
         }
     }
 
+    /// A tinted box: "Failing card" in red, "Worn card" / "Card disconnected" in amber,
+    /// one sentence with what happened, then the files concerned.
+    private static func healthBlock(_ notice: SourceHealthNotice, on page: Page, y start: CGFloat,
+                                    width: CGFloat, maxY: CGFloat, red: NSColor) -> CGFloat {
+        let amber = NSColor(calibratedRed: 0.75, green: 0.45, blue: 0.0, alpha: 1)
+        let color = notice.level == .failing ? red : amber
+        var filesLine: String?
+        if !notice.files.isEmpty {
+            filesLine = "Files: " + notice.files.joined(separator: ", ") + (notice.moreFiles ? ", and more" : "")
+        }
+        let inner = width - 16
+        // Sized from the wrapped text so the advice and the last file are never cut.
+        let sentenceH = wrappedHeight(notice.sentence, width: inner, size: 9)
+        let filesH = filesLine.map { wrappedHeight($0, width: inner, size: 8) } ?? 0
+        let height = 6 + 16 + sentenceH + filesH + 6
+        var top = start
+        if top + height > maxY {
+            page.end(); page.begin()
+            top = page.y
+        }
+        let box = CGRect(x: margin, y: top, width: width, height: height)
+        page.ctx.setFillColor(color.withAlphaComponent(0.08).cgColor)
+        page.ctx.fill(box)
+        page.ctx.setStrokeColor(color.cgColor)
+        page.ctx.setLineWidth(1)
+        page.ctx.stroke(box)
+        var y = page.text("\(notice.title): \(notice.card)", x: margin + 8, y: top + 6, w: inner, h: 16,
+                          size: 11, bold: true, color: color)
+        y = page.text(notice.sentence, x: margin + 8, y: y, w: inner, h: sentenceH, size: 9,
+                      lineBreak: .byWordWrapping)
+        if let filesLine {
+            page.text(filesLine, x: margin + 8, y: y, w: inner, h: filesH, size: 8, color: .darkGray,
+                          lineBreak: .byWordWrapping)
+        }
+        return top + height + 4
+    }
+
     /// Safe off the main thread: draws only into its own PDF `CGContext`, through an
     /// `NSGraphicsContext` made for it and set as current on the calling thread only.
     static func render(_ report: BackupReport, thumbnails: [String: [NSImage]],
-                       durations: [String: TimeInterval], to url: URL) throws {
+                       durations: [String: TimeInterval], notes: [String] = [], to url: URL) throws {
         var box = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
         guard let ctx = CGContext(url as CFURL, mediaBox: &box, nil) else {
             throw CocoaError(.fileWriteUnknown)
@@ -240,8 +326,14 @@ enum BackupReportWriter {
             status = (report.statusLine, !report.success ? red : report.verified ? green : .darkGray)
         }
         y = page.text(status.0, x: margin, y: y + 2, w: contentW, h: 16, size: 12, bold: true, color: status.1)
+        if let a = report.alert, !a.isEmpty {
+            y = wrappedNote(a, on: page, y: y, width: contentW, maxY: maxY, size: 9, color: red, bold: true)
+        }
         if let w = report.warning, !w.isEmpty {
-            y = page.text(w, x: margin, y: y, w: contentW, h: 28, size: 9, color: .orange)
+            y = wrappedNote(w, on: page, y: y, width: contentW, maxY: maxY, size: 9, color: .orange)
+        }
+        for notice in report.sourceHealthNotices {
+            y = healthBlock(notice, on: page, y: y + 4, width: contentW, maxY: maxY, red: red)
         }
         y = page.text("FilmCan \(report.appVersion)", x: margin, y: y, w: contentW, size: 8, color: .gray)
         y += 8
@@ -251,8 +343,20 @@ enum BackupReportWriter {
         // Summary
         y = page.text("Summary", x: margin, y: y, w: contentW, h: 16, size: 12, bold: true)
         for roll in report.rolls {
+            let lines: CGFloat = roll.checksumList == nil ? 14 : 14 + 12 + 12
+            if y + lines > maxY {
+                page.end(); page.begin()
+                y = page.y
+            }
             y = page.text("\(roll.name)  ·  \(roll.mediaKind.displayName)  ·  \(UIStrings.files(roll.clips.count))  ·  \(formatBytes(roll.totalBytes))",
                           x: margin, y: y, w: contentW, size: 10)
+            if let list = roll.checksumList {
+                // The full hash on its own line: a truncated one proves nothing.
+                y = page.text("Checksum list \(list.fileName), SHA-256:", x: margin + 12, y: y,
+                              w: contentW - 12, h: 12, size: 8, color: .darkGray)
+                y = page.text(list.sha256, x: margin + 12, y: y, w: contentW - 12, h: 12,
+                              size: 7, mono: true, color: .darkGray, lineBreak: .byClipping)
+            }
         }
         if let missing = report.recreated?.missingFiles, !missing.isEmpty {
             y += 6
@@ -264,6 +368,15 @@ enum BackupReportWriter {
             if missing.count > 12 {
                 y = page.text("and \(missing.count - 12) more", x: margin, y: y, w: contentW, size: 8, color: .darkGray)
             }
+        }
+        // Which free tool would give stills of the RAW clips left without one.
+        if !notes.isEmpty { y += 4 }
+        for note in notes {
+            if y + 12 > maxY {
+                page.end(); page.begin()
+                y = page.y
+            }
+            y = page.text(note, x: margin, y: y, w: contentW, h: 12, size: 8, color: .darkGray)
         }
         y += 10
         page.y = y
@@ -282,7 +395,9 @@ enum BackupReportWriter {
             rollTitle(cont: false)
 
             for clip in roll.clips {
-                let height = clip.isMedia ? rowHeight : compactRowHeight
+                let cameraLines = cameraLines(clip)
+                let cameraBlock = cameraLines.isEmpty ? 0 : cameraLineGap + CGFloat(cameraLines.count) * cameraLineHeight
+                let height = clip.isMedia ? rowHeight + cameraBlock : compactRowHeight
                 if page.y + height > maxY {
                     page.end(); page.begin()
                     rollTitle(cont: true)
@@ -321,7 +436,11 @@ enum BackupReportWriter {
                 } else if let note = noteLine(clip) {
                     page.text(note, x: margin, y: top + stillH + 8, w: contentW, size: 8, color: .orange)
                 }
-                page.y = top + rowHeight
+                for (i, line) in cameraLines.enumerated() {
+                    page.text(line, x: margin, y: top + rowHeight - 4 + cameraLineGap + CGFloat(i) * cameraLineHeight,
+                              w: contentW, size: 7, color: .darkGray)
+                }
+                page.y = top + height
             }
             page.y += 10
         }
@@ -372,11 +491,17 @@ enum BackupReportWriter {
             ? ReportRecreation.recheck(rollFolder: rollFolder, filesOnDisk: files, checksums: checksums)
             : nil
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-        let report = ReportRecreation.build(
+        var report = ReportRecreation.build(
             roll: roll, copy: copy, rollFolder: rollFolder, filesOnDisk: files,
             checksums: checksums, rechecked: rechecked,
             existsOnDrive: { FileManager.default.fileExists(atPath: (rollFolder as NSString).appendingPathComponent($0)) },
             now: now, appVersion: version)
+        if !report.rolls.isEmpty {
+            report.rolls[0].checksumList = .latestASCMHL(rollFolder: rollFolder)
+            for i in report.rolls[0].clips.indices {
+                report.rolls[0].clips[i].camera = BackupReport.cameraMetadata(for: report.rolls[0].clips[i])
+            }
+        }
         let target = ReportRecreation.outputURL(roll: roll, copy: copy, base: base)
         do {
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
@@ -388,42 +513,82 @@ enum BackupReportWriter {
         return await write(report, toPath: target.path)
     }
 
-    /// Thumbnails, durations, then the PDF at `finalPath` (replaced if present).
-    private static func write(_ report: BackupReport, toPath finalPath: String) async -> String? {
-        let targets = report.rolls.flatMap { $0.clips }.filter(\.isMedia)
+    /// What the PDF draws beside the report: stills, durations, and one line per RAW format
+    /// whose tool is not installed.
+    struct Media {
+        var thumbnails: [String: [NSImage]] = [:]
+        var durations: [String: TimeInterval] = [:]
+        var rawHints: [String] = []
+    }
 
-        var thumbs: [String: [NSImage]] = [:]
-        var durs: [String: TimeInterval] = [:]
+    static func collectMedia(_ report: BackupReport, tools: RawStillTools,
+                             rawTimeout: TimeInterval = RawStills.defaultTimeout) async -> Media {
+        let targets = report.rolls.flatMap { roll in
+            roll.clips.filter(\.isMedia).map { (clip: $0, rollFolder: URL(fileURLWithPath: roll.folderPath)) }
+        }
+        // An .ari/.arx file is one frame: only the first of its folder is handed to art-cmd,
+        // picked here once rather than by listing a folder of thousands for every frame.
+        var firstFrame: [String: String] = [:]
+        for (c, _) in targets where ["ari", "arx"].contains((c.absolutePath as NSString).pathExtension.lowercased()) {
+            let dir = (c.absolutePath as NSString).deletingLastPathComponent
+            if firstFrame[dir].map({ c.absolutePath < $0 }) ?? true { firstFrame[dir] = c.absolutePath }
+        }
+        func asksRawTool(_ path: String) -> Bool {
+            guard ["ari", "arx"].contains((path as NSString).pathExtension.lowercased()) else { return true }
+            return firstFrame[(path as NSString).deletingLastPathComponent] == path
+        }
+        RawStills.removeStaleWorkFolders()
+        let breaker = RawToolBreaker()
+        var media = Media()
+        var hints = Set<String>()
         var index = 0
-        await withTaskGroup(of: (String, [NSImage], TimeInterval?).self) { group in
+        await withTaskGroup(of: (String, [NSImage], TimeInterval?, String?).self) { group in
             func addNext() {
                 guard index < targets.count else { return }
-                let c = targets[index]; index += 1
+                let (c, rollFolder) = targets[index]; index += 1
+                let clipURL = URL(fileURLWithPath: c.absolutePath)
+                let raw: (() async -> RawStills.Outcome)? = asksRawTool(c.absolutePath) ? {
+                    await RawStills.stillsInBackground(clip: clipURL, rollFolder: rollFolder,
+                                                       tools: tools, timeout: rawTimeout, breaker: breaker)
+                } : nil
                 group.addTask {
-                    async let img = stills(for: c.absolutePath, isVideo: c.isVideo, isAudio: c.isAudio)
+                    async let img = stills(for: c.absolutePath, isVideo: c.isVideo, isAudio: c.isAudio, raw: raw)
                     async let dur = duration(for: c.absolutePath)
-                    return (c.absolutePath, await img, await dur)
+                    let (images, miss) = await img
+                    return (c.absolutePath, images, await dur, miss)
                 }
             }
             for _ in 0..<4 { addNext() }
-            while let (path, img, dur) = await group.next() {
-                if !img.isEmpty { thumbs[path] = img }
-                if let dur { durs[path] = dur }
+            while let (path, img, dur, miss) = await group.next() {
+                if !img.isEmpty { media.thumbnails[path] = img }
+                if let dur { media.durations[path] = dur }
+                if let miss { hints.insert(miss) }
                 addNext()
             }
         }
+        media.rawHints = RawStillFormat.allCases.flatMap { [$0.installHint, $0.notAnsweringHint] }.filter(hints.contains)
+        return media
+    }
+
+    /// Thumbnails, durations, then the PDF at `finalPath` (replaced if present), then
+    /// its CSV and JSON next to it.
+    static func write(_ report: BackupReport, toPath finalPath: String,
+                      tools: RawStillTools = RawStillTools.discover(),
+                      rawTimeout: TimeInterval = RawStills.defaultTimeout) async -> String? {
+        let media = await collectMedia(report, tools: tools, rawTimeout: rawTimeout)
         let tmpURL = URL(fileURLWithPath: finalPath + ".tmp")
         let finalURL = URL(fileURLWithPath: finalPath)
-        let renderedThumbs = thumbs, renderedDurs = durs
         do {
             // Rendered on this (background) task, never on the main thread: a report
             // of hundreds of clips would otherwise freeze the window.
-            try render(report, thumbnails: renderedThumbs, durations: renderedDurs, to: tmpURL)
+            try render(report, thumbnails: media.thumbnails, durations: media.durations,
+                       notes: media.rawHints, to: tmpURL)
             if FileManager.default.fileExists(atPath: finalPath) {
                 _ = try FileManager.default.replaceItemAt(finalURL, withItemAt: tmpURL)
             } else {
                 try FileManager.default.moveItem(at: tmpURL, to: finalURL)
             }
+            writeCompanions(report, pdfPath: finalPath)
             return finalPath
         } catch {
             try? FileManager.default.removeItem(at: tmpURL)

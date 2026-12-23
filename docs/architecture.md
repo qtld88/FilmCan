@@ -92,6 +92,15 @@ When FilmCan was launched only for the quick copy, closing the last window quits
 Quick Copy reads the picked movie's own preset and never writes it.
 Spec: `docs/superpowers/specs/2026-10-15-quick-copy-design.md`.
 
+### Card health, spot check, card history, dates, report export, RAW stills
+
+- `SourceReads` / `SourceHealth`: every card read is retried (5 attempts, short pauses), reads over 5 s count as slow, a vanished card is `disconnected`. Verdict good/suspect/unreliable; unreliable or disconnected is never sealed.
+- `SpotCheck`: Fast verify re-reads 1 MiB windows of the card after the copy; a differing window, or a file with a retried/slow/failed read, escalates to a full source re-hash. Files not re-readable are listed in `not-reread.json` and block the seal.
+- `CardHistory`: strict reader of a card's own root `ascmhl/` folder; the folder is not copied as media, and its history is continued at each destination roll when the conditions hold, else a warning (or an alert on a hash disagreement).
+- `FileDates`: source creation/modification dates applied to each copy, and to filled folders at the end of the run (deepest first). Best effort.
+- `BackupReportExport`: CSV and JSON next to the PDF, with the SHA-256 of the checksum list and Sony clip values (`SonyClipXML`).
+- `RawStills`: runs the camera maker's tools (REDline, art-cmd, `braw-still`) on the destination copy for R3D, ARRIRAW and BRAW stills.
+
 ---
 
 ## Safety guarantees (FilmCan Engine)

@@ -63,6 +63,7 @@ final class HashListIntegrityTests: XCTestCase {
         """
         <?xml version="1.0" encoding="UTF-8"?>
         <hashlist version="2.0" xmlns="urn:ASC:MHL:v2.0">
+          <creatorinfo><tool version="1.0">FilmCan</tool></creatorinfo>
           <hashes>
         \(hashes)
           </hashes>

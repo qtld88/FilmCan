@@ -168,9 +168,22 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = QuickCopyCoordinator.shared   // instantiate early so its window-key observer is registered
     }
 
-    /// Dock-icon drop of files/folders.
+    private var didFinishLaunching = false
+
+    /// Finder double-click of a `.filmcan-movie` → new movie in the main window;
+    /// any other file/folder (Dock drop) → Quick Copy.
     func application(_ application: NSApplication, open urls: [URL]) {
-        QuickCopyCoordinator.shared.open(paths: urls.filter(\.isFileURL).map(\.path))
+        let routed = OpenRequestRouting.split(urls)
+        let coordinator = QuickCopyCoordinator.shared
+        if !routed.quickCopyPaths.isEmpty { coordinator.open(paths: routed.quickCopyPaths) }
+        guard !routed.movieFiles.isEmpty else { return }
+        // After any Quick Copy open: clears its launch flag, so the main window
+        // is neither hidden nor auto-quit. At launch the WindowGroup opens it itself.
+        coordinator.userOpenedMainWindow()
+        if didFinishLaunching { coordinator.showMainWindow() }
+        for url in routed.movieFiles {
+            NewMovieChoice.importSettingsFile(at: url, appState: AppState.shared)
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -179,6 +192,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        didFinishLaunching = true
         NSApp.servicesProvider = QuickCopyServiceProvider.shared
         FinderEjectGuard.start()
         #if DEBUG
@@ -245,6 +259,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         let progress = transferViewModel.progress
         let isBusy = transferViewModel.hasActiveTransfers()
             || quickCopy.hasRunningQuickCopy
+            || ReportJobs.shared.running > 0
             || progress.isRunning
             || progress.verificationPhase == .verifying
             || progress.verificationPhase == .generatingHashList
@@ -254,7 +269,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let alert = NSAlert()
         alert.messageText = "Quit FilmCan?"
-        alert.informativeText = "A copy or verification is in progress. Quitting now stops it. Running the backup again picks up where it stopped."
+        let onlyReports = isBusy && ReportJobs.shared.running > 0 && !transferViewModel.hasActiveTransfers()
+            && !quickCopy.hasRunningQuickCopy && !progress.isRunning && progress.verificationPhase != .verifying
+            && progress.verificationPhase != .generatingHashList && !progress.sourceHashingActive
+        alert.informativeText = onlyReports
+            ? "A backup report is still being written. Quitting now stops it; the backup itself is complete."
+            : "A copy or verification is in progress. Quitting now stops it. Running the backup again picks up where it stopped."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Keep Copying")
         alert.addButton(withTitle: "Stop and Quit")

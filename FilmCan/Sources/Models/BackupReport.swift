@@ -1,3 +1,4 @@
+import CryptoKit
 import UniformTypeIdentifiers
 import Foundation
 
@@ -14,6 +15,8 @@ struct BackupReport: Equatable {
         var note: String? = nil
         /// What this backup can say about the file (report written by the backup itself).
         var status: Status? = nil
+        /// Camera values from the Sony clip XML beside the clip on the drive. Nil without one.
+        var camera: SonyClipXML.Metadata? = nil
 
         enum Status: Equatable {
             /// Copied by this run, checked against the source, in the checksum list.
@@ -39,6 +42,8 @@ struct BackupReport: Equatable {
         var name: String { (relPath as NSString).lastPathComponent }
         var isImage: Bool {
             let ext = (relPath as NSString).pathExtension
+            // ARRIRAW frames are video: see `oneVideoRowPerFrameFolder`.
+            guard !["ari", "arx"].contains(ext.lowercased()) else { return false }
             return !ext.isEmpty && (UTType(filenameExtension: ext)?.conforms(to: .image) ?? false)
         }
         /// Video, audio or still image: gets a picture row in the PDF; anything else a compact line.
@@ -50,7 +55,39 @@ struct BackupReport: Equatable {
         var folderPath: String
         var mediaKind: SourceMediaKind
         var clips: [Clip]
+        /// The roll's checksum list on the drive, with its SHA-256. Nil when there is none.
+        var checksumList: ChecksumList? = nil
         var totalBytes: Int64 { clips.reduce(0) { $0 + $1.size } }
+    }
+
+    /// A checksum list file and the SHA-256 of its bytes, so the list printed in the
+    /// report can be told apart from a later edited one (AlphaReplica, GPL-3:
+    /// `ReplicaReports/Certificate.swift`).
+    struct ChecksumList: Equatable {
+        var fileName: String
+        var sha256: String
+
+        /// Nil when the file cannot be read.
+        static func at(_ url: URL) -> ChecksumList? {
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            let hex = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            return ChecksumList(fileName: url.lastPathComponent, sha256: hex)
+        }
+
+        /// The checksum list behind a report. An ASC MHL generation that does not parse
+        /// gives nil: the checksums then came from an earlier generation, so this file's
+        /// hash would vouch for a list the report did not use.
+        static func forReport(_ url: URL) -> ChecksumList? {
+            if url.deletingLastPathComponent().lastPathComponent == "ascmhl",
+               (try? ASCMHLReader.read(url: url)) == nil { return nil }
+            return at(url)
+        }
+
+        /// The latest ASC MHL generation of a roll folder, when it parses.
+        static func latestASCMHL(rollFolder: String) -> ChecksumList? {
+            let dir = FanOutCopier.ascMHLDir(rollFolder: rollFolder)
+            return ASCMHLChain.latestManifestFileName(ascmhlDir: dir).flatMap { forReport(dir.appendingPathComponent($0)) }
+        }
     }
 
     var projectName: String
@@ -66,10 +103,20 @@ struct BackupReport: Equatable {
     /// already on the drive with a matching checksum-list entry. Never a blanket flag.
     var verified: Bool
     var warning: String?
+    /// Drawn in red: a card history that disagrees with what FilmCan read.
+    var alert: String? = nil
     var rolls: [Roll]
     var appVersion: String
     /// Set when the report was created after the backup, from what is on the drive.
     var recreated: Recreated? = nil
+    /// Cards that did not read cleanly during the run ("Failing card", "Worn card").
+    var sourceHealthNotices: [SourceHealthNotice] = []
+    /// The run's verification mode. Nil for a report made after the fact.
+    var verifyMode: VerifyMode? = nil
+    /// Source roots of the rolls in this report.
+    var sources: [String] = []
+    /// Per source root, as the engine measured it. Empty when unknown.
+    var sourceHealth: [String: SourceHealth] = [:]
 
     /// What a report created after the fact must say about itself.
     struct Recreated: Equatable {
@@ -120,8 +167,10 @@ struct BackupReport: Equatable {
     }
 
     static let noteWrittenUnchecked = "Written with Verification Off: never checked"
+    /// Fast: the card failed its second read; the destination re-read matched.
+    static let noteCardNotReread = "The card could not be read a second time; the copy matches the checksum read during the copy"
 
-    static let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "mxf", "avi", "mts", "m2ts", "braw", "r3d", "crm", "ari", "insv", "lrv"]
+    static let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "mxf", "avi", "mts", "m2ts", "braw", "r3d", "crm", "ari", "arx", "insv", "lrv"]
     static let audioExtensions: Set<String> = ["wav", "bwf", "aif", "aiff", "mp3", "m4a"]
 
     /// Builds the report for ONE destination result. Lists every file in each roll folder
@@ -135,6 +184,7 @@ struct BackupReport: Equatable {
         let destPath = dest?.destinationPath ?? result.destination
         let checked = (dest?.verifyMode ?? .off) != .off
         let copiedThisRun = Set(dest?.transferredFileNames ?? [])
+        let notReread = Set(dest?.sourceNotRereadFiles ?? [])
 
         let rolls: [Roll] = rollFolders
             .sorted { $0.value < $1.value }
@@ -143,7 +193,10 @@ struct BackupReport: Equatable {
                      folderPath: folder,
                      mediaKind: config.sourceMediaKinds[rootPath] ?? .camera,
                      clips: clips(inRollFolder: folder, only: dest?.flatRollFiles[rootPath],
-                                  copiedThisRun: copiedThisRun, checked: checked))
+                                  copiedThisRun: copiedThisRun, checked: checked, notReread: notReread),
+                     checksumList: ReportArchive.hashList(
+                        rootPath: rootPath, rollFolder: folder, destinationPath: destPath,
+                        style: config.hashListStyle).flatMap(ChecksumList.forReport))
             }
         let allClips = rolls.flatMap(\.clips)
         let everyFileProved = !allClips.isEmpty && allClips.allSatisfy {
@@ -164,8 +217,18 @@ struct BackupReport: Equatable {
             success: result.success,
             verified: result.success && everyFileProved,
             warning: result.warningMessage,
+            alert: result.alertMessage,
             rolls: rolls,
-            appVersion: appVersion)
+            appVersion: appVersion,
+            sourceHealthNotices: SourceHealthNotice.notices(for: result.sourceHealth),
+            verifyMode: dest?.verifyMode,
+            sources: rollFolders.keys.sorted(),
+            sourceHealth: result.sourceHealth)
+    }
+
+    /// The Sony clip XML beside a video clip, read from the drive (never the card).
+    static func cameraMetadata(for clip: Clip) -> SonyClipXML.Metadata? {
+        clip.isVideo ? SonyClipXML.info(for: URL(fileURLWithPath: clip.absolutePath)) : nil
     }
 
     /// What the report says about the files of this run, in one line.
@@ -187,7 +250,8 @@ struct BackupReport: Equatable {
     /// `only`: the card's own paths when its roll folder is shared (flat roll); the
     /// folder is then not walked.
     private static func clips(inRollFolder folder: String, only: [String]? = nil,
-                              copiedThisRun: Set<String>, checked: Bool) -> [Clip] {
+                              copiedThisRun: Set<String>, checked: Bool,
+                              notReread: Set<String> = []) -> [Clip] {
         let root = URL(fileURLWithPath: folder)
         let fm = FileManager.default
         let rootPrefix = root.standardizedFileURL.path + "/"
@@ -229,6 +293,7 @@ struct BackupReport: Equatable {
                             checksum: nil, checksumAlgorithm: nil,
                             isVideo: videoExtensions.contains(ext),
                             isAudio: audioExtensions.contains(ext))
+            clip.camera = cameraMetadata(for: clip)
             if unverified.contains(rel) {
                 clip.note = noteWrittenUnchecked
             } else if let entry = listed[rel] {
@@ -244,11 +309,29 @@ struct BackupReport: Equatable {
             let proved = clip.checksum != nil
             if copiedThisRun.contains(rel) {
                 clip.status = proved && checked ? .verifiedThisRun : .copiedNotVerified
+                if clip.status == .verifiedThisRun, notReread.contains(rel) { clip.note = noteCardNotReread }
             } else {
                 clip.status = proved ? .fromEarlierBackup : .noProof
             }
             out.append(clip)
         }
-        return out.sorted { $0.relPath < $1.relPath }
+        return oneVideoRowPerFrameFolder(out.sorted { $0.relPath < $1.relPath })
+    }
+
+    /// An `.ari`/`.arx` file is one frame and a take is a folder of thousands: only the
+    /// first frame of each folder gets a picture row, the others a compact line.
+    static func oneVideoRowPerFrameFolder(_ clips: [Clip]) -> [Clip] {
+        let isFrame = { (c: Clip) in ["ari", "arx"].contains((c.relPath as NSString).pathExtension.lowercased()) }
+        var first: [String: String] = [:]
+        for c in clips where isFrame(c) {
+            let dir = (c.relPath as NSString).deletingLastPathComponent
+            if first[dir].map({ c.relPath < $0 }) ?? true { first[dir] = c.relPath }
+        }
+        return clips.map { c in
+            guard isFrame(c), first[(c.relPath as NSString).deletingLastPathComponent] != c.relPath else { return c }
+            var later = c
+            later.isVideo = false
+            return later
+        }
     }
 }

@@ -93,6 +93,26 @@ For detailed error codes, see [Transfer Errors Reference](./reference/transfer-e
 
 ---
 
+## Card Health
+
+**Failing card / Worn card**
+- Failing: some reads failed every try or gave different data twice. Do not format the card. Copy it again, with another card reader if you can. FilmCan never seals it.
+- Worn: every read worked in the end, but some needed retries or were slow. The backup is fine and the card is sealed. Stop using the card when you can.
+
+**Card disconnected**
+- The card was pulled out or lost power during the copy. Reconnect it (try another port or reader) and run the backup again; it resumes where it stopped.
+
+**A red alert about the card's own ASC MHL history**
+- The card's history records a different checksum than FilmCan read. The backup is kept, but treat the card as suspect: copy it again, ideally with another reader.
+
+**"The card's own ASC MHL history was not continued" (warning)**
+- Your media was backed up and verified normally. FilmCan could not safely carry the card's history over (for example the layout is not "Copy folder contents", or a listed file is missing), so the destination history starts with FilmCan's own hash list. The refused history is kept in the roll's `.filmcan/card-ascmhl-refused/` folder.
+
+**"The card could not be read a second time"**
+- Fast kept the copies because they match the checksum read during the copy, but the card could not be read again to confirm. Run the backup again with the card connected: the card is sealed once those files read the same.
+
+---
+
 ## Still Stuck?
 
 - [FAQ](./faq.md)
@@ -191,6 +211,26 @@ Pour les codes d’erreur détaillés, voir [Référence des erreurs de transfer
 - Certains disques externes/USB sont signalés comme ayant besoin d’un vidage complet du cache avant que FilmCan ne fasse confiance à l’écriture
 - La bannière s’efface une fois la phase de vérification du disque terminée
 - Si elle persiste après la fin de l’exécution, le cache du disque n’a peut-être pas été vidé correctement. Consultez les avertissements os_log dans Console.app, filtrés par le sous-système `com.filmcan.app`
+
+---
+
+## Santé de la carte
+
+**Failing card / Worn card**
+- Failing : des lectures ont échoué à chaque essai ou donné deux fois des données différentes. Ne formatez pas la carte. Copiez-la de nouveau, avec un autre lecteur si possible. FilmCan ne la scelle jamais.
+- Worn : chaque lecture a fini par réussir, mais certaines ont demandé des essais ou étaient lentes. Le backup est bon et la carte est scellée. Cessez d'utiliser la carte dès que possible.
+
+**Card disconnected**
+- La carte a été retirée ou a perdu l'alimentation pendant la copie. Reconnectez-la (essayez un autre port ou lecteur) et relancez le backup ; il reprend là où il s'est arrêté.
+
+**Une alerte rouge sur l'historique ASC MHL propre à la carte**
+- L'historique de la carte enregistre un checksum différent de celui lu par FilmCan. Le backup est conservé, mais considérez la carte comme suspecte : copiez-la de nouveau, idéalement avec un autre lecteur.
+
+**« The card's own ASC MHL history was not continued » (avertissement)**
+- Vos médias ont été sauvegardés et vérifiés normalement. FilmCan n'a pas pu reprendre l'historique de la carte en toute sécurité (par exemple l'organisation n'est pas « Copy folder contents », ou un fichier listé manque), donc l'historique de la destination commence avec la liste de hash propre de FilmCan. L'historique refusé est gardé dans le dossier `.filmcan/card-ascmhl-refused/` du rouleau.
+
+**« The card could not be read a second time »**
+- Fast a gardé les copies car elles correspondent au checksum lu pendant la copie, mais la carte n'a pas pu être relue pour confirmer. Relancez le backup avec la carte connectée : la carte est scellée une fois que ces fichiers se relisent à l'identique.
 
 ---
 
@@ -295,6 +335,26 @@ Detaillierte Fehlercodes finden Sie unter [Übertragungsfehler-Referenz](./refer
 
 ---
 
+## Kartenzustand
+
+**Failing card / Worn card**
+- Failing: Einige Lesevorgänge scheiterten bei jedem Versuch oder lieferten zweimal unterschiedliche Daten. Formatieren Sie die Karte nicht. Kopieren Sie sie erneut, wenn möglich mit einem anderen Kartenleser. FilmCan versiegelt sie nie.
+- Worn: Am Ende gelang jeder Lesevorgang, aber einige brauchten Wiederholungen oder waren langsam. Das Backup ist in Ordnung und die Karte wird versiegelt. Hören Sie auf, die Karte zu verwenden, sobald es geht.
+
+**Card disconnected**
+- Die Karte wurde während des Kopierens abgezogen oder verlor die Stromversorgung. Verbinden Sie sie wieder (versuchen Sie einen anderen Port oder Leser) und starten Sie das Backup erneut; es wird dort fortgesetzt, wo es stoppte.
+
+**Ein roter Alert zur ASC-MHL-Historie der Karte**
+- Die Historie der Karte verzeichnet eine andere Prüfsumme, als FilmCan gelesen hat. Das Backup bleibt erhalten, aber betrachten Sie die Karte als verdächtig: Kopieren Sie sie erneut, am besten mit einem anderen Leser.
+
+**„The card's own ASC MHL history was not continued“ (Warnung)**
+- Ihre Medien wurden normal gesichert und verifiziert. FilmCan konnte die Historie der Karte nicht sicher übernehmen (zum Beispiel ist das Layout nicht „Copy folder contents“, oder eine aufgeführte Datei fehlt), daher beginnt die Historie des Ziels mit der eigenen Hash-Liste von FilmCan. Die abgelehnte Historie liegt im Ordner `.filmcan/card-ascmhl-refused/` der Rolle.
+
+**„The card could not be read a second time“**
+- Fast hat die Kopien behalten, weil sie mit der beim Kopieren gelesenen Prüfsumme übereinstimmen, die Karte aber nicht erneut zur Bestätigung gelesen werden konnte. Starten Sie das Backup mit angeschlossener Karte erneut: Die Karte wird versiegelt, sobald sich diese Dateien gleich lesen.
+
+---
+
 ## Immer noch festgefahren?
 
 - [FAQ](./faq.md)
@@ -393,6 +453,26 @@ Para códigos de error detallados, consulte [Referencia de errores de transferen
 - Algunas unidades externas/USB están marcadas como necesitando un vaciado completo del cache antes de que FilmCan confíe en la escritura
 - La pancarta se borra una vez que se completa la fase de verificación de la unidad
 - Si persiste después de que se complete la ejecución, es posible que el cache de la unidad no se haya vaciado correctamente. Consulte las advertencias os_log en Console.app, filtradas al subsistema `com.filmcan.app`
+
+---
+
+## Estado de la tarjeta
+
+**Failing card / Worn card**
+- Failing: algunas lecturas fallaron en cada intento o dieron dos veces datos distintos. No formatee la tarjeta. Cópiela de nuevo, con otro lector si puede. FilmCan nunca la sella.
+- Worn: todas las lecturas acabaron funcionando, pero algunas necesitaron reintentos o fueron lentas. El backup está bien y la tarjeta se sella. Deje de usar la tarjeta en cuanto pueda.
+
+**Card disconnected**
+- La tarjeta se extrajo o perdió la alimentación durante la copia. Vuelva a conectarla (pruebe otro puerto o lector) y ejecute el backup de nuevo; se reanuda donde se detuvo.
+
+**Una alerta roja sobre el historial ASC MHL propio de la tarjeta**
+- El historial de la tarjeta registra un checksum distinto del que FilmCan leyó. El backup se conserva, pero considere la tarjeta sospechosa: cópiela de nuevo, idealmente con otro lector.
+
+**«The card's own ASC MHL history was not continued» (aviso)**
+- Sus medios se copiaron y verificaron con normalidad. FilmCan no pudo trasladar con seguridad el historial de la tarjeta (por ejemplo, la disposición no es «Copy folder contents», o falta un archivo listado), así que el historial del destino empieza con la lista de hash propia de FilmCan. El historial rechazado se guarda en la carpeta `.filmcan/card-ascmhl-refused/` del rollo.
+
+**«The card could not be read a second time»**
+- Fast conservó las copias porque coinciden con el checksum leído durante la copia, pero la tarjeta no se pudo leer de nuevo para confirmarlo. Ejecute el backup de nuevo con la tarjeta conectada: la tarjeta se sella cuando esos archivos se leen igual.
 
 ---
 
