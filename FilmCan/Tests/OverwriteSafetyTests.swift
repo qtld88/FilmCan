@@ -231,6 +231,47 @@ final class OverwriteSafetyTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: dest.appendingPathComponent("CLIP/B001.MOV").path))
     }
 
+    /// QA 2026-12-10 #4: a source folder named `ascmhl` next to a loose clip landed in
+    /// the loose clip's own `ascmhl/`, and FilmCan's chain overwrote the copied one.
+    func test_sourceFolderNamedAscmhl_besideLooseClip_isRefusedBeforeAnyWrite() async throws {
+        let card = try dir("CARD")
+        try write(randomData(4096), card.appendingPathComponent("C0004.MP4"))
+        try write(randomData(311), card.appendingPathComponent("ascmhl/ascmhl_chain.xml"))
+        let dest = try dir("dest")
+        let cfg = config(sources: [card.appendingPathComponent("C0004.MP4"),
+                                   card.appendingPathComponent("ascmhl")], dests: [dest])
+        do {
+            _ = try await FanOutCopier(config: cfg).run()
+            XCTFail("expected sourceInHashListFolder")
+        } catch FanOutCopier.Error.sourceInHashListFolder(let names) {
+            XCTAssertEqual(names, ["ascmhl/ascmhl_chain.xml"])
+        } catch {
+            XCTFail("unexpected error \(error)")
+        }
+        XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("C0004.MP4").path))
+        XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("ascmhl").path))
+    }
+
+    /// A card's own `ascmhl/` lands in its own roll folder, as before: not refused.
+    func test_cardWithItsOwnAscmhlFolder_stillCopies() async throws {
+        let card = try dir("CARD")
+        try write(randomData(4096), card.appendingPathComponent("C0001.MP4"))
+        try write(randomData(311), card.appendingPathComponent("ascmhl/0001_CARD_2026-08-01_120000Z.mhl"))
+        let dest = try dir("dest")
+        let results = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
+        XCTAssertEqual(results.first?.success, true)
+        XCTAssertTrue(fm.fileExists(atPath: dest.appendingPathComponent("CARD/C0001.MP4").path))
+    }
+
+    func test_hashListFolderValidator_flagsOnlyAnotherRollsFolder() {
+        let clashes = TargetPathValidator.hashListFolderCollisions(
+            targets: [(target: "/d/ascmhl/ascmhl_chain.xml", rollFolder: "/d/ascmhl"),
+                      (target: "/d/CARD/ascmhl/x.mhl", rollFolder: "/d/CARD"),
+                      (target: "/d/C0004.MP4", rollFolder: "/d")],
+            destRoot: "/d")
+        XCTAssertEqual(clashes, ["ascmhl/ascmhl_chain.xml"])
+    }
+
     // MARK: 3. Duplicate prompt on three conflicts
 
     private func threeConflicts() throws -> (card: URL, dest: URL, old: [String: Data]) {

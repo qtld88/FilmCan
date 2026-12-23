@@ -20,6 +20,8 @@ enum DestFailureReason: Equatable {
     case sourceUnavailable
     /// A different file with the same name was already at the destination (Skip policy).
     case conflict
+    /// The destination's drive is gone (unplugged or ejected mid-run).
+    case driveDisconnected(String)
 
     var displayMessage: String {
         switch self {
@@ -30,6 +32,7 @@ enum DestFailureReason: Equatable {
         case .userCancel: return "Cancelled by user"
         case .sourceUnavailable: return "Source unavailable"
         case .conflict: return "A different file with the same name is already there"
+        case .driveDisconnected(let name): return "Drive \"\(name)\" was disconnected"
         }
     }
 
@@ -39,6 +42,7 @@ enum DestFailureReason: Equatable {
         case .timeout, .ioError: return "Check that the card and the drive are connected, then run again."
         case .full: return "Free some space or pick another drive, then run again."
         case .verify: return "Run again to copy the files that did not match."
+        case .driveDisconnected: return "Reconnect the drive, then run again."
         case .sourceUnavailable: return "Reconnect the card, then run again."
         case .conflict, .userCancel: return nil
         }

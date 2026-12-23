@@ -38,7 +38,7 @@ Local data lives in `~/Application Support`.
 | Regenerate project | `xcodegen generate` (run in `FilmCan/`) |
 | Release build | `FilmCan/scripts/package_release.sh` (universal binary + customized DMG) |
 | Run tests | Xcode Cmd+U (`FilmCanTests` target). No shared scheme is committed — `xcodebuild test` only works after Xcode auto-generates one |
-| QA checklist | `docs/qa.md` + `docs/smoke-qa-checklist.md` (manual passes, complement the automated suite) |
+| QA checklist | `docs/smoke-qa-checklist.md`: tiers A (release + failure scenarios), B (screenshots), C (run when listed files changed), D (optional); status per row. `docs/qa.md` is superseded |
 
 ## Architecture Notes
 
@@ -107,7 +107,7 @@ Finder right-click → Services → "FilmCan Copy" (or a Dock-icon drop) opens a
 - **Temporary config**: never written to `configs.json`. Presets: `OrganizationPreset.projectName` / `hashListStyle` are read only by Quick Copy.
 - **Launched-for-quick-copy** = request within 10 s of `NSRunningApplication.current.launchDate`; then the main window is hidden and FilmCan quits when the last Quick Copy window closes and nothing else runs.
 - **Known limits**: Stop only (no Pause). Two or more loose files in one selection are blocked. The engine reason is gone (rolls that resolve to one folder now share one `ASCMHLWriter`, one generation listing all: `test_twoLooseFiles_shareAscmhlFolder_oneGenerationListsBoth`); lifting the blocker is a product decision. Picking a movie also adds its mounted sources + destinations (`FilmDriveDetector`: own paths that exist + auto-detect rules, read-only — the editor's rule matching delegates to it); switching movie removes only what the previous one added. The open window follows the drives (`QuickCopySession.startFollowingDrives` → `QuickCopyFormModel.updateFilmDrives`; a removed card stays out until replugged, a missing destination stays listed, is skipped by Run with a warning — `runDestinations` — and Run is blocked only when none is connected). Card detection (main window and Quick Copy, both through `FilmDriveDetector.detectedCardRole`) skips drives holding a `roll.json` (`holdsBackup`); a drive already saved in a movie's sources is not removed. A Quick Copy is filed under the film picked in its window (`startTransfer(recordAs:)` rewrites only the history/catalog record's id+name — the run keeps the temporary config, since a stored id would make `startTransfer` swap in the film's own sources); without a film its history entry is saved but not listed. It does not consume the film's roll numbering/day auto-advance. `RunContext` / `verifyAlreadyBackedUp` / `repairFromSource` do not know the override preset (the Quick Copy UI never calls them).
-- **Manual gate**: `docs/smoke-qa-checklist.md` → "Quick Copy gate" (Q1–Q14). Unit tests cannot cover Services registration, window hiding or auto-quit.
+- **Manual gate**: `docs/smoke-qa-checklist.md` → Tier C3 (Quick Copy) and C4 (eject), rest in Tier D. Unit tests cannot cover Services registration, window hiding or auto-quit.
 - To run a branch build without touching `/Applications`: `xcodebuild build -project FilmCan/FilmCan.xcodeproj -scheme FilmCan -configuration Debug -destination platform=macOS -derivedDataPath FilmCan/build/qc`, then `open FilmCan/build/qc/Build/Products/Debug/FilmCan.app`. Quit other FilmCan copies first (same bundle id).
 
 ## Fan-Out UI Components
@@ -117,7 +117,7 @@ Finder right-click → Services → "FilmCan Copy" (or a Dock-icon drop) opens a
 | `FanOutProgressBar` | `Views/Components/FanOutProgressBar.swift` | Two-color bar: copy=yellow fill, verify=green overlay (Offshoot-style) |
 | `InlineFanOutProgress` | `Views/Components/InlineFanOutProgress.swift` | Per-dest progress row: bar + speed + ETA + current file + status badge |
 | `FailedDestRetryPanel` | `Views/Components/FailedDestRetryPanel.swift` | Retry sheet after partial fan-out failure |
-| `ExFATBanner` | in `DestinationListView.swift` | Warning banner when exFAT/F_FULLFSYNC destination detected |
+| `DriveFlushBanner` | `Views/Components/DriveFlushBanner.swift` | "DO NOT UNPLUG" banner while a destination that needs F_FULLFSYNC (any external drive, exFAT, NTFS, network share) is copying |
 | `DriveCapacityBar` | `Views/Components/DriveCapacityBar.swift` | Capacity bar, left to right = used · to copy · free (same order as the vertical bar bottom-up); used by Save To cards and Quick Copy |
 | `FolderTreePreview` | `Views/Components/FolderTreePreview.swift` | Resolved destination folder tree, always fully expanded; "Folders on every drive" when all destinations match, else one per drive (main window Save To + Quick Copy) |
 | `CameraSoundSwitch` | `Views/Components/CameraSoundSwitch.swift` | Two-position Camera/Sound switch (either side flips it); main window source cards + Quick Copy rows |

@@ -219,6 +219,8 @@ struct BackupReport: Equatable {
                 if rel == "ascmhl" { en?.skipDescendants() }
                 continue
             }
+            // A copy that failed verification, set aside: not a clip of this roll.
+            if rel.hasSuffix(FanOutCopier.quarantineSuffix) { continue }
             let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             guard values?.isRegularFile == true else { continue }
             let ext = url.pathExtension.lowercased()

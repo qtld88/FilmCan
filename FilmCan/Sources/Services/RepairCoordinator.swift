@@ -80,6 +80,11 @@ enum RepairCoordinator {
             return [((relRoll.isEmpty ? mhlURL.lastPathComponent : relRoll), false)]
         }
 
+        // The interrupted run left its temp files here; a run from source sweeps them
+        // in its pre-flight, a sibling repair did not (QA 2026-12-11 #9: 323 MB left).
+        await OrphanCleaner.shared.cleanOrphans(
+            rollFolders: [URL(fileURLWithPath: failedRoll)], destRoots: [])
+
         // A flat roll ("Copy folder contents only") shares its folder and manifest with
         // every card dumped there: repair only the files this run's cards hold, and never
         // replace a different file already at the failed destination.

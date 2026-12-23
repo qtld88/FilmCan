@@ -20,6 +20,8 @@ struct DestinationListView: View {
     var footerView: AnyView? = nil
     var isTourHighlighted: Bool = false
     var requiredBytes: Int64 = 0
+    /// Bytes of this job each destination holds per the Catalog (survives a relaunch).
+    var catalogHeldBytes: [String: Int64] = [:]
     var organizationPreset: OrganizationPreset? = nil
     var sourcePaths: [String] = []
     /// Camera/Sound tag per source path, so the preview shows the Camera_Media /
@@ -64,11 +66,11 @@ struct DestinationListView: View {
                 }
 
                 if isActiveTransfer {
-                    ExFATBanner(activeDests: progress.perDestProgress)
+                    DriveFlushBanner(activeDests: progress.perDestProgress)
                 } else if showsFailedDestRetryPanel {
                     failedDestRetryPanel
                 }
-                
+
                 // Add button (always visible)
                 if !destinations.isEmpty {
                     Button(action: addDestination) {
@@ -171,6 +173,8 @@ struct DestinationListView: View {
     
     private var driveBlocks: some View {
         let summaries = driveSummaries(for: destinations)
+        let partialHeldBytes = DestinationSpaceCheck.mergingHeld(
+            transferViewModel.partialHeldBytes(for: configId), catalogHeldBytes)
         let fulfilled = fulfilledDestinationsForCurrentConfig()
         let numbers = MainScreenChrome.displayNumbers(for: summaries.map(\.id)) { id in
             summaries.first { $0.id == id }?.paths.contains { isIncluded($0.path) } ?? true
@@ -179,7 +183,6 @@ struct DestinationListView: View {
             ForEach(summaries) { summary in
                 let paths = summary.paths.map(\.path)
                 let driveIncluded = paths.contains(where: isIncluded)
-                let driveRequiredBytes = driveIncluded ? requiredBytes : 0
                 // The last run's result alone is not enough: after a layout change the
                 // files would go to folders that do not exist yet.
                 let backupStoredOnDrive = !isActiveTransfer
@@ -187,6 +190,11 @@ struct DestinationListView: View {
                     && paths.filter(isIncluded).allSatisfy {
                         MainScreenChrome.treeStartsCollapsed(treeLines(for: $0))
                     }
+                // After a Stop, only the part not yet verified there is still to copy;
+                // a card the Catalog shows verified there needs nothing.
+                let partialHeld = backupStoredOnDrive ? 0
+                    : paths.filter(isIncluded).compactMap { partialHeldBytes[$0] }.max() ?? 0
+                let driveRequiredBytes = driveIncluded ? max(requiredBytes - partialHeld, 0) : 0
                 HStack(alignment: .center, spacing: 12) {
                     DriveIncludeColumn(
                         number: numbers[summary.id],
@@ -194,6 +202,9 @@ struct DestinationListView: View {
                         isLocked: isActiveTransfer,
                         setIncluded: setIncluded.map { set in { set(paths, $0) } })
                     VStack(alignment: .leading, spacing: 8) {
+                        // The drive menu covers the header row, not only the shared-drive
+                        // note under it (often empty, so right-click did nothing: QA G7).
+                        VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
                             Image(systemName: DriveUtilities.driveIconName(isExternal: summary.isExternal, style: .filled))
                                 .foregroundColor(FilmCanTheme.textSecondary)
@@ -210,8 +221,16 @@ struct DestinationListView: View {
                             }
                         }
                         sharedDriveNote(paths: paths)
+                        }
                         .contentShape(Rectangle())
                         .contextMenu {
+                            if summary.paths.count == 1, let only = summary.paths.first?.path {
+                                Button("Choose a Folder on This Drive…") {
+                                    chooseFolder(replacing: only)
+                                }
+                                .disabled(isActiveTransfer)
+                                Divider()
+                            }
                             Button("Remove drive from this movie") {
                                 removeDriveGroup(summary.id)
                             }
@@ -227,6 +246,7 @@ struct DestinationListView: View {
                             destinationCapacityBlock(
                                 summary: summary,
                                 requiredBytes: driveRequiredBytes,
+                                heldBytes: driveIncluded ? min(partialHeld, requiredBytes) : 0,
                                 backupStoredOnDrive: backupStoredOnDrive
                             )
                             .padding(.leading, 26)
@@ -684,12 +704,22 @@ struct DestinationListView: View {
         return (destinationRoot as NSString).appendingPathComponent(name)
     }
 
-    /// Most-recent per-destination results from the fan-out engine.
-    /// The view model keeps only its last run's results, sources and run context, so the
-    /// panel shows only on the movie that ran last, once that run has ended.
+    /// Shown after Stop. While copied files are still being checked, says how many.
+    static func stoppingMessage(pendingVerifyFiles: Int, destinationCount: Int) -> String {
+        if pendingVerifyFiles > 0 {
+            let files = pendingVerifyFiles == 1 ? "1 file" : "\(pendingVerifyFiles) files"
+            return "Checking \(files) before stopping…"
+        }
+        return destinationCount > 1 ? "Stopping the backups properly…" : "Stopping the backup properly…"
+    }
+
+    /// Shown only when a repair is possible: a destination of THIS movie's last run
+    /// failed (not stopped by the user) and another one of the same run succeeded.
     private var showsFailedDestRetryPanel: Bool {
-        guard transferViewModel.activeConfigId == configId else { return false }
-        return latestFanOutDestResults.contains(where: { !$0.success })
+        guard transferViewModel.lastRunConfigId == configId else { return false }
+        let results = latestFanOutDestResults
+        return results.contains(where: { $0.success })
+            && results.contains(where: { !$0.success && $0.failureReason != .userCancel })
     }
 
     private var failedDestRetryPanel: some View {
@@ -719,36 +749,41 @@ struct DestinationListView: View {
         }
     }
 
+    /// Per-destination results of the last run (`results` is reset at each run start).
     private var latestFanOutDestResults: [DestResult] {
-        guard let mostRecent = transferViewModel.results.last(where: { !$0.destinationResults.isEmpty }) else { return [] }
-        let start = mostRecent.startTime
-        let end = mostRecent.endTime
-        return transferViewModel.results
-            .filter { $0.startTime == start && $0.endTime == end && !$0.destinationResults.isEmpty }
-            .flatMap { $0.destinationResults }
+        Self.runDestResults(transferViewModel.results)
+    }
+
+    /// Every pass of the run, not only the last one: sequential copy runs one pass per
+    /// destination with its own start/end times, so grouping by time kept only the
+    /// last drive and the Retry panel never had a sibling to repair from.
+    static func runDestResults(_ results: [TransferResult]) -> [DestResult] {
+        var order: [String] = []
+        var byPath: [String: DestResult] = [:]
+        for dr in results.flatMap(\.destinationResults) {
+            if byPath[dr.destinationPath] == nil { order.append(dr.destinationPath) }
+            byPath[dr.destinationPath] = dr
+        }
+        return order.compactMap { byPath[$0] }
     }
 
     private func destinationCapacityBlock(
         summary: DriveSummary,
         requiredBytes: Int64,
+        heldBytes: Int64,
         backupStoredOnDrive: Bool
     ) -> some View {
         let info = DriveCapacityInfo(
             requiredBytes: requiredBytes,
             available: summary.availableBytes,
             total: summary.totalBytes,
-            treatBackupAsUsed: backupStoredOnDrive
+            treatBackupAsUsed: backupStoredOnDrive,
+            heldBytes: heldBytes
         )
         return VStack(alignment: .leading, spacing: 4) {
             DriveCapacityBar(info: info, requiredBytes: requiredBytes)
-            if info.hasTotal, let total = summary.totalBytes, let available = summary.availableBytes {
-                capacityLegend(
-                    info: info,
-                    requiredBytes: requiredBytes,
-                    available: available,
-                    total: total,
-                    treatBackupAsUsed: backupStoredOnDrive
-                )
+            if info.hasTotal, summary.totalBytes != nil, summary.availableBytes != nil {
+                capacityLegend(info: info)
             }
             if info.notEnoughSpace {
                 Label("Not enough space", systemImage: "exclamationmark.triangle.fill")
@@ -758,35 +793,29 @@ struct DestinationListView: View {
         }
     }
 
-    private func capacityLegend(
-        info: DriveCapacityInfo,
-        requiredBytes: Int64,
-        available: Int64,
-        total: Int64,
-        treatBackupAsUsed: Bool
-    ) -> some View {
-        let usedBytes = max(total - available, 0)
-        let toCopy: Int64
-        let usedOther: Int64
-        let left: Int64
-        if treatBackupAsUsed {
-            toCopy = min(requiredBytes, usedBytes)
-            usedOther = max(usedBytes - toCopy, 0)
-            left = max(total - usedBytes, 0)
-        } else {
-            toCopy = min(requiredBytes, max(available, 0))
-            usedOther = usedBytes
-            left = max(total - usedBytes - toCopy, 0)
-        }
-        let copyLabel = treatBackupAsUsed ? "already there" : "to copy"
+    private func capacityLegend(info: DriveCapacityInfo) -> some View {
         func pct(_ value: Int) -> String { value == 0 ? "<1%" : "\(value)%" }
+        let showsToCopy = info.toCopyBytes > 0 || info.heldBytes == 0
+        var help = ["\(pct(info.usedPercent)) used"]
+        if info.heldBytes > 0 { help.append("\(pct(info.heldPercent)) already there") }
+        if showsToCopy { help.append("\(pct(info.backupPercent)) to copy") }
+        help.append("\(pct(info.freePercent)) left")
         return HStack(spacing: 10) {
-            legendItem(info.usedColor, "\(FilmCanFormatters.bytes(usedOther)) used")
-            legendItem(info.backupSegmentColor.opacity(FCCapacity.toCopyOpacity),
-                       "\(FilmCanFormatters.bytes(toCopy)) \(copyLabel)")
-            legendItem(info.freeColor, "\(FilmCanFormatters.bytes(left)) left")
+            legendItem(info.usedColor, "\(FilmCanFormatters.bytes(info.usedOtherBytes)) used")
+            if info.heldBytes > 0 {
+                HStack(spacing: 4) {
+                    StripedDot(color: info.heldColor).frame(width: 6, height: 6)
+                    Text("\(FilmCanFormatters.bytes(info.heldBytes)) already there")
+                        .font(FCType.meta)
+                        .foregroundColor(FilmCanTheme.textSecondary)
+                }
+            }
+            if showsToCopy {
+                legendItem(info.backupSegmentColor, "\(FilmCanFormatters.bytes(info.toCopyBytes)) to copy")
+            }
+            legendItem(info.freeColor, "\(FilmCanFormatters.bytes(info.freeAfterBytes)) left")
         }
-        .help("\(pct(info.usedPercent)) used · \(pct(info.backupPercent)) \(copyLabel) · \(pct(info.freePercent)) left")
+        .help(help.joined(separator: " · "))
     }
 
     private func legendItem(_ color: Color, _ text: String) -> some View {

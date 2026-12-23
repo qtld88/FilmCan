@@ -184,7 +184,7 @@ final class CardSealServiceTests: XCTestCase {
                                     startTime: Date(), success: true)
         fanOut.destinationResults = [a, b]
         let exploded = TransferViewModel().explodeFanOutResult(fanOut, configName: "cfg")
-        XCTAssertTrue(exploded.allSatisfy { !$0.wasVerified }, "wasVerified stays Paranoid-only")
+        XCTAssertTrue(exploded.allSatisfy(\.wasVerified), "Fast reads every destination file back: verified")
         XCTAssertTrue(CardSealService.shouldSeal(plannedDestinations: ["/Volumes/A", "/Volumes/B"],
                                                  results: exploded, plan: plan([srcA])))
     }

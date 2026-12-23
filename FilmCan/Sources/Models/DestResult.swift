@@ -37,4 +37,6 @@ struct DestResult: Equatable {
     /// "verified" flag require every planned file here; a run with Verification Off
     /// leaves it empty.
     var verifiedSourcePaths: Set<String> = []
+    /// Bytes this destination needed this run (after resume). 0 when unknown.
+    var bytesPlanned: Int64 = 0
 }

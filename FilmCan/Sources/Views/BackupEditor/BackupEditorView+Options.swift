@@ -406,9 +406,11 @@ extension BackupEditorView {
 
         if transferViewModel.isTransferActive(for: viewModel.config.id) {
             StopRunButton(isStopping: transferViewModel.isCancellingAll,
-                          severalDestinations: viewModel.destinations.count > 1) {
-                transferViewModel.cancelAll(for: viewModel.config.id)
-            }
+                          severalDestinations: viewModel.destinations.count > 1,
+                          pendingVerifyFiles: transferViewModel.progress.perDestProgress
+                              .map(\.pendingVerifyFiles).max() ?? 0,
+                          onStop: { transferViewModel.cancelAll(for: viewModel.config.id) },
+                          onStopNow: { transferViewModel.abandonPendingVerification() })
         } else {
             Button(action: { startTransfer() }) {
                 VStack(spacing: 1) {

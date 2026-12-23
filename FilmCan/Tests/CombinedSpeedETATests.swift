@@ -163,3 +163,27 @@ final class CombinedSpeedETATests: XCTestCase {
         XCTAssertLessThan(abs(rose - 100), abs(fell - 200), "slowdowns must track faster than speedups")
     }
 }
+
+/// QA 2026-12-10 G2/#4: the readout showed about half the real copy rate.
+final class DisplayedSpeedTests: XCTestCase {
+    func test_copying_showsMeasuredCopyRate_notHalfCombined() {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        let samples: [(t: Date, done: Int64)] = [(t0, 0), (t0.addingTimeInterval(5), 110_000_000)]
+        let rate = FanOutCopier.windowedRate(samples, now: t0.addingTimeInterval(5))
+        XCTAssertEqual(try XCTUnwrap(rate), 22_000_000, accuracy: 1)
+        // Verify not started on a big clip: combined 22 MB/s ÷ 2 = 11 MB/s shown before.
+        XCTAssertEqual(FanOutCopier.displayedSpeed(combinedSpeed: 11_000_000, copyRate: rate),
+                       22_000_000, accuracy: 1)
+    }
+
+    func test_verifyTailOrNoCopyMovement_keepsCombinedSpeed() {
+        XCTAssertEqual(FanOutCopier.displayedSpeed(combinedSpeed: 30, copyRate: nil), 30)
+        XCTAssertEqual(FanOutCopier.displayedSpeed(combinedSpeed: 30, copyRate: 0), 30)
+    }
+
+    func test_windowedRate_needsHalfASecond() {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        XCTAssertNil(FanOutCopier.windowedRate([(t0, 0)], now: t0.addingTimeInterval(0.2)))
+        XCTAssertNil(FanOutCopier.windowedRate([], now: t0))
+    }
+}

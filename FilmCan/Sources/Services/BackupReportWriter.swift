@@ -251,7 +251,7 @@ enum BackupReportWriter {
         // Summary
         y = page.text("Summary", x: margin, y: y, w: contentW, h: 16, size: 12, bold: true)
         for roll in report.rolls {
-            y = page.text("\(roll.name)  ·  \(roll.mediaKind.displayName)  ·  \(roll.clips.count) files  ·  \(formatBytes(roll.totalBytes))",
+            y = page.text("\(roll.name)  ·  \(roll.mediaKind.displayName)  ·  \(UIStrings.files(roll.clips.count))  ·  \(formatBytes(roll.totalBytes))",
                           x: margin, y: y, w: contentW, size: 10)
         }
         if let missing = report.recreated?.missingFiles, !missing.isEmpty {

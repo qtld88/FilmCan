@@ -15,14 +15,29 @@ enum EarlierCopyWarning {
     static func message(for cards: [Card], formatDate: (Date) -> String) -> String? {
         var lines: [String] = []
         for card in cards {
+            // One line per earlier roll name: each run that copied it keeps its own
+            // catalog record, and QA 2026-12-10 #4 saw the same roll listed twice.
+            var order: [String] = []
+            var merged: [String: (drives: [String], latest: Date, matching: Int, total: Int)] = [:]
             for hit in card.earlier where hit.roll.rollName != card.plannedName {
-                let drives = orderedUnique(hit.roll.copies.map(\.destVolumeName))
+                let name = hit.roll.rollName
                 let latest = hit.roll.copies.map(\.date).max() ?? hit.roll.firstBackedUp
-                let clips = hit.matchingClips >= hit.cardClips
+                let drives = hit.roll.copies.map(\.destVolumeName)
+                if let m = merged[name] {
+                    merged[name] = (m.drives + drives, max(m.latest, latest),
+                                    max(m.matching, hit.matchingClips), max(m.total, hit.cardClips))
+                } else {
+                    order.append(name)
+                    merged[name] = (drives, latest, hit.matchingClips, hit.cardClips)
+                }
+            }
+            for name in order {
+                guard let m = merged[name] else { continue }
+                let clips = m.matching >= m.total
                     ? "“\(card.plannedName)”"
-                    : "\(hit.matchingClips) of \(hit.cardClips) clips of “\(card.plannedName)”"
-                lines.append("\(clips) already copied as “\(hit.roll.rollName)” on "
-                             + "\(drives.joined(separator: ", ")) (\(formatDate(latest))).")
+                    : "\(m.matching) of \(m.total) clips of “\(card.plannedName)”"
+                lines.append("\(clips) already copied as “\(name)” on "
+                             + "\(orderedUnique(m.drives).joined(separator: ", ")) (\(formatDate(m.latest))).")
             }
         }
         guard !lines.isEmpty else { return nil }

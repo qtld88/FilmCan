@@ -10,6 +10,13 @@ private final class StopFlag: @unchecked Sendable {
     func get() -> Bool { lock.lock(); defer { lock.unlock() }; return stopped }
 }
 
+private final class StatusLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var statuses: [DestStatus] = []
+    func append(_ s: DestStatus) { lock.lock(); statuses.append(s); lock.unlock() }
+    var all: [DestStatus] { lock.lock(); defer { lock.unlock() }; return statuses }
+}
+
 /// Session 5 of the audit: the functions around the engine must never announce a
 /// result that is not true (repair, verify data, PDF report, statuses).
 /// Real disk I/O in a temp folder, no mocks.
@@ -180,6 +187,55 @@ final class HonestOutcomeTests: XCTestCase {
         XCTAssertEqual(TransferViewModel.mergedStatus(previous: .active, incoming: .failed(.verify)),
                        .failed(.verify))
         XCTAssertEqual(TransferViewModel.mergedStatus(previous: .complete, incoming: .active), .complete)
+    }
+
+    // QA 2026-12-14 bug B: drive force-detached during the Paranoid settle / re-read.
+    // The card read "Verification mismatch" while history said the drive was gone.
+
+    func test_liveVerifyFailure_unreadableOnLostDrive_saysDisconnected() {
+        XCTAssertEqual(FanOutCopier.liveVerifyFailure(hashRead: false, destPath: "/Volumes/SHUTTLE_A/t12",
+                                                      exists: { _ in false }),
+                       .driveDisconnected("SHUTTLE_A"))
+        XCTAssertEqual(FanOutCopier.liveVerifyFailure(hashRead: false, destPath: "/Volumes/SHUTTLE_A/t12",
+                                                      exists: { _ in true }),
+                       .verify, "an unreadable file on a drive still there stays a verification failure")
+        XCTAssertEqual(FanOutCopier.liveVerifyFailure(hashRead: true, destPath: "/Volumes/SHUTTLE_A/t12",
+                                                      exists: { _ in false }),
+                       .verify, "a hash that differs is always a mismatch")
+    }
+
+    func test_mergedStatus_lostDriveReplacesVerifyOnly() {
+        XCTAssertEqual(TransferViewModel.mergedStatus(previous: .failed(.verify),
+                                                      incoming: .failed(.driveDisconnected("A"))),
+                       .failed(.driveDisconnected("A")))
+        XCTAssertEqual(TransferViewModel.mergedStatus(previous: .failed(.userCancel),
+                                                      incoming: .failed(.driveDisconnected("A"))),
+                       .failed(.userCancel))
+        XCTAssertEqual(TransferViewModel.mergedStatus(previous: .failed(.driveDisconnected("A")),
+                                                      incoming: .failed(.verify)),
+                       .failed(.driveDisconnected("A")))
+    }
+
+    /// Guard: a destination re-read that fails on a folder that is still there keeps
+    /// the "Verification mismatch" card.
+    func test_unreadableReread_onMountedDest_cardSaysVerificationMismatch() async throws {
+        guard XXH128StreamingHasher() != nil else { throw XCTSkip("no libxxhash") }
+        let card = try makeCard("A001", files: ["C0001.MP4"], size: 256 * 1024)
+        let dest = try makeDir("dest")
+        let seen = StatusLog()
+        var cfg = FanOutCopier.Configuration(
+            sources: [card.path],
+            destinations: [DestWriter.Config(destPath: dest.path, displayName: "dest",
+                                             verifyMode: .paranoid, requiresFullFsync: false,
+                                             chunkSize: 32 * 1024)],
+            verifyMode: .paranoid, mhlBasePath: nil, dryRun: false,
+            progressHandler: { seen.append($0.status) })
+        cfg._testForceDestReadHashNil = true
+        let results = try await FanOutCopier(config: cfg).run()
+
+        XCTAssertEqual(results.first?.success, false)
+        XCTAssertTrue(seen.all.contains(.failed(.verify)))
+        XCTAssertFalse(seen.all.contains { if case .failed(.driveDisconnected) = $0 { return true }; return false })
     }
 
     // MARK: - Finding 4: PDF report
@@ -390,5 +446,114 @@ final class HonestOutcomeTests: XCTestCase {
         XCTAssertEqual(r.filesTransferred, 0)
         XCTAssertEqual(r.destinationResults.first?.failureReason, .userCancel)
         XCTAssertEqual(r.errorMessage, DestFailureReason.userCancel.displayMessage)
+    }
+
+    // QA 2026-12-14 bug A: Stop Backups while the first of two sequential destinations
+    // copied left the waiting one at "Preparing…" with no history result.
+
+    func test_stoppedBeforeStart_whichPassesAreSkipped() {
+        let skip = TransferViewModel.destinationsStoppedBeforeStart
+        XCTAssertEqual(skip(["/Volumes/B"], true, []), ["/Volumes/B"], "Stop Backups: the waiting pass is skipped")
+        XCTAssertEqual(skip(["/Volumes/A", "/Volumes/B"], true, []), ["/Volumes/A", "/Volumes/B"])
+        XCTAssertEqual(skip(["/Volumes/B"], false, ["/Volumes/B"]), ["/Volumes/B"], "its own Stop while waiting")
+        XCTAssertEqual(skip(["/Volumes/B"], false, ["/Volumes/A"]), [])
+        XCTAssertEqual(skip(["/Volumes/A", "/Volumes/B"], false, ["/Volumes/B"]), [],
+                       "a parallel pass is never split")
+        XCTAssertEqual(skip(["/Volumes/B"], false, []), [])
+    }
+
+    /// The sequential driver, as `startTransfer` runs it: one engine pass per
+    /// destination. Stop Backups while A copies: A's pass ends cancelled and B,
+    /// which never started, gets the same cancelled result.
+    func test_sequential_stopAllWhileFirstCopies_everyDestinationCancelled() async throws {
+        let card = try makeCard("A001", files: ["C0001.MP4", "C0002.MP4", "C0003.MP4", "C0004.MP4"],
+                                size: 1024 * 1024)
+        let destA = try makeDir("SHUTTLE_A")
+        let destB = try makeDir("SHUTTLE_B")
+        let stopAll = StopFlag()
+        var outcomes: [String: (success: Bool, reason: DestFailureReason?)] = [:]
+        for group in [[destA], [destB]] {
+            let paths = group.map(\.path)
+            let skipped = TransferViewModel.destinationsStoppedBeforeStart(
+                group: paths, cancellingAll: stopAll.get(), cancelledDestinations: [])
+            if !skipped.isEmpty {
+                for d in skipped {
+                    let r = TransferViewModel.cancelledBeforeStartResult(
+                        destination: d, configName: "Film", startedAt: Date())
+                    outcomes[d] = (r.success, r.destinationResults.first?.failureReason)
+                }
+                continue
+            }
+            let results = try await run(
+                sources: [card], dests: group,
+                progress: { prog in
+                    if prog.status == .active, prog.bytesCompleted > 0 { stopAll.set() }
+                },
+                shouldCancel: { stopAll.get() })
+            for r in results { outcomes[r.destinationPath] = (r.success, r.failureReason) }
+        }
+
+        XCTAssertTrue(stopAll.get())
+        XCTAssertEqual(outcomes.count, 2, "every planned destination has a result")
+        for d in [destA.path, destB.path] {
+            XCTAssertEqual(outcomes[d]?.success, false, d)
+            XCTAssertEqual(outcomes[d]?.reason, .userCancel, d)
+        }
+        let bFiles = try FileManager.default.contentsOfDirectory(atPath: destB.path)
+        XCTAssertTrue(bFiles.isEmpty, "nothing is written on the destination that never started")
+    }
+
+    /// Reverse order: A is complete, Stop Backups while B copies. A keeps its success;
+    /// only B is cancelled, and no pass is left to skip.
+    func test_sequential_stopAllWhileSecondCopies_firstKeepsSuccess() async throws {
+        let card = try makeCard("A001", files: ["C0001.MP4", "C0002.MP4", "C0003.MP4", "C0004.MP4"],
+                                size: 1024 * 1024)
+        let destA = try makeDir("SHUTTLE_A")
+        let destB = try makeDir("SHUTTLE_B")
+        let stopAll = StopFlag()
+        var outcomes: [String: (success: Bool, reason: DestFailureReason?)] = [:]
+        for group in [[destA], [destB]] {
+            let paths = group.map(\.path)
+            XCTAssertTrue(TransferViewModel.destinationsStoppedBeforeStart(
+                group: paths, cancellingAll: stopAll.get(), cancelledDestinations: []).isEmpty)
+            let isB = paths == [destB.path]
+            let results = try await run(
+                sources: [card], dests: group,
+                progress: { prog in
+                    if isB, prog.status == .active, prog.bytesCompleted > 0 { stopAll.set() }
+                },
+                shouldCancel: { isB && stopAll.get() })
+            for r in results { outcomes[r.destinationPath] = (r.success, r.failureReason) }
+        }
+
+        XCTAssertTrue(stopAll.get())
+        XCTAssertEqual(outcomes[destA.path]?.success, true)
+        XCTAssertNil(outcomes[destA.path]?.reason)
+        XCTAssertEqual(outcomes[destB.path]?.success, false)
+        XCTAssertEqual(outcomes[destB.path]?.reason, .userCancel)
+    }
+
+    // QA 2026-12-10 #3: the exFAT "do not unplug" banner never showed.
+    func test_mergeProgress_stampsFullFsyncFlag() {
+        var rows = [DestProgress(id: "/Volumes/EX", displayName: "EX", status: .preparing),
+                    DestProgress(id: "/Volumes/SSD", displayName: "SSD", status: .preparing)]
+        var ex = DestProgress(id: "/Volumes/EX", displayName: "EX", status: .active)
+        ex.bytesCompleted = 10
+        let ssd = DestProgress(id: "/Volumes/SSD", displayName: "SSD", status: .active)
+        TransferViewModel.mergeProgress(into: &rows, incoming: [ex, ssd], fullFsyncDests: ["/Volumes/EX"])
+        XCTAssertTrue(rows[0].requiresFullFsync)
+        XCTAssertFalse(rows[1].requiresFullFsync)
+        XCTAssertEqual(rows[0].status, .active)
+        XCTAssertEqual(rows[0].bytesCompleted, 10)
+    }
+
+    func test_mergeProgress_keepsBarsMonotonic() {
+        var prev = DestProgress(id: "/d", displayName: "d", status: .active)
+        prev.bytesCompleted = 50
+        var rows = [prev]
+        var stale = DestProgress(id: "/d", displayName: "d", status: .active)
+        stale.bytesCompleted = 20
+        TransferViewModel.mergeProgress(into: &rows, incoming: [stale], fullFsyncDests: [])
+        XCTAssertEqual(rows[0].bytesCompleted, 50)
     }
 }

@@ -176,7 +176,7 @@ struct QuickCopySetupView: View {
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
                 legendItem(info.usedColor, "\(FilmCanFormatters.bytes(usedOther)) used")
-                legendItem(info.backupSegmentColor.opacity(FCCapacity.toCopyOpacity),
+                legendItem(info.backupSegmentColor,
                            "\(FilmCanFormatters.bytes(toCopy)) \(alreadyThere ? "already there" : "to copy")")
                 legendItem(info.freeColor, "\(FilmCanFormatters.bytes(left)) left")
             }
@@ -678,7 +678,18 @@ struct QuickCopyProgressView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(!fullyFinished)
             } else {
+                let pending = worker.progress.perDestProgress.map(\.pendingVerifyFiles).max() ?? 0
+                if session.stopRequested, !session.stopNowRequested, pending > 0 {
+                    Text(DestinationListView.stoppingMessage(pendingVerifyFiles: pending,
+                                                             destinationCount: destinations.count))
+                        .font(FCType.metaStrong)
+                        .foregroundColor(FilmCanTheme.textSecondary)
+                }
                 Spacer()
+                if session.stopRequested, !session.stopNowRequested, pending > 0 {
+                    Button("Stop Now") { session.stopNow() }
+                        .tint(FilmCanTheme.dangerText)
+                }
                 Button(session.stopRequested ? "Stopping…" : "Stop") { session.stop() }
                     .disabled(session.stopRequested)
             }

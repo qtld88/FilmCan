@@ -909,6 +909,7 @@ struct AboutView: View {
                         donationButton(title: "GitHub Sponsors", url: "https://github.com/sponsors/qtld88")
                     }
                 }
+                .frame(maxWidth: 520)
             }
             .padding(.top, 30)
 

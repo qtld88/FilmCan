@@ -1,6 +1,9 @@
 import Foundation
 
 enum UIStrings {
+    /// "1 file", "2 files".
+    static func files(_ n: Int) -> String { n == 1 ? "1 file" : "\(n) files" }
+
     enum Alerts {
         static let validationTitle = "This backup can\u{2019}t start yet"
         static let insufficientSpaceTitle = "Insufficient Space"

@@ -44,6 +44,9 @@ final class RepairFailedDestTests: XCTestCase {
         // "failed" dest: empty directory.
         let failedRoot = tmpDir.appendingPathComponent("failed")
         try fm.createDirectory(at: failedRoot, withIntermediateDirectories: true)
+        // Temp left by the interrupted run (QA 2026-12-11 #9: a sibling repair kept it).
+        let orphan = failedRoot.appendingPathComponent(".filmcan-\(UUID().uuidString)-a.bin")
+        try Data(count: 1024).write(to: orphan)
 
         let sibling = DestResult(
             destinationPath: siblingRoot.path,
@@ -92,9 +95,18 @@ final class RepairFailedDestTests: XCTestCase {
         )
         parent.destinationResults = [sibling, failed]
         vm.results = [parent]
+        let configId = UUID()
+        vm.lastRunConfigId = configId
+        var failedCard = DestProgress(id: failedRoot.path, displayName: "failed")
+        failedCard.status = .failed(.ioError("simulated"))
+        vm.progress.perDestProgress = [failedCard]
 
         // Act
         let ok = await vm.repairFailedDest(failed: failed, sibling: sibling, choice: .fromSibling)
+
+        // QA 2026-12-11 #9: the card turns green and the drive counts as holding the backup.
+        XCTAssertEqual(vm.progress.perDestProgress.first?.status, .complete)
+        XCTAssertEqual(vm.verifiedDestinationsByConfig[configId], [failedRoot.path])
 
         // Assert
         XCTAssertTrue(ok, "Sibling repair should report success when all MHL files copy + hash-verify")
@@ -102,6 +114,7 @@ final class RepairFailedDestTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: failedRoot.appendingPathComponent("b.bin").path))
         XCTAssertEqual(try Data(contentsOf: failedRoot.appendingPathComponent("a.bin")), f1Data)
         XCTAssertEqual(try Data(contentsOf: failedRoot.appendingPathComponent("b.bin")), f2Data)
+        XCTAssertFalse(fm.fileExists(atPath: orphan.path), "the interrupted run's temp is swept")
 
         // Parent TransferResult.destinationResults[1] should now be marked success.
         let updated = vm.results.first?.destinationResults.first(where: { $0.destinationPath == failedRoot.path })

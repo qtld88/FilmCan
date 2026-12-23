@@ -11,7 +11,7 @@ _Last checked against the code: 2026-11-17 (`main` after `cb1ad31`, sessions 1â€
 
 **Views (SwiftUI)**
 UI components only. Layout and user interaction.
-Examples: `DestinationListView`, `InlineFanOutProgress` (per-destination progress row: two-color bar, percent, bytes/speed/ETA pills), `FanOutProgressBar`, `FailedDestRetryPanel`, `RetryRepairSheet`, `ExFATBanner`, `AlreadyBackedUpSheet`.
+Examples: `DestinationListView`, `InlineFanOutProgress` (per-destination progress row: two-color bar, percent, bytes/speed/ETA pills), `FanOutProgressBar`, `FailedDestRetryPanel`, `RetryRepairSheet`, `DriveFlushBanner`, `AlreadyBackedUpSheet`.
 Progress lives inside each destination card; there is no separate summary view.
 
 **ViewModels**

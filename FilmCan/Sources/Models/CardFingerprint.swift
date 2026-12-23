@@ -93,7 +93,8 @@ enum CardFingerprint {
 
     private static func clipKey(for url: URL, props: [URLResourceKey],
                                 minimumBytes: Int64) -> (key: String, size: Int64)? {
-        guard let values = try? url.resourceValues(forKeys: Set(props)),
+        guard !url.lastPathComponent.hasSuffix(FanOutCopier.quarantineSuffix),
+              let values = try? url.resourceValues(forKeys: Set(props)),
               values.isDirectory != true,
               let size = values.fileSize, Int64(size) >= minimumBytes,
               let modified = values.contentModificationDate

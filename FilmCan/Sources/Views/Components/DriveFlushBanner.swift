@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct ExFATBanner: View {
+struct DriveFlushBanner: View {
     let activeDests: [DestProgress]
 
     private var shouldShow: Bool {
