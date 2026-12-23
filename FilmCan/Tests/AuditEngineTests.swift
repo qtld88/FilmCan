@@ -743,6 +743,27 @@ final class AuditEngineTests: XCTestCase {
         }
     }
 
+    /// The same sweep while the copy engine creates its temp files: each creation works.
+    func test_EJC05_sweepWhileTempFilesAreCreated_neverFailsACopy() async throws {
+        let dest = try dir("d")
+        let done = Flag()
+        let sweep = Task {
+            while !done.isSet { await OrphanCleaner.shared.cleanOrphans(rollFolders: [dest], destRoots: [dest]) }
+        }
+        var failed = 0
+        for i in 0..<3000 {
+            do {
+                let w = try await DestWriter(destPath: dest.appendingPathComponent("c.mov").path,
+                                             displayName: "d", verifyMode: .fast, requiresFullFsync: false)
+                try await w.write(data: Data([1]))
+                if i % 100 == 0 { try await w.finalize(fileHash: "", sourceSize: 1) } else { await w.discard() }
+            } catch { failed += 1 }
+        }
+        done.set(); await sweep.value
+        XCTAssertEqual(failed, 0)
+        XCTAssertEqual(read("d/c.mov"), Data([1]))
+    }
+
     // MARK: MHL-04
 
     func test_MHL04_namesWithEdgeSpaces_surviveTheList_andTheNextRun() async throws {

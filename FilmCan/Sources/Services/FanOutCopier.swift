@@ -1605,11 +1605,9 @@ actor FanOutCopier {
         // or read-only) aborts the whole run before any data is copied, with a clear
         // error — distinct from a drive that drops out mid-copy (handled per-dest).
         for dest in config.destinations {
-            let probe = (dest.destPath as NSString).appendingPathComponent(".filmcan-writeprobe")
-            guard FileManager.default.createFile(atPath: probe, contents: nil) else {
+            guard Self.canWrite(to: dest.destPath) else {
                 throw Error.destinationUnwritable(dest.destPath)
             }
-            try? FileManager.default.removeItem(atPath: probe)
         }
 
         var skippedByDest: [String: Int] = [:]
@@ -2402,16 +2400,16 @@ actor FanOutCopier {
         }
         let fileOnly: Set<Int32> = [EPERM, EACCES, ENAMETOOLONG, EILSEQ, EINVAL, EFBIG,
                                     EISDIR, ENOTDIR, EEXIST, ENOTEMPTY]
-        let usable = DestWriter.posixCode(error).map(fileOnly.contains) == true && canStillWrite(to: destPath)
+        let usable = DestWriter.posixCode(error).map(fileOnly.contains) == true && canWrite(to: destPath)
         DebugLog.error("FanOutCopier: \(sourceName) not written to \(destPath): \(error)")
         let text = error.localizedDescription
         return (.ioError(usable ? "\(sourceName): \(text)" : text), usable)
     }
 
-    /// The write probe of the pre-flight, again.
-    private nonisolated static func canStillWrite(to destPath: String) -> Bool {
+    /// Writes and deletes a small file at the destination.
+    private nonisolated static func canWrite(to destPath: String) -> Bool {
         let probe = (destPath as NSString).appendingPathComponent(".filmcan-writeprobe")
-        guard FileManager.default.createFile(atPath: probe, contents: nil) else { return false }
+        guard (try? DestWriter.createFile(atPath: probe, replacing: true)) != nil else { return false }
         try? FileManager.default.removeItem(atPath: probe)
         return true
     }

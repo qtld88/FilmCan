@@ -69,6 +69,15 @@ actor DestWriter {
         return name
     }
 
+    /// Creates a new file, under its own name from the start. `FileManager.createFile`
+    /// goes through a helper file (`<name>.sb-…`) that nothing registers: a run starting
+    /// on the same drive swept it, and the creation failed.
+    static func createFile(atPath path: String, replacing: Bool = false) throws -> FileHandle {
+        let fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC | (replacing ? 0 : O_EXCL), 0o666)
+        guard fd >= 0 else { throw WriterError.createFailed(errno: errno) }
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
     /// Thrown from `finalize` when `conflictPolicy == .skip` and the destination
     /// file already exists. Caller should treat the file as skipped, not failed.
     struct SkippedDueToConflict: Swift.Error {}
@@ -124,19 +133,17 @@ actor DestWriter {
         // OrphanCleaner can never see this temp un-registered and delete it
         // mid-write (TOCTOU). Unregister on the create-failure path.
         await OrphanCleaner.shared.registerActive(tempName)
-        let failure: Int32? = IOPerfProbe.shared.measure(.tempCreate, key: displayName) {
-            fm.createFile(atPath: tempURL.path, contents: nil) ? nil : errno
-        }
-        if let failure {
+        let handle: FileHandle
+        do {
+            handle = try IOPerfProbe.shared.measure(.tempCreate, key: displayName) {
+                try Self.createFile(atPath: tempURL.path)
+            }
+        } catch {
             await OrphanCleaner.shared.unregisterActive(tempName)
-            throw WriterError.createFailed(errno: failure)
+            throw error
         }
         tempFileURL = tempURL
         self.tempName = tempName
-
-        let handle = try IOPerfProbe.shared.measure(.tempCreate, key: displayName) {
-            try FileHandle(forWritingTo: tempURL)
-        }
         // F_NOCACHE: backup writes are write-once and not re-read on this path
         // (the paranoid verify opens its own handle). Without it, writing a
         // multi-hundred-GB destination fills the unified buffer cache and, with

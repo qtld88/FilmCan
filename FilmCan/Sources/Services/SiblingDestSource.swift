@@ -82,8 +82,7 @@ actor SiblingDestSource {
         fcntl(srcHandle.fileDescriptor, F_NOCACHE, 1)
 
         let tempURL = destURL.deletingLastPathComponent().appendingPathComponent(tempName)
-        fm.createFile(atPath: tempURL.path, contents: nil)
-        let destHandle = try FileHandle(forWritingTo: tempURL)
+        let destHandle = try DestWriter.createFile(atPath: tempURL.path)
         defer { try? destHandle.close() }
         fcntl(destHandle.fileDescriptor, F_NOCACHE, 1)
 
