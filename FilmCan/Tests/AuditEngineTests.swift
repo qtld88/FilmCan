@@ -1197,4 +1197,19 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertEqual(try SimpleMHLReader.read(url: list).map(\.relPath).sorted(), ["b1.mov", "b2.mov"])
         XCTAssertEqual(try Data(contentsOf: old), before, "the old list is not touched")
     }
+
+    // MARK: MHL-08
+
+    func test_MHL08_simpleList_checkData_findsTheFiles() async throws {
+        for i in 1...3 { try write("A001/DCIM/c\(i).mov") }
+        _ = try dir("d")
+        var cfg = config(["A001"], ["d"])
+        cfg.hashListStyle = .simpleHidden
+        let r = try await FanOutCopier(config: cfg).run()
+        let report = try XCTUnwrap(HashListVerifier.verify(hashListPath: try XCTUnwrap(r.first?.mhlPaths.first)))
+        XCTAssertEqual([report.total, report.missing, report.mismatched], [3, 0, 0])
+        try fm.removeItem(at: tmp.appendingPathComponent("d/A001/DCIM/c2.mov"))
+        let after = try XCTUnwrap(HashListVerifier.verify(hashListPath: try XCTUnwrap(r.first?.mhlPaths.first)))
+        XCTAssertEqual([after.total, after.missing, after.mismatched], [3, 1, 0])
+    }
 }
