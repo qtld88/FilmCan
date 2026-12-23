@@ -29,4 +29,31 @@ final class AuditSettingsTests: XCTestCase {
         }
         XCTAssertEqual(storage.totalTransferCount - before, 1)
     }
+
+    // MARK: SET-03, SET-08
+
+    private final class FakeSecrets: SecretStore {
+        var values: [String: String] = [:]
+        var refuses = false
+        func read(_ account: String) -> SecretRead {
+            if refuses { return .refused(-25293) }
+            return values[account].map(SecretRead.value) ?? .empty
+        }
+        func set(_ value: String, for account: String) -> Bool {
+            if refuses { return false }
+            values[account] = value
+            return true
+        }
+        func delete(_ account: String) { values[account] = nil }
+    }
+
+    func test_SET03_aRefusalIsSaid_andIsNotAnEmptyField() {
+        let store = FakeSecrets()
+        XCTAssertNil(SecretField.load("k", store: store).problem)
+        XCTAssertNil(SecretField.save("v", for: "k", store: store))
+        XCTAssertEqual(SecretField.load("k", store: store).text, "v")
+        store.refuses = true
+        XCTAssertNotNil(SecretField.load("k", store: store).problem)
+        XCTAssertNotNil(SecretField.save("v", for: "k", store: store))
+    }
 }

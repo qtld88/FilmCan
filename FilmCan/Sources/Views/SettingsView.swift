@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage("webhookIncludeFullPaths") private var webhookIncludeFullPaths: Bool = false
     @State private var ntfyBearerToken: String = ""
     @State private var webhookHeaders: String = ""
+    @State private var secretProblems: [String: String] = [:]
     @AppStorage("historyRetentionLimit") private var historyRetentionLimit: Int = 200
     @AppStorage("disableSpotlightIndexing") private var disableSpotlightIndexing: Bool = true
     @AppStorage("appearanceAccentHex") private var appearanceAccentHex: String = AppearanceDefaults.accentHex
@@ -62,7 +63,8 @@ struct SettingsView: View {
                     webhookEnabled: $webhookEnabled,
                     webhookURL: $webhookURL,
                     webhookHeaders: $webhookHeaders,
-                    webhookIncludeFullPaths: $webhookIncludeFullPaths
+                    webhookIncludeFullPaths: $webhookIncludeFullPaths,
+                    secretProblems: secretProblems
                 )
         case .recognition:
                 RecognitionSettingsView()
@@ -91,16 +93,38 @@ struct SettingsView: View {
         .navigationTitle(SettingsPage.page(for: settingsPageRaw).title)
         .modifier(SettingsWindowSizer())
         .onAppear {
-            let store = KeychainStore()
-            ntfyBearerToken = store.get("ntfyBearerToken") ?? ""
-            webhookHeaders = store.get("webhookHeaders") ?? ""
+            ntfyBearerToken = loadSecret("ntfyBearerToken")
+            webhookHeaders = loadSecret("webhookHeaders")
         }
         .onChange(of: ntfyBearerToken) { newValue in
-            KeychainStore().set(newValue, for: "ntfyBearerToken")
+            secretProblems["ntfyBearerToken"] = SecretField.save(newValue, for: "ntfyBearerToken")
         }
         .onChange(of: webhookHeaders) { newValue in
-            KeychainStore().set(newValue, for: "webhookHeaders")
+            secretProblems["webhookHeaders"] = SecretField.save(newValue, for: "webhookHeaders")
         }
+    }
+
+    private func loadSecret(_ account: String) -> String {
+        let loaded = SecretField.load(account)
+        secretProblems[account] = loaded.problem
+        return loaded.text
+    }
+}
+
+/// Loads and saves one secret field, and says what the keychain refused.
+enum SecretField {
+    static func load(_ account: String, store: SecretStore = KeychainStore()) -> (text: String, problem: String?) {
+        switch store.read(account) {
+        case .value(let text): return (text, nil)
+        case .empty: return ("", nil)
+        case .refused:
+            return ("", "macOS refused to give back the value saved here, so nothing is sent with it. Enter it again.")
+        }
+    }
+
+    static func save(_ text: String, for account: String, store: SecretStore = KeychainStore()) -> String? {
+        store.set(text, for: account) ? nil
+            : "macOS refused to save this in the keychain. Backups will be announced without it."
     }
 }
 
@@ -288,6 +312,8 @@ struct NotificationsSettingsView: View {
     @Binding var webhookURL: String
     @Binding var webhookHeaders: String
     @Binding var webhookIncludeFullPaths: Bool
+    /// What the keychain refused, by account.
+    let secretProblems: [String: String]
 
     @State private var ntfyTesting = false
     @State private var ntfyTestResult: NtfyOutcome?
@@ -403,6 +429,7 @@ struct NotificationsSettingsView: View {
                     .textFieldStyle(.roundedBorder)
                     .disabled(!ntfyEnabled || !useCustomServer)
 
+                secretProblem("ntfyBearerToken")
                 // The field is secure, so a bad paste is invisible. Say so.
                 if useCustomServer, !WebhookService.looksLikeNtfyToken(ntfyBearerToken) {
                     Label(
@@ -448,6 +475,7 @@ struct NotificationsSettingsView: View {
                                 .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
                         )
                         .disabled(!webhookEnabled)
+                    secretProblem("webhookHeaders")
                 }
                 Toggle(isOn: $webhookIncludeFullPaths) {
                     Text("Include full file paths")
@@ -514,6 +542,18 @@ struct NotificationsSettingsView: View {
             useCustomServer = PhonePush.mode() == .custom
             advancedOpen = useCustomServer
         }
+    }
+
+    @ViewBuilder
+    private func secretProblem(_ account: String) -> some View {
+        if let problem = secretProblems[account] { warning(problem) }
+    }
+
+    private func warning(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(FCType.meta)
+            .foregroundColor(.orange)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func footnote(_ text: String) -> some View {
