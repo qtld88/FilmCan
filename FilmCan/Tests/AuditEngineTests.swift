@@ -233,16 +233,17 @@ final class AuditEngineTests: XCTestCase {
     /// A crash leaves the last checkpoint. It must say it is partial, or no later run
     /// would replace or close it.
     func test_MHL05_checkpointLeftByACrash_isPartial_andTheRerunClosesIt() async throws {
-        let count = Constants.mhlFlushEveryFiles
+        let count = 5
         for i in 1...count { try write("cards/A001/c\(i).mov") }
         let d1 = try dir("d1")
         _ = try await FanOutCopier(config: config(["cards/A001"], ["d1"])).run()
         let entries = FanOutCopier.loadManifestEntries(
             destPath: d1.path, rootName: "A001", rollFolder: d1.appendingPathComponent("A001").path)
         try fm.removeItem(at: ascDir("d1/A001"))
-        // The crash: every file appended (the last append writes the checkpoint), no seal.
+        // The crash: every file appended and the list saved once more, no seal.
         let crashed = try ASCMHLWriter(ascmhlDir: ascDir("d1/A001"), rollName: "A001")
         for e in entries { try await crashed.append(relPath: e.relPath, size: e.size, hash: e.hash, mtime: e.mtime) }
+        try await crashed.flush()
         XCTAssertEqual(unchained("d1/A001").count, 1)
 
         let results = try await FanOutCopier(config: config(["cards/A001"], ["d1"])).run()

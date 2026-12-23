@@ -7,7 +7,7 @@ struct UnreadableFilesSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("\(paths.count) item(s) could not be read and will be skipped:")
+            Text(LeftOutItem.question(paths))
                 .font(.headline)
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {

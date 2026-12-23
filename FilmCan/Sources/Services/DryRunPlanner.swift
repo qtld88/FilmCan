@@ -26,7 +26,7 @@ actor DryRunPlanner {
         let enumResult = await FileEnumerator.enumerateFiles(sources: sourcePaths, preset: preset)
         let entries = enumResult.entries
         for path in enumResult.unreadable {
-            warnings.append("Could not read: \(path)")
+            warnings.append("\(LeftOutItem.isLink(path) ? "Not copied" : "Could not read"): \(path)")
         }
         totalBytes = entries.reduce(Int64(0)) { $0 + $1.allocatedSize }
         totalFiles = entries.count

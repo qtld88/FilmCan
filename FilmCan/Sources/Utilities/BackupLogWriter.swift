@@ -225,7 +225,7 @@ enum BackupLogWriter {
         let start = result.startTime
         let end = result.endTime ?? Date()
         let duration = FilmCanFormatters.durationCompact(end.timeIntervalSince(start))
-        let leftOut = notCopied.isEmpty ? "" : ", but \(notCopied.count) unreadable item\(notCopied.count == 1 ? "" : "s") left out"
+        let leftOut = notCopied.isEmpty ? "" : ", but \(LeftOutItem.count(notCopied)) left out"
         let status = (result.success ? "SUCCESS" : "FAILED") + leftOut
         let bytes = FilmCanFormatters.bytes(result.bytesTransferred, style: .file)
         let totalBytes = FilmCanFormatters.bytes(result.totalBytes, style: .file)

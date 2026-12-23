@@ -414,7 +414,8 @@ enum BackupReportWriter {
             y = page.text(title, x: margin, y: y, w: contentW, h: 14, size: 10, bold: true, color: red)
             for name in shown { y = page.text(name, x: margin, y: y, w: contentW, size: 8, color: .darkGray) }
         }
-        fileList("Could not be read on the card, left out of this backup", report.leftOut)
+        fileList(report.leftOut.contains(where: LeftOutItem.isLink) ? "Left out of this backup"
+                 : "Could not be read on the card, left out of this backup", report.leftOut)
         fileList("Not on this drive", report.missingFiles)
         fileList("In the checksum list, missing from the drive", report.recreated?.missingFiles ?? [])
         // Which free tool would give stills of the RAW clips left without one.

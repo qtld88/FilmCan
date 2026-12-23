@@ -81,6 +81,8 @@ struct DestResultBuilder {
     var historyErrors: [String] = []
     /// See `DestResult.sourceNotRereadFiles`.
     var sourceNotRereadFiles: [String] = []
+    /// See `DestResult.keptUnverifiedFiles`.
+    var keptUnverifiedFiles: [String] = []
 
     mutating func replaceManifestPath(_ old: String, with new: String) {
         mhlPaths = mhlPaths.map { $0 == old ? new : $0 }
@@ -140,6 +142,13 @@ struct DestResultBuilder {
         verificationFailed = true
     }
 
+    /// The card could not be read again: the copy stays, unverified. Not a mismatch.
+    mutating func markKeptUnverified(_ name: String) {
+        success = false
+        keptUnverifiedFiles.append(name)
+        if !failures.contains(.sourceUnavailable) { failures.append(.sourceUnavailable) }
+    }
+
     mutating func markCancelled() {
         success = false
         if !failures.contains(.userCancel) { failures.append(.userCancel) }
@@ -159,7 +168,7 @@ struct DestResultBuilder {
             success: ok,
             filesTransferred: totalFiles,
             filesSkipped: skipped,
-            filesFailedAfterCopy: verificationFailed ? totalFiles : failures.count,
+            filesFailedAfterCopy: verificationFailed ? totalFiles : max(failures.count, keptUnverifiedFiles.count),
             bytesTransferred: totalBytes,
             failureReason: ok ? nil : Self.failureCause(failures: failures,
                                                        verificationFailed: verificationFailed,
@@ -180,7 +189,8 @@ struct DestResultBuilder {
             bytesPlanned: bytesPlanned,
             historyNotes: historyNotes,
             historyErrors: historyErrors,
-            sourceNotRereadFiles: sourceNotRereadFiles.sorted()
+            sourceNotRereadFiles: sourceNotRereadFiles.sorted(),
+            keptUnverifiedFiles: keptUnverifiedFiles.sorted()
         )
     }
 }
@@ -198,6 +208,9 @@ struct PerSourceOutcome: Sendable {
     /// Fast: the card failed the second read (read error or gone) with no sign of
     /// different data; the destinations whose re-read matched keep the file, with a note.
     var sourceNotReread = false
+    /// Paranoid: of `verifyFailedDestPaths`, those where the only trouble is that the card
+    /// could not be read again. The copy stays, unverified.
+    var keptUnverifiedDestPaths: Set<String> = []
 }
 
 /// Result of the copy phase for one source file, handed to the verify lane so
@@ -279,9 +292,9 @@ actor FanOutCopier {
         var runDate: Date? = nil
         /// Polled cooperatively to abort the run when the user hits Stop.
         var shouldCancel: (@Sendable () -> Bool)?
-        /// When true, resume re-hashes the current source and compares to the recorded
-        /// manifest hash before skipping — cryptographic certainty at the cost of a full
-        /// re-read. When false (default), resume trusts a size+mtime match.
+        /// When true, resume re-hashes the current source and each copy already there, and
+        /// compares them to the recorded manifest hash before skipping — cryptographic
+        /// certainty at the cost of a full re-read. When false (default), resume trusts a size and date match.
         var reVerifyExistingOnResume: Bool = false
         var duplicatePolicy: OrganizationPreset.DuplicatePolicy = .overwrite
         var duplicateCounterTemplate: String = "_001"
@@ -354,6 +367,8 @@ actor FanOutCopier {
     enum Error: Swift.Error, LocalizedError {
         case sourceNotFound(String)
         case sourceReadFailed(String)
+        /// The include and exclude patterns leave out every file of these sources.
+        case filtersKeepNothing([String])
         case noDestinations
         case sourceCorruption(String)
         case insufficientSpace(destPath: String, available: Int64, required: Int64)
@@ -364,6 +379,8 @@ actor FanOutCopier {
         /// These files would be "copied" onto themselves: no second copy would exist.
         case sourceAlreadyAtDestination([String])
         case destinationInsideSource(destPath: String, sourcePath: String)
+        /// Another run of this app is writing into this roll folder.
+        case rollFolderBusy(String)
         /// The user pressed Stop Now during a verification re-read.
         case verifyAbandoned
 
@@ -371,6 +388,8 @@ actor FanOutCopier {
             switch self {
             case .sourceNotFound(let s): return "Source not found: \(s)"
             case .sourceReadFailed(let s): return "Failed to read source: \(s)"
+            case .filtersKeepNothing(let names):
+                return "The include and exclude patterns leave out every file of \(names.joined(separator: ", ")). Nothing was copied. Check the patterns in the movie settings."
             case .noDestinations: return "No destinations configured"
             case .sourceCorruption(let s):
                 return "Source corruption detected during copy — RAM or source drive issue. Retry recommended. (\(s))"
@@ -397,6 +416,8 @@ actor FanOutCopier {
                 return "The source is already in this destination: the copy would land on the original files (\(names.prefix(5).joined(separator: ", "))\(more)). Nothing was copied. Pick another drive or folder."
             case .destinationInsideSource(let dest, let source):
                 return "The destination \"\((dest as NSString).lastPathComponent)\" is inside the source \"\((source as NSString).lastPathComponent)\". Nothing was copied. Pick another drive or folder."
+            case .rollFolderBusy(let folder):
+                return "Another backup is copying into the same folder right now: \(folder). Nothing was copied. Run this one again when the other one is done."
             case .verifyAbandoned:
                 return "Verification stopped by the user."
             }
@@ -453,6 +474,8 @@ actor FanOutCopier {
     private var verifiedNamesByRollFolder: [String: Set<String>] = [:]
     /// Resumed manifest names that were listed as unverified and re-hashed this run.
     private var rehashedNamesByRollFolder: [String: Set<String>] = [:]
+    /// Copies kept this run although the card could not be read again (Paranoid).
+    private var keptUnverifiedByRollFolder: [String: Set<String>] = [:]
     /// The not-reread ledger of each roll folder as it stood when the run began.
     private var notRereadAtStart: [String: NotRereadLedger] = [:]
     /// Names kept this run although the card failed its second read.
@@ -583,6 +606,11 @@ actor FanOutCopier {
     /// those folders is done (manifests finalized), on success and on abort.
     private func applyRecordedFolderDates() {
         folderDates.applyFolderDates(simulateFailure: simulateDateFailure)
+    }
+
+    /// After the run's very last write at the destinations, before "done" is said.
+    private func flushDestinations() async {
+        await VolumeFlush.flush(volumesOf: config.destinations.map(\.destPath))
     }
 
     /// Records the folders of a written file that match a source folder. The roll
@@ -1146,6 +1174,7 @@ actor FanOutCopier {
         offNamesByRollFolder.removeAll()
         verifiedNamesByRollFolder.removeAll()
         rehashedNamesByRollFolder.removeAll()
+        keptUnverifiedByRollFolder.removeAll()
         notRereadAtStart.removeAll()
         notRereadAddedByRollFolder.removeAll()
         notRereadClearedByRollFolder.removeAll()
@@ -1212,11 +1241,14 @@ actor FanOutCopier {
                     sourceReads.record(root: path) { $0.disconnected = true }
                 }
                 throw Error.sourceReadFailed(
-                    "Cannot read \(enumResult.unreadable.count) item(s): \(listed)")
+                    "Cannot copy \(LeftOutItem.count(enumResult.unreadable)): \(listed)")
             }
         }
 
         guard !entries.isEmpty else {
+            if !enumResult.filteredOutSources.isEmpty {
+                throw Error.filtersKeepNothing(enumResult.filteredOutSources.map { ($0 as NSString).lastPathComponent })
+            }
             throw Error.sourceReadFailed(config.sources.first ?? "")
         }
         // Reaching here with unreadable items means the user chose to go on without
@@ -1293,6 +1325,10 @@ actor FanOutCopier {
             copyFolderContents: config.copyFolderContents, rollNameIsAssigned: isAssignedRoll(f.rootPath)) {
             flatRollFiles[f.rootPath, default: []].append(f.relPath)
         }
+        let leftOutCards = enumResult.filteredOutSources.filter {
+            var isDir: ObjCBool = false
+            return fmPre.fileExists(atPath: $0, isDirectory: &isDir) && isDir.boolValue
+        }.map { ($0 as NSString).lastPathComponent }
         var builders: [String: DestResultBuilder] = [:]
         for dest in config.destinations {
             builders[dest.destPath] = DestResultBuilder(
@@ -1301,6 +1337,10 @@ actor FanOutCopier {
                 verifyMode: dest.verifyMode
             )
             builders[dest.destPath]?.flatRollFiles = flatRollFiles
+            for card in leftOutCards {
+                builders[dest.destPath]?.addHistoryNote(
+                    "Nothing of \(card) was copied: the include and exclude patterns leave out all its files.")
+            }
         }
 
         // A directory root's own ASC MHL history (never planned as media, see
@@ -1331,6 +1371,21 @@ actor FanOutCopier {
         func rootPath(for rootName: String) -> String {
             allPlannedFiles.first(where: { $0.rootName == rootName })?.rootPath ?? rootName
         }
+        func rollFolder(of root: String, at dest: DestWriter.Config) -> String {
+            let path = rootPath(for: root)
+            return Self.resolveRollFolder(
+                destRoot: dest.destPath, rootName: root, rootPath: path,
+                isDirectoryRoot: directoryRoots.contains(root),
+                preset: config.organizationPreset, copyFolderContents: config.copyFolderContents,
+                date: jobStartTime, metadata: config.shootMetadata,
+                mediaKind: mediaKind(forRoot: path), rollNameIsAssigned: isAssignedRoll(path))
+        }
+        // Before the lists are read: another run may be adding to them.
+        let claim = UUID()
+        let rollFolders = Set(config.destinations.flatMap { dest in allRootNames.map { rollFolder(of: $0, at: dest) } })
+        if let busy = RollFoldersInUse.shared.claim(rollFolders, for: claim) { throw Error.rollFolderBusy(busy) }
+        defer { RollFoldersInUse.shared.release(claim) }
+
         var existingMHLByDest: [String: [String: [(fileName: String, hash: String, size: Int64, mtime: Int64?)]]] = [:]
         // Every entry of the same manifests (any algorithm), carried into the new one.
         var carriedMHLByDest: [String: [String: [MHLEntry]]] = [:]
@@ -1343,12 +1398,7 @@ actor FanOutCopier {
         for dest in config.destinations {
             var byRoot: [String: [(fileName: String, hash: String, size: Int64, mtime: Int64?)]] = [:]
             for root in allRootNames {
-                let rf = Self.resolveRollFolder(
-                    destRoot: dest.destPath, rootName: root, rootPath: rootPath(for: root),
-                    isDirectoryRoot: directoryRoots.contains(root),
-                    preset: config.organizationPreset, copyFolderContents: config.copyFolderContents,
-                    date: jobStartTime, metadata: config.shootMetadata,
-                    mediaKind: mediaKind(forRoot: rootPath(for: root)), rollNameIsAssigned: isAssignedRoll(rootPath(for: root)))
+                let rf = rollFolder(of: root, at: dest)
                 let rp = rootPath(for: root)
                 let flat = directoryRoots.contains(root) && Self.isFlatRoll(
                     rootName: root, rootPath: rp, copyFolderContents: config.copyFolderContents,
@@ -1414,9 +1464,11 @@ actor FanOutCopier {
         // destination is skipped FOR THAT DESTINATION only; it is still copied to any
         // destination missing it. `forceRecopy` needs everything everywhere.
         // A skip needs: the manifest entry; the destination file present with the
-        // source's byte count; the recorded size matching the source (so a source
-        // modified in place is seen as changed). `reVerifyExistingOnResume` adds a full
-        // re-hash of the source. A file a Verification-Off run wrote is listed in the
+        // source's byte count; the recorded size and date matching the source. A file with
+        // another date is hashed on the card: same hash → skip, other
+        // hash → conflict. One same whole-hour shift for the whole card is not another date
+        // (`CardFingerprint.cardClockShift`). `reVerifyExistingOnResume` adds a full
+        // re-hash of the source and of each copy: a damaged copy is copied again. A file a Verification-Off run wrote is listed in the
         // unverified ledger: a verified run re-hashes it at the destination against the
         // manifest and recopies it on a mismatch, so a skip never rests on a hash nobody
         // compared. Skipped files that pass count as proven in this run's result.
@@ -1449,7 +1501,7 @@ actor FanOutCopier {
         let isStopped: @Sendable () -> Bool = { [config] in
             config.shouldCancel?() == true || config.shouldAbandonVerify?() == true
         }
-        func resumeHash(_ path: String, _ perfKey: String, sourceRoot: String? = nil) async throws -> String? {
+        @Sendable func resumeHash(_ path: String, _ perfKey: String, sourceRoot: String? = nil) async throws -> String? {
             do {
                 return try await Self.rereadHashDetached(
                     url: URL(fileURLWithPath: path), chunkSz: 8 * 1024 * 1024, perfKey: perfKey,
@@ -1459,6 +1511,40 @@ actor FanOutCopier {
                 throw CancellationError()
             } catch {
                 return nil
+            }
+        }
+        /// A copy already on a drive, past the pages left in memory.
+        @Sendable func copyHash(_ path: String) async throws -> String? {
+            if let handle = FileHandle(forReadingAtPath: path) {
+                Hashing.readPastCache(handle.fileDescriptor)
+                try? handle.close()
+            }
+            return try await resumeHash(path, "resume re-verify copy")
+        }
+        func copyPath(of f: PlannedFile, at dest: DestWriter.Config) -> String {
+            Self.resolveDestFilePath(
+                destRoot: dest.destPath, rootName: f.rootName, rootPath: f.rootPath,
+                relPath: f.relPath, preset: config.organizationPreset,
+                copyFolderContents: config.copyFolderContents, date: jobStartTime,
+                metadata: config.shootMetadata, mediaKind: mediaKind(forRoot: f.rootPath),
+                rollNameIsAssigned: isAssignedRoll(f.rootPath))
+        }
+        var clockShiftByDestRoot: [String: [String: Int64]] = [:]
+        if !config.forceRecopy {
+            let filesByRoot = Dictionary(grouping: allPlannedFiles, by: \.rootPath)
+            for dest in config.destinations {
+                for (root, files) in filesByRoot {
+                    let recorded = Dictionary(
+                        (existingMHLByDest[dest.destPath]?[files[0].rootName] ?? []).map { ($0.fileName, $0) },
+                        uniquingKeysWith: { a, _ in a })
+                    clockShiftByDestRoot[dest.destPath, default: [:]][root] = CardFingerprint.cardClockShift(
+                        files.compactMap { f in
+                            guard let e = recorded[plannedSourceName(f)], let then = e.mtime,
+                                  let now = sourceMtimeByPath[f.absPath],
+                                  e.size == 0 || e.size == f.logicalSize || e.size == f.size else { return nil }
+                            return (then, now)
+                        })
+                }
             }
         }
         func destsNeeding(_ f: PlannedFile) async throws -> [DestWriter.Config] {
@@ -1471,21 +1557,30 @@ actor FanOutCopier {
                         .first(where: { $0.fileName == name }),
                           recorded.size != 0, recorded.size != f.logicalSize, recorded.size != f.size
                     else { continue }
-                    changedManifestedPaths.insert(Self.resolveDestFilePath(
-                        destRoot: dest.destPath, rootName: f.rootName, rootPath: f.rootPath,
-                        relPath: f.relPath, preset: config.organizationPreset,
-                        copyFolderContents: config.copyFolderContents, date: jobStartTime,
-                        metadata: config.shootMetadata, mediaKind: mediaKind(forRoot: f.rootPath),
-                        rollNameIsAssigned: isAssignedRoll(f.rootPath)))
+                    changedManifestedPaths.insert(copyPath(of: f, at: dest))
                 }
                 return config.destinations
             }
             let proofKey = PlannedSourceFile.proofKey(f.absPath)
             var sourceHashForReverify: String?
+            var copyHashByPath: [String: String?] = [:]
             if config.reVerifyExistingOnResume {
-                // Unchanged resume semantics: an unreadable source has no hash
-                // and is therefore re-copied.
-                sourceHashForReverify = try await resumeHash(f.absPath, "resume re-verify", sourceRoot: f.rootPath)
+                // The card and every copy at once: they are on different drives.
+                let copies = config.destinations.compactMap { dest -> String? in
+                    guard existingMHLByDest[dest.destPath]?[f.rootName]?.contains(where: { $0.fileName == name }) == true
+                    else { return nil }
+                    let path = copyPath(of: f, at: dest)
+                    return Self.fileByteCount(atPath: path) == f.logicalSize ? path : nil
+                }
+                try await withThrowingTaskGroup(of: (String?, String?).self) { group in
+                    group.addTask { (nil, try await resumeHash(f.absPath, "resume re-verify", sourceRoot: f.rootPath)) }
+                    for path in copies { group.addTask { (path, try await copyHash(path)) } }
+                    for try await (path, hash) in group {
+                        // Unchanged resume semantics: an unreadable source has no hash
+                        // and is therefore re-copied.
+                        if let path { copyHashByPath[path] = .some(hash) } else { sourceHashForReverify = hash }
+                    }
+                }
             }
             // A file Fast kept while the card failed its second read: read it from the
             // card once (for every destination) before trusting the skip.
@@ -1493,11 +1588,7 @@ actor FanOutCopier {
             var needed: [DestWriter.Config] = []
             for dest in config.destinations {
                 let entries = existingMHLByDest[dest.destPath]?[f.rootName] ?? []
-                let target = Self.resolveDestFilePath(
-                    destRoot: dest.destPath, rootName: f.rootName, rootPath: f.rootPath,
-                    relPath: f.relPath, preset: config.organizationPreset,
-                    copyFolderContents: config.copyFolderContents, date: jobStartTime,
-                    metadata: config.shootMetadata, mediaKind: mediaKind(forRoot: f.rootPath), rollNameIsAssigned: isAssignedRoll(f.rootPath))
+                let target = copyPath(of: f, at: dest)
 
                 /// Is `path`, recorded as `recorded`, this source file's backup?
                 /// `checkDate`: the entry may be another clip's, so its name and size are
@@ -1518,8 +1609,11 @@ actor FanOutCopier {
                             sourceHashForReverify = try await resumeHash(
                                 f.absPath, "flat roll identity check", sourceRoot: f.rootPath)
                         }
-                        // Unreadable source → recopied.
-                        guard let sourceHash = sourceHashForReverify else { return .copyAgain }
+                        // Unreadable source: maybe other content, so never over the listed
+                        // file without asking.
+                        guard let sourceHash = sourceHashForReverify else {
+                            return path == target ? .otherContent : .copyAgain
+                        }
                         if sourceHash.lowercased() != recorded.hash.lowercased() { return .otherContent }
                     }
                     // The destination file must be as long as the source (also covers a
@@ -1536,10 +1630,27 @@ actor FanOutCopier {
                         }
                         return .copyAgain
                     }
-                    if config.reVerifyExistingOnResume,
+                    let sameDate: Bool = {
+                        // Lists written before 1.3.1 record no date: nothing to compare.
+                        guard let then = recorded.mtime, let now = sourceMtimeByPath[f.absPath] else { return true }
+                        return now == then || now - then == clockShiftByDestRoot[dest.destPath]?[f.rootPath]
+                    }()
+                    if !checkDate, !sameDate, sourceHashForReverify == nil {
+                        sourceHashForReverify = try await resumeHash(
+                            f.absPath, "resume other date", sourceRoot: f.rootPath)
+                    }
+                    if config.reVerifyExistingOnResume || (!checkDate && !sameDate),
                        sourceHashForReverify?.lowercased() != recorded.hash.lowercased() {
-                        // The source no longer hashes to what was backed up.
-                        return sourceHashForReverify != nil ? .otherContent : .copyAgain
+                        // The source no longer hashes to what was backed up. With another
+                        // date it may not, and unreadable does not mean unchanged: ask.
+                        return sourceHashForReverify != nil || !sameDate ? .otherContent : .copyAgain
+                    }
+                    if config.reVerifyExistingOnResume {
+                        if copyHashByPath[path] == nil { copyHashByPath[path] = .some(try await copyHash(path)) }
+                        if (copyHashByPath[path] ?? nil)?.lowercased() != recorded.hash.lowercased() {
+                            DebugLog.warn("\(path) is damaged or unreadable: copied again")
+                            return .copyAgain
+                        }
                     }
                     return .same
                 }
@@ -1573,7 +1684,10 @@ actor FanOutCopier {
                     let rollFolder = rollFolderByDestRoot[dest.destPath]?[f.rootName] ?? ""
                     if ledgerAtStart[rollFolder]?.contains(recorded.fileName) == true {
                         // Unreadable → no hash → recopied (resume semantics unchanged).
-                        let destHash = try await resumeHash(path, "resume re-hash")
+                        let destHash: String?
+                        if let known = copyHashByPath[path] { destHash = known } else {
+                            destHash = try await resumeHash(path, "resume re-hash")
+                        }
                         guard let destHash, destHash.lowercased() == recorded.hash.lowercased() else {
                             needed.append(dest); continue
                         }
@@ -1770,6 +1884,7 @@ actor FanOutCopier {
         guard !plannedFiles.isEmpty || !closingByDest.isEmpty else {
             persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
             persistNotRereadLedgers()
+            await flushDestinations()
             return config.destinations.compactMap { builders[$0.destPath]?.build(skipped: skippedByDest[$0.destPath] ?? 0) }
         }
 
@@ -2056,6 +2171,7 @@ actor FanOutCopier {
                 sharedMHLsByDest, states: listStates, keepOpen: rootsWithHistory, reason: "Run failed: \(copyError.localizedDescription)")
             persistNotRereadLedgers()
             applyRecordedFolderDates()
+            await flushDestinations()
             throw copyError
         }
         if let corrupt = outcomes.first(where: { $0.sourceCorrupted }) {
@@ -2063,6 +2179,7 @@ actor FanOutCopier {
                 sharedMHLsByDest, states: listStates, keepOpen: rootsWithHistory, reason: "Source corruption detected")
             persistNotRereadLedgers()
             applyRecordedFolderDates()
+            await flushDestinations()
             throw Error.sourceCorruption(corrupt.sourcePath)
         }
 
@@ -2084,7 +2201,12 @@ actor FanOutCopier {
                 }
             }
             for dp in outcome.verifyFailedDestPaths {
-                builders[dp]?.markVerificationFailed()
+                if outcome.keptUnverifiedDestPaths.contains(dp) {
+                    let name = outcome.writerResults.first { $0.destPath == dp }?.transferredRelPath
+                    builders[dp]?.markKeptUnverified(name ?? (outcome.sourcePath as NSString).lastPathComponent)
+                } else {
+                    builders[dp]?.markVerificationFailed()
+                }
             }
             for dp in outcome.cancelledDestPaths {
                 builders[dp]?.markCancelled()
@@ -2214,6 +2336,7 @@ actor FanOutCopier {
         // Last write into the copied folders (manifests, ledgers, roll.json are done):
         // date them now or a later write would bump them back to today.
         applyRecordedFolderDates()
+        await flushDestinations()
         let results = config.destinations.compactMap { builders[$0.destPath]?.build(skipped: skippedByDest[$0.destPath] ?? 0) }
         if !wasCancelled {
             emitFinalComplete(results: results, bytesTotalByDest: bytesTotalByDest,
@@ -2306,6 +2429,11 @@ actor FanOutCopier {
             // Append MHL ONLY after verify passes — never before. If the file was
             // deleted (nil hash, hash mismatch, source corruption) no entry is written.
             if !outcome.sourceCorrupted {
+                for r in c.writerResults where outcome.keptUnverifiedDestPaths.contains(r.destPath) {
+                    let name = r.transferredRelPath ?? c.sourceName
+                    recordKeptUnverified(destPath: r.destPath, rootName: c.rootName, name: name)
+                    await sharedMHLsByDest[r.destPath]?[c.rootName]?.forget(relPath: name)
+                }
                 var appendFailed = outcome.verifyFailedDestPaths
                 for r in c.writerResults where r.success && r.filesTransferred > 0
                     && !appendFailed.contains(r.destPath) && !outcome.cancelledDestPaths.contains(r.destPath) {
@@ -2321,13 +2449,12 @@ actor FanOutCopier {
                                             name: r.transferredRelPath ?? c.sourceName)
                         }
                         do {
-                            // No per-file flush: `append` already renders a checkpoint
-                            // every `Constants.mhlFlushEveryFiles` files and `seal()`
-                            // writes the complete manifest at the end. Flushing every
-                            // file rewrote the entire growing manifest N times — O(N²)
-                            // disk writes on rolls with thousands of clips. A crash now
-                            // costs at most a few already-copied files being re-copied
-                            // on resume (safe), not data loss.
+                            // No per-file flush: `append` saves the list at most every
+                            // `Constants.mhlSaveInterval`, and `seal()` writes the
+                            // complete manifest at the end. Each save rewrites the whole
+                            // list, so saving by number of files cost O(N²) disk writes on
+                            // image sequences. A crash costs the files of the last seconds:
+                            // checked or copied again on resume, never trusted.
                             try await writer.append(
                                 relPath: r.transferredRelPath ?? c.sourceName, size: c.sourceLogicalSize,
                                 hash: r.destHashFromStream ?? c.verifiedSourceHash,
@@ -2349,7 +2476,8 @@ actor FanOutCopier {
                         verifyFailedDestPaths: appendFailed,
                         sourceCorrupted: outcome.sourceCorrupted,
                         cancelledDestPaths: outcome.cancelledDestPaths,
-                        sourceNotReread: outcome.sourceNotReread))
+                        sourceNotReread: outcome.sourceNotReread,
+                        keptUnverifiedDestPaths: outcome.keptUnverifiedDestPaths))
                     continue
                 }
             }
@@ -2383,9 +2511,26 @@ actor FanOutCopier {
         }
     }
 
+    /// Names in every simple list of the folder, other cards' included. Nil when one of
+    /// them cannot be read: the names it holds are unknown.
+    private nonisolated static func namesInSimpleLists(destPath: String, rollFolder: String, rootName: String) -> Set<String>? {
+        var names = Set<String>()
+        for url in SimpleMHLWriter.listURLs(destRoot: destPath, rollFolder: rollFolder, rollName: rootName)
+        where FileManager.default.fileExists(atPath: url.path) {
+            guard let entries = try? SimpleMHLReader.read(url: url) else {
+                DebugLog.warn("Hash list \(url.path) not readable: every file of \(rollFolder) stays listed as unverified")
+                return nil
+            }
+            names.formUnion(entries.map(\.relPath))
+        }
+        return names
+    }
+
     /// Bring each roll's unverified ledger up to date: a verifying destination clears
     /// what it compared (or re-hashed) this run; one running with Verification Off
-    /// replaces its start-of-run marker with the precise list. Best-effort.
+    /// replaces its start-of-run marker with the precise list. The general mark gives way
+    /// to names only once every list of the folder was read: other cards may share it.
+    /// Best-effort.
     private func persistUnverifiedLedgers(
         existingMHLByDest: [String: [String: [(fileName: String, hash: String, size: Int64, mtime: Int64?)]]]
     ) {
@@ -2395,15 +2540,20 @@ actor FanOutCopier {
                 let old = ledgerAtStart[rollFolder] ?? UnverifiedLedger()
                 var updated = old
                 if verifying {
-                    if old.allUnverified {
+                    if old.allUnverified,
+                       let others = Self.namesInSimpleLists(destPath: dest.destPath, rollFolder: rollFolder, rootName: rootName) {
                         updated.allUnverified = false
-                        updated.names = Set((existingMHLByDest[dest.destPath]?[rootName] ?? []).map(\.fileName))
+                        for (root, folder) in rollFolderByDestRoot[dest.destPath] ?? [:] where folder == rollFolder {
+                            updated.names.formUnion((existingMHLByDest[dest.destPath]?[root] ?? []).map(\.fileName))
+                        }
+                        updated.names.formUnion(others)
                     }
                     updated.names.subtract(verifiedNamesByRollFolder[rollFolder] ?? [])
                     updated.names.subtract(rehashedNamesByRollFolder[rollFolder] ?? [])
                 } else {
                     updated.names.formUnion(offNamesByRollFolder[rollFolder] ?? [])
                 }
+                updated.names.formUnion(keptUnverifiedByRollFolder[rollFolder] ?? [])
                 guard updated != old || wildcardedRollFolders.contains(rollFolder) else { continue }
                 do {
                     try UnverifiedLedger.save(updated, rollFolder: rollFolder)
@@ -2411,6 +2561,22 @@ actor FanOutCopier {
                     DebugLog.warn("Unverified ledger not updated for \(rollFolder): \(error)")
                 }
             }
+        }
+    }
+
+    /// A copy kept although the card could not be read again. An earlier list may name the
+    /// file it replaced ("Force re-copy"): written at once, so that no later run, even
+    /// after a crash, takes that entry as proof of the new copy.
+    private func recordKeptUnverified(destPath: String, rootName: String, name: String) {
+        guard let rollFolder = rollFolderByDestRoot[destPath]?[rootName] else { return }
+        keptUnverifiedByRollFolder[rollFolder, default: []].insert(name)
+        var now = ledgerAtStart[rollFolder] ?? UnverifiedLedger()
+        guard !now.allUnverified, !wildcardedRollFolders.contains(rollFolder) else { return }
+        now.names.formUnion(keptUnverifiedByRollFolder[rollFolder] ?? [])
+        do {
+            try UnverifiedLedger.save(now, rollFolder: rollFolder)
+        } catch {
+            DebugLog.warn("Unverified ledger not updated for \(rollFolder): \(error)")
         }
     }
 
@@ -3111,6 +3277,7 @@ actor FanOutCopier {
         // Fast mode trusts the copy-time source hash but still re-reads every
         // destination below (after the same settle as Paranoid).
         var corrupted = false
+        var keptUnverified: Set<String> = []
         var abandonedDests: Set<String> = []
         // A stream mismatch found before Stop Now stays a verification failure; the
         // rest were stopped, not checked.
@@ -3182,21 +3349,22 @@ actor FanOutCopier {
             // by the Skip policy (conflict, or adopted because identical) is not.
             if sourceHashFromDisk == nil {
                 // The source could not be re-read: Paranoid cannot confirm this
-                // file, so it fails verification (never passes silently). The copy
-                // is removed so neither the manifest nor resume trusts it.
-                for r in c.writerResults where r.success && r.filesTransferred > 0 {
-                    if r.wroteFileThisRun { try? fm.removeItem(atPath: r.writtenFilePath) }
+                // file, so it fails (never passes silently). That says nothing against
+                // the copy, and on a dying card it may be the last one: it stays, out of
+                // the manifest and listed as unverified for the next run.
+                for r in c.writerResults where r.success && r.filesTransferred > 0 && !verifyFailed.contains(r.destPath) {
                     verifyFailed.insert(r.destPath)
+                    keptUnverified.insert(r.destPath)
                     await self.clearVerifyInFlight(destPath: r.destPath)
                     var prog = DestProgress(
                         id: r.destPath, displayName: (r.destPath as NSString).lastPathComponent,
-                        status: .failed(.verify), bytesTotal: c.bytesTotalByDest[r.destPath] ?? c.totalBytesAllSources,
+                        status: .failed(.sourceUnavailable), bytesTotal: c.bytesTotalByDest[r.destPath] ?? c.totalBytesAllSources,
                         filesTotal: c.filesTotalByDest[r.destPath] ?? c.totalSources, verifyMode: .paranoid)
                     prog.bytesCompleted = await self.finalizedBytesForDest(r.destPath)
                     prog.filesCompleted = await self.completedFilesForDest(r.destPath)
                     prog.verifyBytesTotal = c.bytesTotalByDest[r.destPath] ?? c.totalBytesAllSources
                     prog.verifyBytesCompleted = await self.verifiedBytesForDest(r.destPath)
-                    prog.currentFile = "Source re-read failed — retry"
+                    prog.currentFile = "Card not readable again: copy kept, not verified"
                     prog.filesSkipped = c.skippedByDest[r.destPath] ?? 0
                     prog.pendingVerifyFiles = await pendingAfterThisFile()
                     config.progressHandler?(prog)
@@ -3247,6 +3415,11 @@ actor FanOutCopier {
         if !corrupted {
             let writtenPathByDest: [String: String] = Dictionary(
                 uniqueKeysWithValues: c.writerResults.map { ($0.destPath, $0.writtenFilePath) }
+            )
+            // Only a file this run wrote may be moved aside: one it found there and adopted
+            // is the user's own.
+            let ownPathByDest: [String: String] = Dictionary(
+                uniqueKeysWithValues: c.writerResults.filter(\.wroteFileThisRun).map { ($0.destPath, $0.writtenFilePath) }
             )
             // This re-read runs for fast AND paranoid. The green verify bar is
             // shown in both modes (only .off hides it); gate on each dest's real
@@ -3359,12 +3532,12 @@ actor FanOutCopier {
                     let hashMatchesExpected = hash == c.verifiedSourceHash
                     if let h = hash, h != c.verifiedSourceHash {
                         verifyFailed.insert(destPath)
-                        if let wp = writtenPathByDest[destPath] { Self.quarantine(wp) }
+                        if let wp = ownPathByDest[destPath] { Self.quarantine(wp) }
                     } else if hash == nil {
                         // nil hash (read failure, drive gone or test seam): a verify
                         // failure. The file leaves its real name and the manifest.
                         verifyFailed.insert(destPath)
-                        if let wp = writtenPathByDest[destPath] { Self.quarantine(wp) }
+                        if let wp = ownPathByDest[destPath] { Self.quarantine(wp) }
                     } else if let wp = writtenPathByDest[destPath] {
                         Self.removeStaleQuarantine(of: wp)
                     }
@@ -3440,7 +3613,8 @@ actor FanOutCopier {
             verifyFailedDestPaths: verifyFailed,
             sourceCorrupted: corrupted,
             cancelledDestPaths: stoppedMidFile.union(abandonedDests),
-            sourceNotReread: sourceNotReread
+            sourceNotReread: sourceNotReread,
+            keptUnverifiedDestPaths: keptUnverified
         )
     }
 

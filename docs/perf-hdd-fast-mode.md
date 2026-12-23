@@ -352,6 +352,8 @@ Memory stays bounded (ring cap is the ceiling). No integrity impact.
 
 ## Finding 5 — MHL manifest rewritten in full every 5 files
 
+**Done (MHL-10):** the list is saved at most every 2 s (`Constants.mhlSaveInterval`), whatever the number of files.
+
 **Where.** `mhlFlushEveryFiles = 5` ([Constants.swift:18](../FilmCan/Sources/Models/Constants.swift));
 each checkpoint re-renders the *entire growing* XML and writes it atomically
 (temp + rename) onto the busy destination —

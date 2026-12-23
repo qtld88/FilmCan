@@ -318,7 +318,7 @@ struct BackupReport: Equatable {
         } else if !success {
             lead = "Failed" + (failureReason.map { ": \($0)" } ?? "")
         } else if !leftOut.isEmpty {
-            lead = "Not everything was copied: \(leftOut.count) unreadable item\(leftOut.count == 1 ? "" : "s") left out"
+            lead = "Not everything was copied: \(LeftOutItem.count(leftOut)) left out"
         } else {
             lead = verified ? "Verified ✓" : "Not everything is verified"
         }

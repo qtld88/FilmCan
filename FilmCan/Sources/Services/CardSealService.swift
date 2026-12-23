@@ -95,8 +95,11 @@ enum CardSealService {
         filter.excludePatterns = seal.excludePatterns
         filter.copyOnlyPatterns = seal.copyOnlyPatterns
 
-        let current = await enumerate(source: source, preset: filter)
-        struct Stamp: Equatable { let size: Int64; let modified: Int64 }
+        let found = await FileEnumerator.enumerateFiles(sources: [source.path], preset: filter)
+        let current = found.entries.map {
+            CardSeal.Entry(relPath: $0.relativePath, size: $0.logicalSize, modified: $0.modified)
+        }
+        struct Stamp { let size: Int64; let modified: Int64 }
         let currentByRel = Dictionary(current.filter { !isIndexingMarker($0) }.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
                                       uniquingKeysWith: { a, _ in a })
         // A seal written before the root's own ascmhl/ stopped being media lists it;
@@ -106,12 +109,25 @@ enum CardSealService {
         let sealByRel = Dictionary(sealEntries.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
                                    uniquingKeysWith: { a, _ in a })
 
-        var added: [String] = []
+        // FAT and exFAT keep local time: after a time-zone or clock change every date of the
+        // card reads shifted by the same hours.
+        let shift = CardFingerprint.cardClockShift(currentByRel.compactMap { rel, now in
+            guard let then = sealByRel[rel], then.size == now.size else { return nil }
+            return (then.modified, now.modified)
+        })
+        func unchanged(_ then: Stamp, _ now: Stamp) -> Bool {
+            then.size == now.size && (now.modified == then.modified || now.modified - then.modified == shift)
+        }
+
+        // A run asks before it goes on without a link, and then never seals.
+        let prefix = source.path.hasSuffix("/") ? source.path : source.path + "/"
+        var added = found.unreadable.filter { LeftOutItem.isLink($0) && $0.hasPrefix(prefix) }
+            .map { String($0.dropFirst(prefix.count).dropLast(LeftOutItem.linkMark.count)) }
         var missing: [String] = []
         var modified: [String] = []
         for (rel, stamp) in currentByRel {
             if let old = sealByRel[rel] {
-                if old != stamp { modified.append(rel) }
+                if !unchanged(old, stamp) { modified.append(rel) }
             } else {
                 added.append(rel)
             }
@@ -122,7 +138,7 @@ enum CardSealService {
             let url = source.appendingPathComponent(rel)
             if let v = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
                let size = v.fileSize, let date = v.contentModificationDate,
-               Stamp(size: Int64(size), modified: Int64(date.timeIntervalSince1970)) == stamp { continue }
+               unchanged(stamp, Stamp(size: Int64(size), modified: Int64(date.timeIntervalSince1970))) { continue }
             missing.append(rel)
         }
 
@@ -191,13 +207,6 @@ enum CardSealService {
 
     private static func isIndexingMarker(_ entry: CardSeal.Entry) -> Bool {
         entry.relPath == SpotlightIndexing.markerName && entry.size == 0
-    }
-
-    private static func enumerate(source: URL, preset: OrganizationPreset?) async -> [CardSeal.Entry] {
-        let result = await FileEnumerator.enumerateFiles(sources: [source.path], preset: preset)
-        return result.entries.map {
-            CardSeal.Entry(relPath: $0.relativePath, size: $0.logicalSize, modified: $0.modified)
-        }
     }
 
     private static func volumeUUID(for url: URL) -> String? {

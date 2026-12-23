@@ -12,6 +12,7 @@ actor SimpleMHLWriter: MHLWriting {
     private var entries: [MHLEntry] = []
     private var indexByRelPath: [String: Int] = [:]
     private var finalized = false
+    private var pace: MHLSavePace
     /// Verification Off: see `ASCMHLWriter.unverifiedReason`.
     private let unverifiedReason: String?
 
@@ -26,8 +27,25 @@ actor SimpleMHLWriter: MHLWriting {
             .appendingPathComponent("\(rollName).mhl")
     }
 
+    /// Every list on disk that may name files of `rollFolder`. Cards copied into one folder
+    /// ("Copy folder contents only", loose files) each keep their own list there.
+    static func listURLs(destRoot: String, rollFolder: String, rollName: String) -> [URL] {
+        let own = listURL(destRoot: destRoot, rollFolder: rollFolder, rollName: rollName)
+        let roll = URL(fileURLWithPath: rollFolder)
+        guard roll.path != URL(fileURLWithPath: destRoot).appendingPathComponent(rollName).path else { return [own] }
+        // Older versions kept the lists at the destination whatever the folder.
+        let folders = Set([own, listURL(destRoot: destRoot, rollFolder: destRoot, rollName: rollName)]
+            .map { $0.deletingLastPathComponent() })
+        return folders.flatMap {
+            (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? []
+        }.filter { $0.pathExtension == "mhl" }
+    }
+
     /// `rollFolder`: the folder the listed paths start from; the destination when nil.
-    init(destRoot: String, rollFolder: String? = nil, rollName: String, unverifiedReason: String? = nil) throws {
+    init(destRoot: String, rollFolder: String? = nil, rollName: String, unverifiedReason: String? = nil,
+         saveInterval: TimeInterval = Constants.mhlSaveInterval,
+         now: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
+        self.pace = MHLSavePace(interval: saveInterval, now: now)
         self.unverifiedReason = unverifiedReason
         // Directory is created lazily in render(), so a roll with nothing copied
         // this run leaves no hidden hash-list folder behind.
@@ -57,10 +75,19 @@ actor SimpleMHLWriter: MHLWriting {
             indexByRelPath[relPath] = entries.count
             entries.append(entry)
         }
-        if entries.count % Constants.mhlFlushEveryFiles == 0 { try render() }
+        if pace.isDue { try flush() }
     }
 
-    func flush() throws { try render() }
+    func forget(relPath: String) {
+        guard !finalized, let i = indexByRelPath[relPath] else { return }
+        entries.remove(at: i)
+        indexByRelPath = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.relPath, $0) })
+    }
+
+    func flush() throws {
+        try render()
+        pace.saved()
+    }
 
     func seal() async throws {
         guard !finalized else { return }

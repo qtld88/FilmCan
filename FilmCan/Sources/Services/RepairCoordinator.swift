@@ -244,6 +244,9 @@ enum RepairCoordinator {
                 rollNames: rollNames,
                 hashListStyle: hashListStyle,
                 runDate: runDate,
+                // The run already asked about the links of this source. An unreadable item
+                // still stops the repair.
+                unreadableHandler: { $0.allSatisfy(LeftOutItem.isLink) },
                 progressHandler: nil
             )
             return SourceRepairOutcome(recovered: recovered)

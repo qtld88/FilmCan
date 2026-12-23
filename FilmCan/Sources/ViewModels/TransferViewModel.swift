@@ -660,6 +660,7 @@ class TransferViewModel: ObservableObject {
         else { return }
         let verified = CardSealService.provenDestinations(results, plan: plan).sorted()
         let mhlRef = results.first(where: { $0.hashListPath != nil })?.hashListPath
+        var sealed: [String] = []
         for source in sources {
             let planned = plan.files(inRoot: source)
             // A loose file has no card to seal.
@@ -676,10 +677,12 @@ class TransferViewModel: ObservableObject {
                     destinationsVerified: verified,
                     mhlRef: mhlRef
                 )
+                sealed.append(source)
             } catch {
                 DebugLog.warn("Card seal failed for \(source): \(error)")
             }
         }
+        if !sealed.isEmpty { await VolumeFlush.flush(volumesOf: sealed) }
     }
 
     /// `jobBytes`: planned size of the run that proved them; nil (History › Verify)
@@ -933,7 +936,8 @@ class TransferViewModel: ObservableObject {
     func resolveUnreadable(paths: [String]) async -> Bool {
         guard !paths.isEmpty else { return true }
         let items = paths.count == 1 ? "1 item" : "\(paths.count) items"
-        let goOn = await whileWaiting(on: "\(items) on the card cannot be read.") {
+        let what = paths.contains(where: LeftOutItem.isLink) ? "cannot be copied" : "cannot be read"
+        let goOn = await whileWaiting(on: "\(items) on the card \(what).") {
             await withCheckedContinuation { continuation in
                 duplicates.setUnreadableContinuation(continuation, paths: paths)
             }
@@ -944,9 +948,7 @@ class TransferViewModel: ObservableObject {
 
     /// "2 items could not be read and were not copied.", nil when the run left none out.
     var unreadableNote: String? {
-        guard !ignoredUnreadable.isEmpty else { return nil }
-        let n = ignoredUnreadable.count
-        return "\(n) item\(n == 1 ? "" : "s") could not be read and \(n == 1 ? "was" : "were") not copied."
+        ignoredUnreadable.isEmpty ? nil : LeftOutItem.note(Array(ignoredUnreadable))
     }
 
     @MainActor
@@ -1053,13 +1055,16 @@ class TransferViewModel: ObservableObject {
                           config: BackupConfiguration, plan: RunPlan?) async {
         let settings = makeNotificationSettings(for: config.id)
         let totals = await messageTotals(plan: plan, sources: sources)
+        let leftOut = plan?.ignoredUnreadable ?? []
+        let links = leftOut.filter(LeftOutItem.isLink).count
         await NotificationDispatcher.sendSource(
             sources: sources, config: config, results: results, settings: settings,
             summaryFor: { result, fullPaths in
                 NotificationSummaryBuilder.destinationSummary(
                     sources: sources, config: config, result: result,
                     totalFiles: totals.files, totalBytes: totals.bytes,
-                    ignoredUnreadable: plan?.ignoredUnreadable.count ?? 0,
+                    ignoredUnreadable: leftOut.count - links,
+                    ignoredLinks: links,
                     settings: settings, fullPaths: fullPaths)
             })
     }
@@ -1283,15 +1288,26 @@ class TransferViewModel: ObservableObject {
     static func destinationWarning(_ dr: DestResult) -> String? {
         let unsealed = HistoryRecorder.manifestUnsealedWarning(
             dr.success ? dr.manifestUnsealedReason : nil, verified: dr.verifyMode != .off)
-        let parts = [unsealed, notRereadWarning(dr.sourceNotRereadFiles)]
+        let parts = [unsealed, keptUnverifiedWarning(dr.keptUnverifiedFiles), notRereadWarning(dr.sourceNotRereadFiles)]
             .compactMap { $0 } + dr.historyNotes
         return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
+    private static func firstNames(_ files: [String]) -> String {
+        files.prefix(5).joined(separator: ", ") + (files.count > 5 ? ", and \(files.count - 5) more" : "")
+    }
+
+    /// Paranoid kept these copies: the card could not be read again to check them.
+    static func keptUnverifiedWarning(_ files: [String]) -> String? {
+        guard !files.isEmpty else { return nil }
+        return "The card could not be read again after the copy. \(UIStrings.files(files.count)) kept on this drive but "
+            + "not verified: \(firstNames(files)). Connect the card and run again to check."
     }
 
     /// Fast kept these files: the card failed its second read, the destination matched.
     static func notRereadWarning(_ files: [String]) -> String? {
         guard !files.isEmpty else { return nil }
-        let shown = files.prefix(5).joined(separator: ", ") + (files.count > 5 ? ", and \(files.count - 5) more" : "")
+        let shown = firstNames(files)
         return "The card could not be read a second time for \(files.count) file(s): \(shown). "
             + "Each copy matches the checksum read during the copy."
     }
@@ -1314,7 +1330,8 @@ class TransferViewModel: ObservableObject {
                 bytesTransferred: dr.bytesTransferred,
                 totalBytes: max(dr.bytesPlanned, dr.bytesTransferred),
                 filesSkipped: dr.filesSkipped,
-                errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? "Failed"],
+                errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? "Failed"]
+                    + dr.keptUnverifiedFiles.map { "Kept, not verified: \($0)" },
                 hashListPath: dr.mhlPath,
                 // Fast and Paranoid both read every destination file back from disk.
                 wasVerified: dr.success && dr.verifyMode != .off
@@ -1502,7 +1519,7 @@ class TransferViewModel: ObservableObject {
         if let engineError = error as? FanOutCopier.Error {
             switch engineError {
             case .insufficientSpace(let path, _, _), .destinationUnwritable(let path),
-                 .destinationInsideSource(let path, _):
+                 .destinationInsideSource(let path, _), .rollFolderBusy(let path):
                 // Longest match: a destination nested in another one is the culprit itself.
                 culprit = destinations.filter { $0 == path || path.hasPrefix($0 + "/") }
                     .max { $0.count < $1.count }

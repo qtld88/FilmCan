@@ -54,4 +54,7 @@ struct DestResult: Equatable {
     /// Fast: roll-relative names of files whose second card read failed (read error or
     /// card gone) while the destination re-read matched the copy-time hash. Kept, with a note.
     var sourceNotRereadFiles: [String] = []
+    /// Paranoid: roll-relative names of complete copies kept here although the card could
+    /// not be read again. Not verified: the destination fails, no hash list names them.
+    var keptUnverifiedFiles: [String] = []
 }

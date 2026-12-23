@@ -15,7 +15,10 @@ struct SourceFileEntry {
 
 struct EnumerationResult {
     let entries: [SourceFileEntry]
+    /// What cannot be copied: unreadable items, and links (`LeftOutItem.link`).
     let unreadable: [String]
+    /// Sources whose every file is left out by the movie's include and exclude patterns.
+    var filteredOutSources: [String] = []
 }
 
 enum FileEnumerator {
@@ -30,6 +33,7 @@ enum FileEnumerator {
     static func walk(sources: [String], preset: OrganizationPreset?) -> EnumerationResult {
         var entries: [SourceFileEntry] = []
         var unreadable: [String] = []
+        var leavesFilesOut = Set<String>()
         let fm = FileManager.default
 
         let includePatterns = normalizedPatterns(preset?.includePatterns ?? [])
@@ -86,6 +90,15 @@ enum FileEnumerator {
                         }
                         let values = try? fileURL.resourceValues(forKeys: keys)
                         if values?.isSymbolicLink == true {
+                            // Not followed (it may lead anywhere, even back here), but said.
+                            let name = fileURL.lastPathComponent
+                            let isHistory = enumerator.level == 1 && name.lowercased() == CardHistory.folderName
+                            if !excludedDirs.contains(name), !isHistory,
+                               let relative = relativePath(roots: [walkRoot, source], fileURL: fileURL),
+                               wantsLink(at: fileURL, relativePath: relative, includePatterns: includePatterns,
+                                         copyOnlyPatterns: copyOnlyPatterns, excludePatterns: excludePatterns) {
+                                unreadable.append(LeftOutItem.link(joined(source, relative)))
+                            }
                             continue
                         }
                         if values?.isDirectory == true {
@@ -132,6 +145,10 @@ enum FileEnumerator {
                                     modified: Int64(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)
                                 )
                             )
+                        } else if !leavesFilesOut.contains(source),
+                                  !matchesAny(patterns: DefaultExcludes.patterns, relativePath: relative,
+                                              fileName: fileURL.lastPathComponent) {
+                            leavesFilesOut.insert(source)
                         }
                     }
                 }
@@ -159,11 +176,15 @@ enum FileEnumerator {
                             modified: Int64(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)
                         )
                     )
+                } else {
+                    leavesFilesOut.insert(source)
                 }
             }
         }
 
-        return EnumerationResult(entries: entries, unreadable: unreadable)
+        let kept = Set(entries.map(\.sourceRoot))
+        return EnumerationResult(entries: entries, unreadable: unreadable,
+                                 filteredOutSources: sources.filter { leavesFilesOut.contains($0) && !kept.contains($0) })
     }
 
     /// FilmCan leaves an empty `.metadata_never_index` at the root of a card: never media.
@@ -209,6 +230,20 @@ enum FileEnumerator {
         patterns
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+    }
+
+    /// Would the filters keep what this link stands for? Include patterns name files, so
+    /// they say nothing about a link to a folder, or to a place that is not there now.
+    private static func wantsLink(at url: URL, relativePath: String, includePatterns: [String],
+                                  copyOnlyPatterns: [String], excludePatterns: [String]) -> Bool {
+        let name = url.lastPathComponent
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue {
+            return shouldInclude(relativePath: relativePath, fileName: name, includePatterns: includePatterns,
+                                 copyOnlyPatterns: copyOnlyPatterns, excludePatterns: excludePatterns)
+        }
+        return !matchesAny(patterns: excludePatterns, relativePath: relativePath, fileName: name)
+            && !matchesAny(patterns: excludePatterns, relativePath: relativePath + "/-", fileName: name)
     }
 
     private static func shouldInclude(
