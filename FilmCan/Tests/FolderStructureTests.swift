@@ -50,7 +50,6 @@ final class FolderStructureTests: XCTestCase {
             // Names a run would write differently: the tree would show another folder.
             ("../Camera", ""),
             ("A/./B", ""),
-            ("Café/Camera", ""),
             ("R&D", ""),
             ("A__B", ""),
             ("_A", ""),
@@ -89,7 +88,7 @@ final class FolderStructureTests: XCTestCase {
     func test_showableNames_areWrittenUnchangedByARun() {
         let date = Date(timeIntervalSince1970: 1_780_000_000)
         let meta = ShootMetadata(day: "Day02", movie: "CitizenK")
-        for name in ["Camera_Media", "RUSHES (A cam)", "Day-1.raw", "{movie}_{day}", "A B"] {
+        for name in ["Camera_Media", "RUSHES (A cam)", "Day-1.raw", "{movie}_{day}", "A B", "Café"] {
             XCTAssertTrue(FolderStructure.isShowable(name), name)
             var preset = OrganizationPreset()
             preset.useFolderTemplate = true
@@ -102,7 +101,7 @@ final class FolderStructureTests: XCTestCase {
             XCTAssertEqual(resolved.folderPath, "TOP/" + expected, name)
         }
         // A typed name is cleaned to what a run writes, never stored as something else.
-        XCTAssertEqual(FolderStructure.cleanName("Café"), "Caf")
+        XCTAssertEqual(FolderStructure.cleanName("Café"), "Café")
         XCTAssertEqual(FolderStructure.cleanName("__A__B__"), "A_B")
         XCTAssertEqual(FolderStructure.cleanName(".."), "")
         XCTAssertEqual(FolderStructure.cleanName("&"), "")

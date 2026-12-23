@@ -234,4 +234,56 @@ final class AuditMoviesTests: XCTestCase {
         storage.delete(movie)
         XCTAssertEqual(storage.organizationPresets.first { $0.id == own.id }?.folderTemplate, "{movie}/{day}/Camera")
     }
+
+    // MARK: MOV-07
+
+    private func folder(_ template: String, movie: String, root: URL) -> String {
+        var preset = OrganizationPreset()
+        preset.useFolderTemplate = true
+        preset.folderTemplate = template
+        return OrganizationTemplate.resolve(
+            preset: preset, sourcePath: "/Volumes/A001", destinationRoot: root.path, counter: 0,
+            date: Date(), metadata: ShootMetadata(day: "Day01", movie: movie)).folderPath
+    }
+
+    func test_MOV07_folderNamesKeepTheirLetters() throws {
+        for movie in ["Amélie", "Été", "東京", "Straße 2"] {
+            XCTAssertEqual(folder("{movie}/{day}", movie: movie, root: dir), "\(movie)/Day01")
+        }
+        XCTAssertEqual(folder("{movie}", movie: "Ame\u{301}lie", root: dir).unicodeScalars.count, 6,
+                       "one spelling on every drive, whatever the keyboard typed")
+        XCTAssertEqual(folder("{movie}", movie: "A&B*C", root: dir), "A_B_C")
+        XCTAssertEqual(OrganizationTemplate.rollNameAsWritten("Caméra 1"), "Caméra 1")
+        XCTAssertEqual(FolderStructure.cleanName("Café"), "Café")
+    }
+
+    func test_MOV07_aFolderWrittenUnderTheOldNameGoesOnBeingUsed() throws {
+        let old = dir.appendingPathComponent("Rushes/Am_lie/Day01")
+        try fm.createDirectory(at: old, withIntermediateDirectories: true)
+        XCTAssertEqual(folder("Rushes/{movie}/{day}", movie: "Amélie", root: dir), "Rushes/Am_lie/Day01")
+        XCTAssertEqual(folder("{movie}/{day}", movie: "Amélie", root: dir), "Amélie/Day01", "not the same folder")
+        try fm.createDirectory(at: dir.appendingPathComponent("Rushes/Amélie"), withIntermediateDirectories: true)
+        XCTAssertEqual(folder("Rushes/{movie}/{day}", movie: "Amélie", root: dir), "Rushes/Amélie/Day01")
+    }
+
+    func test_MOV07_aRollWrittenUnderTheOldNameIsFoundAgain() throws {
+        try fm.createDirectory(at: dir.appendingPathComponent("Cam_ra_01"), withIntermediateDirectories: true)
+        for preset in [nil, OrganizationPreset()] {
+            let path = FanOutCopier.resolveDestFilePath(
+                destRoot: dir.path, rootName: "Caméra_01", rootPath: "/Volumes/Untitled", relPath: "a.mov",
+                preset: preset, copyFolderContents: false, date: Date(), rollNameIsAssigned: true)
+            XCTAssertEqual(path, dir.path + "/Cam_ra_01/a.mov")
+        }
+        let plain = FanOutCopier.resolveDestFilePath(
+            destRoot: dir.path, rootName: "Caméra_01", rootPath: "/Volumes/Caméra_01", relPath: "a.mov",
+            preset: nil, copyFolderContents: false, date: Date())
+        XCTAssertEqual(plain, dir.path + "/Caméra_01/a.mov", "a card's own name was never altered")
+    }
+
+    // MARK: MOV-04
+
+    func test_MOV04_counterIsNotOfferedForFolders() throws {
+        let model = OrganizationEditorModel(viewModel: try editor())
+        XCTAssertFalse(model.tokenList.contains { $0.token == "{counter}" })
+    }
 }

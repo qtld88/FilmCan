@@ -785,7 +785,7 @@ actor FanOutCopier {
             let rollSegment: String
             if rollNameIsAssigned {
                 // Automatic roll name: used verbatim, the rename template does not apply.
-                rollSegment = rootName
+                rollSegment = OrganizationTemplate.rollNameInUse(rootName, under: folderBase)
             } else if !isDisambiguated {
                 rollSegment = resolved.renamedItem
             } else if !disambiguationSuffix.isEmpty {
@@ -804,12 +804,15 @@ actor FanOutCopier {
                 let named = (folderBase as NSString).appendingPathComponent(rollSegment)
                 return (named as NSString).appendingPathComponent(relPath)
             }
-        } else if relPath.isEmpty {
-            return (destRoot as NSString).appendingPathComponent(rootName)
+        }
+        let folderName = rollNameIsAssigned
+            ? OrganizationTemplate.rollNameInUse(rootName, under: destRoot) : rootName
+        if relPath.isEmpty {
+            return (destRoot as NSString).appendingPathComponent(folderName)
         } else if isFlat {
             return (destRoot as NSString).appendingPathComponent(relPath)
         } else {
-            let named = (destRoot as NSString).appendingPathComponent(rootName)
+            let named = (destRoot as NSString).appendingPathComponent(folderName)
             return (named as NSString).appendingPathComponent(relPath)
         }
     }
