@@ -895,4 +895,60 @@ final class AuditEngineDecisionsTests: XCTestCase {
             XCTAssertFalse(error.localizedDescription.contains("patterns"), "the filters left nothing out")
         }
     }
+
+    // MARK: Force re-copy stopped before its verification
+
+    /// The list of the first backup names the file the force re-copy has just replaced:
+    /// it must not vouch for a copy nobody has read back.
+    func test_forceRecopyStoppedBeforeTheCheck_theOldListProvesNothing() async throws {
+        for (style, mode) in [(HashListStyle.ascMHL, VerifyMode.fast), (.simpleHidden, .fast), (.ascMHL, .paranoid)] {
+            let label = "\(style) \(mode)"
+            let a = try write("cards/A001/a.bin")
+            try dir("d1")
+            var plain = config(["cards/A001"], ["d1"], mode: mode)
+            plain.hashListStyle = style
+            let backup = try await run(plain)
+            XCTAssertTrue(backup.seals, label)
+
+            let checking = Log()
+            var force = plain
+            force.forceRecopy = true
+            force._testOnDestReread = { _, _, _ in checking.add("reread") }
+            force.shouldCancel = { !checking.all.isEmpty }
+            force.shouldAbandonVerify = { !checking.all.isEmpty }
+            do {
+                let o = try await run(force)
+                XCTAssertFalse(o.first.success, label)
+                XCTAssertFalse(o.seals, label)
+            } catch is CancellationError {}
+            XCTAssertEqual(checking.all.count, 1, label)
+
+            let damaged = try write("d1/A001/a.bin")
+            XCTAssertNotEqual(damaged, a)
+            let next = try await run(plain)
+            XCTAssertEqual(next.first.filesTransferred, 1, label)
+            XCTAssertEqual(read("d1/A001/a.bin"), a, label)
+            XCTAssertTrue(next.seals, label)
+            XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("d1/A001").path).isEmpty, label)
+            try fm.removeItem(at: url("d1"))
+        }
+    }
+
+    /// The mark is on disk before the first byte: a crash cannot lose it. A run that ends
+    /// well leaves none.
+    func test_forceRecopy_marksTheReplacedFilesBeforeTheFirstByte() async throws {
+        try write("cards/A001/a.bin"); try write("cards/A001/b.bin")
+        try dir("d1")
+        _ = try await run(config(["cards/A001"], ["d1"]))
+        let ledger = url("d1/A001").path, seen = Log()
+        var force = config(["cards/A001"], ["d1"])
+        force.forceRecopy = true
+        force._testSourceReadAttempt = { _, _, _ in
+            if seen.all.isEmpty { seen.add(UnverifiedLedger.load(rollFolder: ledger).names.sorted().joined(separator: ",")) }
+        }
+        let o = try await run(force)
+        XCTAssertEqual(seen.all.first, "a.bin,b.bin")
+        XCTAssertTrue(o.seals)
+        XCTAssertTrue(UnverifiedLedger.load(rollFolder: ledger).isEmpty)
+    }
 }

@@ -2002,6 +2002,29 @@ actor FanOutCopier {
             }
         }
 
+        // A file about to be written again over one an earlier list names ("Force re-copy",
+        // a damaged copy) is listed as unverified before the first byte: until this run has
+        // read it back, that list proves nothing about it, even after a Stop or a crash.
+        for dest in config.destinations where Self.isVerifying(dest, config) {
+            for (rootName, entries) in existingMHLByDest[dest.destPath] ?? [:] {
+                guard let rollFolder = rollFolderByDestRoot[dest.destPath]?[rootName] else { continue }
+                let recorded = Set(entries.map(\.fileName))
+                let replaced = zip(plannedFiles, neededDestsByPlan)
+                    .filter { f, needed in f.rootName == rootName && needed.contains { $0.destPath == dest.destPath } }
+                    .map { plannedSourceName($0.0) }
+                    .filter(recorded.contains)
+                var ledger = ledgerAtStart[rollFolder] ?? UnverifiedLedger()
+                guard !ledger.allUnverified, !ledger.names.isSuperset(of: replaced) else { continue }
+                ledger.names.formUnion(replaced)
+                ledgerAtStart[rollFolder] = ledger
+                do {
+                    try UnverifiedLedger.save(ledger, rollFolder: rollFolder)
+                } catch {
+                    DebugLog.warn("Unverified ledger not written for \(rollFolder): \(error)")
+                }
+            }
+        }
+
         // ConflictScanner: detect unmanifested destination files that would be silently
         // overwritten. Resolved once before copy starts; policy stored in actor state so
         // DestWriter can honor it per-file without a mid-copy prompt.
