@@ -1274,6 +1274,9 @@ class TransferViewModel: ObservableObject {
 
     func explodeFanOutResult(_ fanOut: TransferResult, configName: String) -> [TransferResult] {
         fanOut.destinationResults.map { dr in
+            var dr = dr
+            dr.mhlPath = Self.recordedHashListPath(dr.mhlPath, success: dr.success)
+            dr.mhlPaths = dr.mhlPaths.compactMap { Self.recordedHashListPath($0, success: dr.success) }
             var r = TransferResult(
                 configurationName: configName,
                 destination: dr.destinationPath,
@@ -1288,14 +1291,14 @@ class TransferViewModel: ObservableObject {
                 totalBytes: max(dr.bytesPlanned, dr.bytesTransferred),
                 filesSkipped: dr.filesSkipped,
                 errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? "Failed"],
-                hashListPath: Self.recordedHashListPath(dr.mhlPath, success: dr.success),
+                hashListPath: dr.mhlPath,
                 // Fast and Paranoid both read every destination file back from disk.
                 wasVerified: dr.success && dr.verifyMode != .off
             )
             // Truthful "transferred items" list: exactly the files copied this run,
             // not the (cumulative) hash list which also carries forward prior entries.
             r.transferredPaths = dr.transferredFileNames
-            r.hashListPaths = dr.mhlPaths.compactMap { Self.recordedHashListPath($0, success: dr.success) }
+            r.hashListPaths = dr.mhlPaths
             r.hashRoots = Set(dr.plannedRollFolders.merging(dr.rollFolders, uniquingKeysWith: { $1 }).values).sorted()
             r.destinationResults = [dr]
             r.sourceHealth = fanOut.sourceHealth
@@ -1558,7 +1561,8 @@ class TransferViewModel: ObservableObject {
     /// mismatch" (the re-read can fail a moment before the volume disappears).
     nonisolated static func mergedStatus(previous: DestStatus, incoming: DestStatus) -> DestStatus {
         switch previous {
-        case .failed(.verify):
+        case .failed(.verify), .failed(.ioError):
+            // What a lost drive looks like before it is known to be gone.
             if case .failed(.driveDisconnected) = incoming { return incoming }
             return previous
         case .failed:

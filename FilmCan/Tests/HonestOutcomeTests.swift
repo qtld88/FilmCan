@@ -204,6 +204,26 @@ final class HonestOutcomeTests: XCTestCase {
                        .verify, "a hash that differs is always a mismatch")
     }
 
+    /// The first write to fail on a drive pulled out reads "I/O error": the lost drive is the cause to show.
+    func test_VER03_mergedStatus_lostDriveReplacesAWriteError() {
+        XCTAssertEqual(TransferViewModel.mergedStatus(previous: .failed(.ioError("The file couldn’t be saved.")),
+                                                      incoming: .failed(.driveDisconnected("A"))),
+                       .failed(.driveDisconnected("A")))
+    }
+
+    /// A list that was never written is not shown next to the failed drive.
+    func test_HIS19_failedDrive_showsNoListThatIsNotThere() {
+        var lost = DestResult(destinationPath: "/v/gone", displayName: "gone", success: false,
+                              failureReason: .driveDisconnected("gone"))
+        lost.mhlPath = "/v/gone/A001/ascmhl/0001_A001.mhl"
+        lost.mhlPaths = ["/v/gone/A001/ascmhl/0001_A001.mhl"]
+        var fan = TransferResult(configurationName: "M", destination: "/v/gone", startTime: Date(), endTime: Date(), success: false)
+        fan.destinationResults = [lost]
+        let shown = TransferViewModel(isBackgroundWorker: true).explodeFanOutResult(fan, configName: "M")[0].destinationResults[0]
+        XCTAssertNil(shown.mhlPath)
+        XCTAssertEqual(shown.mhlPaths, [])
+    }
+
     func test_mergedStatus_lostDriveReplacesVerifyOnly() {
         XCTAssertEqual(TransferViewModel.mergedStatus(previous: .failed(.verify),
                                                       incoming: .failed(.driveDisconnected("A"))),
