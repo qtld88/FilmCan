@@ -171,6 +171,7 @@ enum NotificationSummaryBuilder {
                                           with: outcome.text + outcome.time)
                     .replacingOccurrences(of: "has been {backupAction} to {destination}", with: outcome.text)
             }
+            if totalFiles == 1 { template = template.replacingOccurrences(of: "{files} files", with: "{files} file") }
             return Self.applyTemplate(template, replacements: words)
         }
         func complete(_ text: String) -> String {
