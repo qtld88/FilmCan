@@ -1129,4 +1129,72 @@ final class AuditEngineTests: XCTestCase {
         let again = try await FanOutCopier(config: cfg).run()
         XCTAssertEqual(again.first?.filesTransferred, 0)
     }
+
+    // MARK: MHL-07
+
+    private func dayPreset() -> OrganizationPreset {
+        var p = OrganizationPreset()
+        p.folderTemplate = "{date}"
+        p.useFolderTemplate = true
+        return p
+    }
+
+    /// One simple-list run of `source` on day `day`, into day folders.
+    private func simpleRun(_ source: String, day: Int, dest: String = "d",
+                           flat: Bool = false) async throws -> DestResult {
+        var cfg = config([source], [dest])
+        cfg.hashListStyle = .simpleHidden
+        cfg.organizationPreset = dayPreset()
+        cfg.copyFolderContents = flat
+        cfg.runDate = Date(timeIntervalSince1970: 1_700_000_000 + Double(day) * 86_400)
+        let r = try await FanOutCopier(config: cfg).run()
+        return try XCTUnwrap(r.first)
+    }
+
+    func test_MHL07_simpleList_sameCardNameOnTwoDays_keepsBoth() async throws {
+        for flat in [false, true] {
+            let d = "d\(flat)"
+            for i in 1...3 { try write("\(d)-mon/A001/m\(i).mov"); try write("\(d)-tue/A001/t\(i).mov") }
+            _ = try dir(d)
+            let monday = try await simpleRun("\(d)-mon/A001", day: 1, dest: d, flat: flat)
+            let tuesday = try await simpleRun("\(d)-tue/A001", day: 2, dest: d, flat: flat)
+            XCTAssertTrue(monday.success && tuesday.success)
+            for (result, letter) in [(monday, "m"), (tuesday, "t")] {
+                let list = try XCTUnwrap(result.mhlPaths.first)
+                XCTAssertEqual(try SimpleMHLReader.read(url: URL(fileURLWithPath: list)).map(\.relPath).sorted(),
+                               (1...3).map { "\(letter)\($0).mov" }, "flat \(flat)")
+                let report = try XCTUnwrap(HashListVerifier.verify(hashListPath: list))
+                XCTAssertEqual([report.total, report.missing, report.mismatched], [3, 0, 0])
+                let folder = try XCTUnwrap(result.rollFolders.values.first)
+                XCTAssertEqual(HashListVerifier.newestList(
+                    rollFolder: folder, destination: result.destinationPath)?.standardizedFileURL.path,
+                               URL(fileURLWithPath: list).standardizedFileURL.path)
+            }
+            let again = try await simpleRun("\(d)-mon/A001", day: 1, dest: d, flat: flat)
+            XCTAssertEqual(again.filesTransferred, 0, "Monday still resumes from its own list")
+        }
+    }
+
+    /// Without folders by day nothing moves: the list stays where it always was.
+    func test_MHL07_simpleList_plainLayout_keepsItsPlace_andOldListsStillResume() async throws {
+        try write("A001/a.mov"); _ = try dir("d")
+        var cfg = config(["A001"], ["d"])
+        cfg.hashListStyle = .simpleHidden
+        _ = try await FanOutCopier(config: cfg).run()
+        XCTAssertNotNil(read("d/.filmcan/hashlists/A001.mhl"))
+
+        // An older version kept a day folder's list there too: it still resumes.
+        try write("c/B001/b1.mov"); _ = try dir("e")
+        let first = try await simpleRun("c/B001", day: 1, dest: "e")
+        let old = tmp.appendingPathComponent("e/.filmcan/hashlists/B001.mhl")
+        try fm.createDirectory(at: old.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.moveItem(at: URL(fileURLWithPath: try XCTUnwrap(first.mhlPaths.first)), to: old)
+        let before = try Data(contentsOf: old)
+        try write("c/B001/b2.mov")
+        let second = try await simpleRun("c/B001", day: 1, dest: "e")
+        XCTAssertEqual(second.filesTransferred, 1)
+        let list = URL(fileURLWithPath: try XCTUnwrap(second.mhlPaths.first))
+        XCTAssertEqual(try SimpleMHLReader.read(url: list).map(\.relPath).sorted(), ["b1.mov", "b2.mov"])
+        XCTAssertEqual(try Data(contentsOf: old), before, "the old list is not touched")
+    }
 }

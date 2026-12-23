@@ -4,7 +4,8 @@ import Foundation
 enum HashListStyle: String, Codable, CaseIterable, Identifiable, Sendable {
     /// ASC MHL v2.0 — visible `ascmhl/` folder + generation chain. Netflix-ready.
     case ascMHL
-    /// Lightweight hidden `.filmcan/hashlists/<roll>.mhl` — no chain, no generations.
+    /// Lightweight hidden `.filmcan/hashlists/<roll>.mhl` (at the destination, or in the
+    /// roll's own folder when it sits in folders by day…) — no chain, no generations.
     case simpleHidden
 
     var id: String { rawValue }

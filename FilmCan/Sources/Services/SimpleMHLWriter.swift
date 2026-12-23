@@ -1,7 +1,7 @@
 import Foundation
 
-/// Lightweight hidden hash list at `<dest>/.filmcan/hashlists/<roll>.mhl` — no chain,
-/// no generations. For users who don't need a Netflix/ASC delivery-grade manifest.
+/// Lightweight hidden hash list — no chain, no generations. For users who don't need a
+/// Netflix/ASC delivery-grade manifest. It lives at `listURL`.
 /// The format matches the legacy reader (`<file name="..."><hash>HEX</hash></file>`),
 /// so resume-skip still works via `FanOutCopier.loadExistingMHLEntries`.
 actor SimpleMHLWriter: MHLWriting {
@@ -15,14 +15,24 @@ actor SimpleMHLWriter: MHLWriting {
     /// Verification Off: see `ASCMHLWriter.unverifiedReason`.
     private let unverifiedReason: String?
 
-    init(destRoot: String, rollName: String, unverifiedReason: String? = nil) throws {
+    /// `<dest>/.filmcan/hashlists/<roll>.mhl` for a roll right at the destination. A roll
+    /// inside folders of its own (by day, Camera / Sound…) keeps its list in the folder it
+    /// sits in, or two rolls of one name would replace each other's list.
+    static func listURL(destRoot: String, rollFolder: String, rollName: String) -> URL {
+        let dest = URL(fileURLWithPath: destRoot), roll = URL(fileURLWithPath: rollFolder)
+        let isPlain = roll.path == dest.path || roll.path == dest.appendingPathComponent(rollName).path
+        return (isPlain ? dest : roll)
+            .appendingPathComponent(".filmcan").appendingPathComponent("hashlists")
+            .appendingPathComponent("\(rollName).mhl")
+    }
+
+    /// `rollFolder`: the folder the listed paths start from; the destination when nil.
+    init(destRoot: String, rollFolder: String? = nil, rollName: String, unverifiedReason: String? = nil) throws {
         self.unverifiedReason = unverifiedReason
         // Directory is created lazily in render(), so a roll with nothing copied
         // this run leaves no hidden hash-list folder behind.
-        let dir = URL(fileURLWithPath: destRoot)
-            .appendingPathComponent(".filmcan").appendingPathComponent("hashlists")
-        let url = dir.appendingPathComponent("\(rollName).mhl")
-        self.dirURL = dir
+        let url = Self.listURL(destRoot: destRoot, rollFolder: rollFolder ?? destRoot, rollName: rollName)
+        self.dirURL = url.deletingLastPathComponent()
         self.fileURL = url
         self.manifestPath = url.path
     }

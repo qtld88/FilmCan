@@ -9,7 +9,8 @@ enum HashListVerifier {
 
     /// The directory the manifest's relPaths are relative to.
     /// ASC MHL lives at `<rollFolder>/ascmhl/<name>.mhl` → two levels up.
-    /// The simple hidden list lives at `<destRoot>/.filmcan/hashlists/<roll>.mhl` → three up.
+    /// The simple hidden list lives at `<folder>/.filmcan/hashlists/<roll>.mhl`, where the
+    /// folder is the destination or the roll's own → three up.
     /// Anything else falls back to a single supplied root, then the manifest's own directory.
     static func rollFolder(forManifestPath path: String, rootsFallback: [String]) -> String {
         let url = URL(fileURLWithPath: path)
@@ -51,11 +52,31 @@ enum HashListVerifier {
     /// then the simple hidden list.
     static func newestList(rollFolder: String, destination: String) -> URL? {
         let asc = URL(fileURLWithPath: rollFolder).appendingPathComponent("ascmhl")
-        let simple = URL(fileURLWithPath: destination)
-            .appendingPathComponent(FilmCanPaths.hidden).appendingPathComponent("hashlists")
-            .appendingPathComponent((rollFolder as NSString).lastPathComponent + ".mhl")
-        return (ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: asc) + [simple])
+        let simple = simpleLists(rollName: (rollFolder as NSString).lastPathComponent,
+                                 rollFolder: rollFolder, destination: destination)
+        return (ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: asc) + simple)
             .first { readEntries(url: $0) != nil }
+    }
+
+    /// The simple hidden lists that can be one roll's, best first: the one of its name, any
+    /// other in its own folder (a renamed roll), then the destination's (see
+    /// `SimpleMHLWriter.listURL`). Only files that exist.
+    static func simpleLists(rollName: String, rollFolder: String, destination: String) -> [URL] {
+        func list(in folder: String) -> URL {
+            SimpleMHLWriter.listURL(destRoot: folder, rollFolder: folder, rollName: rollName)
+        }
+        func modified(_ url: URL) -> Date {
+            (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        }
+        var lists = [list(in: rollFolder)]
+        if URL(fileURLWithPath: rollFolder).path != URL(fileURLWithPath: destination).path {
+            let others = (try? FileManager.default.contentsOfDirectory(
+                at: lists[0].deletingLastPathComponent(), includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            lists += others.filter { $0.pathExtension == "mhl" && $0.lastPathComponent != lists[0].lastPathComponent }
+                .sorted { modified($0) > modified($1) }
+            lists.append(list(in: destination))
+        }
+        return lists.filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     /// Verify every entry in a manifest against the files on disk.

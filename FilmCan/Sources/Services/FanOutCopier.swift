@@ -933,12 +933,13 @@ actor FanOutCopier {
             return (current ?? []) + legacy.filter { !known.contains($0.relPath) }
         }
         if let current { return current }
-        let legacy = URL(fileURLWithPath: destPath)
-            .appendingPathComponent(".filmcan").appendingPathComponent("hashlists")
-            .appendingPathComponent("\(rootName).mhl")
-        if FileManager.default.fileExists(atPath: legacy.path),
-           let entries = try? SimpleMHLReader.read(url: legacy) {
-            return entries.map { e in var c = e; c.isCarried = true; return c }
+        // The roll's own simple list, else the one older versions kept at the destination.
+        for folder in [rollFolder, destPath] {
+            let list = SimpleMHLWriter.listURL(destRoot: destPath, rollFolder: folder, rollName: rootName)
+            if FileManager.default.fileExists(atPath: list.path),
+               let entries = try? SimpleMHLReader.read(url: list) {
+                return entries.map { e in var c = e; c.isCarried = true; return c }
+            }
         }
         return []
     }
@@ -1024,7 +1025,7 @@ actor FanOutCopier {
                         notes[destCfg.destPath, default: []].append(CardHistoryPlanner.note(
                             root: src, reason: "this backup writes the simple hidden hash list, not ASC MHL"))
                     }
-                    writer = try SimpleMHLWriter(destRoot: destCfg.destPath, rollName: rootName,
+                    writer = try SimpleMHLWriter(destRoot: destCfg.destPath, rollFolder: rollFolder, rollName: rootName,
                                                  unverifiedReason: unverifiedReason)
                 }
                 byRoot[rootName] = writer
@@ -1299,9 +1300,8 @@ actor FanOutCopier {
         }
 
         // Resume skip: a file already recorded in EVERY destination's hash list
-        // AND still present on disk there is not recopied. The MHL lives at
-        // <dest>/.filmcan/hashlists/<rootName>.mhl — a stable, date-independent
-        // location. The presence check re-copies a file that was recorded but is
+        // AND still present on disk there is not recopied (see `loadManifestEntries`).
+        // The presence check re-copies a file that was recorded but is
         // missing (e.g. deleted by the user). `forceRecopy` skips all of this.
         let allRootNames = Set(allPlannedFiles.map { $0.rootName })
         let directoryRoots: Set<String> = Set(allPlannedFiles.filter { !$0.relPath.isEmpty }.map { $0.rootName })
