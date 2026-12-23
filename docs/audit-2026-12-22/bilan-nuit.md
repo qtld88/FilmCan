@@ -7,14 +7,15 @@ Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné
 | | |
 |---|---|
 | Constats corrigés | **172 sur 197**, dont 27 par les branches réunies. Les 25 autres attendent ta décision. |
-| Joués dans l'app de test | **80** : 73 passent, 7 passent en partie, 0 en échec |
+| Joués dans l'app de test | **86** : 77 passent, 8 passent en partie, 1 en échec |
 | Documentation relue (rien à jouer) | 22 |
-| Lignes graves ou bloquantes pas encore jouées | MHL-01, VER-02, EJC-02, HIS-09, HIS-11, MHL-09, MOV-11, PDF-06, QCK-01, QCK-02, QCK-03, QCK-04, QCK-05, WIN-06, WIN-08 |
+| Lignes graves ou bloquantes pas encore jouées | VER-02, EJC-02, HIS-09, HIS-11, MHL-09, MOV-11, PDF-06, QCK-03, WIN-08 |
 | Autres lignes pas jouées (gênes, cosmétiques) | 54, couvertes par les tests seulement |
 | Dernière suite complète | **1 333 tests, 0 échec**, 5 sautés, à 06:49, sur `cf10930` (même code que `4041174`, le dernier commit de code). Vraies données et préférences intactes. |
 
-**Échecs vus dans l'app cette nuit.** Tous sont corrigés ; HIS-09 reste à revoir à l'écran.
+**Échecs vus dans l'app cette nuit.** QCK-02 est en cours de correction ; HIS-09 est corrigé mais reste à revoir à l'écran ; les autres sont corrigés et rejoués.
 
+- QCK-02 (06:53) : Quick Copy avec un movie sans dossiers réclamait un dossier Camera et bloquait Run. Défaut né de ma correction de la nuit. Correction en cours.
 - WIN-09 (06:35) : après 3 clips ajoutés à une carte copiée, Save To disait encore « 180,2 MB already there ». Corrigé dans `4041174`, rejoué, passe.
 - VER-03 : un disque arraché donnait « I/O error » au lieu de « disconnected ». Corrigé, rejoué, passe.
 - HIS-12 : une copie refusée affichait « Estimating… » sans dire pourquoi. Corrigé, rejoué, passe.
@@ -31,11 +32,12 @@ Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné
 |---|---|---|
 | ENG-01 | (a) fenêtre principale : copie refusée avant toute écriture, avec la raison | (b) et (c) dans Quick Copy |
 | ENG-02 | (a) les fichiers étrangers gardent leur checksum, le clip prend un nom libre | (b) la même chose après un « Retry » depuis la carte |
-| EJC-01 | fenêtre principale : le bandeau reste pendant la copie, puis part | Quick Copy |
 | EJC-03 | fenêtre principale : l'avertissement nomme D2 | Quick Copy |
 | HIS-01 | (b) deux rolls « SOUND » séparés, le 2e sur un seul disque | (a) 2 clips ajoutés, copiés sur BK1 seul |
 | MOV-05 | le bon nombre de fichiers est laissé de côté pour les 3 exemples | lire quels fichiers, pas seulement combien |
 | NOT-01 | webhook : disque plein pendant la copie, le message de BK1 ne nomme que BK1 et dit « Done » | la même chose par le récepteur ntfy |
+| QCK-05 | BK2 débranché est listé, « Not connected » | l'avertissement en bas de fenêtre, masqué par le défaut QCK-02 |
+| WIN-06 | movies abîmés, deux relances : l'historique et les réglages de dossiers sont toujours dans les fichiers | créer ensuite un movie à l'écran |
 
 ## À décider ensemble
 
@@ -72,11 +74,11 @@ Médianes : 13,7 s contre 14,0 s, soit **+2 %**, à la limite du bruit de mesure
 | ENG-02 | bloquant | `bff12cd` | passe en partie (a) |
 | ENG-04 | bloquant | `bec514c` | **passe** |
 | HIS-03 | bloquant | `fbc4a0c` | **passe** |
-| MHL-01 | bloquant | branches réunies | pas jouée |
+| MHL-01 | bloquant | branches réunies | **passe** |
 | MHL-02 | bloquant | `f1c93e0` | **passe** |
 | MHL-04 | bloquant | `1ccfd06` | **passe** |
 | VER-02 | bloquant | `aa1ca84` | pas jouée |
-| EJC-01 | grave | `440b133` | passe en partie (fenêtre principale) |
+| EJC-01 | grave | `440b133` | **passe** |
 | EJC-02 | grave | branches réunies | pas jouée |
 | EJC-03 | grave | `ea848bb` | passe en partie (fenêtre principale) |
 | EJC-04 | grave | `ea848bb` | **passe** |
@@ -118,11 +120,11 @@ Médianes : 13,7 s contre 14,0 s, soit **+2 %**, à la limite du bruit de mesure
 | PDF-04 | grave | `f02f5e1` | **passe** |
 | PDF-05 | grave | `f02f5e1` | **passe** |
 | PDF-06 | grave | `f02f5e1` | pas jouée |
-| QCK-01 | grave | `440b133` | pas jouée |
-| QCK-02 | grave | `440b133` | pas jouée |
+| QCK-01 | grave | `440b133` | **passe** |
+| QCK-02 | grave | `440b133` | **échec** à 06:53, correction en cours |
 | QCK-03 | grave | `440b133` | pas jouée |
-| QCK-04 | grave | `440b133` | pas jouée |
-| QCK-05 | grave | `440b133` | pas jouée |
+| QCK-04 | grave | `440b133` | **passe** |
+| QCK-05 | grave | `440b133` | passe en partie (disque listé) |
 | VER-03 | grave | `6603f5c` `fa9b0ea` | **passe** |
 | VER-04 | grave | `3ecb9d7` | **passe** |
 | VER-05 | grave | branches réunies | **passe** |
@@ -134,7 +136,7 @@ Médianes : 13,7 s contre 14,0 s, soit **+2 %**, à la limite du bruit de mesure
 | WIN-02 | grave | `ea848bb` | **passe** |
 | WIN-03 | grave | `ea848bb` | **passe** |
 | WIN-04 | grave | `ea848bb` | **passe** |
-| WIN-06 | grave | `a6259df` | pas jouée |
+| WIN-06 | grave | `a6259df` | passe en partie (rien de perdu) |
 | WIN-08 | grave | `1e6820a` | pas jouée |
 | WIN-09 | grave | `ea848bb` `4041174` | **passe** |
 | DOC-02 | gêne | `4092208` | relu |
