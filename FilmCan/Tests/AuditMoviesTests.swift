@@ -133,6 +133,19 @@ final class AuditMoviesTests: XCTestCase {
         XCTAssertEqual(vm.mediaKind(for: path), .camera)
     }
 
+    func test_WIN08_anotherCardAtTheSamePathDoesNotInheritTheTag() throws {
+        let vm = try editor()
+        vm.cardKey = { _ in "SOUND-CARD|" }
+        let path = try card("NO NAME", ["T01.WAV"])
+        vm.addSource(path)
+        vm.drivesDidChange()
+        XCTAssertEqual(vm.mediaKind(for: path), .sound)
+        _ = try card("NO NAME", ["A001C001.MOV"])
+        vm.cardKey = { _ in "CAMERA-CARD|" }
+        vm.drivesDidChange()
+        XCTAssertEqual(vm.mediaKind(for: path), .camera)
+    }
+
     // MARK: MOV-03
 
     func test_MOV03_cameraPickedByHandIsKept() throws {

@@ -31,6 +31,9 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
     var sourceAutoDetectPatterns: [String] = []
     /// Camera/Sound tag per source path (absent ⇒ camera). Netflix routing.
     var sourceMediaKinds: [String: SourceMediaKind] = [:]
+    /// Card (`RollNumberer.cardKey`) each tag above was given to: another card that mounts
+    /// at the same path does not inherit it.
+    var sourceMediaKindCards: [String: String] = [:]
     /// Auto-tag a source as Sound when its path/volume matches one of these patterns.
     var soundAutoDetectEnabled: Bool = false
     var soundAutoDetectPatterns: [String] = []
@@ -117,6 +120,7 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
         sourceAutoDetectEnabled = try c.decodeIfPresent(Bool.self, forKey: .sourceAutoDetectEnabled) ?? false
         sourceAutoDetectPatterns = try c.decodeIfPresent([String].self, forKey: .sourceAutoDetectPatterns) ?? []
         sourceMediaKinds = try c.decodeIfPresent([String: SourceMediaKind].self, forKey: .sourceMediaKinds) ?? [:]
+        sourceMediaKindCards = try c.decodeIfPresent([String: String].self, forKey: .sourceMediaKindCards) ?? [:]
         soundAutoDetectEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundAutoDetectEnabled) ?? false
         soundAutoDetectPatterns = try c.decodeIfPresent([String].self, forKey: .soundAutoDetectPatterns) ?? []
         soundDayFolderAutoDetect = try c.decodeIfPresent(Bool.self, forKey: .soundDayFolderAutoDetect) ?? false
@@ -191,6 +195,7 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
         try c.encode(sourceAutoDetectEnabled, forKey: .sourceAutoDetectEnabled)
         try c.encode(sourceAutoDetectPatterns, forKey: .sourceAutoDetectPatterns)
         try c.encode(sourceMediaKinds, forKey: .sourceMediaKinds)
+        try c.encode(sourceMediaKindCards, forKey: .sourceMediaKindCards)
         try c.encode(soundAutoDetectEnabled, forKey: .soundAutoDetectEnabled)
         try c.encode(soundAutoDetectPatterns, forKey: .soundAutoDetectPatterns)
         try c.encode(soundDayFolderAutoDetect, forKey: .soundDayFolderAutoDetect)
@@ -238,7 +243,7 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
         case id, name, sourcePaths, destinationPaths, engineOptions
         case logEnabled, logLocation, customLogPath, runInParallel, destinationCopyMode, createdAt, lastUsedAt, webhookTemplateFormatVersion, schemaVersion
         case sourceAutoDetectEnabled, sourceAutoDetectPatterns
-        case sourceMediaKinds, soundAutoDetectEnabled, soundAutoDetectPatterns, soundDayFolderAutoDetect
+        case sourceMediaKinds, sourceMediaKindCards, soundAutoDetectEnabled, soundAutoDetectPatterns, soundDayFolderAutoDetect
         case cameraFolderTemplate, soundFolderTemplate
         case rollNumbering, genericRollNames, dayAutoAdvance, cardAutoDetectEnabled
         case destinationAutoDetectEnabled, destinationAutoDetectPatterns

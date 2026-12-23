@@ -203,6 +203,7 @@ extension BackupConfiguration {
         config.excludedSourcePaths = []
         config.excludedDestinationPaths = []
         config.sourceMediaKinds = [:]
+        config.sourceMediaKindCards = [:]
         config.organizationReuseByDestination = [:]
         config.genericRollNames = [:]
         config.runRollNames = [:]

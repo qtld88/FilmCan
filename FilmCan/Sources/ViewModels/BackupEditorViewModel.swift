@@ -43,6 +43,7 @@ class BackupEditorViewModel: ObservableObject {
             storage.lastSourcePath = newValue.last
             let removed = Set(previous).subtracting(newValue)
             config.excludedSourcePaths.subtract(removed)
+            forgetMediaKinds(for: removed)
             guessMediaKinds(for: newValue.filter { !previous.contains($0) })
             save()
             if !removed.isEmpty { keepReaddedSourcesUnchecked(removed, previous: previous) }
@@ -87,6 +88,7 @@ class BackupEditorViewModel: ObservableObject {
         guard index < config.sourcePaths.count else { return }
         let path = config.sourcePaths.remove(at: index)
         config.excludedSourcePaths.remove(path)
+        forgetMediaKinds(for: [path])
         save()
     }
     
@@ -422,6 +424,7 @@ class BackupEditorViewModel: ObservableObject {
     /// (a new "Untitled" card mounts at the same path as the one ejected), but the card
     /// under a path can be a different one: its roll name is looked up again.
     func drivesDidChange() {
+        refreshMediaKinds()
         refreshAutoDetectedSources()
         refreshAutoDetectedSoundSources()
         refreshAutoDetectedCards()
@@ -493,20 +496,50 @@ class BackupEditorViewModel: ObservableObject {
     }
 
     /// A source added by hand gets Camera or Sound from its content, as in Quick Copy.
-    /// A choice already saved for that path is kept.
+    /// A choice already saved for that card is kept.
     private func guessMediaKinds(for added: [String]) {
         for path in added where config.sourceMediaKinds[path] == nil {
-            if MediaKindGuesser.guess(path: path) == .sound {
-                config.sourceMediaKinds[path] = .sound
+            if MediaKindGuesser.guess(path: path) == .sound { tag(path, .sound) }
+        }
+    }
+
+    /// Identity of the card mounted at a path (a test gives its own).
+    var cardKey: (String) -> String = { RollNumberer.cardKey(forPath: $0) }
+
+    private func tag(_ path: String, _ kind: SourceMediaKind) {
+        config.sourceMediaKinds[path] = kind
+        config.sourceMediaKindCards[path] = cardKey(path)
+    }
+
+    private func forgetMediaKinds<S: Sequence>(for paths: S) where S.Element == String {
+        for path in paths {
+            config.sourceMediaKinds[path] = nil
+            config.sourceMediaKindCards[path] = nil
+        }
+    }
+
+    /// Two cards with the same name mount at the same path. The Camera/Sound tag belongs
+    /// to the card: when another one is there now, the tag goes and the content decides.
+    func refreshMediaKinds() {
+        let before = config
+        for path in config.sourcePaths where FileManager.default.fileExists(atPath: path) {
+            guard config.sourceMediaKinds[path] != nil else { continue }
+            let key = cardKey(path)
+            if let known = config.sourceMediaKindCards[path], known != key {
+                forgetMediaKinds(for: [path])
+                guessMediaKinds(for: [path])
+            } else {
+                config.sourceMediaKindCards[path] = key
             }
         }
+        if config != before { save() }
     }
 
     func setMediaKind(_ kind: SourceMediaKind, for path: String) {
         if kind == .camera {
-            config.sourceMediaKinds[path] = nil   // camera is the default; keep the map small
+            forgetMediaKinds(for: [path])   // camera is the default; keep the map small
         } else {
-            config.sourceMediaKinds[path] = kind
+            tag(path, kind)
         }
         save()
     }
