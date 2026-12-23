@@ -284,6 +284,34 @@ final class AuditHistoryTests: XCTestCase {
 
     // MARK: Catalog
 
+    /// Files that are not the card's, in its folder on one drive, are not files of the roll:
+    /// they made a card proven on two drives read "1 drive only".
+    func test_catalog_filesOfAnotherOriginInTheFolder_areNotCounted() async throws {
+        let card = try makeCard("A001"), dest = try makeDir("SSD")
+        _ = try await run([card], to: dest)
+        let roll = dest.appendingPathComponent("A001")
+        try Data(repeating: 7, count: 777).write(to: roll.appendingPathComponent("foreign.mov"))
+        let (again, plan) = try await run([card], to: dest)
+        let store = MediaCatalogStore(fileURL: tmp.appendingPathComponent("catalog.json"))
+        await store.record(config: BackupConfiguration(), sources: [card.path], results: [again],
+                           runDate: Date(), plan: plan)
+        XCTAssertEqual(store.rolls.first?.files.map(\.relPath).sorted(),
+                       plan?.files.map(\.relPath).sorted())
+    }
+
+    /// "Add counter" put the card's clip under another name, next to the file that had it.
+    func test_catalog_clipUnderACounterName_isTheCards() {
+        func planned(_ rel: String, _ size: Int64) -> PlannedSourceFile {
+            .init(sourcePath: "/C/" + rel, rootPath: "/C", relPath: rel, size: size, modified: 0, isDirectoryRoot: true)
+        }
+        let found = [CatalogFile(relPath: "D/C1.MOV", size: 5), CatalogFile(relPath: "D/C1_001.MOV", size: 9),
+                     CatalogFile(relPath: "D/C2.MOV", size: 7), CatalogFile(relPath: "E/X.MOV", size: 9)]
+        let plan = [planned("D/C1.MOV", 9), planned("D/C2.MOV", 7)]
+        XCTAssertEqual(MediaCatalogStore.cardFiles(among: found, planned: plan).map(\.relPath),
+                       ["D/C1_001.MOV", "D/C2.MOV"])
+        XCTAssertEqual(MediaCatalogStore.cardFiles(among: found, planned: []), found)
+    }
+
     /// Nothing left to copy: the run still proves the card is there.
     func test_catalog_recordsACardThatWasAlreadyThere() async throws {
         let card = try makeCard("A001"), dest = try makeDir("SSD")

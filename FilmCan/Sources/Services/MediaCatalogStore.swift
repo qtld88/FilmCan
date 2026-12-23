@@ -134,8 +134,9 @@ final class MediaCatalogStore: ObservableObject {
             guard let copies = copiesBySource[sourcePath], let first = copies.first else { continue }
             let listFolder = firstFolderBySource[sourcePath] ?? first.rollFolderPath
             let onlyFiles = copies.first(where: { $0.rollFolderPath == listFolder })?.flatRollFiles
+            let planned = plan?.files(inRoot: sourcePath) ?? []
             let files = await Task.detached(priority: .utility) {
-                Self.listFiles(inRollFolder: listFolder, only: onlyFiles)
+                Self.cardFiles(among: Self.listFiles(inRollFolder: listFolder, only: onlyFiles), planned: planned)
             }.value
             let standardized = (sourcePath as NSString).standardizingPath
             let clipKeys = await Task.detached(priority: .utility) {
@@ -195,6 +196,29 @@ final class MediaCatalogStore: ObservableObject {
         let url = URL(fileURLWithPath: path)
         let values = try? url.resourceValues(forKeys: [.volumeUUIDStringKey, .volumeNameKey])
         return (values?.volumeUUIDString, values?.volumeName)
+    }
+
+    /// The card's own files among those found in its roll folder. A file of another origin
+    /// there is not part of the roll, and no other drive is expected to hold it. A planned
+    /// file missing under its name is looked for by size in the same folder ("Add counter").
+    /// Without a plan, every file found.
+    nonisolated static func cardFiles(among found: [CatalogFile], planned: [PlannedSourceFile]) -> [CatalogFile] {
+        guard !planned.isEmpty else { return found }
+        let sizes = Dictionary(planned.map { ($0.relPath, $0.size) }, uniquingKeysWith: { first, _ in first })
+        var own = found.filter { sizes[$0.relPath] == $0.size }
+        let named = Set(own.map(\.relPath))
+        func place(_ relPath: String, _ size: Int64) -> String {
+            let path = relPath as NSString
+            return "\(path.deletingLastPathComponent)|\(path.pathExtension.lowercased())|\(size)"
+        }
+        var others = Dictionary(grouping: found.filter { !named.contains($0.relPath) }) { place($0.relPath, $0.size) }
+        for file in planned where !named.contains(file.relPath) {
+            let key = place(file.relPath, file.size)
+            guard let match = others[key]?.first else { continue }
+            others[key]?.removeFirst()
+            own.append(match)
+        }
+        return own.sorted { $0.relPath < $1.relPath }
     }
 
     /// `only`: a flat roll's own paths; the shared folder is then not walked.
