@@ -16,19 +16,19 @@ After editing `project.yml`: `xcodegen generate` then reopen.
 
 ```
 FilmCan/Sources/
-├── App/             # FilmCanApp.swift (@main entry), MainView, SettingsView
-├── Views/           # All SwiftUI views (tabs: Backup, History, Settings, About)
-├── ViewModels/      # ObservableObjects, especially TaskState
+├── App/             # FilmCanApp.swift (@main entry), OpenRequestRouting
+├── Views/           # All SwiftUI views, with MainView and SettingsView
+├── ViewModels/      # ObservableObjects, especially TransferViewModel
 ├── Services/        # CustomCopierService, NotificationService, WebhookService, etc.
-├── Models/          # DriveInfo, TaskResult, Preset, HistoryEntry, etc.
-├── Utilities/       # Logger, HashListGenerator, DiskArbitration helpers
+├── Models/          # DriveInfo, TransferResult, OrganizationPreset, TransferHistoryEntry, etc.
+├── Utilities/       # DebugLog, HashListBuilder, DiskArbitration helpers
 ├── QuickCopy/       # Finder Services / Dock-drop copy window (see "Quick Copy" below)
 └── Resources/       # Assets, entitlements
 ```
 
 `FilmCan/Tools/braw-still/` holds the source and the build script of the BRAW still helper. The helper is outside the app target.
 
-Local data lives in `~/Application Support`.
+Local data lives in `~/Library/Application Support/FilmCan`.
 
 `FilmCan/build/` (DerivedData) and `FilmCan/dist/` (staged .app, DMG) are local build artifacts — exclude them from searches.
 
@@ -39,7 +39,7 @@ Local data lives in `~/Application Support`.
 | Build/Run | Open `.xcodeproj` → Cmd+R |
 | Regenerate project | `xcodegen generate` (run in `FilmCan/`) |
 | Release build | `FilmCan/scripts/package_release.sh` (universal binary + customized DMG) |
-| Run tests | Xcode Cmd+U (`FilmCanTests` target). No shared scheme is committed — `xcodebuild test` only works after Xcode auto-generates one |
+| Run tests | Xcode Cmd+U, or `xcodebuild test` with the committed shared scheme `FilmCan` |
 | QA checklist | `docs/smoke-qa-checklist.md`: tiers A (release + failure scenarios), B (screenshots), C (run when listed files changed), D (optional); status per row. `docs/qa.md` is superseded |
 
 ## Architecture Notes
@@ -49,8 +49,8 @@ Local data lives in `~/Application Support`.
 - **Eject guard**: `TransferViewModel.startTransfer` (every run: main, concurrent worker, Quick Copy) leases its source + destination volumes in `VolumesInUse` until the run ends. `FinderEjectGuard` (DiskArbitration unmount-approval callback, started at launch) dissents any unmount of a leased volume, so Finder/diskutil eject fails; Force Eject is not covered. In-app eject goes through `VolumeEjectFlow` (busy check, unsealed-card warning, `DriveEjector`); `EjectButton` is the per-card icon.
 - **Several main windows**: File › New Window opens another `WindowGroup(id: "main")` window. Menu hotkeys and window-wide broadcasts (Refresh Drives, quick-tour notifications) are NotificationCenter broadcasts, so receivers must guard `MainWindowTarget.shouldHandle(in: hostWindow)` (only the frontmost main window acts). File › New Quick Copy Window → `QuickCopyCoordinator.openEmpty()`.
 - **Entry point**: `FilmCanApp.swift` — creates `MainView` window and `SettingsView`. No storyboards.
-- **No CI, no linter, no formatter, no pre-commit hooks** — bare Xcode project.
-- **Automated tests**: `FilmCan/Tests/` (109 files, ~1000 test functions, real temp-dir disk I/O, no mocks) — `FanOutCopierIntegrationTests` (progress monotonicity, per-dest resume, sound routing, cancel/partial), `FanOutCopierSafetyTests` (cancel/unwritable), `ASCMHLWriter/Reader/Chain/Conformance` (validated against the reference `ascmhl` CLI), `C4HashTests`, `OrganizationTemplateTokenTests`, the Quick Copy suites (`QuickCopyFormModelTests`, `QuickCopyIntegrationTests`, `MediaKindGuesserTests`, `QuickCopyServiceProviderTests`, `OrganizationPresetDecodingTests`, `OpenRequestRoutingTests`), the source suites (`CardHistoryTests`, `FanOutCopierSourceReadRetryTests`, `FanOutCopierSpotCheckTests`, `SourceReadMemoryTests`, `PreserveDatesTests`, `SourceHealthSurfaceTests`), the report suites (`ReportExportTests`, `SonyClipXMLTests`, `RawStillTests`, `ReportJobsTests`), plus Catalog, card seal, phone push and roll-numbering suites. The conformance tests skip when the `ascmhl` CLI is not installed. `FanOutCopierSpotCheckTimingTests` skips unless `TEST_RUNNER_FILMCAN_TIMING=1` is set.
+- **CI**: `.github/workflows/macos-tests.yml` runs the test suite on a push to `next` or `qt1/**`. `deploy-pages.yml` publishes the site. The project has no linter, no formatter and no pre-commit hook.
+- **Automated tests**: `FilmCan/Tests/` (127 files, ~1280 test functions, real temp-dir disk I/O, no mocks) — `FanOutCopierIntegrationTests` (progress monotonicity, per-dest resume, sound routing, cancel/partial), `FanOutCopierSafetyTests` (cancel/unwritable), `ASCMHLWriter/Reader/Chain/Conformance` (validated against the reference `ascmhl` CLI), `C4HashTests`, `OrganizationTemplateTokenTests`, the Quick Copy suites (`QuickCopyFormModelTests`, `QuickCopyIntegrationTests`, `MediaKindGuesserTests`, `QuickCopyServiceProviderTests`, `OrganizationPresetDecodingTests`, `OpenRequestRoutingTests`), the source suites (`CardHistoryTests`, `FanOutCopierSourceReadRetryTests`, `FanOutCopierSpotCheckTests`, `SourceReadMemoryTests`, `PreserveDatesTests`, `SourceHealthSurfaceTests`), the report suites (`ReportExportTests`, `SonyClipXMLTests`, `RawStillTests`, `ReportJobsTests`), plus Catalog, card seal, phone push and roll-numbering suites. The conformance tests skip when the `ascmhl` CLI is not installed. `FanOutCopierSpotCheckTimingTests` skips unless `TEST_RUNNER_FILMCAN_TIMING=1` is set.
 - **State pattern**: `@StateObject` in views, `@Published` in ObservableObjects. `TransferViewModel` is the single source of truth for backup runs.
 
 ## Fan-Out Engine — Key Details
@@ -104,7 +104,7 @@ Merged to `main` from `qt1/essai` on 2026-11-16. User docs in `docs/features/`.
 
 ## Quick Copy (Finder)
 
-Finder right-click → Services → "FilmCan Copy" (or a Dock-icon drop) opens a small window, copies with the same fan-out engine, and never shows the main window. User doc: `docs/features/quick-copy.md`. Spec: `docs/superpowers/specs/2026-10-15-quick-copy-design.md` (gitignored, local).
+Finder right-click → Services → "FilmCan Copy" (or a Dock-icon drop) opens a small window, copies with the same fan-out engine, and never shows the main window. User doc: `docs/features/quick-copy.md`. The spec is not in the repository.
 
 - **Layout**: ~900 pt window, two columns (Copy From + Settings left, Save To right); the preset summary is a row of chips (details in the tooltip); the folder tree is shared and fully expanded.
 - **Units** (`Sources/QuickCopy/`): `QuickCopyFormModel` (pure struct: form → temporary `BackupConfiguration` + run `OrganizationPreset`, blockers, folder-tree preview), `MediaKindGuesser` (Camera/Sound from content), `QuickCopySession` (one window's state + its own `TransferViewModel(isBackgroundWorker: true)`), `QuickCopyViews`, `QuickCopyCoordinator` (`@MainActor` singleton: one `NSWindow` + `NSHostingView` per request, launch flag, auto-quit, hides the SwiftUI main window), `QuickCopyServiceProvider` (`NSServices` handler).
@@ -121,7 +121,7 @@ Finder right-click → Services → "FilmCan Copy" (or a Dock-icon drop) opens a
 |-----------|------|---------|
 | `FanOutProgressBar` | `Views/Components/FanOutProgressBar.swift` | Two-color bar: copy=yellow fill, verify=green overlay (Offshoot-style) |
 | `InlineFanOutProgress` | `Views/Components/InlineFanOutProgress.swift` | Per-dest progress row: bar + speed + ETA + current file + status badge |
-| `FailedDestRetryPanel` | `Views/Components/FailedDestRetryPanel.swift` | Retry sheet after partial fan-out failure |
+| `FailedDestRetryPanel` | `Views/FailedDestRetryPanel.swift` | Retry sheet after partial fan-out failure |
 | `DriveFlushBanner` | `Views/Components/DriveFlushBanner.swift` | "DO NOT UNPLUG" banner while a destination that needs F_FULLFSYNC (any external drive, exFAT, NTFS, network share) is copying |
 | `DriveCapacityBar` | `Views/Components/DriveCapacityBar.swift` | Capacity bar, left to right = used · to copy · free (same order as the vertical bar bottom-up); used by Save To cards and Quick Copy |
 | `FolderTreePreview` | `Views/Components/FolderTreePreview.swift` | Resolved destination folder tree, always fully expanded; "Folders on every drive" when all destinations match, else one per drive (main window Save To + Quick Copy) |
@@ -141,4 +141,4 @@ Progress is mounted **inside each destination card** in `DestinationListView` �
 - Privacy-sensitive APIs (camera, removable storage) — entitlements in `FilmCan.entitlements`
 - Release script (`scripts/package_release.sh`) creates a universal DMG (arm64 + x86_64), **still NOT notarized** (no Apple creds or network needed). Downloaders must get past Gatekeeper on the first launch. On macOS 15 and later, they click **Open Anyway** in System Settings > Privacy & Security. On macOS 13 and 14, they right-click the app and choose Open. The script signs with a **self-signed `FilmCan Release` certificate**, resolved by name, falling back to ad-hoc with a warning when absent, and fails the build if the designated requirement comes back cdhash-based. `project.yml` keeps `CODE_SIGN_IDENTITY: "-"` on purpose — the script's final `codesign --force --deep` replaces Xcode's signature anyway.
 - **The saved ntfy token still disappears on update, and the certificate does NOT fix it.** The gate is the keychain **partition list**, pinned to `cdhash:` because a self-signed root is not Apple-anchored; normally-signed apps get a stable `teamid:`. Seven approaches were measured and all failed — read `docs/release.md` before touching signing, and do not re-derive a fix from the designated-requirement string.
-- Docs are in `docs/` — `architecture.md`, `technical-debt.md`, `qa.md`, `contributing.md`
+- Docs are in `docs/` — `architecture.md`, `technical-debt.md`, `smoke-qa-checklist.md`, `contributing.md`

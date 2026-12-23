@@ -41,6 +41,7 @@ PAGES = [
     ("features/destination-presets.md", "features"),
     ("features/hash-lists.md", "features"),
     ("features/backup-report.md", "features"),
+    ("features/cards-and-drives.md", "features"),
     ("features/safe-checks.md", "features"),
     ("features/stop.md", "features"),
     ("features/transfer-history.md", "features"),

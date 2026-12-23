@@ -30,30 +30,37 @@ These are shown as alerts in the Backup Editor:
 
 When destinations do not have enough space, you’ll see one of:
 
-- `Not enough space on <name>.\n\nNeeded: <bytes>\nAvailable: <bytes>\n\nThe backup may fail or be incomplete.`
-- `Not enough space on <count> destinations: <names>.\n\nThe backup may fail or be incomplete on these drives.`
+- `Not enough space on <name>.` … `Needed: <bytes>` `Usable now: <bytes>` … `The backup may fail or be incomplete.`
+- `<name> shows <bytes> free, but only <bytes> is usable right now.` (the rest is held by local snapshots or caches)
+- `Some destinations may not have enough usable space right now: <names>.`
 
 ---
 
 ## Copy and Verify Errors
 
-These are surfaced as destination card errors:
+The whole run stops:
 
-- `Stopped by user`
-- `Cancelled by user`
-- `Copy failed.`
-- `Verification failed for <N> files`
-- `Cannot read source file: <path>`
-- `Cannot write to destination: <path>`
-- `Copy failed: Failed to read source: <error>`
-- `Copy failed: Failed to write destination: <error>`
-- `Copy failed: Failed to read file for verification: <error>`
-- `Copy failed: xxHash128 unavailable. Ensure libxxhash is bundled.`
+- `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: the drive is really too small.
+- `Cannot write to "<name>". Check the drive is connected and not read-only.`: the drive is full, locked or read-only.
+- `Two or more files would be copied to the same place: <names>.` / `Two or more sources resolve to the same destination folder: <names>.`: two files or two cards would land in the same place.
+- `The source is already in this destination`: the source and the destination are the same files.
+- `The destination "<name>" is inside the source "<name>".`: the destination sits inside the card.
+- `Source corruption detected during copy`: a file gave different data when read twice. Copy the card again, with another reader.
+
+One drive fails, the others go on:
+
+- `Drive "<name>" was disconnected`: unplugged or ejected during the copy.
+- `Destination is full`: free some space, then run again.
+- `Verification mismatch`: the copy read back does not match: run again, only those files are copied.
+- `A different file with the same name is already there`: a file that is not from this card has that name; FilmCan left it alone.
+- `Source unavailable`: the card was pulled out.
+- `I/O error: <details>`: read or write error reported by macOS.
+- `I/O error: xxhash unavailable`: the app is damaged: download it again.
+- `Cancelled by user`: you pressed Stop.
 
 Warnings:
 
-- `Hash list could not be written: <error>`
-- `Could not remove partial file at <path>: <error>`
+- `Files copied and verified, but the checksum list couldn't be written (<reason>).`: the clips are fine, only their list is unfinished: run again to write it.
 
 ---
 
@@ -72,11 +79,12 @@ Shown in History, on the destination card, in notifications and in the PDF repor
 
 ## History > Check Data Messages
 
-- `Failed to read hash list.`
-- `Hash list missing for this backup`
-- `Hash list not found on disk`
-- `Verified <N> file(s). All files match.`
-- `Verified <N> file(s). <missing> missing, <mismatched> mismatched.`
+- `<N> files checked, all match their checksum.`: no difference.
+- `<N> files checked: <n> missing, <n> different.`: files missing or changed on the drive.
+- `The checksum list of <card> could not be read: nothing was checked there.`: the list is damaged.
+- `Only <card> was checked. This older entry does not say where the lists of the other cards are.`: an older History entry: check the other cards from the Catalog.
+- `This backup did not finish on <drive>: it is incomplete…`: an unfinished backup: run it again to complete it.
+- `No checksum list for this backup` / `The checksum list is no longer on the drive`: the button is grey: Verification was off, or the list was deleted.
 
 <!-- lang:fr -->
 # Référence des erreurs de transfert
@@ -110,30 +118,37 @@ Celles-ci sont affichées sous forme d’alertes dans l’éditeur de backup:
 
 Quand les destinations n’ont pas assez d’espace, vous verrez l’un des messages suivants:
 
-- `Not enough space on <name>.\n\nNeeded: <bytes>\nAvailable: <bytes>\n\nThe backup may fail or be incomplete.`
-- `Not enough space on <count> destinations: <names>.\n\nThe backup may fail or be incomplete on these drives.`
+- `Not enough space on <name>.` … `Needed: <bytes>` `Usable now: <bytes>` … `The backup may fail or be incomplete.`
+- `<name> shows <bytes> free, but only <bytes> is usable right now.` (le reste est retenu par des instantanés locaux ou des caches)
+- `Some destinations may not have enough usable space right now: <names>.`
 
 ---
 
 ## Erreurs de copie et de vérification
 
-Celles-ci sont affichées sous forme d’erreurs de carte de destination:
+Tout le run s'arrête :
 
-- `Stopped by user`
-- `Cancelled by user`
-- `Copy failed.`
-- `Verification failed for <N> files`
-- `Cannot read source file: <path>`
-- `Cannot write to destination: <path>`
-- `Copy failed: Failed to read source: <error>`
-- `Copy failed: Failed to write destination: <error>`
-- `Copy failed: Failed to read file for verification: <error>`
-- `Copy failed: xxHash128 unavailable. Ensure libxxhash is bundled.`
+- `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: le disque est vraiment trop petit.
+- `Cannot write to "<name>". Check the drive is connected and not read-only.`: le disque est plein, verrouillé ou en lecture seule.
+- `Two or more files would be copied to the same place: <names>.` / `Two or more sources resolve to the same destination folder: <names>.`: deux fichiers ou deux cartes arriveraient au même endroit.
+- `The source is already in this destination`: la source et la destination sont les mêmes fichiers.
+- `The destination "<name>" is inside the source "<name>".`: la destination se trouve dans la carte.
+- `Source corruption detected during copy`: un fichier a donné des données différentes à deux lectures. Recopiez la carte, avec un autre lecteur.
 
-Avertissements:
+Un disque échoue, les autres continuent :
 
-- `Hash list could not be written: <error>`
-- `Could not remove partial file at <path>: <error>`
+- `Drive "<name>" was disconnected`: débranché ou éjecté pendant la copie.
+- `Destination is full`: libérez de la place, puis relancez.
+- `Verification mismatch`: la copie relue ne correspond pas : relancez, seuls ces fichiers sont recopiés.
+- `A different file with the same name is already there`: un fichier étranger à cette carte porte ce nom ; FilmCan n'y a pas touché.
+- `Source unavailable`: la carte a été retirée.
+- `I/O error: <details>`: erreur de lecture ou d'écriture signalée par macOS.
+- `I/O error: xxhash unavailable`: l'app est abîmée : téléchargez-la de nouveau.
+- `Cancelled by user`: vous avez cliqué sur Stop.
+
+Avertissements :
+
+- `Files copied and verified, but the checksum list couldn't be written (<reason>).`: les clips sont bons, seule leur liste est inachevée : relancez pour l'écrire.
 
 ---
 
@@ -152,11 +167,12 @@ Affichés dans l'historique, sur la carte de destination, dans les notifications
 
 ## Historique > Messages de vérification des données
 
-- `Failed to read hash list.`
-- `Hash list missing for this backup`
-- `Hash list not found on disk`
-- `Verified <N> file(s). All files match.`
-- `Verified <N> file(s). <missing> missing, <mismatched> mismatched.`
+- `<N> files checked, all match their checksum.`: aucune différence.
+- `<N> files checked: <n> missing, <n> different.`: fichiers manquants ou modifiés sur le disque.
+- `The checksum list of <card> could not be read: nothing was checked there.`: la liste est abîmée.
+- `Only <card> was checked. This older entry does not say where the lists of the other cards are.`: une ancienne entrée de l'historique : vérifiez les autres cartes depuis le Catalog.
+- `This backup did not finish on <drive>: it is incomplete…`: un backup inachevé : relancez-le pour le compléter.
+- `No checksum list for this backup` / `The checksum list is no longer on the drive`: le bouton est gris : la vérification était sur Off, ou la liste a été supprimée.
 
 <!-- lang:de -->
 # Übertragungsfehler-Referenz
@@ -190,30 +206,37 @@ Diese werden als Warnungen im Backup-Editor angezeigt:
 
 Wenn Ziele nicht genug Speicherplatz haben, sehen Sie einen der folgenden Meldungen:
 
-- `Not enough space on <name>.\n\nNeeded: <bytes>\nAvailable: <bytes>\n\nThe backup may fail or be incomplete.`
-- `Not enough space on <count> destinations: <names>.\n\nThe backup may fail or be incomplete on these drives.`
+- `Not enough space on <name>.` … `Needed: <bytes>` `Usable now: <bytes>` … `The backup may fail or be incomplete.`
+- `<name> shows <bytes> free, but only <bytes> is usable right now.` (der Rest wird von lokalen Snapshots oder Caches belegt)
+- `Some destinations may not have enough usable space right now: <names>.`
 
 ---
 
 ## Kopier- und Verifizierungsfehler
 
-Diese werden als Zielkartenfehler angezeigt:
+Der ganze Lauf stoppt:
 
-- `Stopped by user`
-- `Cancelled by user`
-- `Copy failed.`
-- `Verification failed for <N> files`
-- `Cannot read source file: <path>`
-- `Cannot write to destination: <path>`
-- `Copy failed: Failed to read source: <error>`
-- `Copy failed: Failed to write destination: <error>`
-- `Copy failed: Failed to read file for verification: <error>`
-- `Copy failed: xxHash128 unavailable. Ensure libxxhash is bundled.`
+- `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: das Laufwerk ist wirklich zu klein.
+- `Cannot write to "<name>". Check the drive is connected and not read-only.`: das Laufwerk ist voll, gesperrt oder schreibgeschützt.
+- `Two or more files would be copied to the same place: <names>.` / `Two or more sources resolve to the same destination folder: <names>.`: zwei Dateien oder zwei Karten würden am selben Ort landen.
+- `The source is already in this destination`: Quelle und Ziel sind dieselben Dateien.
+- `The destination "<name>" is inside the source "<name>".`: das Ziel liegt in der Karte.
+- `Source corruption detected during copy`: eine Datei lieferte beim zweiten Lesen andere Daten: Karte erneut kopieren, mit einem anderen Leser.
+
+Ein Laufwerk schlägt fehl, die anderen laufen weiter:
+
+- `Drive "<name>" was disconnected`: während des Kopierens abgezogen oder ausgeworfen.
+- `Destination is full`: Platz schaffen, dann erneut starten.
+- `Verification mismatch`: die zurückgelesene Kopie stimmt nicht: erneut starten, nur diese Dateien werden kopiert.
+- `A different file with the same name is already there`: eine Datei, die nicht von dieser Karte stammt, trägt diesen Namen; FilmCan hat sie nicht angetastet.
+- `Source unavailable`: die Karte wurde abgezogen.
+- `I/O error: <details>`: von macOS gemeldeter Lese- oder Schreibfehler.
+- `I/O error: xxhash unavailable`: die App ist beschädigt: neu herunterladen.
+- `Cancelled by user`: Sie haben Stop gedrückt.
 
 Warnungen:
 
-- `Hash list could not be written: <error>`
-- `Could not remove partial file at <path>: <error>`
+- `Files copied and verified, but the checksum list couldn't be written (<reason>).`: die Liste konnte nicht abgeschlossen werden: erneut starten, um sie fertigzustellen.
 
 ---
 
@@ -232,11 +255,12 @@ Angezeigt im Verlauf, auf der Zielkarte, in Benachrichtigungen und im PDF-Berich
 
 ## Verlauf > Daten prüfen Meldungen
 
-- `Failed to read hash list.`
-- `Hash list missing for this backup`
-- `Hash list not found on disk`
-- `Verified <N> file(s). All files match.`
-- `Verified <N> file(s). <missing> missing, <mismatched> mismatched.`
+- `<N> files checked, all match their checksum.`: kein Unterschied.
+- `<N> files checked: <n> missing, <n> different.`: Dateien fehlen oder wurden auf dem Laufwerk geändert.
+- `The checksum list of <card> could not be read: nothing was checked there.`: die Liste ist beschädigt.
+- `Only <card> was checked. This older entry does not say where the lists of the other cards are.`: ein älterer Verlaufseintrag: die anderen Karten im Catalog prüfen.
+- `This backup did not finish on <drive>: it is incomplete…`: ein unvollständiges Backup: erneut starten, um es zu vervollständigen.
+- `No checksum list for this backup` / `The checksum list is no longer on the drive`: die Schaltfläche ist grau: Verifizierung war Off, oder die Liste wurde gelöscht.
 
 <!-- lang:es -->
 # Referencia de errores de transferencia
@@ -270,30 +294,37 @@ Se muestran como alertas en el editor de backup:
 
 Cuando los destinos no tienen suficiente espacio, verá uno de:
 
-- `Not enough space on <name>.\n\nNeeded: <bytes>\nAvailable: <bytes>\n\nThe backup may fail or be incomplete.`
-- `Not enough space on <count> destinations: <names>.\n\nThe backup may fail or be incomplete on these drives.`
+- `Not enough space on <name>.` … `Needed: <bytes>` `Usable now: <bytes>` … `The backup may fail or be incomplete.`
+- `<name> shows <bytes> free, but only <bytes> is usable right now.` (el resto lo retienen instantáneas locales o cachés)
+- `Some destinations may not have enough usable space right now: <names>.`
 
 ---
 
 ## Errores de copia y verificación
 
-Se muestran como errores de tarjeta de destino:
+Todo el proceso se detiene:
 
-- `Stopped by user`
-- `Cancelled by user`
-- `Copy failed.`
-- `Verification failed for <N> files`
-- `Cannot read source file: <path>`
-- `Cannot write to destination: <path>`
-- `Copy failed: Failed to read source: <error>`
-- `Copy failed: Failed to write destination: <error>`
-- `Copy failed: Failed to read file for verification: <error>`
-- `Copy failed: xxHash128 unavailable. Ensure libxxhash is bundled.`
+- `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: el disco es realmente demasiado pequeño.
+- `Cannot write to "<name>". Check the drive is connected and not read-only.`: el disco está lleno, bloqueado o es de solo lectura.
+- `Two or more files would be copied to the same place: <names>.` / `Two or more sources resolve to the same destination folder: <names>.`: dos archivos o dos tarjetas acabarían en el mismo sitio.
+- `The source is already in this destination`: el origen y el destino son los mismos archivos.
+- `The destination "<name>" is inside the source "<name>".`: el destino está dentro de la tarjeta.
+- `Source corruption detected during copy`: un archivo dio datos distintos al leerse dos veces: copie la tarjeta de nuevo, con otro lector.
+
+Un disco falla, los demás continúan:
+
+- `Drive "<name>" was disconnected`: desconectado o expulsado durante la copia.
+- `Destination is full`: libere espacio y vuelva a ejecutar.
+- `Verification mismatch`: la copia releída no coincide: vuelva a ejecutar, solo se copian esos archivos.
+- `A different file with the same name is already there`: un archivo ajeno a esta tarjeta tiene ese nombre; FilmCan no lo ha tocado.
+- `Source unavailable`: se retiró la tarjeta.
+- `I/O error: <details>`: error de lectura o escritura comunicado por macOS.
+- `I/O error: xxhash unavailable`: la app está dañada: descárguela de nuevo.
+- `Cancelled by user`: pulsó Stop.
 
 Advertencias:
 
-- `Hash list could not be written: <error>`
-- `Could not remove partial file at <path>: <error>`
+- `Files copied and verified, but the checksum list couldn't be written (<reason>).`: no se pudo terminar la lista: vuelva a ejecutar para completarla.
 
 ---
 
@@ -312,8 +343,9 @@ Se muestran en el historial, en la tarjeta de destino, en las notificaciones y e
 
 ## Historial > Mensajes de verificación de datos
 
-- `Failed to read hash list.`
-- `Hash list missing for this backup`
-- `Hash list not found on disk`
-- `Verified <N> file(s). All files match.`
-- `Verified <N> file(s). <missing> missing, <mismatched> mismatched.`
+- `<N> files checked, all match their checksum.`: ninguna diferencia.
+- `<N> files checked: <n> missing, <n> different.`: archivos que faltan o han cambiado en el disco.
+- `The checksum list of <card> could not be read: nothing was checked there.`: la lista está dañada.
+- `Only <card> was checked. This older entry does not say where the lists of the other cards are.`: una entrada antigua del historial: compruebe las otras tarjetas desde el Catalog.
+- `This backup did not finish on <drive>: it is incomplete…`: un backup sin terminar: ejecútelo de nuevo para completarlo.
+- `No checksum list for this backup` / `The checksum list is no longer on the drive`: el botón está gris: la verificación estaba en Off, o se borró la lista.

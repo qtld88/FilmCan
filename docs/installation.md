@@ -37,7 +37,9 @@ FilmCan does not need **Full Disk Access**. Try it only if a card still cannot b
 
 ## Update
 
-Download the latest DMG and drag it to **Applications** to replace.
+In the app: **FilmCan › Check for Updates…**, then follow the window. FilmCan also tells you when a new version is out.
+
+By hand: download the latest DMG and drag it to **Applications** to replace.
 
 ---
 
@@ -94,7 +96,9 @@ FilmCan n'a pas besoin de l'**Accès complet au disque**. Ne l'essayez que si un
 
 ## Mise à jour
 
-Téléchargez le dernier DMG et glissez-le vers **Applications** pour remplacer.
+Dans l'app : **FilmCan › Check for Updates…**, puis suivez la fenêtre. FilmCan prévient aussi quand une nouvelle version sort.
+
+À la main : téléchargez le dernier DMG et glissez-le vers **Applications** pour remplacer.
 
 ---
 
@@ -151,7 +155,9 @@ FilmCan braucht keinen **Festplattenvollzugriff**. Versuchen Sie ihn nur, wenn e
 
 ## Aktualisieren
 
-Laden Sie die neueste DMG herunter und ziehen Sie sie zu **Programme**, um sie zu ersetzen.
+In der App: **FilmCan › Check for Updates…**, dann dem Fenster folgen. FilmCan meldet sich auch, wenn eine neue Version erscheint.
+
+Von Hand: Laden Sie die neueste DMG herunter und ziehen Sie sie zu **Programme**, um sie zu ersetzen.
 
 ---
 
@@ -208,7 +214,9 @@ FilmCan no necesita **Acceso total al disco**. Pruébelo solo si una tarjeta sig
 
 ## Actualizar
 
-Descargue el DMG más reciente y arrástrelo a **Aplicaciones** para reemplazar.
+En la app: **FilmCan › Check for Updates…** y siga la ventana. FilmCan también avisa cuando sale una versión nueva.
+
+A mano: descargue el DMG más reciente y arrástrelo a **Aplicaciones** para reemplazar.
 
 ---
 

@@ -19,6 +19,7 @@
 - [Transfer History](./transfer-history.md), review and verify past runs
 - [Catalog](./catalog.md), every roll and the drives that hold it, 2× ✓ coverage, offline clip search
 - [Stop & Resume](./stop.md), stop cleanly, resume without re-copying
+- [Cards, Drives and Ejecting](./cards-and-drives.md), the verified badge, safe eject, speed advice, the demo, several windows
 - [Safe Checks](./safe-checks.md), warnings before dangerous operations
 - [Push Notifications](./push-notifications.md), macOS + ntfy + webhook
 - [Visualizations](./visualizations.md), progress bars and stats
@@ -51,6 +52,7 @@
 - [Historique des transferts](./transfer-history.md), relire et vérifier les sauvegardes passées
 - [Catalog](./catalog.md), chaque roll et les disques qui le contiennent, couverture 2× ✓, recherche de clips hors ligne
 - [Arrêt et reprise](./stop.md), arrêt propre, reprise sans recopie
+- [Cartes, disques et éjection](./cards-and-drives.md), le badge vérifié, l'éjection sûre, le conseil de vitesse, la démo, plusieurs fenêtres
 - [Contrôles de sécurité](./safe-checks.md), avertissements avant les opérations dangereuses
 - [Notifications push](./push-notifications.md), macOS + ntfy + webhook
 - [Visualisations](./visualizations.md), barres de progression et statistiques
@@ -83,6 +85,7 @@
 - [Übertragungsverlauf](./transfer-history.md), frühere Backups ansehen und verifizieren
 - [Catalog](./catalog.md), jeder Roll und die Laufwerke, die ihn enthalten, 2×-✓-Abdeckung, Offline-Clipsuche
 - [Stop & Resume](./stop.md), sauberer Stop, Fortschritt ohne Neukopieren
+- [Karten, Laufwerke und Auswerfen](./cards-and-drives.md), das Prüfabzeichen, sicheres Auswerfen, Geschwindigkeitshinweis, die Demo, mehrere Fenster
 - [Sicherheitsprüfungen](./safe-checks.md), Warnungen vor gefährlichen Vorgängen
 - [Push-Benachrichtigungen](./push-notifications.md), macOS + ntfy + Webhook
 - [Visualisierungen](./visualizations.md), Fortschrittsbalken und Statistiken
@@ -115,6 +118,7 @@
 - [Historial de transferencias](./transfer-history.md), revisar y verificar respaldos anteriores
 - [Catalog](./catalog.md), cada roll y las unidades que lo contienen, cobertura 2× ✓, búsqueda de clips sin conexión
 - [Detener y reanudar](./stop.md), parada limpia, reanudación sin recopia
+- [Tarjetas, discos y expulsión](./cards-and-drives.md), la insignia de verificado, expulsión segura, consejo de velocidad, la demo, varias ventanas
 - [Comprobaciones de seguridad](./safe-checks.md), advertencias antes de operaciones peligrosas
 - [Notificaciones push](./push-notifications.md), macOS + ntfy + webhook
 - [Visualizaciones](./visualizations.md), barras de progreso y estadísticas
