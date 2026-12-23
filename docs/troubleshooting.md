@@ -19,7 +19,7 @@ For detailed error codes, see [Transfer Errors Reference](./reference/transfer-e
 ## Permissions
 
 **Can’t access files**  
-**System Settings** > **Privacy & Security** > **Full Disk Access** > Add FilmCan
+**System Settings** > **Privacy & Security** > **Files and Folders** > FilmCan, turn on the access that is missing (Removable Volumes for cards and drives), then open FilmCan again. If that does not help, add FilmCan under **Full Disk Access**.
 
 **No notifications**  
 **System Settings** > **Notifications** > FilmCan > Enable
@@ -75,13 +75,12 @@ For detailed error codes, see [Transfer Errors Reference](./reference/transfer-e
 
 **Verification failed**
 - If using FilmCan Engine with paranoid verify, the failed drive(s) show a **Retry** button under their progress row
-- Choose **From sibling** to rebuild the failed drive from a verified neighbor’s MHL (the source card no longer needs to be mounted)
-- Choose **From source** if the original card is still mounted and you want a fresh re-copy of just that drive
-- For rsync: re-copy the file, run **Disk Utility** > **First Aid**, try another drive
+- Choose **Sibling: ‹drive›** to rebuild the failed drive from a verified neighbor’s MHL (the source card no longer needs to be mounted)
+- Choose **Source** if the original card is still mounted and you want a fresh re-copy of just that drive
 - If re-checking from history passes, this was likely a drive write-cache timing issue, the drive didn’t fully flush before verify ran. If it happens repeatedly on the same drive, check drive health.
 
 **Hash list not found**
-- Confirm the destination is mounted and check `<destination>/.filmcan/hashlists/`
+- Confirm the destination is mounted, then look where **Checksum list format** puts the list: `<roll>/ascmhl/` with ASC MHL (the default), `<destination>/.filmcan/hashlists/` (hidden) with Simple
 - FilmCan Engine writes one MHL per source root (e.g. `CARD_A001.mhl`) aggregating every file
 - Re-run the backup to generate a new hash list
 - Hash lists are created automatically whenever hash verification is enabled
@@ -90,6 +89,26 @@ For detailed error codes, see [Transfer Errors Reference](./reference/transfer-e
 - Some external/USB drives are flagged as needing a full cache flush before FilmCan trusts the write
 - The banner clears once the drive’s verify phase finishes
 - If it persists after the run completes, the drive’s cache may not have flushed cleanly, see the os_log warnings in Console.app, filtered to subsystem `com.filmcan.app`
+
+---
+
+## Card Health
+
+**Failing card / Worn card**
+- Failing: some reads failed every try or gave different data twice. Do not format the card. Copy it again, with another card reader if you can. FilmCan never seals it.
+- Worn: every read worked in the end, but some needed retries or were slow. The backup is fine and the card is sealed. Stop using the card when you can.
+
+**Card disconnected**
+- The card was pulled out or lost power during the copy. Reconnect it (try another port or reader) and run the backup again; it resumes where it stopped.
+
+**A red alert about the card's own ASC MHL history**
+- The card's history records a different checksum than FilmCan read. The backup is kept, but treat the card as suspect: copy it again, ideally with another reader.
+
+**"The card's own ASC MHL history was not continued" (warning)**
+- Your media was backed up and verified normally. FilmCan could not safely carry the card's history over (for example the layout is not "Copy folder contents", or a listed file is missing), so the destination history starts with FilmCan's own hash list. The refused history is kept in the roll's `.filmcan/card-ascmhl-refused/` folder.
+
+**"The card could not be read a second time"**
+- Fast kept the copies because they match the checksum read during the copy, but the card could not be read again to confirm. Run the backup again with the card connected: the card is sealed once those files read the same.
 
 ---
 
@@ -120,7 +139,7 @@ Pour les codes d’erreur détaillés, voir [Référence des erreurs de transfer
 ## Permissions
 
 **Impossible d’accéder aux fichiers**  
-**System Settings** > **Privacy & Security** > **Full Disk Access** > Ajouter FilmCan
+**Réglages Système** > **Confidentialité et sécurité** > **Fichiers et dossiers** > FilmCan, activez l'accès qui manque (Volumes amovibles pour les cartes et les disques), puis rouvrez FilmCan. Si cela ne suffit pas, ajoutez FilmCan dans **Accès complet au disque**.
 
 **Pas de notifications**  
 **System Settings** > **Notifications** > FilmCan > Activer
@@ -176,13 +195,12 @@ Pour les codes d’erreur détaillés, voir [Référence des erreurs de transfer
 
 **Vérification échouée**
 - Si vous utilisez FilmCan Engine avec vérification paranoïaque, le ou les disques défaillants affichent un bouton **Retry** sous leur ligne de progression
-- Choisissez **From sibling** pour reconstruire le disque défaillant à partir du MHL d’un voisin vérifié (la carte source n’a plus besoin d’être montée)
-- Choisissez **From source** si la carte d’origine est toujours montée et que vous souhaitez une re-copie fraîche de ce disque uniquement
-- Pour rsync: re-copiez le fichier, exécutez **Disk Utility** > **First Aid**, essayez un autre disque
+- Choisissez **Sibling: ‹drive›** pour reconstruire le disque défaillant à partir du MHL d’un voisin vérifié (la carte source n’a plus besoin d’être montée)
+- Choisissez **Source** si la carte d’origine est toujours montée et que vous souhaitez une re-copie fraîche de ce disque uniquement
 - Si la re-vérification depuis l’historique réussit, c’était probablement un problème de timing du cache d’écriture du disque, le disque ne s’était pas complètement vidé avant que la vérification ne s’exécute. Si cela se reproduit régulièrement sur le même disque, vérifiez la santé du disque.
 
 **Liste de hachage non trouvée**
-- Confirmez que la destination est montée et vérifiez `<destination>/.filmcan/hashlists/`
+- Confirmez que la destination est montée, puis regardez là où **Checksum list format** range la liste : `<roll>/ascmhl/` avec ASC MHL (par défaut), `<destination>/.filmcan/hashlists/` (caché) avec Simple
 - FilmCan Engine écrit un MHL par racine de source (par exemple `CARD_A001.mhl`) en agrégeant chaque fichier
 - Re-exécutez le backup pour générer une nouvelle liste de hachage
 - Les listes de hachage sont créées automatiquement chaque fois que la vérification de hachage est activée
@@ -191,6 +209,26 @@ Pour les codes d’erreur détaillés, voir [Référence des erreurs de transfer
 - Certains disques externes/USB sont signalés comme ayant besoin d’un vidage complet du cache avant que FilmCan ne fasse confiance à l’écriture
 - La bannière s’efface une fois la phase de vérification du disque terminée
 - Si elle persiste après la fin de l’exécution, le cache du disque n’a peut-être pas été vidé correctement. Consultez les avertissements os_log dans Console.app, filtrés par le sous-système `com.filmcan.app`
+
+---
+
+## Santé de la carte
+
+**Failing card / Worn card**
+- Failing : des lectures ont échoué à chaque essai ou donné deux fois des données différentes. Ne formatez pas la carte. Copiez-la de nouveau, avec un autre lecteur si possible. FilmCan ne la scelle jamais.
+- Worn : chaque lecture a fini par réussir, mais certaines ont demandé des essais ou étaient lentes. Le backup est bon et la carte est scellée. Cessez d'utiliser la carte dès que possible.
+
+**Card disconnected**
+- La carte a été retirée ou a perdu l'alimentation pendant la copie. Reconnectez-la (essayez un autre port ou lecteur) et relancez le backup ; il reprend là où il s'est arrêté.
+
+**Une alerte rouge sur l'historique ASC MHL propre à la carte**
+- L'historique de la carte enregistre un checksum différent de celui lu par FilmCan. Le backup est conservé, mais considérez la carte comme suspecte : copiez-la de nouveau, idéalement avec un autre lecteur.
+
+**« The card's own ASC MHL history was not continued » (avertissement)**
+- Vos médias ont été sauvegardés et vérifiés normalement. FilmCan n'a pas pu reprendre l'historique de la carte en toute sécurité (par exemple l'organisation n'est pas « Copy folder contents », ou un fichier listé manque), donc l'historique de la destination commence avec la liste de hash propre de FilmCan. L'historique refusé est gardé dans le dossier `.filmcan/card-ascmhl-refused/` du rouleau.
+
+**« The card could not be read a second time »**
+- Fast a gardé les copies car elles correspondent au checksum lu pendant la copie, mais la carte n'a pas pu être relue pour confirmer. Relancez le backup avec la carte connectée : la carte est scellée une fois que ces fichiers se relisent à l'identique.
 
 ---
 
@@ -221,7 +259,7 @@ Detaillierte Fehlercodes finden Sie unter [Übertragungsfehler-Referenz](./refer
 ## Berechtigungen
 
 **Auf Dateien kann nicht zugegriffen werden**  
-**System Settings** > **Privacy & Security** > **Full Disk Access** > FilmCan hinzufügen
+**Systemeinstellungen** > **Datenschutz & Sicherheit** > **Dateien und Ordner** > FilmCan, den fehlenden Zugriff einschalten (Wechselmedien für Karten und Laufwerke), dann FilmCan neu öffnen. Hilft das nicht, fügen Sie FilmCan unter **Festplattenvollzugriff** hinzu.
 
 **Keine Benachrichtigungen**  
 **System Settings** > **Notifications** > FilmCan > Aktivieren
@@ -277,13 +315,12 @@ Detaillierte Fehlercodes finden Sie unter [Übertragungsfehler-Referenz](./refer
 
 **Verifizierung fehlgeschlagen**
 - Wenn Sie die FilmCan Engine mit paranoider Verifizierung verwenden, zeigen die fehlgeschlagenen Laufwerke eine **Retry**-Schaltfläche unter ihrer Fortschrittsreihe an
-- Wählen Sie **From sibling**, um das fehlgeschlagene Laufwerk aus dem MHL eines verifizierten Nachbarn neu zu erstellen (die Quellkarte muss nicht mehr angehängt sein)
-- Wählen Sie **From source**, wenn die ursprüngliche Karte noch angehängt ist und Sie eine frische Neukopie nur für dieses Laufwerk möchten
-- Für rsync: Datei erneut kopieren, **Disk Utility** > **First Aid** ausführen, ein anderes Laufwerk versuchen
+- Wählen Sie **Sibling: ‹drive›**, um das fehlgeschlagene Laufwerk aus dem MHL eines verifizierten Nachbarn neu zu erstellen (die Quellkarte muss nicht mehr angehängt sein)
+- Wählen Sie **Source**, wenn die ursprüngliche Karte noch angehängt ist und Sie eine frische Neukopie nur für dieses Laufwerk möchten
 - Wenn die Neuüberprüfung aus dem Verlauf erfolgreich ist, war dies wahrscheinlich ein Timing-Problem beim Schreib-Cache des Laufwerks, das Laufwerk wurde nicht vollständig geleert, bevor die Verifizierung ausgeführt wurde. Wenn dies wiederholt auf dem gleichen Laufwerk passiert, überprüfen Sie die Laufwerkgesundheit.
 
 **Hash-Liste nicht gefunden**
-- Bestätigen Sie, dass das Ziel angehängt ist und überprüfen Sie `<destination>/.filmcan/hashlists/`
+- Prüfen Sie, dass das Ziel angeschlossen ist, und suchen Sie die Liste dort, wo **Checksum list format** sie ablegt: `<roll>/ascmhl/` bei ASC MHL (Standard), `<destination>/.filmcan/hashlists/` (verborgen) bei Simple
 - FilmCan Engine schreibt ein MHL pro Quelle Root (z.B. `CARD_A001.mhl`), das alle Dateien zusammenfasst
 - Führen Sie das backup erneut aus, um eine neue Hash-Liste zu generieren
 - Hash-Listen werden automatisch erstellt, wenn eine Hash-Verifizierung aktiviert ist
@@ -292,6 +329,26 @@ Detaillierte Fehlercodes finden Sie unter [Übertragungsfehler-Referenz](./refer
 - Einige externe/USB-Laufwerke sind gekennzeichnet, da sie einen vollständigen Cache-Flush benötigen, bevor FilmCan den Schreibvorgang vertraut
 - Das Banner wird gelöscht, wenn die Verifizierungsphase des Laufwerks beendet ist
 - Wenn es nach Abschluss der Ausführung bestehen bleibt, wurde der Cache des Laufwerks möglicherweise nicht ordnungsgemäß geleert. Sehen Sie sich die os_log-Warnungen in Console.app an, gefiltert nach dem Subsystem `com.filmcan.app`
+
+---
+
+## Kartenzustand
+
+**Failing card / Worn card**
+- Failing: Einige Lesevorgänge scheiterten bei jedem Versuch oder lieferten zweimal unterschiedliche Daten. Formatieren Sie die Karte nicht. Kopieren Sie sie erneut, wenn möglich mit einem anderen Kartenleser. FilmCan versiegelt sie nie.
+- Worn: Am Ende gelang jeder Lesevorgang, aber einige brauchten Wiederholungen oder waren langsam. Das Backup ist in Ordnung und die Karte wird versiegelt. Hören Sie auf, die Karte zu verwenden, sobald es geht.
+
+**Card disconnected**
+- Die Karte wurde während des Kopierens abgezogen oder verlor die Stromversorgung. Verbinden Sie sie wieder (versuchen Sie einen anderen Port oder Leser) und starten Sie das Backup erneut; es wird dort fortgesetzt, wo es stoppte.
+
+**Ein roter Alert zur ASC-MHL-Historie der Karte**
+- Die Historie der Karte verzeichnet eine andere Prüfsumme, als FilmCan gelesen hat. Das Backup bleibt erhalten, aber betrachten Sie die Karte als verdächtig: Kopieren Sie sie erneut, am besten mit einem anderen Leser.
+
+**„The card's own ASC MHL history was not continued“ (Warnung)**
+- Ihre Medien wurden normal gesichert und verifiziert. FilmCan konnte die Historie der Karte nicht sicher übernehmen (zum Beispiel ist das Layout nicht „Copy folder contents“, oder eine aufgeführte Datei fehlt), daher beginnt die Historie des Ziels mit der eigenen Hash-Liste von FilmCan. Die abgelehnte Historie liegt im Ordner `.filmcan/card-ascmhl-refused/` der Rolle.
+
+**„The card could not be read a second time“**
+- Fast hat die Kopien behalten, weil sie mit der beim Kopieren gelesenen Prüfsumme übereinstimmen, die Karte aber nicht erneut zur Bestätigung gelesen werden konnte. Starten Sie das Backup mit angeschlossener Karte erneut: Die Karte wird versiegelt, sobald sich diese Dateien gleich lesen.
 
 ---
 
@@ -322,7 +379,7 @@ Para códigos de error detallados, consulte [Referencia de errores de transferen
 ## Permisos
 
 **No se puede acceder a los archivos**  
-**System Settings** > **Privacy & Security** > **Full Disk Access** > Agregar FilmCan
+**Ajustes del Sistema** > **Privacidad y seguridad** > **Archivos y carpetas** > FilmCan, active el acceso que falta (Volúmenes extraíbles para tarjetas y discos) y vuelva a abrir FilmCan. Si no basta, añada FilmCan en **Acceso total al disco**.
 
 **Sin notificaciones**  
 **System Settings** > **Notifications** > FilmCan > Habilitar
@@ -378,13 +435,12 @@ Para códigos de error detallados, consulte [Referencia de errores de transferen
 
 **Verificación fallida**
 - Si utiliza FilmCan Engine con verificación paranoica, las unidades fallidas muestran un botón **Retry** debajo de su fila de progreso
-- Elija **From sibling** para reconstruir la unidad fallida a partir del MHL de un vecino verificado (la tarjeta de origen ya no necesita estar montada)
-- Elija **From source** si la tarjeta original aún está montada y desea una re-copia fresca solo para esa unidad
-- Para rsync: re-copie el archivo, ejecute **Disk Utility** > **First Aid**, intente otra unidad
+- Elija **Sibling: ‹drive›** para reconstruir la unidad fallida a partir del MHL de un vecino verificado (la tarjeta de origen ya no necesita estar montada)
+- Elija **Source** si la tarjeta original aún está montada y desea una re-copia fresca solo para esa unidad
 - Si la reverificación desde el historial pasa, probablemente fue un problema de sincronización del cache de escritura de la unidad, la unidad no se vaciaba completamente antes de que se ejecutara la verificación. Si ocurre repetidamente en la misma unidad, compruebe la salud de la unidad.
 
 **Lista de hash no encontrada**
-- Confirme que el destino está montado y compruebe `<destination>/.filmcan/hashlists/`
+- Confirme que el destino está montado y busque la lista donde la guarda **Checksum list format**: `<roll>/ascmhl/` con ASC MHL (por defecto), `<destination>/.filmcan/hashlists/` (oculto) con Simple
 - FilmCan Engine escribe un MHL por raíz de origen (por ejemplo, `CARD_A001.mhl`) agregando cada archivo
 - Re-ejecute el backup para generar una nueva lista de hash
 - Las listas de hash se crean automáticamente siempre que la verificación de hash está habilitada
@@ -393,6 +449,26 @@ Para códigos de error detallados, consulte [Referencia de errores de transferen
 - Algunas unidades externas/USB están marcadas como necesitando un vaciado completo del cache antes de que FilmCan confíe en la escritura
 - La pancarta se borra una vez que se completa la fase de verificación de la unidad
 - Si persiste después de que se complete la ejecución, es posible que el cache de la unidad no se haya vaciado correctamente. Consulte las advertencias os_log en Console.app, filtradas al subsistema `com.filmcan.app`
+
+---
+
+## Estado de la tarjeta
+
+**Failing card / Worn card**
+- Failing: algunas lecturas fallaron en cada intento o dieron dos veces datos distintos. No formatee la tarjeta. Cópiela de nuevo, con otro lector si puede. FilmCan nunca la sella.
+- Worn: todas las lecturas acabaron funcionando, pero algunas necesitaron reintentos o fueron lentas. El backup está bien y la tarjeta se sella. Deje de usar la tarjeta en cuanto pueda.
+
+**Card disconnected**
+- La tarjeta se extrajo o perdió la alimentación durante la copia. Vuelva a conectarla (pruebe otro puerto o lector) y ejecute el backup de nuevo; se reanuda donde se detuvo.
+
+**Una alerta roja sobre el historial ASC MHL propio de la tarjeta**
+- El historial de la tarjeta registra un checksum distinto del que FilmCan leyó. El backup se conserva, pero considere la tarjeta sospechosa: cópiela de nuevo, idealmente con otro lector.
+
+**«The card's own ASC MHL history was not continued» (aviso)**
+- Sus medios se copiaron y verificaron con normalidad. FilmCan no pudo trasladar con seguridad el historial de la tarjeta (por ejemplo, la disposición no es «Copy folder contents», o falta un archivo listado), así que el historial del destino empieza con la lista de hash propia de FilmCan. El historial rechazado se guarda en la carpeta `.filmcan/card-ascmhl-refused/` del rollo.
+
+**«The card could not be read a second time»**
+- Fast conservó las copias porque coinciden con el checksum leído durante la copia, pero la tarjeta no se pudo leer de nuevo para confirmarlo. Ejecute el backup de nuevo con la tarjeta conectada: la tarjeta se sella cuando esos archivos se leen igual.
 
 ---
 

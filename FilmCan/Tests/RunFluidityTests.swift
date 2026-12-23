@@ -131,3 +131,24 @@ final class RunFluidityTests: XCTestCase {
         XCTAssertFalse(WebhookService.logSafe(url: "ftp://user:pw@host/topic").contains("pw"))
     }
 }
+
+/// QA 2026-12-10 G7: the 6 s tick re-ran drive auto-detection (folder reads on every
+/// mounted volume) on the main thread each time.
+final class DriveScanGateTests: XCTestCase {
+    func test_tickScansOnlyOnMountChange_forceOrMaxAge() {
+        var gate = DriveScanGate()
+        let t0 = Date(timeIntervalSince1970: 1000)
+        XCTAssertTrue(gate.shouldScan(signature: ["/dev/disk4s1|/Volumes/A"], now: t0, force: false))
+        XCTAssertFalse(gate.shouldScan(signature: ["/dev/disk4s1|/Volumes/A"], now: t0 + 6, force: false))
+        XCTAssertTrue(gate.shouldScan(signature: ["/dev/disk4s1|/Volumes/A"], now: t0 + 7, force: true))
+        // Same name, another card: new device node.
+        XCTAssertTrue(gate.shouldScan(signature: ["/dev/disk5s1|/Volumes/A"], now: t0 + 12, force: false))
+        XCTAssertFalse(gate.shouldScan(signature: ["/dev/disk5s1|/Volumes/A"], now: t0 + 30, force: false))
+        XCTAssertTrue(gate.shouldScan(signature: ["/dev/disk5s1|/Volumes/A"], now: t0 + 12 + DriveScanGate.maxAge,
+                                      force: false))
+    }
+
+    func test_mountSignature_listsTheRootVolume() {
+        XCTAssertTrue(DriveScanGate.mountSignature().contains { $0.hasSuffix("|/") })
+    }
+}

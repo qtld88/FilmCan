@@ -164,7 +164,7 @@ final class ReportArchiveTests: XCTestCase {
 
         let dest = tmp.appendingPathComponent("SSD-A")
         let before = try fm.subpathsOfDirectory(atPath: dest.path).sorted()
-        let written = ReportArchive.archive(pdfPath: pdf.path, result: result, config: config, defaults: defaults)
+        let written = ReportArchive.archive(pdfPath: pdf.path, result: result, config: config, defaults: defaults).written
         XCTAssertEqual(try fm.subpathsOfDirectory(atPath: dest.path).sorted(), before)
 
         // The drive folder is the volume's name (the temp dir lives on the system volume here).
@@ -183,7 +183,7 @@ final class ReportArchiveTests: XCTestCase {
         defaults.set(base.path, forKey: ReportArchive.DefaultsKey.folder)
         defaults.set(false, forKey: ReportArchive.DefaultsKey.enabled)
         XCTAssertTrue(ReportArchive.archive(pdfPath: pdf.path, result: result,
-                                            config: BackupConfiguration(), defaults: defaults).isEmpty)
+                                            config: BackupConfiguration(), defaults: defaults).written.isEmpty)
         XCTAssertFalse(fm.fileExists(atPath: base.path))
     }
 
@@ -200,7 +200,7 @@ final class ReportArchiveTests: XCTestCase {
 
     func testCopyWithNothingToCopyCreatesNoFolder() {
         let folder = tmp.appendingPathComponent("never")
-        XCTAssertTrue(ReportArchive.copy(pdfPath: "/nonexistent/report.pdf", hashLists: [], into: folder).isEmpty)
+        XCTAssertTrue(ReportArchive.copy(pdfPath: "/nonexistent/report.pdf", hashLists: [], into: folder).written.isEmpty)
         XCTAssertFalse(fm.fileExists(atPath: folder.path))
     }
 
@@ -210,6 +210,7 @@ final class ReportArchiveTests: XCTestCase {
         try write("x", to: blocker)
         let written = ReportArchive.copy(pdfPath: pdf.path, hashLists: [],
                                          into: blocker.appendingPathComponent("sub"))
-        XCTAssertTrue(written.isEmpty)
+        XCTAssertTrue(written.written.isEmpty)
+        XCTAssertNotNil(written.problem)
     }
 }

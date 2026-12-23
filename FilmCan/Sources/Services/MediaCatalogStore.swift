@@ -12,8 +12,7 @@ final class MediaCatalogStore: ObservableObject {
         if let fileURL {
             self.fileURL = fileURL
         } else {
-            let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            let folder = appSupport.appendingPathComponent("FilmCan", isDirectory: true)
+            let folder = AppFolders.applicationSupport.appendingPathComponent("FilmCan", isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             self.fileURL = folder.appendingPathComponent("catalog.json")
         }
@@ -103,7 +102,11 @@ final class MediaCatalogStore: ObservableObject {
 
         for result in results {
             guard let dr = result.destinationResults.first else { continue }
-            for (sourcePath, rollFolder) in dr.rollFolders {
+            // A card already there in full wrote nothing, but this run proved it.
+            let alreadyThere = dr.plannedRollFolders.filter {
+                dr.rollFolders[$0.key] == nil && Self.isProven(dr, sourcePath: $0.key, plan: plan)
+            }
+            for (sourcePath, rollFolder) in dr.rollFolders.merging(alreadyThere, uniquingKeysWith: { a, _ in a }) {
                 let info = Self.volumeInfo(for: rollFolder)
                 let copy = CatalogCopy(
                     destVolumeUUID: info.uuid,
@@ -131,8 +134,9 @@ final class MediaCatalogStore: ObservableObject {
             guard let copies = copiesBySource[sourcePath], let first = copies.first else { continue }
             let listFolder = firstFolderBySource[sourcePath] ?? first.rollFolderPath
             let onlyFiles = copies.first(where: { $0.rollFolderPath == listFolder })?.flatRollFiles
+            let planned = plan?.files(inRoot: sourcePath) ?? []
             let files = await Task.detached(priority: .utility) {
-                Self.listFiles(inRollFolder: listFolder, only: onlyFiles)
+                Self.cardFiles(among: Self.listFiles(inRollFolder: listFolder, only: onlyFiles), planned: planned)
             }.value
             let standardized = (sourcePath as NSString).standardizingPath
             let clipKeys = await Task.detached(priority: .utility) {
@@ -158,9 +162,13 @@ final class MediaCatalogStore: ObservableObject {
         if !order.isEmpty { save() }
     }
 
-    /// True when `dr` holds a hash-compared copy of every planned file of `sourcePath`.
+    /// True when `dr` holds a hash-compared copy of every planned file of `sourcePath`,
+    /// and nothing unreadable was left out of that source.
     nonisolated static func isProven(_ dr: DestResult, sourcePath: String, plan: RunPlan?) -> Bool {
         guard let plan else { return false }
+        let inSource = sourcePath.hasSuffix("/") ? sourcePath : sourcePath + "/"
+        guard !plan.ignoredUnreadable.contains(where: { $0 == sourcePath || $0.hasPrefix(inSource) })
+        else { return false }
         let needed = Set(plan.files(inRoot: sourcePath).map(\.sourcePath))
         return !needed.isEmpty && needed.isSubset(of: dr.verifiedSourcePaths)
     }
@@ -188,6 +196,29 @@ final class MediaCatalogStore: ObservableObject {
         let url = URL(fileURLWithPath: path)
         let values = try? url.resourceValues(forKeys: [.volumeUUIDStringKey, .volumeNameKey])
         return (values?.volumeUUIDString, values?.volumeName)
+    }
+
+    /// The card's own files among those found in its roll folder. A file of another origin
+    /// there is not part of the roll, and no other drive is expected to hold it. A planned
+    /// file missing under its name is looked for by size in the same folder ("Add counter").
+    /// Without a plan, every file found.
+    nonisolated static func cardFiles(among found: [CatalogFile], planned: [PlannedSourceFile]) -> [CatalogFile] {
+        guard !planned.isEmpty else { return found }
+        let sizes = Dictionary(planned.map { ($0.relPath, $0.size) }, uniquingKeysWith: { first, _ in first })
+        var own = found.filter { sizes[$0.relPath] == $0.size }
+        let named = Set(own.map(\.relPath))
+        func place(_ relPath: String, _ size: Int64) -> String {
+            let path = relPath as NSString
+            return "\(path.deletingLastPathComponent)|\(path.pathExtension.lowercased())|\(size)"
+        }
+        var others = Dictionary(grouping: found.filter { !named.contains($0.relPath) }) { place($0.relPath, $0.size) }
+        for file in planned where !named.contains(file.relPath) {
+            let key = place(file.relPath, file.size)
+            guard let match = others[key]?.first else { continue }
+            others[key]?.removeFirst()
+            own.append(match)
+        }
+        return own.sorted { $0.relPath < $1.relPath }
     }
 
     /// `only`: a flat roll's own paths; the shared folder is then not walked.
@@ -221,6 +252,7 @@ final class MediaCatalogStore: ObservableObject {
                 }
                 continue
             }
+            if rel.hasSuffix(FanOutCopier.quarantineSuffix) { continue }
             let values = try? url.resourceValues(forKeys: Set(keys))
             if values?.isDirectory == true { continue }
             files.append(CatalogFile(relPath: rel, size: Int64(values?.fileSize ?? 0)))

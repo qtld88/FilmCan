@@ -16,6 +16,7 @@ See [Copy Engines](./copy-engines.md) for engine behavior.
 
 - **Verification**: `Off`, `Fast`, or `Paranoid`. Default for new projects is
   `Fast`. See [Copy Engines](./copy-engines.md#verification-modes).
+- **Re-verify on resume**: before skipping a file that is already backed up, reads it again on the card and on every drive, and compares both with the checksum list. A damaged copy is copied again. Off by default.
 - **Force re-copy**: re-copies every file even if it's already backed up
   (disables resume skip). Off by default.
 - **If a file already exists**: `Skip`, `Overwrite`, `Add counter`, `Ask each time`. See [Destination Presets](./destination-presets.md).
@@ -49,9 +50,9 @@ See [Destination Presets](./destination-presets.md) for templates and tokens.
 - **Drive and folder names to detect**, shown when **Auto-detect destinations** is on.
 - **Start from**, menu: One day, Several days, Netflix Ingest, Free. It shows the layout in use, or `Custom`.
 - **Folder layout**, toggle + template field.
-- **Rename only patterns (optional)**, shown when **Folder layout** is on.
+- **Rename only patterns (optional)**, shown when **Rename files** is on.
 - **Rename files**, toggle + template field.
-- **Naming**: **Shoot day**, **Number rolls automatically**, **Advance the shoot day automatically**. See [Roll Numbering](./roll-numbering.md).
+- **Naming**: **Shoot day**, **Number rolls automatically**, **Advance the shoot day automatically**. See [Roll Numbering](./roll-numbering.md). **Episode / Project**, **Unit** and **Camera format** fill the matching words of the folder layout.
 - **Custom date in names**, toggle + date picker. See [Smart Date](./smart-date.md).
 
 ---
@@ -95,6 +96,7 @@ Voir [Copy Engines](./copy-engines.md) pour le comportement du moteur.
 
 - **Verification** : `Off`, `Fast` ou `Paranoid`. La valeur par défaut pour les nouveaux projets est
   `Fast`. Voir [Copy Engines](./copy-engines.md#verification-modes).
+- **Re-verify on resume** : avant de sauter un fichier déjà sauvegardé, le relit sur la carte et sur chaque disque, et compare les deux à la checksum list. Une copie abîmée est recopiée. Désactivé par défaut.
 - **Force re-copy** : copie à nouveau chaque fichier même s'il a déjà été sauvegardé
   (désactive la reprise du saut). Désactivé par défaut.
 - **If a file already exists** : `Skip`, `Overwrite`, `Add counter`, `Ask each time`. Voir [Destination Presets](./destination-presets.md).
@@ -128,9 +130,9 @@ Voir [Destination Presets](./destination-presets.md) pour les modèles et les je
 - **Drive and folder names to detect**, affiché lorsque **Auto-detect destinations** est activé.
 - **Start from**, menu : One day, Several days, Netflix Ingest, Free. Il affiche le modèle utilisé, ou `Custom`.
 - **Folder layout**, bascule + champ de modèle.
-- **Rename only patterns (optional)**, affiché lorsque **Folder layout** est activé.
+- **Rename only patterns (optional)**, affiché lorsque **Rename files** est activé.
 - **Rename files**, bascule + champ de modèle.
-- **Naming** : **Shoot day**, **Number rolls automatically**, **Advance the shoot day automatically**. Voir [Numérotation des rolls](./roll-numbering.md).
+- **Naming** : **Shoot day**, **Number rolls automatically**, **Advance the shoot day automatically**. Voir [Numérotation des rolls](./roll-numbering.md). **Episode / Project**, **Unit** et **Camera format** remplissent les mots correspondants du modèle de dossiers.
 - **Custom date in names**, bascule + sélecteur de date. Voir [Smart Date](./smart-date.md).
 
 ---
@@ -174,6 +176,7 @@ Siehe [Copy Engines](./copy-engines.md) für das Engine-Verhalten.
 
 - **Verification** : `Off`, `Fast` oder `Paranoid`. Standard für neue Projekte ist
   `Fast`. Siehe [Copy Engines](./copy-engines.md#verification-modes).
+- **Re-verify on resume**: liest eine bereits gesicherte Datei vor dem Überspringen erneut von der Karte und von jedem Laufwerk und vergleicht beide mit der Prüfsummenliste. Eine beschädigte Kopie wird erneut kopiert. Standardmäßig aus.
 - **Force re-copy** : kopiert jede Datei erneut, auch wenn sie bereits gesichert ist
   (deaktiviert die Fortsetzen-Übersprung). Standardmäßig deaktiviert.
 - **If a file already exists** : `Skip`, `Overwrite`, `Add counter`, `Ask each time`. Siehe [Destination Presets](./destination-presets.md).
@@ -207,9 +210,9 @@ Siehe [Destination Presets](./destination-presets.md) für Vorlagen und Token.
 - **Drive and folder names to detect**, wird angezeigt, wenn **Auto-detect destinations** aktiviert ist.
 - **Start from**, Menü: One day, Several days, Netflix Ingest, Free. Es zeigt die verwendete Vorlage oder `Custom`.
 - **Folder layout**, Umschalter + Vorlagenfeld.
-- **Rename only patterns (optional)**, wird angezeigt, wenn **Folder layout** aktiviert ist.
+- **Rename only patterns (optional)**, wird angezeigt, wenn **Rename files** aktiviert ist.
 - **Rename files**, Umschalter + Vorlagenfeld.
-- **Naming**: **Shoot day**, **Number rolls automatically**, **Advance the shoot day automatically**. Siehe [Roll-Nummerierung](./roll-numbering.md).
+- **Naming**: **Shoot day**, **Number rolls automatically**, **Advance the shoot day automatically**. Siehe [Roll-Nummerierung](./roll-numbering.md). **Episode / Project**, **Unit** und **Camera format** füllen die entsprechenden Wörter der Ordnervorlage.
 - **Custom date in names**, Umschalter + Datumsauswahl. Siehe [Smart Date](./smart-date.md).
 
 ---
@@ -253,6 +256,7 @@ Ver [Copy Engines](./copy-engines.md) para el comportamiento del motor.
 
 - **Verification** : `Off`, `Fast` o `Paranoid`. El valor predeterminado para nuevos proyectos es
   `Fast`. Ver [Copy Engines](./copy-engines.md#verification-modes).
+- **Re-verify on resume**: antes de omitir un archivo ya respaldado, lo relee en la tarjeta y en cada unidad, y compara ambos con la lista de checksums. Una copia dañada se vuelve a copiar. Desactivado por defecto.
 - **Force re-copy** : recopian cada archivo incluso si ya ha sido respaldado
   (deshabilita la reanudación de salto). Deshabilitado de forma predeterminada.
 - **If a file already exists** : `Skip`, `Overwrite`, `Add counter`, `Ask each time`. Ver [Destination Presets](./destination-presets.md).
@@ -286,9 +290,9 @@ Ver [Destination Presets](./destination-presets.md) para plantillas y tokens.
 - **Drive and folder names to detect**, se muestra cuando **Auto-detect destinations** está activado.
 - **Start from**, menú: One day, Several days, Netflix Ingest, Free. Muestra el modelo en uso, o `Custom`.
 - **Folder layout**, alternar + campo de plantilla.
-- **Rename only patterns (optional)**, se muestra cuando **Folder layout** está activado.
+- **Rename only patterns (optional)**, se muestra cuando **Rename files** está activado.
 - **Rename files**, alternar + campo de plantilla.
-- **Naming**: **Shoot day**, **Number rolls automatically**, **Advance the shoot day automatically**. Vea [Numeración de rolls](./roll-numbering.md).
+- **Naming**: **Shoot day**, **Number rolls automatically**, **Advance the shoot day automatically**. Vea [Numeración de rolls](./roll-numbering.md). **Episode / Project**, **Unit** y **Camera format** rellenan las palabras correspondientes de la plantilla de carpetas.
 - **Custom date in names**, alternar + selector de fecha. Ver [Smart Date](./smart-date.md).
 
 ---

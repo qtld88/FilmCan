@@ -113,6 +113,10 @@ extension Notification.Name {
     static let filmCanHotkeyAddSource = Notification.Name("FilmCanHotkeyAddSource")
     static let filmCanHotkeyAddDestination = Notification.Name("FilmCanHotkeyAddDestination")
     static let filmCanHotkeyRefreshDrives = Notification.Name("FilmCanHotkeyRefreshDrives")
+    /// A card's backup seal was written, or refused by a locked card.
+    static let filmCanCardSealChanged = Notification.Name("FilmCanCardSealChanged")
+    /// `object`: the path of the volume that was just mounted.
+    static let filmCanVolumeMounted = Notification.Name("FilmCanVolumeMounted")
     static let filmCanDriveListChanged = Notification.Name("FilmCanDriveListChanged")
 }
 

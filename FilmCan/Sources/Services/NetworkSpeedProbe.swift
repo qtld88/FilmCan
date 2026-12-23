@@ -14,8 +14,7 @@ actor NetworkSpeedProbe {
     private let probeBytes = 50 * 1024 * 1024
 
     init() {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let dir = appSupport.appendingPathComponent("FilmCan")
+        let dir = AppFolders.applicationSupport.appendingPathComponent("FilmCan")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         cacheURL = dir.appendingPathComponent("drive-speeds.json")
         loadCache()

@@ -14,6 +14,8 @@ class AppState: ObservableObject {
     @Published var isTransferring: Bool = false
     @Published var showProgress: Bool = false
     @Published var activeTourTargetId: String?
+    /// "Run Now" of a movie tab: taken by that movie's editor once it is on screen.
+    @Published var runRequest: UUID?
     
     let storage = ConfigurationStorage.shared
     let notificationService = NotificationService.shared
@@ -67,6 +69,12 @@ class AppState: ObservableObject {
     @discardableResult
     func createNewConfig(like source: BackupConfiguration) -> BackupConfiguration {
         add(FilmStarter.like(source, name: nextMovieName, presets: storage.organizationPresets))
+    }
+
+    /// "Duplicate" in the movie list: same cards and drives, its own settings record.
+    @discardableResult
+    func duplicateConfig(_ source: BackupConfiguration) -> BackupConfiguration {
+        add(FilmStarter.duplicate(of: source, presets: storage.organizationPresets))
     }
 
     /// A new movie from a `.filmcan-movie` file. Always a new movie, never an overwrite.

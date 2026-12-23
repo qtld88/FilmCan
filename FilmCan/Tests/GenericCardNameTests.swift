@@ -42,3 +42,37 @@ final class GenericCardNameTests: XCTestCase {
         XCTAssertEqual(GenericCardName.nextNumberedName(base: "DJI", taken: ["DJI_99"]), "DJI_100")
     }
 }
+
+/// QA 2026-12-10 G7: the "generic card name" alert came back on every tab switch,
+/// because each switch builds a new editor view model.
+@MainActor
+final class GenericCardDismissalTests: XCTestCase {
+    func test_dismissedAlert_staysDismissed_forANewEditorOfTheSameMovie() throws {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("generic-dismiss-\(UUID().uuidString)")
+        let card = tmp.appendingPathComponent("Untitled")
+        try fm.createDirectory(at: card, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tmp) }
+
+        var config = BackupConfiguration()
+        config.copyFolderContents = true
+        config.sourcePaths = [card.path]
+        let storage = ConfigurationStorage(baseDirectory: tmp.appendingPathComponent("storage"))
+
+        let first = BackupEditorViewModel(config: config, storage: storage)
+        first.refreshGenericCards()
+        XCTAssertNotNil(first.genericCardWarning)
+        first.dismissGenericCardWarning()
+        XCTAssertNil(first.genericCardWarning)
+
+        let second = BackupEditorViewModel(config: config, storage: storage)
+        second.refreshGenericCards()
+        XCTAssertNil(second.genericCardWarning)
+
+        var other = config
+        other.id = UUID()
+        let otherMovie = BackupEditorViewModel(config: other, storage: storage)
+        otherMovie.refreshGenericCards()
+        XCTAssertNotNil(otherMovie.genericCardWarning)
+    }
+}

@@ -23,6 +23,7 @@
 - [Safe Checks](./features/safe-checks.md)
 - [Push Notifications](./features/push-notifications.md)
 - [Hash Lists](./features/hash-lists.md)
+- [PDF Backup Report](./features/backup-report.md)
 
 ## Reference
 
@@ -64,6 +65,7 @@
 - [Vérifications de sécurité](./features/safe-checks.md)
 - [Notifications push](./features/push-notifications.md)
 - [Listes de hash](./features/hash-lists.md)
+- [Rapport de sauvegarde PDF](./features/backup-report.md)
 
 ## Référence
 
@@ -105,6 +107,7 @@
 - [Sicherheitsprüfungen](./features/safe-checks.md)
 - [Push-Benachrichtigungen](./features/push-notifications.md)
 - [Hash-Listen](./features/hash-lists.md)
+- [PDF-Sicherungsbericht](./features/backup-report.md)
 
 ## Referenz
 
@@ -146,6 +149,7 @@
 - [Comprobaciones de seguridad](./features/safe-checks.md)
 - [Notificaciones push](./features/push-notifications.md)
 - [Listas de hash](./features/hash-lists.md)
+- [Informe de respaldo en PDF](./features/backup-report.md)
 
 ## Referencia
 

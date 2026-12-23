@@ -9,6 +9,24 @@ cd "$ROOT_DIR"
 REGEN_PROJECT="${REGEN_PROJECT:-0}"
 if [ "$REGEN_PROJECT" = "1" ]; then
   xcodegen generate
+elif command -v xcodegen >/dev/null 2>&1; then
+  # A project.yml edited without `xcodegen generate` once shipped a build with stale
+  # file references. Regenerate in place (generating elsewhere changes the relative
+  # paths), compare, then always put the original project back.
+  STALE_CHECK_DIR="$(mktemp -d)"
+  cp -R FilmCan.xcodeproj "$STALE_CHECK_DIR/"
+  xcodegen generate --quiet >/dev/null
+  PROJECT_UP_TO_DATE=1
+  cmp -s "$STALE_CHECK_DIR/FilmCan.xcodeproj/project.pbxproj" FilmCan.xcodeproj/project.pbxproj || PROJECT_UP_TO_DATE=0
+  rm -rf FilmCan.xcodeproj
+  mv "$STALE_CHECK_DIR/FilmCan.xcodeproj" FilmCan.xcodeproj
+  rm -rf "$STALE_CHECK_DIR"
+  if [ "$PROJECT_UP_TO_DATE" = "0" ]; then
+    echo "error: FilmCan.xcodeproj is out of date with project.yml. Run 'xcodegen generate' (or REGEN_PROJECT=1)." >&2
+    exit 1
+  fi
+else
+  echo "warning: xcodegen not found; cannot check FilmCan.xcodeproj against project.yml." >&2
 fi
 
 # Code-signing identity.
@@ -127,8 +145,8 @@ sign_dmg_for_sparkle() {
   local sign_update_bin="${SPARKLE_SIGN_UPDATE_BIN:-$HOME/.sparkle-tools/bin/sign_update}"
   if [ ! -x "$sign_update_bin" ]; then
     echo "error: sign_update not found at ${sign_update_bin}." >&2
-    echo "       Run the Sparkle keypair setup (see docs/superpowers/specs/2026-07-28-sparkle-auto-update-design.md, Task 2)" >&2
-    echo "       or set SPARKLE_SIGN_UPDATE_BIN to its location." >&2
+    echo "       It comes with the Sparkle release archive (bin/sign_update); the EdDSA key is in the login keychain." >&2
+    echo "       Put it there, or set SPARKLE_SIGN_UPDATE_BIN to its location. See docs/release.md." >&2
     exit 1
   fi
   "$sign_update_bin" "$dmg_path"

@@ -2,6 +2,8 @@ import Foundation
 import Darwin
 
 actor SiblingDestSource {
+    /// Dates of the repaired files and folders (failures logged once per volume).
+    nonisolated let dates = FolderDateLedger()
     enum Error: Swift.Error, LocalizedError {
         case noSiblingFound(String)
         case siblingVerifyFailed(String)
@@ -50,6 +52,22 @@ actor SiblingDestSource {
     }
 
     func copyFromSibling(fileName: String, from sourcePath: String, to destPath: String, expectedHash: String, requiresFullFsync: Bool, chunkSize: Int = 4 * 1024 * 1024) async throws {
+        // Registered before the file exists, as in `DestWriter`: a run that starts on this
+        // drive meanwhile sweeps the unregistered temps of its folders.
+        let tempName = DestWriter.tempName(for: (destPath as NSString).lastPathComponent)
+        await OrphanCleaner.shared.registerActive(tempName)
+        do {
+            try copy(fileName: fileName, from: sourcePath, to: destPath, tempName: tempName,
+                     expectedHash: expectedHash, requiresFullFsync: requiresFullFsync, chunkSize: chunkSize)
+        } catch {
+            await OrphanCleaner.shared.unregisterActive(tempName)
+            throw error
+        }
+        await OrphanCleaner.shared.unregisterActive(tempName)
+    }
+
+    private func copy(fileName: String, from sourcePath: String, to destPath: String, tempName: String,
+                      expectedHash: String, requiresFullFsync: Bool, chunkSize: Int) throws {
         let fm = FileManager.default
         guard fm.fileExists(atPath: sourcePath) else {
             throw Error.noSiblingFound(fileName)
@@ -63,11 +81,8 @@ actor SiblingDestSource {
         defer { try? srcHandle.close() }
         fcntl(srcHandle.fileDescriptor, F_NOCACHE, 1)
 
-        let uuid = UUID().uuidString
-        let tempName = ".filmcan-\(uuid)-\(destURL.lastPathComponent)"
         let tempURL = destURL.deletingLastPathComponent().appendingPathComponent(tempName)
-        fm.createFile(atPath: tempURL.path, contents: nil)
-        let destHandle = try FileHandle(forWritingTo: tempURL)
+        let destHandle = try DestWriter.createFile(atPath: tempURL.path)
         defer { try? destHandle.close() }
         fcntl(destHandle.fileDescriptor, F_NOCACHE, 1)
 
@@ -116,6 +131,7 @@ actor SiblingDestSource {
         // that does not read back identical is removed.
         try Self.checkOnDisk(path: destURL.path, fileName: fileName, expectedHash: expectedHash,
                              chunkSize: chunkSize)
+        dates.copyDates(from: sourcePath, to: destURL.path)
     }
 
     /// Re-reads `path` with caching off and throws unless its xxh128 is `expectedHash`.

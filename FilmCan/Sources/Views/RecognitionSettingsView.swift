@@ -38,7 +38,7 @@ struct RecognitionSettingsView: View {
 
             Section("Roll names it remembers") {
                 if movieRolls.isEmpty {
-                    Text("None yet. A card gets a roll name when roll numbering is on for the movie.")
+                    Text("None yet. A card gets a roll name when roll numbering is on for the movie, or when its own name is generic (Untitled).")
                         .foregroundColor(.secondary)
                 } else {
                     Text(RecognitionGuide.forgetRollHelp)
@@ -52,11 +52,14 @@ struct RecognitionSettingsView: View {
                                 Text(roll.rollName).font(.system(.body, design: .monospaced))
                                 Text(detail(for: roll)).font(.caption).foregroundColor(.secondary)
                                 Spacer()
-                                Button("Forget") {
+                                if roll.isGenericName {
+                                    Text("Change it under the card, in the movie")
+                                        .font(.caption).foregroundColor(.secondary)
+                                } else { Button("Forget") {
                                     RollNumberingStore.shared.forgetAssignment(
                                         cardKey: roll.cardKey, rollName: roll.rollName, configId: roll.configId)
                                     reload()
-                                }
+                                } }
                             }
                         }
                     } label: {
@@ -118,6 +121,9 @@ struct RecognitionSettingsView: View {
         movieRolls = RecognitionMemory.rolls(
             states: RollNumberingStore.shared.allStates,
             movies: storage.configurations.map { (id: $0.id, name: $0.name) },
+            genericNames: Dictionary(uniqueKeysWithValues: storage.configurations.map {
+                ($0.id.uuidString, $0.genericRollNames)
+            }),
             mountedNames: mounted)
     }
 

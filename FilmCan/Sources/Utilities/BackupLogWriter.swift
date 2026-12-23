@@ -14,34 +14,28 @@ enum BackupLogWriter {
     ) -> (path: String?, warning: String?) {
         guard logEnabled else { return (nil, nil) }
         let effectiveDate = customDate ?? Date()
-        let logName = LogFileNamer.makeFileName(
-            template: logFileNameTemplate,
-            configName: configName,
-            destination: destination,
-            sources: sources,
-            date: effectiveDate
-        )
-
-        let preferredBase: String
-        if logLocation == .custom && !customLogPath.isEmpty {
-            let resolved = LogFolderNamer.resolveFolderPath(
-                template: customLogPath,
-                destination: destination,
-                sources: sources,
-                date: effectiveDate
-            )
-            preferredBase = resolved.isEmpty ? customLogPath : resolved
-        } else {
-            preferredBase = destination
+        func logName(_ counter: Int) -> String {
+            LogFileNamer.makeFileName(
+                template: logFileNameTemplate, configName: configName, destination: destination,
+                sources: sources, date: effectiveDate, counter: counter)
         }
 
-        let preferredPath = (preferredBase as NSString).appendingPathComponent(logName)
+        let preferredPath = freeLogPath { counter in
+            var base = destination
+            if logLocation == .custom && !customLogPath.isEmpty {
+                let resolved = LogFolderNamer.resolveFolderPath(
+                    template: customLogPath, destination: destination, sources: sources,
+                    date: effectiveDate, counter: counter)
+                base = resolved.isEmpty ? customLogPath : resolved
+            }
+            return (base as NSString).appendingPathComponent(logName(counter))
+        }
         if Self.ensureWritableLogPath(preferredPath) {
             return (preferredPath, nil)
         }
 
         let fallbackDir = Self.appSupportLogDirectory()
-        let fallbackPath = (fallbackDir as NSString).appendingPathComponent(logName)
+        let fallbackPath = freeLogPath { (fallbackDir as NSString).appendingPathComponent(logName($0)) }
         if Self.ensureWritableLogPath(fallbackPath) {
             return (
                 fallbackPath,
@@ -50,6 +44,17 @@ enum BackupLogWriter {
         }
 
         return (nil, "Log file could not be created. Continuing without a log file.")
+    }
+
+    /// The first path no log uses yet, so a log never replaces another one: `{counter}`
+    /// counts up; without it, "name 2.log", "name 3.log".
+    static func freeLogPath(_ path: (_ counter: Int) -> String,
+                            taken: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> String {
+        let first = path(1)
+        guard taken(first) else { return first }
+        if path(2) == first { return BackupReportWriter.freePath(first, taken: taken) }
+        return (2...9999).lazy.map(path).first { !taken($0) }
+            ?? BackupReportWriter.freePath(first, taken: taken)
     }
 
     /// Write a per-destination log for the fan-out engine. The single-transfer path
@@ -63,11 +68,13 @@ enum BackupLogWriter {
         config: BackupConfiguration,
         sources: [String],
         results: [TransferResult],
-        preset: OrganizationPreset?
+        preset: OrganizationPreset?,
+        notCopied: [String] = []
     ) async -> [TransferResult] {
         await Task.detached(priority: .utility) {
             var written = results
-            BackupLogWriter.writeFanOutLogs(config: config, sources: sources, results: &written, preset: preset)
+            BackupLogWriter.writeFanOutLogs(config: config, sources: sources, results: &written, preset: preset,
+                                            notCopied: notCopied)
             return written
         }.value
     }
@@ -76,7 +83,8 @@ enum BackupLogWriter {
         config: BackupConfiguration,
         sources: [String],
         results: inout [TransferResult],
-        preset: OrganizationPreset?
+        preset: OrganizationPreset?,
+        notCopied: [String] = []
     ) {
         guard config.logEnabled else { return }
         let customDate = preset?.useCustomDate == true ? preset?.customDate : nil
@@ -117,7 +125,8 @@ enum BackupLogWriter {
                 result: results[index],
                 logFile: logFile,
                 sources: sources,
-                destination: destination
+                destination: destination,
+                notCopied: notCopied
             ) {
                 results[index].logFilePath = nil
                 results[index].warningMessage = Self.mergeWarning(results[index].warningMessage, writeWarning)
@@ -164,7 +173,7 @@ enum BackupLogWriter {
     /// Creates nothing.
     static func netflixReportLogPathCandidate(destination: String, config: BackupConfiguration,
                                               preset: OrganizationPreset, sources: [String],
-                                              customDate: Date?) -> String? {
+                                              customDate: Date?, counter: Int = 1) -> String? {
         let date = customDate ?? Date()
         let meta = ShootMetadata(episode: config.episode, day: config.day,
                                  unit: config.unit, cameraFormat: config.cameraFormat,
@@ -179,7 +188,7 @@ enum BackupLogWriter {
             .appending("/Reports")
         let logName = LogFileNamer.makeFileName(
             template: config.logFileNameTemplate, configName: config.name,
-            destination: destination, sources: sources, date: date)
+            destination: destination, sources: sources, date: date, counter: counter)
         return (reportsDir as NSString).appendingPathComponent(logName)
     }
 
@@ -190,19 +199,34 @@ enum BackupLogWriter {
         guard let path = netflixReportLogPathCandidate(
             destination: destination, config: config, preset: preset,
             sources: sources, customDate: customDate) else { return nil }
-        return Self.ensureWritableLogPath(path) ? path : nil
+        let free = freeLogPath { counter in
+            netflixReportLogPathCandidate(destination: destination, config: config, preset: preset,
+                                          sources: sources, customDate: customDate, counter: counter) ?? path
+        }
+        return Self.ensureWritableLogPath(free) ? free : nil
     }
 
+    /// The Mac's own time, like the log's name and the PDF.
+    private static func localTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter.string(from: date)
+    }
+
+    /// `notCopied`: unreadable items the user chose to go on without.
     static func writeCustomLog(
         result: TransferResult,
         logFile: String,
         sources: [String],
-        destination: String
+        destination: String,
+        notCopied: [String] = []
     ) -> String? {
         let start = result.startTime
         let end = result.endTime ?? Date()
         let duration = FilmCanFormatters.durationCompact(end.timeIntervalSince(start))
-        let status = result.success ? "SUCCESS" : "FAILED"
+        let leftOut = notCopied.isEmpty ? "" : ", but \(LeftOutItem.count(notCopied)) left out"
+        let status = (result.success ? "SUCCESS" : "FAILED") + leftOut
         let bytes = FilmCanFormatters.bytes(result.bytesTransferred, style: .file)
         let totalBytes = FilmCanFormatters.bytes(result.totalBytes, style: .file)
         let filesTransferred = result.filesTransferred
@@ -220,17 +244,25 @@ enum BackupLogWriter {
         if let message = result.errorMessage, !message.isEmpty {
             lines.append("Error: \(message)")
         }
+        if let alert = result.alertMessage, !alert.isEmpty {
+            lines.append("Alert: \(alert)")
+        }
         if let warning = result.warningMessage, !warning.isEmpty {
             lines.append("Warning: \(warning)")
         }
-        lines.append("Start: \(start)")
-        lines.append("End: \(end)")
+        lines.append("Start: \(localTime(start))")
+        lines.append("End: \(localTime(end))")
         lines.append("Duration: \(duration)")
         lines.append("Destination: \(destination)")
         lines.append("Sources:\n\(sourcesList)")
         lines.append("Bytes: \(bytes) of \(totalBytes)")
         lines.append("Files: \(filesTransferred) transferred, \(filesSkipped) skipped")
         lines.append("")
+        if !notCopied.isEmpty {
+            lines.append("Not copied, could not be read:")
+            lines.append(notCopied.sorted().map { "  \($0)" }.joined(separator: "\n"))
+            lines.append("")
+        }
         lines.append("Transferred items:")
         lines.append(transferredList)
         lines.append("")
@@ -252,9 +284,7 @@ enum BackupLogWriter {
 
     static func appSupportLogDirectory() -> String {
         let fm = FileManager.default
-        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        guard let base else { return NSTemporaryDirectory() }
-        let dir = base.appendingPathComponent("FilmCan/logs", isDirectory: true)
+        let dir = AppFolders.applicationSupport.appendingPathComponent("FilmCan/logs", isDirectory: true)
         if !fm.fileExists(atPath: dir.path) {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }

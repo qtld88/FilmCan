@@ -120,9 +120,16 @@ final class MainScreenSummaryTests: XCTestCase {
 
     func testRunSubtitleNothingNewOrRunning() {
         XCTAssertEqual(RunSubtitle.text(sourceCount: 1, driveCount: 2, newFoldersPerDrive: [0, 0], isRunning: false),
-                       "Folders already exist: only missing files are copied")
+                       "Into existing folders: files already there are skipped")
         XCTAssertEqual(RunSubtitle.text(sourceCount: 1, driveCount: 2, newFoldersPerDrive: [3, 3], isRunning: true),
                        "Backup in progress")
+    }
+
+    /// QA 2026-12-10 #20a: force re-copy still said "only missing files are copied".
+    func testRunSubtitleForceRecopy() {
+        XCTAssertEqual(RunSubtitle.text(sourceCount: 1, driveCount: 1, newFoldersPerDrive: [0],
+                                        isRunning: false, forceRecopy: true),
+                       "Every file is copied again")
     }
 
     func testNewFolderCountIgnoresFilesExistingFoldersAndUnnamedLines() {
@@ -232,5 +239,22 @@ final class ShootDayHeaderTests: XCTestCase {
 
         let allNew = [l(0, "Tour", true), l(1, "A001", true)]
         XCTAssertEqual(MainScreenChrome.newBranches(allNew).hidden, 0)
+    }
+}
+
+/// QA 2026-12-10 #20: "1 files", and destination folders read as drive names.
+final class ResultWordingTests: XCTestCase {
+    func test_fileCount_singularAndPlural() {
+        XCTAssertEqual(UIStrings.files(1), "1 file")
+        XCTAssertEqual(UIStrings.files(0), "0 files")
+        XCTAssertEqual(UIStrings.files(3), "3 files")
+    }
+
+    func test_alreadyBackedUp_namesDrives_addsFolderOnlyWhenADriveRepeats() {
+        XCTAssertEqual(AlreadyBackedUpSheet.destinationNames(["/Volumes/SSD_A/m16", "/Volumes/SSD_B/m16"]),
+                       "SSD_A, SSD_B")
+        XCTAssertEqual(AlreadyBackedUpSheet.destinationNames(["/Volumes/SSD_A/m16", "/Volumes/SSD_A/m17"]),
+                       "SSD_A/m16, SSD_A/m17")
+        XCTAssertEqual(AlreadyBackedUpSheet.destinationNames(["/Users/me/Backups"]), "Backups")
     }
 }

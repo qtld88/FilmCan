@@ -48,6 +48,7 @@ Click a connected drive chip to reveal the roll folder on that drive in the Find
 ## Context menu
 
 - **Reveal on** `<drive>`: one entry per drive holding a copy. A drive that is unplugged is greyed out and marked "(not connected)".
+- **Create report from** `<drive>`: writes the PDF report again from the checksum list on that drive. **re-reading every file (slow)** also checks each file on the way.
 - **Forget this roll**: removes the roll from the catalog after a confirmation; no file is deleted.
 
 ---
@@ -106,6 +107,7 @@ Cliquez sur une pastille de disque connecté pour afficher le dossier du roll su
 ## Menu contextuel
 
 - **Reveal on** `<drive>` : une entrée par disque contenant une copie. Un disque débranché est grisé et marqué « (not connected) ».
+- **Create report from** `<disque>` : réécrit le rapport PDF à partir de la checksum list de ce disque. **re-reading every file (slow)** contrôle aussi chaque fichier au passage.
 - **Forget this roll** : retire le roll du catalog après confirmation ; aucun fichier n'est supprimé.
 
 ---
@@ -164,6 +166,7 @@ Ein Klick auf einen Chip eines verbundenen Laufwerks zeigt den Roll-Ordner auf d
 ## Kontextmenü
 
 - **Reveal on** `<drive>`: ein Eintrag pro Laufwerk, das eine Kopie enthält. Ein abgestecktes Laufwerk ist ausgegraut und mit „(not connected)“ markiert.
+- **Create report from** `<Laufwerk>`: schreibt den PDF-Bericht aus der Prüfsummenliste dieses Laufwerks neu. **re-reading every file (slow)** prüft dabei auch jede Datei.
 - **Forget this roll**: entfernt den Roll nach einer Bestätigung aus dem Catalog; es wird keine Datei gelöscht.
 
 ---
@@ -222,6 +225,7 @@ Haga clic en el chip de una unidad conectada para mostrar la carpeta del roll en
 ## Menú contextual
 
 - **Reveal on** `<drive>`: una entrada por unidad que contiene una copia. Una unidad desconectada aparece atenuada y marcada «(not connected)».
+- **Create report from** `<disco>`: vuelve a escribir el informe PDF a partir de la lista de checksums de ese disco. **re-reading every file (slow)** comprueba además cada archivo.
 - **Forget this roll**: quita el roll del catalog tras una confirmación; no se elimina ningún archivo.
 
 ---

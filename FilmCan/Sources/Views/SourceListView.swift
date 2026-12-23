@@ -62,7 +62,7 @@ struct SourceListView: View {
                     Button(action: addSource) {
                         HStack {
                             Image(systemName: "plus.circle.fill")
-                                .foregroundColor(FilmCanTheme.brandYellow)
+                                .foregroundColor(FilmCanTheme.accentText)
                             Text("Add more files or folders")
                                 .font(FCType.body)
                         }
@@ -112,7 +112,7 @@ struct SourceListView: View {
         VStack(spacing: 16) {
             Image(systemName: "folder.badge.plus")
                 .font(.system(size: 56))
-                .foregroundColor(FilmCanTheme.brandYellow.opacity(isDropTargeted ? 1.0 : 0.6))
+                .foregroundColor(FilmCanTheme.accentText.opacity(isDropTargeted ? 1.0 : 0.6))
                 .opacity(isDropTargeted ? 1.0 : 0.8)
                 .scaleEffect(isDropTargeted ? 1.1 : 1.0)
                 .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isDropTargeted)
@@ -169,7 +169,7 @@ struct SourceListView: View {
                             }
                             Spacer()
                             if summary.isConnected, let first = summary.paths.first?.path {
-                                EjectButton(path: first, warnIfUnsealed: true,
+                                EjectButton(path: first, cards: sources,
                                             onError: { ejectErrorMessage = $0 })
                             }
                         }
@@ -350,7 +350,7 @@ struct SourceListView: View {
                 mediaKindToggle(path: source.path, kind: mediaKind(source.path), set: setMediaKind)
             }
             if showsEject {
-                EjectButton(path: source.path, warnIfUnsealed: true,
+                EjectButton(path: source.path, cards: sources,
                             onError: { ejectErrorMessage = $0 })
             }
         }
@@ -576,7 +576,7 @@ struct SourceListView: View {
 
     private func ejectVolume(for path: String, onSuccess: (() -> Void)? = nil) {
         Task { @MainActor in
-            switch await VolumeEjectFlow.eject(path: path, warnIfUnsealed: true) {
+            switch await VolumeEjectFlow.eject(path: path, cards: sources) {
             case .ejected: onSuccess?()
             case .cancelled: break
             case .failed(let message): ejectErrorMessage = message
@@ -607,12 +607,18 @@ struct SourceListView: View {
     private struct CardSealBadge: View {
         let sourcePath: String
         @State private var state: SealState = .none
+        @State private var onlyInMemory = false
+        @State private var revision = 0
 
         var body: some View {
-            content
+            VStack(alignment: .leading, spacing: 2) { content }
                 .font(FCType.meta)
-                .task(id: sourcePath) {
-                    state = await CardSealService.evaluate(source: URL(fileURLWithPath: sourcePath))
+                .onReceive(NotificationCenter.default.publisher(for: .filmCanCardSealChanged)
+                    .receive(on: RunLoop.main)) { _ in revision += 1 }
+                .task(id: "\(sourcePath)|\(revision)") {
+                    let card = URL(fileURLWithPath: sourcePath)
+                    state = await CardSealService.evaluate(source: card)
+                    onlyInMemory = CardSealService.sealIsOnlyInMemory(source: card)
                 }
         }
 
@@ -622,6 +628,11 @@ struct SourceListView: View {
             case .sealed:
                 Label("Backed up & verified", systemImage: "checkmark.seal.fill")
                     .foregroundColor(.green)
+                if onlyInMemory {
+                    Text("The card is locked, so FilmCan could not write its backup mark on it.")
+                        .foregroundColor(FilmCanTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             case .broken(let added, let missing, let modified):
                 let n = added.count + missing.count + modified.count
                 Label("\(n) file\(n == 1 ? "" : "s") changed since backup",

@@ -5,7 +5,8 @@ struct TransferHistoryView: View {
     @ObservedObject var transferViewModel: TransferViewModel
     @AppStorage("historyListView") private var historyListView: Bool = true
     @State private var verificationSheet: VerificationAlert? = nil
-    @State private var verifyingHashPaths: Set<String> = []
+    @State private var checking: Set<String> = []
+    @State private var recallNotes: String? = nil
     @State private var verificationStatusByDestination: [String: VerificationStatus] = [:]
     @State private var resumeError: String? = nil
     @State private var showClearConfirmation: Bool = false
@@ -170,6 +171,14 @@ struct TransferHistoryView: View {
         } message: {
             Text(resumeError ?? "")
         }
+        .alert("Check the new movie's settings", isPresented: Binding(
+            get: { recallNotes != nil },
+            set: { if !$0 { recallNotes = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(recallNotes ?? "")
+        }
         .confirmationDialog("Clear history?", isPresented: $showClearConfirmation, titleVisibility: .visible) {
             Button(clearHistoryConfirmLabel, role: .destructive) { performClearHistory() }
             Button("Cancel", role: .cancel) {}
@@ -254,7 +263,7 @@ struct TransferHistoryView: View {
             if let presetLabel = presetLabel(for: entry) {
                 Text(presetLabel)
                     .font(FCType.metaStrong)
-                    .foregroundColor(.black)
+                    .foregroundColor(FilmCanTheme.onAccent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 1)
                     .background(FilmCanTheme.brandYellow)
@@ -280,38 +289,29 @@ struct TransferHistoryView: View {
             }
         }
         .frame(width: 200, height: 200)
-        .contextMenu {
-            Button("New Movie from These Settings") { recallSettings(from: entry) }
-            reportButtons(for: entry.results)
-            if !entry.results.isEmpty {
-                Divider()
-            }
-            ForEach(entry.results) { result in
-                let destName = (result.destination as NSString).lastPathComponent
-                let label = "Check data for \(destName)"
-                let target = hashTarget(for: entry, result: result)
-                Button(label) {
-                    guard let target else { return }
-                    runVerification(entry: entry, hashPath: target.path, roots: target.roots)
-                }
-                .disabled(
-                    target == nil
-                        || verifyingHashPaths.contains(target?.path ?? "")
-                        || !(target.map { canVerifyHashPath($0.path) } ?? false)
-                )
-            }
-            Divider()
-            Button("Delete Entry\u{2026}", role: .destructive) { deleteCandidate = entry }
-        }
+        .contextMenu { entryMenu(entry) }
         .task(id: entry.id) {
             await loadHistoryCounts(entry: entry)
         }
     }
 
-    private struct DestinationItem: Identifiable {
-        let id: UUID = UUID()
-        let entry: TransferHistoryEntry
-        let result: TransferResultRecord
+    /// The same menu in the list and on the cards.
+    @ViewBuilder
+    private func entryMenu(_ entry: TransferHistoryEntry) -> some View {
+        Button("New Movie from These Settings") { recallSettings(from: entry) }
+        reportButtons(for: entry.results)
+        if !entry.results.isEmpty { Divider() }
+        ForEach(entry.results) { result in
+            let isChecking = checking.contains(verificationKey(entryId: entry.id, destination: result.destination))
+            let reason = checkDisabledReason(entry: entry, result: result, isChecking: isChecking)
+            Button("Check data for \((result.destination as NSString).lastPathComponent)") {
+                checkData(entry: entry, result: result)
+            }
+            .disabled(reason != nil)
+            if let reason { Text(reason) }
+        }
+        Divider()
+        Button("Delete Entry\u{2026}", role: .destructive) { deleteCandidate = entry }
     }
 
     private struct SourceItem: Identifiable {
@@ -320,25 +320,12 @@ struct TransferHistoryView: View {
         let source: String
     }
 
-    private struct VerificationSummary {
-        let total: Int
-        let missing: Int
-        let mismatched: Int
-        let failedLists: Int
-    }
-
-    private struct VerificationDetails {
-        let summary: VerificationSummary
-        let verifiedDestinations: [String]
-        let uncheckedDestinations: [String]
-        let logIncluded: Bool
-        let runDate: Date
-    }
-
     private struct VerificationAlert: Identifiable {
         let id = UUID()
-        let message: String
-        let details: VerificationDetails?
+        let lines: [String]
+        let checked: String
+        let notChecked: [String]
+        let runDate: Date
     }
 
     private var filteredHistoryEntries: [TransferHistoryEntry] {
@@ -362,26 +349,12 @@ struct TransferHistoryView: View {
         }
     }
 
-    private var destinationItems: [DestinationItem] {
-        baseHistoryEntries
-            .flatMap { entry in
-                entry.results.map { DestinationItem(entry: entry, result: $0) }
-            }
-            .filter { item in
-                matchesStatus(success: item.result.success) && matchesSearch(item: item)
-            }
-    }
-
     private var sortedHistoryEntries: [TransferHistoryEntry] {
         sortEntries(filteredHistoryEntries)
     }
 
     private var sortedSourceItems: [SourceItem] {
         sortSourceItems(filteredSourceItems)
-    }
-
-    private var sortedDestinationItems: [DestinationItem] {
-        sortDestinationItems(destinationItems)
     }
 
     private var baseHistoryEntries: [TransferHistoryEntry] {
@@ -434,6 +407,7 @@ struct TransferHistoryView: View {
     private func performClearHistory() {
         if let selectedId = appState.selectedConfigId {
             appState.storage.clearHistory(for: selectedId)
+            transferViewModel.clearVerifiedDestinations(for: selectedId)
             transferViewModel.clearLastRun(for: selectedId)
         }
     }
@@ -450,6 +424,17 @@ struct TransferHistoryView: View {
                     .font(FCType.body)
                     .foregroundColor(color)
                     .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(historyDateLabel(entry.endedAt))
+                    .font(FCType.meta)
+                    .foregroundColor(FilmCanTheme.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            if let repaired = entry.results.compactMap(\.repairedAt).max() {
+                Text("Repaired \(historyDateLabel(repaired))")
+                    .font(FCType.meta)
+                    .foregroundColor(FilmCanTheme.textSecondary)
             }
             if !isSuccess, let error = entryErrorMessage(entry), !error.isEmpty {
                 Text(error)
@@ -459,6 +444,9 @@ struct TransferHistoryView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .help(sourceHoverText(for: entry))
+        .contextMenu { entryMenu(entry) }
     }
 
     private func entryErrorMessage(_ entry: TransferHistoryEntry) -> String? {
@@ -467,215 +455,26 @@ struct TransferHistoryView: View {
         return (trimmed?.isEmpty ?? true) ? nil : trimmed
     }
 
-    private func destinationCard(_ item: DestinationItem) -> some View {
-        let result = item.result
-        let lightInset: CGFloat = 8
-        let innerInset: CGFloat = 13
-        let stickerHeight: CGFloat = 31
-        let bottomPadding = stickerHeight + 20
-        let outerStrokeColor = result.success ? FilmCanTheme.brandGreen : FilmCanTheme.brandRed
-        return ZStack {
-            RoundedRectangle(cornerRadius: FCHistoryCard.Destination.outerRadius)
-                .fill(FCHistoryCard.outer)
-            RoundedRectangle(cornerRadius: FCHistoryCard.Destination.outerRadius)
-                .stroke(outerStrokeColor, lineWidth: 1)
-            RoundedRectangle(cornerRadius: FCHistoryCard.Destination.middleRadius)
-                .fill(FCHistoryCard.middle)
-                .padding(lightInset)
-            RoundedRectangle(cornerRadius: FCHistoryCard.Destination.coreRadius)
-                .fill(FCHistoryCard.inner)
-                .padding(innerInset)
-            RoundedRectangle(cornerRadius: FCHistoryCard.Destination.middleRadius)
-                .stroke(FCHistoryCard.strokeStrong, lineWidth: 1)
-                .padding(lightInset)
-
-            VStack(spacing: 8) {
-                Text(displayConfigName(for: item.entry))
-                    .font(FCType.bodyStrong)
-                    .foregroundColor(FilmCanTheme.textSecondary)
-                    .lineLimit(1)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.bottom, -4)
-
-                Text(sourceLabelText(for: item.entry.sources))
-                    .font(FilmCanFont.title(24))
-                    .foregroundColor(FilmCanTheme.textPrimary)
-                    .lineLimit(1)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .help(sourceHoverText(for: item.entry))
-
-                HStack(spacing: 6) {
-                    destinationStatusIcon(for: result, entryId: item.entry.id)
-                    Text(truncatedDestinationName(result.destination))
-                        .font(FCType.metaStrong)
-                        .foregroundColor(FilmCanTheme.textSecondary)
-                        .help(destinationHoverText(for: result))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 5)
-
-            Spacer(minLength: 0)
-            if let presetLabel = presetLabel(for: item.entry) {
-                Text(presetLabel)
-                    .font(FCType.metaStrong)
-                    .foregroundColor(.black)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 1)
-                    .background(FilmCanTheme.brandYellow)
+    private func checkData(entry: TransferHistoryEntry, result: TransferResultRecord) {
+        let key = verificationKey(entryId: entry.id, destination: result.destination)
+        guard checking.insert(key).inserted else { return }
+        verificationStatusByDestination[key] = .verifying
+        Task {
+            let check = await DriveWork.shared.hold([result.destination]) {
+                await Task.detached(priority: .utility) {
+                    HistoryDataCheck.run(entry: entry, result: result)
+                }.value
             }
-
+            checking.remove(key)
+            verificationStatusByDestination[key] = check.isConfirmed ? .success : .failure
+            if let configId = entry.configId {
+                transferViewModel.noteDataCheck(of: check.destination, confirmed: check.isConfirmed, for: configId)
             }
-            .padding(.top, innerInset + 2)
-            .padding(.horizontal, innerInset)
-            .padding(.bottom, bottomPadding)
-            .frame(maxHeight: .infinity)
-
-            if result.success {
-                historySticker(text: historyDateLabel(item.entry.endedAt))
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 0)
-            } else if result.wasPaused {
-                Text("STOPPED")
-                    .font(FCType.cardTitle)
-                    .foregroundColor(.orange)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 10)
-                    .help(result.errorMessage ?? "Stopped by user")
-            } else {
-                Text("FAILED")
-                    .font(FCType.cardTitle)
-                    .foregroundColor(FilmCanTheme.brandRed)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 10)
-                    .help(result.errorMessage ?? "")
-            }
+            verificationSheet = VerificationAlert(
+                lines: check.lines, checked: check.destination,
+                notChecked: entry.results.map(\.destination).filter { $0 != check.destination },
+                runDate: entry.endedAt)
         }
-        .frame(width: 200, height: 200)
-        .contextMenu {
-            Button("New Movie from These Settings") { recallSettings(from: item.entry) }
-            reportButtons(for: [result])
-            let destName = (result.destination as NSString).lastPathComponent
-            let label = "Check data for \(destName)"
-            let target = hashTarget(for: item.entry, result: result)
-            let verifyDisabled = verifyDisabledReason(
-                target: target,
-                isVerifying: verifyingHashPaths.contains(target?.path ?? "")
-            )
-            Button(label) {
-                guard let target else { return }
-                runVerification(entry: item.entry, hashPath: target.path, roots: target.roots)
-            }
-            .disabled(
-                target == nil
-                    || verifyingHashPaths.contains(target?.path ?? "")
-                    || !(target.map { canVerifyHashPath($0.path) } ?? false)
-            )
-            if let verifyDisabled {
-                Button(verifyDisabled) {}
-                    .disabled(true)
-            }
-            Divider()
-            Button("Delete Entry\u{2026}", role: .destructive) { deleteCandidate = item.entry }
-        }
-        .task(id: item.entry.id) {
-            await loadHistoryCounts(entry: item.entry)
-        }
-    }
-
-    private func runVerification(entry: TransferHistoryEntry, hashPath: String, roots: [String]) {
-        if verifyingHashPaths.contains(hashPath) {
-            return
-        }
-        verifyingHashPaths.insert(hashPath)
-        let destinations = destinationsForHashPath(entry: entry, hashPath: hashPath)
-        destinations.forEach { destination in
-            verificationStatusByDestination[verificationKey(entryId: entry.id, destination: destination)] = .verifying
-        }
-        Task.detached(priority: .utility) {
-            let report = HashListVerifier.verify(hashListPath: hashPath, rootsFallback: roots)
-            await MainActor.run {
-                verifyingHashPaths.remove(hashPath)
-                let summary = VerificationSummary(
-                    total: report?.total ?? 0,
-                    missing: report?.missing ?? 0,
-                    mismatched: report?.mismatched ?? 0,
-                    failedLists: report == nil ? 1 : 0
-                )
-                let verificationSuccess = summary.missing == 0
-                    && summary.mismatched == 0
-                    && summary.failedLists == 0
-                let status: VerificationStatus = verificationSuccess ? .success : .failure
-                destinations.forEach { destination in
-                    verificationStatusByDestination[verificationKey(entryId: entry.id, destination: destination)] = status
-                }
-                if let configId = entry.configId {
-                    if verificationSuccess {
-                        let verifiedDestinations = destinationsVerified(in: entry)
-                        transferViewModel.setVerifiedDestinations(Set(verifiedDestinations), for: configId)
-                    } else {
-                        transferViewModel.clearVerifiedDestinations(for: configId)
-                        transferViewModel.clearLastRun(for: configId)
-                    }
-                }
-                if report == nil {
-                    verificationSheet = VerificationAlert(
-                        message: "The checksum list could not be read.",
-                        details: nil
-                    )
-                    return
-                }
-                if let details = verificationDetailsForHistory(from: hashPath, summary: summary) {
-                    verificationSheet = VerificationAlert(
-                        message: buildVerificationMessage(details),
-                        details: details
-                    )
-                } else {
-                    verificationSheet = VerificationAlert(
-                        message: buildFallbackMessage(summary),
-                        details: nil
-                    )
-                }
-            }
-        }
-    }
-
-    private func verificationDetailsForHistory(
-        from hashPath: String,
-        summary: VerificationSummary
-    ) -> VerificationDetails? {
-        guard let entry = appState.storage.transferHistory.first(where: { entry in
-            if entry.hashListPath == hashPath { return true }
-            return entry.results.contains { $0.hashListPath == hashPath }
-        }) else { return nil }
-
-        let verifiedDestinations = destinationsVerified(in: entry)
-        let uncheckedDestinations = entry.destinations.filter { destination in
-            !verifiedDestinations.contains(destination)
-        }
-        return VerificationDetails(
-            summary: summary,
-            verifiedDestinations: verifiedDestinations,
-            uncheckedDestinations: uncheckedDestinations,
-            logIncluded: logFileIncluded(in: verifiedDestinations, entry: entry),
-            runDate: entry.endedAt
-        )
-    }
-
-    private func buildFallbackMessage(_ summary: VerificationSummary) -> String {
-        if summary.missing == 0 && summary.mismatched == 0 {
-            return "Verified \(summary.total) file(s). All files match."
-        }
-        return "Verified \(summary.total) file(s). \(summary.missing) missing, \(summary.mismatched) mismatched."
-    }
-
-    private func buildVerificationMessage(_ details: VerificationDetails) -> String {
-        let summary = details.summary
-        if summary.missing == 0 && summary.mismatched == 0 {
-            return "Verified \(summary.total) file(s). All files match."
-        }
-        return "Verified \(summary.total) file(s). \(summary.missing) missing, \(summary.mismatched) mismatched."
     }
 
     private var deleteHistoryMessage: String {
@@ -709,16 +508,6 @@ struct TransferHistoryView: View {
         return candidates.contains { $0.lowercased().contains(queryLower) }
     }
 
-    private func matchesSearch(item: DestinationItem) -> Bool {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return true }
-        let queryLower = query.lowercased()
-        let candidates = [displayConfigName(for: item.entry)]
-            + item.entry.sources.flatMap { pathCandidates(for: $0) }
-            + pathCandidates(for: item.result.destination)
-        return candidates.contains { $0.lowercased().contains(queryLower) }
-    }
-
     private func matchesSearch(item: SourceItem) -> Bool {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return true }
@@ -747,20 +536,6 @@ struct TransferHistoryView: View {
             return entries.sorted {
                 displayConfigName(for: $0)
                     .localizedCaseInsensitiveCompare(displayConfigName(for: $1)) == .orderedAscending
-            }
-        }
-    }
-
-    private func sortDestinationItems(_ items: [DestinationItem]) -> [DestinationItem] {
-        switch sortOption {
-        case .mostRecent:
-            return items.sorted { $0.entry.startedAt > $1.entry.startedAt }
-        case .leastRecent:
-            return items.sorted { $0.entry.startedAt < $1.entry.startedAt }
-        case .alphabetical:
-            return items.sorted {
-                displayConfigName(for: $0.entry)
-                    .localizedCaseInsensitiveCompare(displayConfigName(for: $1.entry)) == .orderedAscending
             }
         }
     }
@@ -842,30 +617,12 @@ struct TransferHistoryView: View {
             )
     }
 
-    private func destinationsForHashPath(entry: TransferHistoryEntry, hashPath: String) -> [String] {
-        if entry.hashListPath == hashPath {
-            return entry.destinations
-        }
-        return entry.results.compactMap { result in
-            result.hashListPath == hashPath ? result.destination : nil
-        }
-    }
-
-    private func canVerifyHashPath(_ path: String) -> Bool {
-        FileManager.default.fileExists(atPath: path)
-    }
-
-    private func verifyDisabledReason(
-        target: (path: String, roots: [String])?,
-        isVerifying: Bool
-    ) -> String? {
-        if isVerifying {
-            return "Verification already running"
-        }
-        guard let target else {
-            return "No checksum list for this backup"
-        }
-        if !canVerifyHashPath(target.path) {
+    private func checkDisabledReason(entry: TransferHistoryEntry, result: TransferResultRecord,
+                                     isChecking: Bool) -> String? {
+        if isChecking { return "Verification already running" }
+        let lists = HistoryDataCheck.lists(for: result, entry: entry)
+        if lists.isEmpty { return "No checksum list for this backup" }
+        if !lists.contains(where: { FileManager.default.fileExists(atPath: $0) }) {
             return "The checksum list is no longer on the drive"
         }
         return nil
@@ -904,8 +661,7 @@ struct TransferHistoryView: View {
     @ViewBuilder
     private func reportButtons(for results: [TransferResultRecord]) -> some View {
         let reports: [(name: String, path: String)] = results.compactMap { r in
-            guard let log = r.logFilePath else { return nil }
-            let path = BackupReportWriter.reportPath(forLog: log)
+            guard let path = r.reportPath ?? r.logFilePath.map(BackupReportWriter.reportPath(forLog:)) else { return nil }
             guard FileManager.default.fileExists(atPath: path) else { return nil }
             return ((r.destination as NSString).lastPathComponent, path)
         }
@@ -914,16 +670,8 @@ struct TransferHistoryView: View {
                 NSWorkspace.shared.open(URL(fileURLWithPath: report.path))
             }
         }
-    }
-
-    private func hashTarget(for entry: TransferHistoryEntry, result: TransferResultRecord) -> (path: String, roots: [String])? {
-        if let path = result.hashListPath {
-            return (path, result.hashRoots)
-        }
-        if let path = entry.hashListPath {
-            return (path, entry.hashRoots)
-        }
-        return nil
+        // A menu shows a plain text as a greyed line.
+        ForEach(results.filter { $0.reportProblem != nil }) { r in Text(r.reportProblem ?? "") }
     }
 
     private func historyDateLabel(_ date: Date) -> String {
@@ -1110,12 +858,15 @@ struct TransferHistoryView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Verification")
                     .font(FCType.cardTitle)
-                if let details = alert.details {
-                    verificationDetails(details)
-                } else {
-                    Text(alert.message)
-                        .font(FCType.body)
-                        .foregroundColor(FilmCanTheme.textSecondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(alert.lines, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+                    Text("Checked: \((alert.checked as NSString).lastPathComponent)")
+                    if !alert.notChecked.isEmpty {
+                        Text("Not checked: \(alert.notChecked.map { ($0 as NSString).lastPathComponent }.joined(separator: ", "))")
+                            .foregroundColor(.secondary)
+                    }
+                    Text("Based on last run: \(formatDate(alert.runDate))")
+                        .foregroundColor(.secondary)
                 }
                 HStack {
                     Spacer()
@@ -1127,69 +878,12 @@ struct TransferHistoryView: View {
             .frame(width: 420)
         }
 
-        @ViewBuilder
-        private func verificationDetails(_ details: VerificationDetails) -> some View {
-            VStack(alignment: .leading, spacing: 8) {
-                if details.summary.missing == 0 && details.summary.mismatched == 0 {
-                    Text("Verified \(details.summary.total) file(s). All files match.")
-                } else {
-                    Text("Verified \(details.summary.total) file(s). \(details.summary.missing) missing, \(details.summary.mismatched) mismatched.")
-                }
-
-                if !details.verifiedDestinations.isEmpty {
-                    let checked = details.verifiedDestinations
-                        .map { ($0 as NSString).lastPathComponent }
-                        .joined(separator: ", ")
-                    Text("Checked: \(checked)")
-                }
-
-                if !details.uncheckedDestinations.isEmpty {
-                    let unchecked = details.uncheckedDestinations
-                        .map { ($0 as NSString).lastPathComponent }
-                        .joined(separator: ", ")
-                    Text("Not checked: \(unchecked)")
-                        .foregroundColor(.secondary)
-                }
-
-                Text("Based on last run: \(formatDate(details.runDate))")
-                    .foregroundColor(.secondary)
-
-                if details.summary.failedLists > 0 {
-                    Text(details.summary.failedLists == 1 ? "1 checksum list could not be read." : "\(details.summary.failedLists) checksum lists could not be read.")
-                        .foregroundColor(.secondary)
-                }
-            }
-        }
-
         private func formatDate(_ date: Date) -> String {
             let formatter = DateFormatter()
             formatter.dateStyle = .medium
             formatter.timeStyle = .short
             return formatter.string(from: date)
         }
-    }
-
-    private func destinationsVerified(in entry: TransferHistoryEntry) -> [String] {
-        if entry.hashListPath != nil {
-            return entry.destinations
-        }
-        let perDestination = entry.results.compactMap { result in
-            result.hashListPath != nil ? result.destination : nil
-        }
-        return Array(Set(perDestination)).sorted()
-    }
-
-    private func logFileIncluded(in destinations: [String], entry: TransferHistoryEntry) -> Bool {
-        let logPaths = entry.results.compactMap { $0.logFilePath }
-        guard !logPaths.isEmpty, !destinations.isEmpty else { return false }
-        for logPath in logPaths {
-            for destination in destinations {
-                if logPath == destination || logPath.hasPrefix(destination + "/") {
-                    return true
-                }
-            }
-        }
-        return false
     }
 
     private func resumeBackup(for entry: TransferHistoryEntry) {
@@ -1205,29 +899,13 @@ struct TransferHistoryView: View {
     }
     
     private func recallSettings(from entry: TransferHistoryEntry) {
-        var config = BackupConfiguration.empty
-        let baseName = "\(entry.configName) (from history)"
-        config.name = uniqueConfigName(baseName)
-        config.sourcePaths = entry.sources
-        config.destinationPaths = entry.destinations
-        config.copyFolderContents = entry.options.copyFolderContents
-        config.runInParallel = entry.options.runInParallel
-        config.logEnabled = entry.options.logEnabled
-        if let policy = OrganizationPreset.DuplicatePolicy(rawValue: entry.options.duplicatePolicy) {
-            config.duplicatePolicy = policy
-        }
-        config.duplicateCounterTemplate = entry.options.duplicateCounterTemplate
-
-        var engineOpts = EngineOptions()
-        engineOpts.postVerify = entry.options.postVerify
-        engineOpts.onlyCopyChanged = entry.options.onlyCopyChanged
-        engineOpts.allowResume = entry.options.allowResume
-        config.engineOptions = engineOpts
-
-        appState.storage.add(config)
-        appState.selectConfig(config)
+        let recalled = FilmStarter.recalling(entry, name: uniqueConfigName("\(entry.configName) (from history)"),
+                                             presets: appState.storage.organizationPresets)
+        appState.add(recalled.started)
+        appState.selectConfig(recalled.started.config)
+        if !recalled.notes.isEmpty { recallNotes = recalled.notes.joined(separator: "\n\n") }
     }
-    
+
     private func uniqueConfigName(_ base: String) -> String {
         let existing = Set(appState.storage.configurations.map { $0.name })
         guard existing.contains(base) else { return base }

@@ -78,6 +78,26 @@ enum FilmDriveDetector {
         return result
     }
 
+    /// Camera/Sound tags a run uses: the movie's own, then the "Add sound drives by name"
+    /// rules for a source without one. Same matching as the automatic add, so the switch
+    /// on screen and the run always say the same.
+    static func runMediaKinds(film: BackupConfiguration, sources: [String],
+                              volumeOf: (String) -> URL? = volumeRoot,
+                              today: Date = Date()) -> [String: SourceMediaKind] {
+        var kinds = film.sourceMediaKinds
+        guard film.soundAutoDetectEnabled else { return kinds }
+        for source in sources where kinds[source] == nil {
+            guard let volume = volumeOf(source) else { continue }
+            let matched = matchingPaths(rules: film.soundAutoDetectPatterns, volumes: [volume], today: today)
+            if matched.contains(where: { $0 == source || source.hasPrefix($0 + "/") }) { kinds[source] = .sound }
+        }
+        return kinds
+    }
+
+    static func volumeRoot(_ path: String) -> URL? {
+        (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeURLKey]))?.volume
+    }
+
     /// Card recognised on `path` (the user's "not a card" / role override wins).
     /// A drive holding rolls FilmCan wrote is a backup drive, whatever its files look
     /// like: one full of sound takes reads exactly like a recorder's card.

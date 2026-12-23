@@ -45,7 +45,16 @@ enum ASCMHLReader {
     }
 
     static func read(url: URL) throws -> [Entry] {
-        let data = try Data(contentsOf: url)
+        try read(data: Data(contentsOf: url))
+    }
+
+    /// Parse bytes already read (a card's history is read once, checked, then parsed).
+    static func read(data: Data) throws -> [Entry] {
+        // FilmCan used to write the carriage return of a macOS `Icon\r` file bare, and XML
+        // reads a bare one as a line feed.
+        var data = data
+        let bare = Data("\r</path>".utf8), escaped = Data("&#13;</path>".utf8)
+        while let r = data.range(of: bare) { data.replaceSubrange(r, with: escaped) }
         let parser = ASCMHLParser()
         try parser.parse(data: data)
         return parser.entries
@@ -98,7 +107,7 @@ private final class ASCMHLParser: NSObject, XMLParserDelegate {
                 qualifiedName q: String?) {
         switch name {
         case "path" where inHash:
-            curPath = charBuf.trimmingCharacters(in: .whitespacesAndNewlines)
+            curPath = charBuf   // as written: "001.wav" and " 001.wav" are two files
         case let h where ASCMHLParser.hashElements.contains(h) && capturingHashValue:
             curHashes.append((name, charBuf.trimmingCharacters(in: .whitespacesAndNewlines),
                               curHashAttrs["hashdate"], curHashAttrs["action"]))

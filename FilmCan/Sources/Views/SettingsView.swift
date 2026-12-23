@@ -3,18 +3,18 @@ import UniformTypeIdentifiers
 import AppKit
 
 struct SettingsView: View {
-    @AppStorage("defaultLogLocation") private var defaultLogLocation: String = "same"
     @AppStorage("notifyOnComplete") private var notifyOnComplete: Bool = true
     @AppStorage("notifyOnError") private var notifyOnError: Bool = true
     @AppStorage("ntfyEnabled") private var ntfyEnabled: Bool = false
     @AppStorage("ntfyURL") private var ntfyURL: String = ""
-    @AppStorage("ntfyTitleTemplate") private var ntfyTitleTemplate: String = "{source}'s backup to {destinations} for {movie} : {backupStatus}"
-    @AppStorage("ntfyMessageTemplate") private var ntfyMessageTemplate: String = "{bytes} ({files} files) from {source} has been {backupAction} to {destination} in {duration}.\n{backupDetails}"
+    @AppStorage("ntfyTitleTemplate") private var ntfyTitleTemplate: String = NotificationSettings.defaultTitleTemplate
+    @AppStorage("ntfyMessageTemplate") private var ntfyMessageTemplate: String = NotificationSettings.defaultMessageTemplate
     @AppStorage("webhookEnabled") private var webhookEnabled: Bool = false
     @AppStorage("webhookURL") private var webhookURL: String = ""
     @AppStorage("webhookIncludeFullPaths") private var webhookIncludeFullPaths: Bool = false
     @State private var ntfyBearerToken: String = ""
     @State private var webhookHeaders: String = ""
+    @State private var secretProblems: [String: String] = [:]
     @AppStorage("historyRetentionLimit") private var historyRetentionLimit: Int = 200
     @AppStorage("disableSpotlightIndexing") private var disableSpotlightIndexing: Bool = true
     @AppStorage("appearanceAccentHex") private var appearanceAccentHex: String = AppearanceDefaults.accentHex
@@ -63,7 +63,8 @@ struct SettingsView: View {
                     webhookEnabled: $webhookEnabled,
                     webhookURL: $webhookURL,
                     webhookHeaders: $webhookHeaders,
-                    webhookIncludeFullPaths: $webhookIncludeFullPaths
+                    webhookIncludeFullPaths: $webhookIncludeFullPaths,
+                    secretProblems: secretProblems
                 )
         case .recognition:
                 RecognitionSettingsView()
@@ -92,16 +93,40 @@ struct SettingsView: View {
         .navigationTitle(SettingsPage.page(for: settingsPageRaw).title)
         .modifier(SettingsWindowSizer())
         .onAppear {
-            let store = KeychainStore()
-            ntfyBearerToken = store.get("ntfyBearerToken") ?? ""
-            webhookHeaders = store.get("webhookHeaders") ?? ""
+            ntfyBearerToken = loadSecret("ntfyBearerToken")
+            webhookHeaders = loadSecret("webhookHeaders")
         }
         .onChange(of: ntfyBearerToken) { newValue in
-            KeychainStore().set(newValue, for: "ntfyBearerToken")
+            secretProblems["ntfyBearerToken"] = SecretField.save(newValue, for: "ntfyBearerToken")
+            NotificationSecrets.shared.forget(NotificationSecrets.ntfyToken)
         }
         .onChange(of: webhookHeaders) { newValue in
-            KeychainStore().set(newValue, for: "webhookHeaders")
+            secretProblems["webhookHeaders"] = SecretField.save(newValue, for: "webhookHeaders")
+            NotificationSecrets.shared.forget(NotificationSecrets.webhookHeaders)
         }
+    }
+
+    private func loadSecret(_ account: String) -> String {
+        let loaded = SecretField.load(account)
+        secretProblems[account] = loaded.problem
+        return loaded.text
+    }
+}
+
+/// Loads and saves one secret field, and says what the keychain refused.
+enum SecretField {
+    static func load(_ account: String, store: SecretStore = KeychainStore()) -> (text: String, problem: String?) {
+        switch store.read(account) {
+        case .value(let text): return (text, nil)
+        case .empty: return ("", nil)
+        case .refused:
+            return ("", "macOS refused to give back the value saved here, so nothing is sent with it. Enter it again.")
+        }
+    }
+
+    static func save(_ text: String, for account: String, store: SecretStore = KeychainStore()) -> String? {
+        store.set(text, for: account) ? nil
+            : "macOS refused to save this in the keychain. Backups will be announced without it."
     }
 }
 
@@ -233,7 +258,7 @@ struct AppearanceSettingsView: View {
             Text((binding.wrappedValue.isEmpty ? defaultHex : binding.wrappedValue).uppercased())
                 .font(.system(.caption, design: .monospaced))
                 .foregroundColor(.secondary)
-            ColorPicker(title, selection: colorBinding(binding, fallback: defaultHex))
+            ColorPicker(title, selection: colorBinding(binding, fallback: defaultHex), supportsOpacity: false)
                 .labelsHidden()
                 .disabled(isDisabled)
                 .overlay(
@@ -289,9 +314,16 @@ struct NotificationsSettingsView: View {
     @Binding var webhookURL: String
     @Binding var webhookHeaders: String
     @Binding var webhookIncludeFullPaths: Bool
+    /// What the keychain refused, by account.
+    let secretProblems: [String: String]
 
+    @State private var bannersBlocked = false
     @State private var ntfyTesting = false
     @State private var ntfyTestResult: NtfyOutcome?
+    @State private var webhookTesting = false
+    @State private var webhookTestResult: NtfyOutcome?
+    @AppStorage(DeliveryLog.key(.webhook)) private var webhookFailure: String = ""
+    @AppStorage(DeliveryLog.key(.ntfy)) private var ntfyFailure: String = ""
     @AppStorage(PhonePush.DefaultsKey.topic) private var phoneTopic: String = ""
     /// Own server / own topic instead of the QR code. Loaded in `onAppear` because an
     /// absent preference has a meaning (`PhonePush.mode`).
@@ -325,13 +357,41 @@ struct NotificationsSettingsView: View {
             bearerToken: target.sendsToken ? ntfyBearerToken : nil,
             title: "FilmCan test",
             message: "If you can read this, FilmCan can reach your phone.",
-            fields: [:]
+            fields: [:],
+            retries: false
         ) { outcome in
             DispatchQueue.main.async {
                 ntfyTesting = false
                 ntfyTestResult = outcome
+                if outcome.isSuccess { ntfyFailure = "" }
             }
         }
+    }
+
+    /// Same request as after a backup, with what is in the fields now.
+    private func sendWebhookTest() {
+        webhookTesting = true
+        webhookTestResult = nil
+        WebhookService.sendJSON(
+            urlString: webhookURL,
+            headers: WebhookService.parseHeaders(from: webhookHeaders),
+            payload: ["title": "FilmCan test", "message": "If you can read this, FilmCan can reach this address.",
+                      "fields": [String: String]()],
+            retries: false
+        ) { outcome in
+            DispatchQueue.main.async {
+                webhookTesting = false
+                webhookTestResult = outcome
+                if outcome.isSuccess { webhookFailure = "" }
+            }
+        }
+    }
+
+    private func testResult(_ outcome: NtfyOutcome, _ text: String) -> some View {
+        Label(text, systemImage: outcome.isSuccess ? "checkmark.circle.fill" : "xmark.octagon.fill")
+            .font(FCType.meta)
+            .foregroundColor(outcome.isSuccess ? .green : .red)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     var body: some View {
@@ -346,6 +406,11 @@ struct NotificationsSettingsView: View {
                         title: "FilmCan Test",
                         body: "If you can read this, banners are working."
                     )
+                    refreshBannersBlocked()
+                }
+                if bannersBlocked {
+                    warning("macOS blocks FilmCan's banners. Allow them in System Settings › Notifications › FilmCan.")
+                    Button("Open System Settings") { NSWorkspace.shared.open(NotificationService.systemSettingsURL) }
                 }
             } header: {
                 Text("This Mac")
@@ -375,16 +440,9 @@ struct NotificationsSettingsView: View {
                 HStack(spacing: 10) {
                     Button(ntfyTesting ? "Sending…" : "Send a Test") { sendNtfyTest() }
                         .disabled(!ntfyEnabled || ntfyTesting || ntfyTarget == nil)
-                    if let outcome = ntfyTestResult {
-                        Label(
-                            outcome.userMessage,
-                            systemImage: outcome.isSuccess ? "checkmark.circle.fill" : "xmark.octagon.fill"
-                        )
-                        .font(FCType.meta)
-                        .foregroundColor(outcome.isSuccess ? .green : .red)
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
+                    if let outcome = ntfyTestResult { testResult(outcome, outcome.userMessage) }
                 }
+                if ntfyEnabled, !ntfyFailure.isEmpty { warning(ntfyFailure) }
                 Text(useCustomServer
                      ? "FilmCan sends a message to your own ntfy address (see Own ntfy server) when a backup finishes or fails."
                      : "FilmCan sends a message to your phone when a backup finishes or fails. No account needed: it uses the free ntfy app and a private channel name that only this Mac and your phone know.")
@@ -404,6 +462,7 @@ struct NotificationsSettingsView: View {
                     .textFieldStyle(.roundedBorder)
                     .disabled(!ntfyEnabled || !useCustomServer)
 
+                secretProblem("ntfyBearerToken")
                 // The field is secure, so a bad paste is invisible. Say so.
                 if useCustomServer, !WebhookService.looksLikeNtfyToken(ntfyBearerToken) {
                     Label(
@@ -433,6 +492,11 @@ struct NotificationsSettingsView: View {
                 TextField("Webhook URL", text: $webhookURL, prompt: Text("https://example.com/hook"))
                     .textFieldStyle(.roundedBorder)
                     .disabled(!webhookEnabled)
+                    .onChange(of: webhookURL) { _ in webhookTestResult = nil }
+                if webhookEnabled, !webhookURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                   !WebhookService.isAllowedURL(webhookURL) {
+                    warning(WebhookService.addressRule)
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Custom headers")
                     Text("One per line, for example: Authorization: Bearer <token>")
@@ -440,6 +504,7 @@ struct NotificationsSettingsView: View {
                         .foregroundColor(.secondary)
                     TextEditor(text: $webhookHeaders)
                         .font(FCType.body)
+                        .darkEditor()
                         .frame(minHeight: 60)
                         .padding(6)
                         .background(Color(nsColor: .textBackgroundColor))
@@ -449,6 +514,7 @@ struct NotificationsSettingsView: View {
                                 .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
                         )
                         .disabled(!webhookEnabled)
+                    secretProblem("webhookHeaders")
                 }
                 Toggle(isOn: $webhookIncludeFullPaths) {
                     Text("Include full file paths")
@@ -456,6 +522,12 @@ struct NotificationsSettingsView: View {
                 }
                 .tint(FilmCanTheme.toggleTint)
                 .disabled(!webhookEnabled)
+                HStack(spacing: 10) {
+                    Button(webhookTesting ? "Sending…" : "Send a Test") { sendWebhookTest() }
+                        .disabled(!webhookEnabled || webhookTesting || !WebhookService.isAllowedURL(webhookURL))
+                    if let outcome = webhookTestResult { testResult(outcome, outcome.webhookMessage) }
+                }
+                if webhookEnabled, !webhookFailure.isEmpty { warning(webhookFailure) }
             } header: {
                 Text("Webhook")
             } footer: {
@@ -469,6 +541,7 @@ struct NotificationsSettingsView: View {
                         .foregroundColor(FilmCanTheme.textPrimary)
                     TextEditor(text: $ntfyTitleTemplate)
                         .font(FCType.body)
+                        .darkEditor()
                         .frame(minHeight: 44)
                         .padding(6)
                         .background(Color(nsColor: .textBackgroundColor))
@@ -486,6 +559,7 @@ struct NotificationsSettingsView: View {
                         .foregroundColor(FilmCanTheme.textPrimary)
                     TextEditor(text: $ntfyMessageTemplate)
                         .font(FCType.body)
+                        .darkEditor()
                         .frame(minHeight: 80)
                         .padding(6)
                         .background(Color(nsColor: .textBackgroundColor))
@@ -511,10 +585,30 @@ struct NotificationsSettingsView: View {
                 footnote("Used by the phone and by the webhook. Drag a tag into a field to insert it.")
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshBannersBlocked()
+        }
         .onAppear {
+            refreshBannersBlocked()
             useCustomServer = PhonePush.mode() == .custom
             advancedOpen = useCustomServer
         }
+    }
+
+    private func refreshBannersBlocked() {
+        Task { bannersBlocked = await NotificationService.shared.isBlockedByMacOS() }
+    }
+
+    @ViewBuilder
+    private func secretProblem(_ account: String) -> some View {
+        if let problem = secretProblems[account] { warning(problem) }
+    }
+
+    private func warning(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(FCType.meta)
+            .foregroundColor(.orange)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func footnote(_ text: String) -> some View {
@@ -528,13 +622,13 @@ struct NotificationsSettingsView: View {
     private var tokenList: [(token: String, description: String)] {
         [
             ("{movie}", "Movie name."),
-            ("{source}", "First source name."),
-            ("{destination}", "First destination name."),
-            ("{sources}", "Quoted list of sources."),
-            ("{destinations}", "Quoted list of destinations."),
-            ("{backupAction}", "backed up / failed to back up / already in place."),
-            ("{bytes}", "Total bytes copied (formatted)."),
-            ("{files}", "Total file count."),
+            ("{source}", "Card names."),
+            ("{destination}", "The drive this message is about."),
+            ("{sources}", "Card names, in quotes."),
+            ("{destinations}", "The drive this message is about, in quotes."),
+            ("{backupAction}", "backed up / failed to back up / stopped / already in place."),
+            ("{bytes}", "Size of the backup."),
+            ("{files}", "Number of files in the backup."),
             ("{duration}", "Total backup time."),
             ("{backupStatus}", "Status line."),
             ("{backupDetails}", "Details line.")
@@ -608,10 +702,18 @@ struct GeneralSettingsView: View {
     }
 
     var body: some View {
-        Form {
+        let leaving = storage.historyEntriesOver(limit: historyRetentionLimit)
+        return Form {
             Section("History") {
                 HStack(spacing: 6) {
-                    Text("Backups to keep in History")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Backups to keep in History, per movie")
+                        if leaving > 0 {
+                            Text("The next backup removes the \(leaving) oldest entr\(leaving == 1 ? "y" : "ies") over this limit.")
+                                .font(FCType.meta)
+                                .foregroundColor(.orange)
+                        }
+                    }
                     Spacer()
                     TextField("Backups to keep", value: retentionBinding, format: .number)
                         .labelsHidden()
@@ -635,7 +737,12 @@ struct GeneralSettingsView: View {
 
             Section("Import and export") {
                 HStack {
-                    Text("All movies and their history")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("All movies and their history")
+                        Text("Roll numbers go with them. The Catalog and the PDF reports do not.")
+                            .font(FCType.meta)
+                            .foregroundColor(.secondary)
+                    }
                     Spacer()
                     Button("Export…") {
                         let movies = storage.configurations
@@ -678,6 +785,7 @@ struct GeneralSettingsView: View {
                     historyImportData = data
                     historyImportConfigurations = configs
                     historyImportSelection = Set(configs.map(\.id))
+                        .subtracting(storage.moviesAlreadyHere(among: configs))
                     showHistoryImportPicker = true
                 } catch {
                     importErrorMessage = "Failed to import movies and history: \(error.localizedDescription)"
@@ -710,6 +818,7 @@ struct GeneralSettingsView: View {
             MovieSelectionSheet(
                 title: "Select movies to import",
                 movies: historyImportConfigurations,
+                alreadyHere: storage.moviesAlreadyHere(among: historyImportConfigurations),
                 selection: $historyImportSelection,
                 primaryActionTitle: "Import selected"
             ) {
@@ -749,6 +858,7 @@ struct GeneralSettingsView: View {
 private struct MovieSelectionSheet: View {
     let title: String
     let movies: [BackupConfiguration]
+    var alreadyHere: Set<UUID> = []
     @Binding var selection: Set<UUID>
     let primaryActionTitle: String
     let onPrimary: () -> Void
@@ -773,6 +883,11 @@ private struct MovieSelectionSheet: View {
                 ForEach(movies) { movie in
                     Toggle(isOn: binding(for: movie.id)) {
                         Text(movieDisplayName(movie))
+                        if alreadyHere.contains(movie.id) {
+                            Text("Already here. Importing it replaces its settings, cards and drives.")
+                                .font(FCType.meta)
+                                .foregroundColor(.secondary)
+                        }
                     }
                 }
             }
@@ -811,12 +926,16 @@ struct HotkeysSettingsView: View {
     var body: some View {
         Form {
             Section("Shortcuts") {
+                HotkeyRow(title: "New Movie…", shortcut: "⌘N")
+                HotkeyRow(title: "New Window", shortcut: "⌥⌘N")
+                HotkeyRow(title: "New Quick Copy Window", shortcut: "⇧⌘N")
                 HotkeyRow(title: "Run Now", shortcut: "⌘B")
                 HotkeyRow(title: "Add Source…", shortcut: "⇧⌘O")
                 HotkeyRow(title: "Add Destination…", shortcut: "⌥⌘O")
                 HotkeyRow(title: "Refresh Drives", shortcut: "⌘R")
                 HotkeyRow(title: "Movie Settings", shortcut: "⇧⌘M")
                 HotkeyRow(title: "History", shortcut: "⌘Y")
+                HotkeyRow(title: "Catalog", shortcut: "⇧⌘K")
                 HotkeyRow(title: "Show Previous Movie", shortcut: "⇧⌘[")
                 HotkeyRow(title: "Show Next Movie", shortcut: "⇧⌘]")
             }
@@ -909,6 +1028,7 @@ struct AboutView: View {
                         donationButton(title: "GitHub Sponsors", url: "https://github.com/sponsors/qtld88")
                     }
                 }
+                .frame(maxWidth: 520)
             }
             .padding(.top, 30)
 

@@ -53,8 +53,7 @@ struct OrganizationPreset: Codable, Identifiable, Equatable {
     /// Quick Copy: default project name for the `{episode}` token. Empty ⇒ the
     /// Quick Copy window asks for it when the folder template uses `{episode}`.
     var projectName: String = ""
-    /// Quick Copy only: hash-list format for runs started from the Quick Copy
-    /// window. Main-app backups keep using `BackupConfiguration.hashListStyle`.
+    /// Not read by any run: the movie's own `BackupConfiguration.hashListStyle` decides.
     var hashListStyle: HashListStyle = .ascMHL
     /// Set on a film's own copy of its settings: the id of the film that owns it.
     /// Nil for a shared preset (a starting point any film or Quick Copy can pick).

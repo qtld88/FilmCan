@@ -12,12 +12,34 @@ final class VolumesInUse: ObservableObject, @unchecked Sendable {
     private let lock = NSLock()
     private var counts: [String: Int] = [:]
     private var leases: [UUID: [String]] = [:]
+    /// Per lease, the other volumes of the same disks: ejecting one takes them all.
+    private var neighbours: [UUID: Set<String>] = [:]
 
     /// `/Volumes/X` for any path on a mounted external/network volume; nil for the boot disk.
     static func volumeRoot(for path: String) -> String? {
         let components = URL(fileURLWithPath: path).standardizedFileURL.pathComponents
         guard components.count >= 3, components[1] == "Volumes" else { return nil }
         return "/Volumes/\(components[2])"
+    }
+
+    /// A network share has no disk to eject. Reads the mount table kept in memory: a share
+    /// that stopped answering cannot block this.
+    static func isNetworkShare(_ path: String, mounts: () -> [(root: String, isLocal: Bool)] = mountTable) -> Bool {
+        guard let root = volumeRoot(for: path) else { return false }
+        return mounts().contains { $0.root == root && !$0.isLocal }
+    }
+
+    static func mountTable() -> [(root: String, isLocal: Bool)] {
+        let count = getfsstat(nil, 0, MNT_NOWAIT)
+        guard count > 0 else { return [] }
+        var table = Array<statfs>(repeating: statfs(), count: Int(count))
+        let read = getfsstat(&table, Int32(MemoryLayout<statfs>.stride * table.count), MNT_NOWAIT)
+        return table.prefix(max(0, Int(read))).map { entry in
+            let root = withUnsafePointer(to: entry.f_mntonname) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) { String(cString: $0) }
+            }
+            return (root, entry.f_flags & UInt32(MNT_LOCAL) != 0)
+        }
     }
 
     func acquire(paths: [String]) -> UUID {
@@ -28,12 +50,21 @@ final class VolumesInUse: ObservableObject, @unchecked Sendable {
         for root in roots { counts[root, default: 0] += 1 }
         lock.unlock()
         notifyChange()
+        if !roots.isEmpty {
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let others = Set(roots.flatMap { DriveEjector.volumesOnSameDisk(as: $0) }).subtracting(roots)
+                guard let self, !others.isEmpty else { return }
+                self.lock.withLock { if self.leases[token] != nil { self.neighbours[token] = others } }
+                self.notifyChange()
+            }
+        }
         return token
     }
 
     func release(_ token: UUID) {
         lock.lock()
         let roots = leases.removeValue(forKey: token) ?? []
+        neighbours[token] = nil
         for root in roots {
             let left = (counts[root] ?? 1) - 1
             counts[root] = left > 0 ? left : nil
@@ -46,6 +77,13 @@ final class VolumesInUse: ObservableObject, @unchecked Sendable {
         guard let root = Self.volumeRoot(for: path) else { return false }
         lock.lock(); defer { lock.unlock() }
         return counts[root] != nil
+    }
+
+    /// Busy itself, or on the same disk as a busy volume.
+    func blocksEject(path: String) -> Bool {
+        guard let root = Self.volumeRoot(for: path) else { return false }
+        lock.lock(); defer { lock.unlock() }
+        return counts[root] != nil || neighbours.values.contains { $0.contains(root) }
     }
 
     var busyRoots: [String] {
@@ -110,24 +148,65 @@ enum VolumeEjectFlow {
         case failed(String)
     }
 
-    static func eject(path: String, warnIfUnsealed: Bool) async -> Outcome {
+    /// The cards on `roots` that are not sealed as backed up, in the order given.
+    static func unsealedCards(among cards: [String], on roots: [String]) async -> [String] {
+        var unsealed: [String] = []
+        for card in cards where VolumesInUse.volumeRoot(for: card).map(roots.contains) ?? false {
+            if await CardSealService.evaluate(source: URL(fileURLWithPath: card)) != .sealed { unsealed.append(card) }
+        }
+        return unsealed
+    }
+
+    static func unsealedMessage(_ unsealed: [String], listed: Int) -> (title: String, text: String) {
+        let names = unsealed.map { "“\(($0 as NSString).lastPathComponent)”" }.joined(separator: ", ")
+        guard listed > 1 else {
+            return ("This card isn't backed up and verified",
+                    "FilmCan hasn't verified a complete backup of \(names), or its contents changed since the last backup. Eject anyway?")
+        }
+        return ("Not everything on this drive is backed up and verified",
+                "FilmCan hasn't verified a complete backup of \(names), or the contents changed since the last backup. Eject anyway?")
+    }
+
+    /// A sheet, not a modal loop: the copies that run meanwhile keep going.
+    private static func confirm(_ title: String, _ text: String, button: String) async -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = text
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: "Cancel")
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? MainWindowTarget.frontmost else {
+            return alert.runModal() == .alertFirstButtonReturn
+        }
+        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
+    }
+
+    /// `cards`: every source listed next to this one. Ejecting takes the whole disk, so
+    /// each of them on it must be backed up.
+    static func eject(path: String, cards: [String] = []) async -> Outcome {
         guard let root = VolumesInUse.volumeRoot(for: path) else {
             return .failed("This isn't on an ejectable volume.")
         }
-        if VolumesInUse.shared.isBusy(path: path) {
+        let others = await Task.detached { DriveEjector.volumesOnSameDisk(as: root) }.value.filter { $0 != root }
+        let roots = [root] + others
+        if roots.contains(where: VolumesInUse.shared.isBusy(path:)) {
             return .failed(FinderEjectGuard.busyMessage)
         }
-        if warnIfUnsealed {
-            let state = await CardSealService.evaluate(source: URL(fileURLWithPath: path))
-            if state != .sealed {
-                let alert = NSAlert()
-                alert.alertStyle = .warning
-                alert.messageText = "This card isn't backed up and verified"
-                alert.informativeText = "FilmCan hasn't verified a complete backup of this card, or its contents changed since the last backup. Eject anyway?"
-                alert.addButton(withTitle: "Eject Anyway")
-                alert.addButton(withTitle: "Cancel")
-                guard alert.runModal() == .alertFirstButtonReturn else { return .cancelled }
-            }
+        let onDisk = cards.filter { VolumesInUse.volumeRoot(for: $0).map(roots.contains) ?? false }
+        let unsealed = await unsealedCards(among: onDisk, on: roots)
+        if !unsealed.isEmpty {
+            let message = unsealedMessage(unsealed, listed: onDisk.count)
+            guard await confirm(message.title, message.text, button: "Eject Anyway") else { return .cancelled }
+        }
+        if !others.isEmpty {
+            let names = others.map { "“\(($0 as NSString).lastPathComponent)”" }.joined(separator: ", ")
+            guard await confirm("Eject the whole disk?",
+                                "“\((root as NSString).lastPathComponent)” shares its disk with \(names). They are ejected together.",
+                                button: "Eject All") else { return .cancelled }
+        }
+        // A copy may have started while a question was on screen.
+        if roots.contains(where: VolumesInUse.shared.isBusy(path:)) {
+            return .failed(FinderEjectGuard.busyMessage)
         }
         switch await DriveEjector.eject(volumeURL: URL(fileURLWithPath: root)) {
         case .success:

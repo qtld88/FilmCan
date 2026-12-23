@@ -16,8 +16,8 @@ Stop a backup and continue later without re-copying what's already done.
 ## Resume
 
 - Select the backup and click **Run Now** again.
-- Files already recorded in **every** destination's hash list **and** still
-  present on disk are skipped. Only the remaining files are copied. The progress
+- Each destination is looked at on its own: files in its checksum list **and** still
+  present on disk are skipped, only the files it is missing are copied. The progress
   row reads *"Resuming, N already backed up, copying the rest."*
 - A file that was deleted from a destination is re-copied (presence is checked,
   not just the hash list).
@@ -57,8 +57,8 @@ Arrêtez un backup et continuez plus tard sans recopier ce qui est déjà fait.
 ## Reprise
 
 - Sélectionnez le backup et cliquez à nouveau sur **Run Now**.
-- Les fichiers déjà enregistrés dans la liste de hash **de toutes** les destinations **et** toujours
-  présents sur le disque sont ignorés. Seuls les fichiers restants sont copiés. La ligne de progression
+- Chaque destination est regardée séparément : les fichiers de sa checksum list **et** toujours
+  présents sur le disque sont sautés, seuls ceux qui lui manquent sont copiés. La ligne de progression
   lit *"Resuming, N already backed up, copying the rest."*
 - Un fichier qui a été supprimé d'une destination est re-copié (la présence est vérifiée,
   pas seulement la liste de hash).
@@ -97,8 +97,8 @@ Stoppen Sie ein backup und setzen Sie es später fort, ohne das Bereits fertige 
 ## Resume
 
 - Wählen Sie das backup aus und klicken Sie erneut auf **Run Now**.
-- Dateien, die bereits in der Hash-Liste **aller** Ziele **und** noch vorhanden sind
-  auf der Festplatte werden übersprungen. Nur die verbleibenden Dateien werden kopiert. Die Fortschrittszeile
+- Jedes Ziel wird einzeln geprüft: Dateien, die in seiner Prüfsummenliste stehen **und** noch auf der
+  Festplatte vorhanden sind, werden übersprungen, nur die fehlenden werden kopiert. Die Fortschrittszeile
   liest *"Resuming, N already backed up, copying the rest."*
 - Eine Datei, die aus einem Ziel gelöscht wurde, wird neu kopiert (das Vorhandensein wird überprüft,
   nicht nur die Hash-Liste).
@@ -137,8 +137,8 @@ Detenga un backup y continúe más tarde sin volver a copiar lo que ya está hec
 ## Reanudar
 
 - Seleccione el backup y haga clic en **Run Now** nuevamente.
-- Los archivos ya registrados en la lista de hash **de todos** los destinos **y** aún
-  presentes en el disco se omiten. Solo se copian los archivos restantes. La fila de progreso
+- Cada destino se mira por separado: los archivos que están en su lista de checksums **y** siguen
+  presentes en el disco se omiten, solo se copian los que le faltan. La fila de progreso
   lee *"Resuming, N already backed up, copying the rest."*
 - Un archivo que fue eliminado de un destino se vuelve a copiar (se verifica la presencia,
   no solo la lista de hash).

@@ -124,7 +124,7 @@ final class FanOutCopierReadFailureTests: XCTestCase {
 
     // MARK: - 2. Paranoid source re-read that yields nothing
 
-    func test_paranoid_sourceRereadNil_isVerifyFailure() async throws {
+    func test_paranoid_sourceRereadNil_failsAndKeepsTheCopyUnverified() async throws {
         let card = try makeDir("A001")
         try randomData(128 * 1024).write(to: card.appendingPathComponent("clip.mov"))
         let d = try makeDir("d")
@@ -136,9 +136,12 @@ final class FanOutCopierReadFailureTests: XCTestCase {
 
         let r = try XCTUnwrap(results.first)
         XCTAssertFalse(r.success, "an impossible source re-read must fail verification")
-        XCTAssertEqual(r.failureReason, .verify)
-        XCTAssertFalse(fm.fileExists(atPath: d.appendingPathComponent("A001/clip.mov").path),
-                       "the unverified copy is removed so the manifest and resume never trust it")
+        XCTAssertEqual(r.failureReason, .sourceUnavailable)
+        XCTAssertTrue(fm.fileExists(atPath: d.appendingPathComponent("A001/clip.mov").path),
+                      "it may be the last copy (ENG-03)")
+        let roll = d.appendingPathComponent("A001").path
+        XCTAssertTrue(FanOutCopier.loadManifestEntries(destPath: d.path, rootName: "A001", rollFolder: roll).isEmpty)
+        XCTAssertTrue(UnverifiedLedger.load(rollFolder: roll).contains("clip.mov"))
     }
 
     /// A real mid-file read error (EISDIR on a directory) must surface as an
@@ -224,5 +227,31 @@ final class FanOutCopierReadFailureTests: XCTestCase {
         XCTAssertFalse(xml.contains("bad.mov"))
         XCTAssertTrue(ASCMHLChain.read(ascmhlDir: ascDir).isEmpty,
                       "a partial generation is never recorded in the chain")
+    }
+
+    // MARK: - QA 2026-12-10 #11: a failed destination never seals its manifest
+
+    func test_failedDestination_manifestIsPartial_notSealed() async throws {
+        let card = try makeDir("A002")
+        try randomData(40 * 1024 * 1024).write(to: card.appendingPathComponent("broken.mov"))
+        try randomData(256 * 1024).write(to: card.appendingPathComponent("good.mov"))
+        let d1 = try makeDir("p1")
+
+        var cfg = config(sources: [card.path], dests: [d1])
+        cfg._testSourceReadFailsFileNames = ["broken.mov"]
+        let results = try await FanOutCopier(config: cfg).run()
+        XCTAssertFalse(try XCTUnwrap(results.first).success)
+
+        var manifests: [String] = []
+        let e = fm.enumerator(atPath: d1.path)
+        while let p = e?.nextObject() as? String {
+            if p.hasSuffix(".mhl") { manifests.append(d1.appendingPathComponent(p).path) }
+        }
+        XCTAssertFalse(manifests.isEmpty, "good.mov was verified: its hash is recorded")
+        for m in manifests {
+            let xml = try String(contentsOfFile: m)
+            XCTAssertTrue(xml.contains("filmcan:partial"),
+                          "a failed destination must not seal a complete-looking manifest (\(m))")
+        }
     }
 }

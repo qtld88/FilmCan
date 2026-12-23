@@ -250,7 +250,7 @@ struct SourceOptionsView: View {
                             notes: [
                                 "ARRI example: `*.ari` or `*.mov` to keep only camera clips.",
                                 "Match a specific filename like `A001C001_240101_0010.MOV`.",
-                                "Combine with folders: `A*/CLIPS/*.ari`."
+                                "Combine with folders, from the top of the card: `CLIPS/*.ari`."
                             ]
                         )
                     )
@@ -275,9 +275,9 @@ struct SourceOptionsView: View {
                     InfoPopoverButton(
                         content: InfoPopoverContent(
                             title: "Include patterns",
-                            description: "Only include items that match these patterns. Everything else is ignored.",
+                            description: "Only copy files whose own name matches one of these patterns. Everything else is ignored. The name of the card is not looked at.",
                             notes: [
-                                "ARRI card folders: `A*` includes A001, A002.",
+                                "Start of the file name: `A*` includes `A001C001_240101_0010.MOV`.",
                                 "ARRI clip files: `*.ari` or `*.mov`.",
                                 "Specific filename: `A001C001_240101_0010.MOV`."
                             ]
@@ -304,7 +304,7 @@ struct SourceOptionsView: View {
                     InfoPopoverButton(
                         content: InfoPopoverContent(
                             title: "Exclude patterns",
-                            description: "Always exclude items that match these patterns.",
+                            description: "Always exclude items that match these patterns. A pattern that ends with `/` excludes a whole folder.",
                             notes: [
                                 "Exclude proxies: `*/PROXIES/` or `*_proxy.MOV`.",
                                 "Exclude cache: `*/Cache/`.",

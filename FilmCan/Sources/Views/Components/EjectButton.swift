@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// Eject icon for one source/destination row. Hidden for paths on the boot disk,
-/// disabled while a copy uses the drive.
+/// Eject icon for one source/destination row. Hidden for paths on the boot disk
+/// and on a network share, disabled while a copy uses the drive.
 struct EjectButton: View {
     let path: String
-    /// Sources warn before ejecting a card FilmCan hasn't sealed as backed up.
-    var warnIfUnsealed: Bool = false
+    /// Every listed source: FilmCan warns before ejecting one it hasn't sealed as backed
+    /// up. Empty for a destination.
+    var cards: [String] = []
     var onEjected: () -> Void = {}
     var onError: (String) -> Void
 
@@ -13,12 +14,12 @@ struct EjectButton: View {
     @State private var isEjecting = false
 
     var body: some View {
-        if VolumesInUse.volumeRoot(for: path) != nil {
-            let busy = volumesInUse.isBusy(path: path)
+        if VolumesInUse.volumeRoot(for: path) != nil, !VolumesInUse.isNetworkShare(path) {
+            let busy = volumesInUse.blocksEject(path: path)
             Button {
                 isEjecting = true
                 Task { @MainActor in
-                    let outcome = await VolumeEjectFlow.eject(path: path, warnIfUnsealed: warnIfUnsealed)
+                    let outcome = await VolumeEjectFlow.eject(path: path, cards: cards)
                     isEjecting = false
                     switch outcome {
                     case .ejected: onEjected()

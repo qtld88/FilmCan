@@ -22,6 +22,12 @@ class CustomCopierService: ObservableObject, TransferService {
     private var smoothedEta: TimeInterval? = nil
     private let cancellationState = CancellationState()
     private var creationDateCache: [String: Date] = [:]
+    /// How each source read during the last fan-out run, kept also when the run threw.
+    private(set) var lastSourceHealth: [String: SourceHealth] = [:]
+    #if DEBUG
+    /// Test seam: adjusts the engine configuration before the run.
+    var _testAdjustConfig: ((inout FanOutCopier.Configuration) -> Void)?
+    #endif
 
     func resetProgress() {
         progress.resetProgress()
@@ -40,6 +46,11 @@ class CustomCopierService: ObservableObject, TransferService {
         progress.isCancelled = true
         progress.isRunning = false
         cancellationState.update(isCancelled: true)
+    }
+
+    func abandonVerification() {
+        cancel()
+        cancellationState.abandonVerification()
     }
 
     func pause() {
@@ -67,6 +78,7 @@ class CustomCopierService: ObservableObject, TransferService {
         rollNames: [String: String] = [:],
         hashListStyle: HashListStyle = .ascMHL,
         reVerifyExistingOnResume: Bool = false,
+        runDate: Date? = nil,
         unreadableHandler: (@Sendable ([String]) async -> Bool)? = nil,
         rollIdentityHandler: (@Sendable (FanOutCopier.RollIdentityQuery) async -> Bool)? = nil,
         progressHandler: (@Sendable ([DestProgress]) -> Void)?
@@ -100,6 +112,8 @@ class CustomCopierService: ObservableObject, TransferService {
             reVerifyExistingOnResume: reVerifyExistingOnResume
         )
 
+        fanOutConfig.shouldAbandonVerify = { cancellationState.isAbandonedNow() }
+        fanOutConfig.runDate = runDate
         fanOutConfig.duplicatePolicy = duplicatePolicy
         fanOutConfig.duplicateCounterTemplate = duplicateCounterTemplate
         fanOutConfig.unreadableHandler = unreadableHandler
@@ -111,7 +125,12 @@ class CustomCopierService: ObservableObject, TransferService {
             }
         }
 
+        #if DEBUG
+        _testAdjustConfig?(&fanOutConfig)
+        #endif
         let copier = FanOutCopier(config: fanOutConfig)
+        lastSourceHealth = [:]
+        defer { lastSourceHealth = copier.sourceHealth }
         let destResults = try await copier.run()
 
         let totalBytes = destResults.reduce(0) { $0 + $1.bytesTransferred }
@@ -139,10 +158,11 @@ class CustomCopierService: ObservableObject, TransferService {
             filesSkipped: 0,
             errors: warnings,
             hashListPath: destResults.compactMap(\.mhlPath).first,
-            wasVerified: verifyMode == .paranoid && failedCount == 0
+            wasVerified: verifyMode != .off && failedCount == 0
         )
         result.destinationResults = destResults
         result.runPlan = await copier.runPlan
+        result.sourceHealth = copier.sourceHealth
         return result
     }
 

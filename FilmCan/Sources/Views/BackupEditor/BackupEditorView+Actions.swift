@@ -21,6 +21,12 @@ extension BackupEditorView {
                        skipEarlierCopyWarning: Bool = false) {
         // A pre-run check is still reading the cards: a second click must not start twice.
         guard !isPreparingRun else { return }
+        // A repair writes to the drives too, and a run cleans up the files it leaves behind.
+        guard transferViewModel.repairsRunning == 0 else {
+            viewModel.validationMessage = "A repair is still running. Run the backup once it is done."
+            viewModel.showValidationError = true
+            return
+        }
         guard viewModel.validate() else { return }
         if isShootDayMissing {
             viewModel.validationMessage = RunSubtitle.dayMissingMessage
@@ -72,15 +78,28 @@ extension BackupEditorView {
     }
 
     private func checkSpaceThenBegin() {
-        // Pre-flight space check
-        let insufficientSpaceDestinations = checkSpaceBeforeTransfer()
-        if !insufficientSpaceDestinations.isEmpty {
-            spaceWarningMessage = buildSpaceWarningMessage(insufficientSpaceDestinations)
-            showSpaceWarning = true
-            return
+        // Files the drives' checksum lists already prove are read now, off the main
+        // thread, with this run's placement: a credit computed before a template or
+        // roll-name change could point at another folder.
+        let sources = viewModel.includedSourcePaths
+        let destinations = viewModel.includedDestinationPaths
+        let placement = runPlacement
+        let skipCredit = viewModel.config.forceRecopy
+        isPreparingRun = true
+        Task { @MainActor in
+            let manifest = skipCredit ? [:] : await Task.detached(priority: .userInitiated) {
+                DestinationSpaceCheck.manifestHeld(
+                    sources: sources, destinations: destinations, placement: placement)
+            }.value
+            isPreparingRun = false
+            let insufficientSpaceDestinations = checkSpaceBeforeTransfer(manifestHeld: manifest)
+            if !insufficientSpaceDestinations.isEmpty {
+                spaceWarningMessage = buildSpaceWarningMessage(insufficientSpaceDestinations)
+                showSpaceWarning = true
+                return
+            }
+            beginTransfer()
         }
-        
-        beginTransfer()
     }
 
     /// Content copies (no roll folder) are not checked: their folder is the destination's.
@@ -98,9 +117,14 @@ extension BackupEditorView {
         let planned = paths.map { (path: $0, name: viewModel.plannedRollName(for: $0),
                                    kind: viewModel.mediaKind(for: $0)) }
         let keys = await CardFingerprint.keys(forSources: paths)
+        let destinations = viewModel.includedDestinationPaths
+        let placement = runPlacement
+        let own = await Task.detached(priority: .userInitiated) {
+            FanOutCopier.recognizedRollNames(sources: paths, destinations: destinations, placement: placement)
+        }.value
         let cards = planned.map { card in
             EarlierCopyWarning.Card(
-                plannedName: card.name,
+                plannedName: own[card.path] ?? card.name,
                 earlier: catalog.earlierCopies(ofClipKeys: keys[card.path] ?? [], mediaKind: card.kind))
         }
         let formatter = DateFormatter()
@@ -175,7 +199,9 @@ extension BackupEditorView {
             if includePreview {
                 refreshPreview(bypassCache: force)
             }
-            viewModel.drivesDidChange()
+            if driveScanGate.shouldScan(signature: DriveScanGate.mountSignature(), now: now, force: force) {
+                viewModel.drivesDidChange()
+            }
             driveRefreshCounter &+= 1
             if includePreview {
                 transferViewModel.clearLastRun(for: viewModel.config.id)
@@ -191,7 +217,7 @@ extension BackupEditorView {
         }
     }
 
-    func checkSpaceBeforeTransfer() -> [(destination: String, needed: Int64, available: Int64, writableNow: Int64)] {
+    func checkSpaceBeforeTransfer(manifestHeld: [String: Int64] = [:]) -> [(destination: String, needed: Int64, available: Int64, writableNow: Int64)] {
         // Checked, mounted destinations only; several on one drive add up. Warns when
         // the job won't fit in what's writable RIGHT NOW (statfs, excludes purgeable) —
         // the real ENOSPC risk, whether the drive is full or only looks free because
@@ -199,14 +225,19 @@ extension BackupEditorView {
         DestinationSpaceCheck.shortfalls(
             destinations: viewModel.includedDestinationPaths,
             requiredBytes: previewInfo.totalBytes,
-            probe: DestinationSpaceCheck.liveProbe
+            probe: DestinationSpaceCheck.liveProbe,
+            held: viewModel.config.forceRecopy ? [:] : DestinationSpaceCheck.mergingHeld(
+                DestinationSpaceCheck.mergingHeld(
+                    transferViewModel.heldBytes(for: viewModel.config.id), catalogHeldBytes),
+                manifestHeld)
         ).map { ($0.destination, $0.needed, $0.available, $0.writableNow) }
     }
 
     func buildSpaceWarningMessage(_ destinations: [(destination: String, needed: Int64, available: Int64, writableNow: Int64)]) -> String {
+        let driveNames = DestinationSpaceCheck.driveNames(destinations.map(\.destination))
         if destinations.count == 1 {
             let dest = destinations[0]
-            let name = (dest.destination as NSString).lastPathComponent
+            let name = driveNames.first ?? (dest.destination as NSString).lastPathComponent
             let neededStr = FilmCanFormatters.bytes(dest.needed, style: .file)
             let writableStr = FilmCanFormatters.bytes(dest.writableNow, style: .file)
             // Purgeable trap: Finder shows enough, but most of it is snapshots/
@@ -223,7 +254,7 @@ extension BackupEditorView {
             }
             return "Not enough space on \(name).\n\nNeeded: \(neededStr)\nUsable now: \(writableStr)\n\nThe backup may fail or be incomplete."
         } else {
-            let names = destinations.map { ($0.destination as NSString).lastPathComponent }.joined(separator: ", ")
+            let names = driveNames.joined(separator: ", ")
             return "Some destinations may not have enough usable space right now: \(names).\n\nFinder may show more free space than is immediately usable (local snapshots/caches). The backup may fail or be incomplete on these drives."
         }
     }

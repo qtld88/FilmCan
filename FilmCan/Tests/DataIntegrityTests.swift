@@ -44,6 +44,60 @@ struct DataIntegrityHarness {
     }
 }
 
+/// A file whose destination verification fails is renamed `<name>.filmcan-unverified`
+/// (kept for the user, never inscribed); the next good run recopies and cleans it.
+enum QuarantineHarness {
+    static let suffix = ".filmcan-unverified"
+
+    static func config(card: URL, dest: URL, mode: VerifyMode) -> FanOutCopier.Configuration {
+        FanOutCopier.Configuration(
+            sources: [card.path],
+            destinations: [DestWriter.Config(destPath: dest.path, displayName: "D",
+                                             verifyMode: mode, requiresFullFsync: false, chunkSize: nil)],
+            verifyMode: mode, mhlBasePath: nil, dryRun: false, progressHandler: nil)
+    }
+
+    static func manifestNames(dest: URL) -> [String] {
+        FanOutCopier.loadExistingMHLEntries(
+            destPath: dest.path, rootName: "A001",
+            rollFolder: dest.appendingPathComponent("A001").path).map(\.fileName)
+    }
+
+    static func assertFailedVerifyQuarantinesThenResumeCleans(
+        mode: VerifyMode, file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("quarantine-\(UUID().uuidString)")
+        let card = tmp.appendingPathComponent("A001")
+        let dest = tmp.appendingPathComponent("dest")
+        try fm.createDirectory(at: card, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tmp) }
+        let bytes = Data((0..<8192).map { UInt8($0 % 251) })
+        try bytes.write(to: card.appendingPathComponent("clip.mov"))
+        let final = dest.appendingPathComponent("A001/clip.mov").path
+
+        var failing = config(card: card, dest: dest, mode: mode)
+        failing._testForceDestReadHashNil = true
+        let failedResults = try await FanOutCopier(config: failing).run()
+        let failed = try XCTUnwrap(failedResults.first, file: file, line: line)
+        XCTAssertFalse(failed.success, file: file, line: line)
+        XCTAssertEqual(failed.failureReason, .verify, file: file, line: line)
+        XCTAssertFalse(fm.fileExists(atPath: final), "the unverified file never keeps its real name", file: file, line: line)
+        XCTAssertEqual(fm.contents(atPath: final + suffix), bytes, "kept aside for the user", file: file, line: line)
+        XCTAssertTrue(manifestNames(dest: dest).isEmpty, "never inscribed", file: file, line: line)
+
+        let rerunResults = try await FanOutCopier(config: config(card: card, dest: dest, mode: mode)).run()
+        let rerun = try XCTUnwrap(rerunResults.first, file: file, line: line)
+        XCTAssertTrue(rerun.success, file: file, line: line)
+        XCTAssertEqual(rerun.filesTransferred, 1, "the quarantined copy is not trusted: recopied", file: file, line: line)
+        XCTAssertEqual(manifestNames(dest: dest), ["clip.mov"], file: file, line: line)
+        XCTAssertTrue(fm.fileExists(atPath: final), file: file, line: line)
+        XCTAssertFalse(fm.fileExists(atPath: final + suffix), "a verified copy removes the stale quarantine",
+                       file: file, line: line)
+    }
+}
+
 // MARK: - Tests
 
 final class DataIntegrityTests: XCTestCase {
@@ -207,9 +261,15 @@ final class DataIntegrityTests: XCTestCase {
             "overwrite policy must replace the file with the new content")
     }
 
-    // MARK: Task 6: MHL only after verify; nil-hash deletes file
+    // MARK: Task 6: MHL only after verify; a failed destination verify quarantines
 
-    func test_paranoidVerify_nilHash_deletesFileAndWritesNoEntry() async throws {
+    func test_paranoidVerify_nilHash_quarantinesFileAndWritesNoEntry() async throws {
+        try await QuarantineHarness.assertFailedVerifyQuarantinesThenResumeCleans(mode: .paranoid)
+    }
+
+    /// Source corruption (Paranoid source re-read differs) is not a destination
+    /// fault: the file this run wrote is deleted, never quarantined.
+    func test_paranoid_sourceCorruption_leavesNeitherFinalNorQuarantine() async throws {
         let src = tempDir(); let dst = tempDir()
         defer {
             try? FileManager.default.removeItem(at: src)
@@ -217,23 +277,30 @@ final class DataIntegrityTests: XCTestCase {
         }
         let card = src.appendingPathComponent("A001")
         try FileManager.default.createDirectory(at: card, withIntermediateDirectories: true)
-        let clip = card.appendingPathComponent("clip.mov")
-        try Data(repeating: 0x5A, count: 4096).write(to: clip)
+        try Data(repeating: 0x5A, count: 4096).write(to: card.appendingPathComponent("clip.mov"))
 
-        let result = try await DataIntegrityHarness.run(
-            sources: [card.path], dest: dst.path, forceVerifyHashNil: true)
+        var cfg = QuarantineHarness.config(card: card, dest: dst, mode: .paranoid)
+        cfg._testCorruptSourceRereadFileNames = ["clip.mov"]
+        do {
+            _ = try await FanOutCopier(config: cfg).run()
+            XCTFail("source corruption must throw")
+        } catch FanOutCopier.Error.sourceCorruption {}
 
-        XCTAssertFalse(result.success, "nil verify hash must fail the destination")
-        XCTAssertFalse(
-            FileManager.default.fileExists(atPath: dst.appendingPathComponent("A001/clip.mov").path),
-            "a file that failed verification with nil hash must be deleted")
+        let final = dst.appendingPathComponent("A001/clip.mov").path
+        XCTAssertFalse(FileManager.default.fileExists(atPath: final))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: final + QuarantineHarness.suffix))
+    }
 
-        let ascDir = dst.appendingPathComponent("A001/ascmhl")
-        if let latest = ASCMHLChain.latestManifestFileName(ascmhlDir: ascDir),
-           let entries = try? ASCMHLReader.read(url: ascDir.appendingPathComponent(latest)) {
-            XCTAssertFalse(entries.contains { $0.relPath.hasSuffix("clip.mov") },
-                "no manifest entry for an unverified file")
-        }
+    func test_orphanCleaner_keepsQuarantinedFiles() async throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let kept = dir.appendingPathComponent("clip.mov" + QuarantineHarness.suffix)
+        let temp = dir.appendingPathComponent(".filmcan-\(UUID().uuidString)-clip.mov")
+        try Data([1]).write(to: kept)
+        try Data([1]).write(to: temp)
+        await OrphanCleaner.shared.cleanOrphans(rollFolders: [dir], destRoots: [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path), "the user keeps a quarantined file")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temp.path))
     }
 
     func test_manifestNotTrustedWhenWrittenBeforeVerify() async throws {

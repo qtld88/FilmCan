@@ -27,6 +27,13 @@ struct RollNumbering: Codable, Equatable {
 enum CardRole: String, Codable { case camera, sound, notACard }
 
 enum ShootDayCounter {
+    /// The shoot day a backup of `movie` started now would use.
+    static func day(of movie: BackupConfiguration, state: RollNumberingStore.ConfigState,
+                    now: Date = Date()) -> String {
+        guard movie.dayAutoAdvance else { return movie.day }
+        return advance(day: state.currentDay ?? movie.day, lastRun: state.lastRunDate, now: now, calendar: .current)
+    }
+
     /// First run on a new calendar day (vs lastRun, in `calendar`) ⇒ increment the trailing
     /// number of `day`, keeping its width ("Day01"→"Day02", "D9"→"D10", "Day099"→"Day100").
     /// Empty day ⇒ "Day01". Day without trailing digits ⇒ unchanged. lastRun nil ⇒ unchanged

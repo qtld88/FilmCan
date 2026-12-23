@@ -1,14 +1,21 @@
 # Releasing FilmCan
 
 `FilmCan/scripts/package_release.sh` builds both architectures, lipos them into one
-universal binary, signs the bundle, and produces `FilmCan/dist/FilmCan.dmg`.
+universal binary, signs the bundle, and produces `FilmCan/dist/FilmCan.dmg` and the same file
+under its published name, `FilmCan/dist/FilmCan-X.Y.Z-universal.dmg`.
 
 ```bash
 bash FilmCan/scripts/package_release.sh
 ```
 
-The script is self-contained: no Apple credentials, no network. It takes several minutes
-because it builds Release twice, once per architecture.
+No Apple credentials, no network. The script stops if one of these is missing:
+
+- Homebrew `rsync` for both architectures (`/opt/homebrew/bin/rsync` and `/usr/local/bin/rsync`):
+  the build takes `libxxhash` from it.
+- Sparkle's `sign_update` in `~/.sparkle-tools/bin/` (or `SPARKLE_SIGN_UPDATE_BIN`), with the
+  EdDSA key in the login keychain.
+
+It takes several minutes because it builds Release twice, once per architecture.
 
 ## Code signing
 
@@ -180,4 +187,8 @@ requirement differs from the published builds. Nothing here changes that.
    `identifier … certificate root` requirement, not a warning.
 6. Smoke-test the built app on a real volume before publishing. Automated tests do not
    catch runtime, UI, or volume bugs; see `docs/smoke-qa-checklist.md`.
-7. `gh release create Release_X.Y.Z FilmCan/dist/FilmCan.dmg --title … --notes …`
+7. Publish the DMG **with its version in the name**, the one the appcast and the site link to:
+   `gh release create Release_X.Y.Z FilmCan/dist/FilmCan-X.Y.Z-universal.dmg --title … --notes …`
+8. Once the release is online, commit and push `website/version.json` and `website/appcast.xml`.
+   The script of step 5 changed them; pushing them earlier would offer a dead link.
+9. Check that the download button of the site and **FilmCan › Check for Updates…** both find X.Y.Z.

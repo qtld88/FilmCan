@@ -31,6 +31,7 @@ final class QuickCopyFormModelTests: XCTestCase {
         film.soundFolderTemplate = ""
         var own = preset
         own.ownerFilmId = film.id
+        film.hashListStyle = preset.hashListStyle
         film.selectedOrganizationPresetId = own.id
         form.savedPresets.removeAll { $0.id == own.id }
         form.savedPresets.append(own)
@@ -217,21 +218,16 @@ final class QuickCopyFormModelTests: XCTestCase {
         form.organization = .projectAndDay
         XCTAssertEqual(form.blocker, .missingProject)
         form.project = "Docu"
-        XCTAssertEqual(form.blocker, .missingDay)
-        form.day = "Day01"
-        XCTAssertNil(form.blocker)
+        XCTAssertNil(form.blocker, "the shoot day is optional")
     }
 
-    func test_blocker_dayOnlyWhenTheLayoutUsesIt() {
+    func test_shootDay_isNeverAskedFor() {
         var form = QuickCopyFormModel(items: [dir("A001")])
         let p = netflixLike(projectName: "Show")   // {day} in both templates
         form.savedPresets = [p]
         pick(p, in: &form)
         form.destinations = ["/Volumes/SSD"]
         form.pathExists = { _ in true }
-        XCTAssertEqual(form.blocker, .missingDay)
-        XCTAssertTrue(QuickCopyFormModel.Blocker.missingDay.isNextStep)
-        form.day = "Day03"
         XCTAssertNil(form.blocker)
 
         var noDay = p

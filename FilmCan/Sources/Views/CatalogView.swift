@@ -31,6 +31,8 @@ struct CatalogView: View {
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
+        // The list's rows read `mounted` lazily, which alone does not redraw them.
+        let _ = mounted
         VStack(spacing: 0) {
             searchField
             Divider().background(FilmCanTheme.cardStroke)
@@ -96,7 +98,7 @@ struct CatalogView: View {
     // MARK: Coverage mode
 
     private var coverageList: some View {
-        let atRisk = MediaCatalog.atRisk(rolls)
+        let notes = MediaCatalog.notes(for: rolls)
         return Group {
             if rolls.isEmpty {
                 placeholder(scope == nil
@@ -104,8 +106,8 @@ struct CatalogView: View {
                     : "No roll recorded for this movie yet. Rolls appear here after their first backup.")
             } else {
                 List {
-                    if !atRisk.isEmpty {
-                        Text("\(atRisk.count) roll\(atRisk.count == 1 ? " is" : "s are") on one drive only. Copy \(atRisk.count == 1 ? "it" : "them") to a second drive before formatting the card.")
+                    ForEach(notes, id: \.self) { note in
+                        Text(note)
                             .font(FCType.bodyStrong)
                             .foregroundColor(FilmCanTheme.brandOrange)
                             .padding(8)
@@ -157,7 +159,7 @@ struct CatalogView: View {
                         .foregroundColor(FilmCanTheme.textPrimary)
                     Text(roll.files.isEmpty
                          ? "Files not indexed · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))"
-                         : "\(roll.files.count) file\(roll.files.count == 1 ? "" : "s") · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))")
+                         : "\(UIStrings.files(roll.files.count)) · \(Self.byteFormatter.string(fromByteCount: roll.totalBytes))")
                         .font(FCType.metaStrong)
                         .foregroundColor(FilmCanTheme.textTertiary)
                 }
@@ -228,7 +230,9 @@ struct CatalogView: View {
         guard reportInProgress == nil else { return }
         reportInProgress = "\(roll.rollName) on \(copy.destVolumeName)"
         Task.detached(priority: .userInitiated) {
-            let path = await BackupReportWriter.recreate(roll: roll, copy: copy, recheck: recheck)
+            let path = await DriveWork.shared.hold([copy.rollFolderPath]) {
+                await BackupReportWriter.recreate(roll: roll, copy: copy, recheck: recheck)
+            }
             await MainActor.run {
                 reportInProgress = nil
                 if let path {
@@ -274,15 +278,21 @@ struct CatalogView: View {
                 }
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
-                .background(copy.verified ? FilmCanTheme.brandGreen.opacity(0.25) : FilmCanTheme.card)
+                .background(copy.verified && copy.isComplete ? FilmCanTheme.brandGreen.opacity(0.25) : FilmCanTheme.card)
                 .cornerRadius(6)
                 .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!connected)
-                .help(connected ? "Reveal on \(copy.destVolumeName)" : "\(copy.destVolumeName) not connected")
+                .help(chipHelp(copy, connected: connected))
                 .accessibilityLabel(connected ? "Reveal on \(copy.destVolumeName)" : "\(copy.destVolumeName), not connected")
         }
+    }
+
+    private func chipHelp(_ copy: CatalogCopy, connected: Bool) -> String {
+        let base = connected ? "Reveal on \(copy.destVolumeName)" : "\(copy.destVolumeName) not connected"
+        guard let missing = copy.missingFiles?.count, missing > 0 else { return base }
+        return "\(base). \(UIStrings.files(missing)) of this roll \(missing == 1 ? "is" : "are") not on this drive."
     }
 
     private func coverageBadge(_ coverage: CatalogCoverage) -> some View {

@@ -1,10 +1,36 @@
 import Foundation
 import Security
 
-struct KeychainStore {
+/// What reading a secret gave. "Refused" is not "nothing saved": the app must say it, or
+/// it would send without the token and leave the user looking at an empty field.
+enum SecretRead: Equatable {
+    case value(String)
+    case empty
+    case refused(OSStatus)
+}
+
+/// Where the secrets live. The app uses the keychain; a test gives its own.
+protocol SecretStore {
+    func read(_ account: String) -> SecretRead
+    @discardableResult func set(_ value: String, for account: String) -> Bool
+    func delete(_ account: String)
+}
+
+extension SecretStore {
+    func get(_ account: String) -> String? {
+        if case .value(let value) = read(account) { return value }
+        return nil
+    }
+}
+
+struct KeychainStore: SecretStore {
     let service: String
 
-    init(service: String = "com.filmcan.app") { self.service = service }
+    /// `com.filmcan.app` for the app itself. A test build with another bundle id gets its
+    /// own items, so it can neither read nor replace the user's saved token.
+    static let appService = Bundle.main.bundleIdentifier ?? "com.filmcan.app"
+
+    init(service: String = KeychainStore.appService) { self.service = service }
 
     @discardableResult
     func set(_ value: String, for account: String) -> Bool {
@@ -25,7 +51,7 @@ struct KeychainStore {
         return status == errSecSuccess
     }
 
-    func get(_ account: String) -> String? {
+    func read(_ account: String) -> SecretRead {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -34,10 +60,14 @@ struct KeychainStore {
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
-              let s = String(data: data, encoding: .utf8) else { return nil }
-        return s
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return .empty }
+        guard status == errSecSuccess else {
+            DebugLog.warn("Keychain read refused for \(account): OSStatus \(status)")
+            return .refused(status)
+        }
+        guard let data = item as? Data, let s = String(data: data, encoding: .utf8) else { return .empty }
+        return .value(s)
     }
 
     func delete(_ account: String) {

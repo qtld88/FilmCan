@@ -72,6 +72,46 @@ enum FilmPresetOwnership {
         return (out, copy)
     }
 
+    /// Records for movies whose own one is gone (`presets.json` lost, or deleted with the
+    /// movie this one was duplicated from), made from the copy of the folder, naming and
+    /// filter settings each movie carries. Without them the next run would silently copy
+    /// to the root of the drive. A movie that carries no such setting is left alone.
+    static func rebuiltLostRecords(configurations: [BackupConfiguration],
+                                   presets: [OrganizationPreset]) -> [OrganizationPreset] {
+        let known = Set(presets.map(\.id))
+        return configurations.compactMap { film in
+            guard let id = film.selectedOrganizationPresetId, !known.contains(id),
+                  film.organizationUseFolderTemplate || film.organizationUseRenameTemplate
+                    || !film.organizationIncludePatterns.isEmpty || !film.organizationExcludePatterns.isEmpty
+                    || !film.organizationCopyOnlyPatterns.isEmpty else { return nil }
+            var record = OrganizationPreset()
+            let netflix = OrganizationPreset.netflixIngest()
+            if film.organizationFolderTemplate == netflix.folderTemplate { record = netflix } else { record.name = "Custom" }
+            record.id = id
+            record.ownerFilmId = film.id
+            record.useFolderTemplate = film.organizationUseFolderTemplate
+            record.folderTemplate = film.organizationFolderTemplate
+            record.useRenameTemplate = film.organizationUseRenameTemplate
+            record.renameTemplate = film.organizationRenameTemplate
+            record.renameOnlyPatterns = film.organizationRenameOnlyPatterns
+            record.includePatterns = film.organizationIncludePatterns
+            record.excludePatterns = film.organizationExcludePatterns
+            record.copyOnlyPatterns = film.organizationCopyOnlyPatterns
+            record.useCustomDate = film.organizationUseCustomDate
+            record.customDate = film.organizationCustomDate
+            record.copyFolderContents = film.copyFolderContents
+            record.runInParallel = film.runInParallel
+            record.engineOptions = film.engineOptions
+            record.logEnabled = film.logEnabled
+            record.logLocation = film.logLocation
+            record.customLogPath = film.customLogPath
+            record.logFileNameTemplate = film.logFileNameTemplate
+            record.duplicatePolicy = film.duplicatePolicy
+            record.duplicateCounterTemplate = film.duplicateCounterTemplate
+            return record
+        }
+    }
+
     /// Presets left once a film is deleted: its own copies go with it.
     static func removingCopies(ownedBy filmId: UUID,
                                from presets: [OrganizationPreset]) -> [OrganizationPreset] {
@@ -139,8 +179,10 @@ enum FilmTemplate {
         return parts.joined(separator: "/")
     }
 
-    static func replacingLeadingFilmFolder(in preset: OrganizationPreset, filmName: String) -> OrganizationPreset {
+    static func startingRecord(from preset: OrganizationPreset, filmName: String) -> OrganizationPreset {
         var out = preset
+        out.useCustomDate = false
+        out.customDate = Date()
         out.folderTemplate = replacingLeadingFilmFolder(in: preset.folderTemplate, filmName: filmName)
         out.soundFolderTemplate = replacingLeadingFilmFolder(in: preset.soundFolderTemplate, filmName: filmName)
         return out
@@ -150,7 +192,7 @@ enum FilmTemplate {
 extension BackupConfiguration {
     /// A new film with the settings of `source`: a copy, never a link. What belongs to
     /// the other film's shoot stays there: cards, drives, their tags, the shoot day,
-    /// card names, episode, usage dates. Unit and camera format stay (crew setup). Counters and history are stored per film id, so a new
+    /// card names, episode, custom date, usage dates. Unit and camera format stay (crew setup). Counters and history are stored per film id, so a new
     /// id starts them fresh. The caller gives the film its own preset copy.
     static func newFilm(name: String, like source: BackupConfiguration) -> BackupConfiguration {
         var config = source
@@ -161,12 +203,17 @@ extension BackupConfiguration {
         config.excludedSourcePaths = []
         config.excludedDestinationPaths = []
         config.sourceMediaKinds = [:]
+        config.sourceMediaKindCards = [:]
         config.organizationReuseByDestination = [:]
         config.genericRollNames = [:]
         config.runRollNames = [:]
         config.day = ""
         config.episode = ""
         config.forceRecopy = false
+        config.organizationUseCustomDate = false
+        config.organizationCustomDate = Date()
+        config.offOrganizationUseCustomDate = false
+        config.offOrganizationCustomDate = Date()
         config.selectedOrganizationPresetId = nil
         config.createdAt = Date()
         config.lastUsedAt = nil

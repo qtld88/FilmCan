@@ -13,7 +13,7 @@ class ConfigurationStorage: ObservableObject {
     @Published private(set) var lastLoadError: String?
     /// Set when a file existed but could not be decoded. Blocks `save()` so a
     /// recoverable file is never overwritten with an empty set behind the user's back.
-    private var saveIsBlocked = false
+    @Published private(set) var saveIsBlocked = false
     
     private let fileManager = FileManager.default
     private let configFileURL: URL
@@ -22,13 +22,14 @@ class ConfigurationStorage: ObservableObject {
     private let configBackupFileURL: URL
     private let presetsBackupFileURL: URL
     private let historyBackupFileURL: URL
+    /// Roll numbers and shoot days already given, kept next to the movies.
+    let rollStore: RollNumberingStore
     private let totalTransferCountKey = "totalTransferCount"
     private static let storageFolderName = "FilmCan"
     private static let legacyStorageFolderNames = ["RushesTransfer"]
     
     private static func resolveStorageFolderURL(fileManager: FileManager) -> URL {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let folder = appSupport.appendingPathComponent(storageFolderName, isDirectory: true)
+        let folder = AppFolders.applicationSupport.appendingPathComponent(storageFolderName, isDirectory: true)
         if !fileManager.fileExists(atPath: folder.path) {
             try? fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
         }
@@ -98,7 +99,7 @@ class ConfigurationStorage: ObservableObject {
         }
     }
     
-    private let userDefaults = UserDefaults.standard
+    private let userDefaults: UserDefaults
     private let lastUsedKey = "lastUsedConfigurationId"
 
     private struct MoviesHistoryExport: Codable {
@@ -108,9 +109,13 @@ class ConfigurationStorage: ObservableObject {
         /// Each exported movie's own settings (absent in exports made before movies
         /// owned their settings).
         var filmPresets: [OrganizationPreset]? = nil
+        /// Roll numbers already given, by movie id (absent in older exports).
+        var rollNumbers: [String: RollNumberingStore.ConfigState]? = nil
     }
     
     private init() {
+        userDefaults = .standard
+        rollStore = .shared
         let storageFolder = Self.resolveStorageFolderURL(fileManager: fileManager)
         Self.migrateLegacyStorageIfNeeded(fileManager: fileManager, targetFolder: storageFolder)
         configFileURL = storageFolder.appendingPathComponent("configs.json")
@@ -122,7 +127,9 @@ class ConfigurationStorage: ObservableObject {
         load()
     }
 
-    init(baseDirectory: URL) {
+    init(baseDirectory: URL, userDefaults: UserDefaults = .standard) {
+        self.userDefaults = userDefaults
+        rollStore = RollNumberingStore(fileURL: baseDirectory.appendingPathComponent("roll-numbering.json"))
         configFileURL = baseDirectory.appendingPathComponent("configs.json")
         presetsFileURL = baseDirectory.appendingPathComponent("presets.json")
         historyFileURL = baseDirectory.appendingPathComponent("history.json")
@@ -175,9 +182,9 @@ class ConfigurationStorage: ObservableObject {
     /// The one-time "movies only" migration (see `FilmPresetOwnership.migrateToFilmsOnly`).
     /// Writes nothing; returns whether anything changed.
     @discardableResult
-    func migrateToFilmsOnly() -> Bool {
+    func migrateToFilmsOnly(keepingOrphans: Bool = false) -> Bool {
         let result = FilmPresetOwnership.migrateToFilmsOnly(
-            configurations: configurations, presets: organizationPresets)
+            configurations: configurations, presets: organizationPresets, keepingOrphans: keepingOrphans)
         guard result.changed else { return false }
         organizationPresets = result.presets
         configurations = result.configurations
@@ -226,15 +233,8 @@ class ConfigurationStorage: ObservableObject {
     }
     
     func load() {
-        let hasConfig = fileManager.fileExists(atPath: configFileURL.path)
-            || fileManager.fileExists(atPath: configBackupFileURL.path)
-        guard hasConfig else {
-            configurations = []
-            organizationPresets = []
-            transferHistory = []
-            return
-        }
-
+        // The three files are read on their own: a missing movies file (first launch, or
+        // one set aside by an earlier launch) says nothing about the other two.
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         var configsLoaded = false
@@ -297,7 +297,14 @@ class ConfigurationStorage: ObservableObject {
         // movies that no longer exist. Skipped when the movies did not load: every
         // record would look orphaned. `save` refuses to write while a quarantined file
         // is unresolved.
-        if configsLoaded, migrateToFilmsOnly() { save() }
+        if configsLoaded {
+            // A movies file set aside earlier may still be put back: keep its records.
+            let waiting = !setAsideFiles("configs.json").isEmpty
+            organizationPresets += FilmPresetOwnership.rebuiltLostRecords(
+                configurations: configurations, presets: organizationPresets)
+            if migrateToFilmsOnly(keepingOrphans: waiting) { save() }
+        }
+        noteFilesStillSetAside()
 
         // Load last used
         if let lastUsedIdString = userDefaults.string(forKey: lastUsedKey),
@@ -353,6 +360,27 @@ class ConfigurationStorage: ObservableObject {
             + "quit FilmCan and check ~/Library/Application Support/FilmCan before continuing."
         lastLoadError = [lastLoadError, message].compactMap { $0 }.joined(separator: "\n")
         DebugLog.error("ConfigurationStorage: \(name) failed to decode; quarantined")
+    }
+
+    /// Names of the unreadable copies of `name` set aside in the storage folder.
+    private func setAsideFiles(_ name: String) -> [String] {
+        let folder = configFileURL.deletingLastPathComponent().path
+        return ((try? fileManager.contentsOfDirectory(atPath: folder)) ?? [])
+            .filter { $0.hasPrefix(name + ".corrupt-") }.sorted()
+    }
+
+    /// The alert outlives the launch that set a file aside: it goes when the file does.
+    private func noteFilesStillSetAside() {
+        guard !saveIsBlocked else { return }
+        let lost = [("configs.json", "Your movies"), ("presets.json", "Folder and naming settings"),
+                    ("history.json", "Your history")]
+        let messages = lost.compactMap { name, what -> String? in
+            guard let file = setAsideFiles(name).last else { return nil }
+            let rebuilt = name == "presets.json" ? " They were rebuilt from each movie: check them before you copy, above all the sound folder." : ""
+            return "\(what) could not be read and were set aside in \(file).\(rebuilt) "
+                + "Move that file out of ~/Library/Application Support/FilmCan to stop this message."
+        }
+        if !messages.isEmpty { lastLoadError = messages.joined(separator: "\n") }
     }
 
     func markAsUsed(_ config: BackupConfiguration) {
@@ -415,7 +443,8 @@ class ConfigurationStorage: ObservableObject {
             configurations: filteredConfigs,
             transferHistory: filteredHistory,
             lastUsedConfigId: filteredLastUsed,
-            filmPresets: organizationPresets.filter { $0.ownerFilmId.map(configIds.contains) ?? false }
+            filmPresets: organizationPresets.filter { $0.ownerFilmId.map(configIds.contains) ?? false },
+            rollNumbers: rollStore.allStates.filter { id, _ in UUID(uuidString: id).map(configIds.contains) ?? false }
         )
         return try encoder.encode(payload)
     }
@@ -437,13 +466,19 @@ class ConfigurationStorage: ObservableObject {
             configurations: filteredConfigs,
             transferHistory: filteredHistory,
             lastUsedConfigId: filteredLastUsed,
-            filmPresets: payload.filmPresets?.filter { $0.ownerFilmId.map(selectedConfigIds.contains) ?? false }
+            filmPresets: payload.filmPresets?.filter { $0.ownerFilmId.map(selectedConfigIds.contains) ?? false },
+            rollNumbers: payload.rollNumbers
         )
         applyMoviesHistoryImport(filteredPayload, retentionLimit: retentionLimit)
     }
 
     func decodeMoviesHistoryConfigurations(from data: Data) throws -> [BackupConfiguration] {
         try decodeMoviesHistoryPayload(from: data).configurations
+    }
+
+    /// Movies an import would replace: their disks, cards and settings here would be lost.
+    func moviesAlreadyHere(among offered: [BackupConfiguration]) -> Set<UUID> {
+        Set(offered.map(\.id)).intersection(configurations.map(\.id))
     }
 
     private func decodeMoviesHistoryPayload(from data: Data) throws -> MoviesHistoryExport {
@@ -475,6 +510,9 @@ class ConfigurationStorage: ObservableObject {
             }
         }
         organizationPresets = updatedPresets
+        for id in importedIds {
+            if let numbers = payload.rollNumbers?[id.uuidString] { rollStore.merge(numbers, for: id) }
+        }
 
         var updatedHistory = transferHistory
         for entry in payload.transferHistory {
@@ -485,10 +523,7 @@ class ConfigurationStorage: ObservableObject {
             }
         }
         updatedHistory.sort { $0.endedAt > $1.endedAt }
-        if retentionLimit > 0, updatedHistory.count > retentionLimit {
-            updatedHistory = Array(updatedHistory.prefix(retentionLimit))
-        }
-        transferHistory = updatedHistory
+        transferHistory = trimmed(updatedHistory, limit: retentionLimit)
 
         if let lastUsed = payload.lastUsedConfigId {
             lastUsedConfigId = lastUsed
@@ -500,13 +535,70 @@ class ConfigurationStorage: ObservableObject {
         save()
     }
 
-    func appendHistory(_ entry: TransferHistoryEntry, retentionLimit: Int) {
-        transferHistory.insert(entry, at: 0)
-        if retentionLimit > 0, transferHistory.count > retentionLimit {
-            transferHistory = Array(transferHistory.prefix(retentionLimit))
+    /// Keeps the newest `limit` entries of each movie. Copies filed under no movie share
+    /// one limit of their own, so they never push a movie's backups out.
+    private func trimmed(_ history: [TransferHistoryEntry], limit: Int) -> [TransferHistoryEntry] {
+        guard limit > 0 else { return history }
+        let movies = Set(configurations.map(\.id))
+        var kept: [UUID?: Int] = [:]
+        return history.filter { entry in
+            let movie = entry.configId.flatMap { movies.contains($0) ? $0 : nil }
+            kept[movie, default: 0] += 1
+            return kept[movie, default: 0] <= limit
         }
-        incrementTotalTransferCount()
+    }
+
+    /// Entries the next backup would drop with this limit.
+    func historyEntriesOver(limit: Int) -> Int {
+        transferHistory.count - trimmed(transferHistory, limit: limit).count
+    }
+
+    func appendHistory(_ entry: TransferHistoryEntry, retentionLimit: Int) {
+        transferHistory = trimmed([entry] + transferHistory, limit: retentionLimit)
+        // "You have completed N backups": a failed or stopped run is not one.
+        if entry.success { incrementTotalTransferCount() }
         save()
+    }
+
+    /// The PDF report is written after its run was recorded: what became of it is added
+    /// to that destination's record.
+    func recordReport(path: String?, problem: String?, destination: String, startTime: Date) {
+        for e in transferHistory.indices {
+            guard let r = transferHistory[e].results.firstIndex(where: {
+                $0.destination == destination && abs($0.startTime.timeIntervalSince(startTime)) < 0.001
+            }) else { continue }
+            transferHistory[e].results[r].reportPath = path
+            transferHistory[e].results[r].reportProblem = problem
+            save()
+            return
+        }
+    }
+
+    /// A failed destination completed with Retry: its line, and the entry when no other
+    /// destination is left failed, become a success that says it was repaired.
+    func recordRepair(destination: String, startTime: Date, filesHeld: Int, hashListPaths: [String],
+                      verified: Bool = false,
+                      at date: Date = Date()) {
+        for e in transferHistory.indices {
+            guard let r = transferHistory[e].results.firstIndex(where: {
+                $0.destination == destination && abs($0.startTime.timeIntervalSince(startTime)) < 0.001
+            }) else { continue }
+            var line = transferHistory[e].results[r]
+            line.success = true
+            line.errorMessage = nil
+            line.repairedAt = date
+            line.wasVerified = verified
+            line.filesTransferred = max(0, filesHeld - line.filesSkipped)
+            line.visibleFilesTransferred = nil
+            if !hashListPaths.isEmpty {
+                line.hashListPaths = hashListPaths
+                line.hashListPath = hashListPaths.first
+            }
+            transferHistory[e].results[r] = line
+            transferHistory[e].success = transferHistory[e].results.allSatisfy(\.success)
+            save()
+            return
+        }
     }
 
     func clearHistory() {
@@ -539,6 +631,6 @@ class ConfigurationStorage: ObservableObject {
         // actually performed, so importing history or trimming retention must not
         // inflate or reset it — it only moves via incrementTotalTransferCount().
         guard userDefaults.object(forKey: totalTransferCountKey) == nil else { return }
-        totalTransferCount = transferHistory.count
+        totalTransferCount = transferHistory.filter(\.success).count
     }
 }

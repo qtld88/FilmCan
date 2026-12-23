@@ -36,7 +36,7 @@ enum NetflixNameValidator {
     /// "Auto-fix": the roll name each source gets AT THE DESTINATION, prohibited
     /// characters replaced and duplicates numbered (`_001`…). Only sources whose name
     /// changes are listed. Pure: the card is never renamed (FilmCan writes nothing on
-    /// a card but `.filmcan/seal.json`).
+    /// a card but `.filmcan/seal.json` and `.metadata_never_index`).
     static func fixedRollNames(sources: [String]) -> [String: String] {
         var used = Set<String>()
         var out: [String: String] = [:]

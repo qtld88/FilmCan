@@ -1,33 +1,26 @@
 import SwiftUI
 
-struct ExFATBanner: View {
+struct DriveFlushBanner: View {
+    /// Mounted only while the run goes on: a drive whose files are all copied still gets
+    /// its checksum list, log and report.
     let activeDests: [DestProgress]
 
-    private var shouldShow: Bool {
-        activeDests.contains { dp in
-            guard dp.requiresFullFsync else { return false }
-            switch dp.status {
-            case .pending, .active: return true
-            case .preparing, .complete, .failed: return false
+    static func affected(_ rows: [DestProgress]) -> [DestProgress] {
+        rows.filter { row in
+            guard row.requiresFullFsync else { return false }
+            switch row.status {
+            case .pending, .active, .complete: return true
+            case .preparing, .failed: return false
             }
         }
     }
 
     private var affectedNames: String {
-        activeDests
-            .filter { $0.requiresFullFsync }
-            .filter { dp in
-                switch dp.status {
-                case .pending, .active: return true
-                default: return false
-                }
-            }
-            .map { $0.displayName }
-            .joined(separator: ", ")
+        Self.affected(activeDests).map(\.displayName).joined(separator: ", ")
     }
 
     var body: some View {
-        if shouldShow {
+        if !Self.affected(activeDests).isEmpty {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundColor(.orange)

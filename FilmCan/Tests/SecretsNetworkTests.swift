@@ -111,9 +111,10 @@ final class SecretsNetworkTests: XCTestCase {
                        Set(SecretsMigration.accounts))
         // Second pass has nothing left to do.
         XCTAssertEqual(SecretsMigration.run(defaults: defaults, store: store), [])
-        for account in SecretsMigration.accounts {
+        for account in SecretsMigration.accounts where account != "webhookSecret" {
             XCTAssertEqual(store.get(account), "legacy-\(account)")
         }
+        XCTAssertNil(store.get("webhookSecret"), "headers exist: the old single secret goes (SET-08)")
     }
 
     func test_secretsMigration_ignoresBlankLegacyValueButStillClearsIt() {
@@ -145,7 +146,7 @@ final class SecretsNetworkTests: XCTestCase {
         store.set("s3cret", for: "webhookSecret")
         SecretsMigration.run(defaults: defaults, store: store)
         XCTAssertEqual(store.get("webhookHeaders"), "X-Token: abc")
-        XCTAssertEqual(store.get("webhookSecret"), "s3cret", "not moved, so not deleted")
+        XCTAssertNil(store.get("webhookSecret"), "nothing sends it: it must not come back later (SET-08)")
     }
 
     // MARK: - ntfy token shape + outcome messages

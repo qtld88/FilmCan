@@ -69,6 +69,8 @@ enum RecognitionMemory {
         let driveName: String?
         /// Folder inside the drive, when the card is not the whole drive.
         let folder: String
+        /// Name given to a card called "Untitled" and the like, kept in the movie itself.
+        var isGenericName = false
 
         var id: String { configId + "|" + cardKey }
     }
@@ -106,24 +108,29 @@ enum RecognitionMemory {
     /// remembered card are left out. Rolls sorted by name.
     static func rolls(states: [String: RollNumberingStore.ConfigState],
                       movies: [(id: UUID, name: String)],
+                      genericNames: [String: [String: String]] = [:],
                       mountedNames: [String: String]) -> [MovieRolls] {
         func group(_ id: String, name: String?) -> MovieRolls? {
             // Names kept aside after a Forget are not cards.
             let cards = (states[id]?.assignments ?? [:])
                 .filter { !RollNumberingStore.isForgottenKey($0.key) }
-            guard let state = states[id], !cards.isEmpty else { return nil }
-            let rolls = cards.map { key, rollName -> Roll in
+            func roll(_ key: String, _ rollName: String, generic: Bool) -> Roll {
                 let parts = splitCardKey(key)
                 return Roll(configId: id, cardKey: key, rollName: rollName,
-                            driveName: parts.uuid.flatMap { mountedNames[$0] }, folder: parts.folder)
+                            driveName: parts.uuid.flatMap { mountedNames[$0] }, folder: parts.folder,
+                            isGenericName: generic)
             }
+            let generic = (genericNames[id] ?? [:]).filter { cards[$0.key] == nil && !$0.value.isEmpty }
+            guard !cards.isEmpty || !generic.isEmpty else { return nil }
+            let rolls = (cards.map { roll($0.key, $0.value, generic: false) }
+                + generic.map { roll($0.key, $0.value, generic: true) })
             .sorted {
                 if $0.rollName != $1.rollName {
                     return $0.rollName.localizedStandardCompare($1.rollName) == .orderedAscending
                 }
                 return $0.cardKey < $1.cardKey
             }
-            return MovieRolls(configId: id, movieName: name, lastRun: state.lastRunDate, rolls: rolls)
+            return MovieRolls(configId: id, movieName: name, lastRun: states[id]?.lastRunDate, rolls: rolls)
         }
         var out: [MovieRolls] = []
         var seen = Set<String>()

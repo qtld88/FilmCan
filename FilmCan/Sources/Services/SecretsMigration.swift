@@ -18,7 +18,7 @@ enum SecretsMigration {
     @discardableResult
     static func run(
         defaults: UserDefaults = .standard,
-        store: KeychainStore = KeychainStore()
+        store: SecretStore = KeychainStore()
     ) -> [String] {
         var migrated: [String] = []
         for account in accounts {
@@ -27,7 +27,7 @@ enum SecretsMigration {
 
             // Only fill an empty Keychain slot — never clobber a value the user has
             // since re-entered, which is necessarily newer than the legacy copy.
-            if !value.isEmpty, store.get(account) == nil {
+            if !value.isEmpty, store.read(account) == .empty {
                 guard store.set(value, for: account) else {
                     // Dropping the plaintext now would lose the secret outright, which
                     // is worse than the exposure. Leave it and retry next launch.
@@ -48,13 +48,17 @@ enum SecretsMigration {
     /// The old single "webhook secret" field is not sent by anything any more: it was
     /// only ever turned into an `Authorization: Bearer` header, and only when the
     /// Push settings page was opened. Done here at launch instead, so a webhook works
-    /// without visiting Settings. Headers the user already set are never replaced;
-    /// in that case the old secret is left where it is.
-    static func moveWebhookSecretIntoHeaders(store: KeychainStore) {
+    /// without visiting Settings. Headers the user already set, even to nothing, are never
+    /// replaced; the old secret then goes, or it would come back as a header the day the
+    /// user empties the field. Nothing is touched while the keychain refuses to answer.
+    static func moveWebhookSecretIntoHeaders(store: SecretStore) {
         let secret = (store.get("webhookSecret") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !secret.isEmpty else { return }
-        let headers = (store.get("webhookHeaders") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard headers.isEmpty else { return }
+        switch store.read("webhookHeaders") {
+        case .refused: return
+        case .value: store.delete("webhookSecret"); return
+        case .empty: break
+        }
         guard store.set("Authorization: Bearer \(secret)", for: "webhookHeaders") else { return }
         store.delete("webhookSecret")
         DebugLog.info("Moved the legacy webhook secret into the Authorization header")

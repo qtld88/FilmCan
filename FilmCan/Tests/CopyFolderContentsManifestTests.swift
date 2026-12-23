@@ -314,6 +314,31 @@ final class CopyFolderContentsManifestTests: XCTestCase {
         XCTAssertEqual(legacy.missing, 0)
     }
 
+    /// With the simple list, a shared folder of its own (by day) keeps the list in that folder (MHL-07).
+    func test_verifyData_flatRollInADayFolder_readsTheSimpleList() async throws {
+        let a = try makeCard("CARD_A", files: ["DCIM/A1.MOV": randomData(40_000)])
+        let dest = try makeDir("dest-verify-simple")
+        var preset = OrganizationPreset()
+        preset.useFolderTemplate = true
+        preset.folderTemplate = "Day 2"
+        var cfg = FanOutCopier.Configuration(
+            sources: [a.path],
+            destinations: [DestWriter.Config(destPath: dest.path, displayName: "d", verifyMode: .fast,
+                                             requiresFullFsync: false, chunkSize: 32 * 1024)],
+            verifyMode: .fast, mhlBasePath: nil, dryRun: false, progressHandler: nil)
+        cfg.copyFolderContents = true
+        cfg.organizationPreset = preset
+        cfg.hashListStyle = .simpleHidden
+        let ran = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(ran.first?.success, true)
+        let check = TransferViewModel.verifyBackedUp(AlreadyBackedUpInfo(
+            sources: [a.path], destinations: [dest.path], fileCount: 1, date: Date(),
+            preset: preset, copyFolderContents: true))
+        XCTAssertEqual(check.unchecked, [])
+        XCTAssertEqual(check.total, 1)
+        XCTAssertTrue(check.allMatch)
+    }
+
     /// Same card, but every clip's date moved (time-zone shift on FAT/exFAT): the hash
     /// still matches the manifest, so the re-run resumes instead of asking.
     func test_sameCardShiftedDates_stillResumes() async throws {

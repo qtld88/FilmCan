@@ -54,6 +54,38 @@ final class CardSealServiceTests: XCTestCase {
         XCTAssertEqual(state, .sealed)
     }
 
+    /// A seal written before the card's own ascmhl/ stopped being media lists its
+    /// files; the walk no longer finds them. The card has not changed: still sealed.
+    func test_legacySealListingRootAscmhl_staysSealed() async throws {
+        try write("A001.MOV", bytes: 10)
+        try write("ascmhl/0001_A001_2026-01-01_000000Z.mhl", bytes: 40)
+        try write("ascmhl/ascmhl_chain.xml", bytes: 30)
+        let walked = await FileEnumerator.enumerateFiles(sources: [root.path], preset: nil)
+        var entries = walked.entries.map {
+            CardSeal.Entry(relPath: $0.relativePath, size: $0.logicalSize, modified: $0.modified)
+        }
+        XCTAssertEqual(entries.map(\.relPath), ["A001.MOV"])
+        entries += [CardSeal.Entry(relPath: "ascmhl/0001_A001_2026-01-01_000000Z.mhl", size: 40, modified: 0),
+                    CardSeal.Entry(relPath: "ASCMHL/ascmhl_chain.xml", size: 30, modified: 0)]
+        try await CardSealService.seal(source: root, entries: entries, preset: nil,
+                                       destinationsVerified: [], mhlRef: nil)
+        let state = await CardSealService.evaluate(source: root)
+        XCTAssertEqual(state, .sealed)
+    }
+
+    /// Only the root's own history is set aside: a clip folder named ascmhl deeper
+    /// down still counts.
+    func test_nestedAscmhlFolder_stillCounts() async throws {
+        // /var → /private/var: the walk's paths must start with the root's own.
+        root = URL(fileURLWithPath: try XCTUnwrap(realpath(root.path, nil).map { p in defer { free(p) }; return String(cString: p) }))
+        try write("A001.MOV", bytes: 10)
+        try write("sub/ascmhl/B.MOV", bytes: 20)
+        try await CardSealService.seal(source: root, preset: nil, destinationsVerified: [], mhlRef: nil)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("sub/ascmhl/B.MOV"))
+        let state = await CardSealService.evaluate(source: root)
+        XCTAssertEqual(state, .broken(added: [], missing: ["sub/ascmhl/B.MOV"], modified: []))
+    }
+
     func test_addedFile_breaksSeal() async throws {
         try write("A001.MOV", bytes: 10)
         try await CardSealService.seal(source: root, preset: nil,
@@ -184,7 +216,7 @@ final class CardSealServiceTests: XCTestCase {
                                     startTime: Date(), success: true)
         fanOut.destinationResults = [a, b]
         let exploded = TransferViewModel().explodeFanOutResult(fanOut, configName: "cfg")
-        XCTAssertTrue(exploded.allSatisfy { !$0.wasVerified }, "wasVerified stays Paranoid-only")
+        XCTAssertTrue(exploded.allSatisfy(\.wasVerified), "Fast reads every destination file back: verified")
         XCTAssertTrue(CardSealService.shouldSeal(plannedDestinations: ["/Volumes/A", "/Volumes/B"],
                                                  results: exploded, plan: plan([srcA])))
     }
@@ -212,12 +244,13 @@ final class CardSealServiceTests: XCTestCase {
     }
 
     /// Same name, same size, different modification time: not the file that was copied.
+    /// (A gap of whole hours for the whole card is a clock change, VER-14.)
     func test_sameSizeDifferentMtime_breaksSealAsModified() async throws {
         try write("A001.MOV", bytes: 10)
         try await CardSealService.seal(source: root, preset: nil, destinationsVerified: [], mhlRef: nil)
         let url = root.appendingPathComponent("A001.MOV")
         try FileManager.default.setAttributes(
-            [.modificationDate: Date(timeIntervalSinceNow: 3600)], ofItemAtPath: url.path)
+            [.modificationDate: Date(timeIntervalSinceNow: 5000)], ofItemAtPath: url.path)
         let state = await CardSealService.evaluate(source: root)
         XCTAssertEqual(state, .broken(added: [], missing: [], modified: ["A001.MOV"]))
     }
@@ -243,5 +276,45 @@ final class CardSealServiceTests: XCTestCase {
         defaults.set(demoId.uuidString, forKey: DemoSession.defaultsKey)
         XCTAssertFalse(CardSealService.isSealable(configId: demoId, defaults: defaults))
         XCTAssertTrue(CardSealService.isSealable(configId: UUID(), defaults: defaults))
+    }
+
+    // MARK: card health
+
+    private func result(health: [String: SourceHealth]) -> TransferResult {
+        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date(), success: true)
+        r.sourceHealth = health
+        return r
+    }
+
+    /// The report says "Do not format this card": never declare it backed up.
+    func test_healthRefusal_failingCard_refusesSeal() throws {
+        let reason = try XCTUnwrap(CardSealService.healthRefusal(
+            source: "/Volumes/A001",
+            results: [result(health: ["/Volumes/A001": SourceHealth(failedReads: 1)])]))
+        XCTAssertTrue(reason.contains("failing"), reason)
+    }
+
+    func test_healthRefusal_disconnectedCard_refusesSeal() throws {
+        var h = SourceHealth()
+        h.disconnected = true
+        let reason = try XCTUnwrap(CardSealService.healthRefusal(
+            source: "/Volumes/A001", results: [result(health: ["/Volumes/A001": h])]))
+        XCTAssertTrue(reason.contains("disconnected"), reason)
+    }
+
+    func test_healthRefusal_wornOrGood_stillSeals_otherCardIgnored() {
+        XCTAssertNil(CardSealService.healthRefusal(
+            source: "/Volumes/A001", results: [result(health: ["/Volumes/A001": SourceHealth(retriedReads: 2)])]))
+        XCTAssertNil(CardSealService.healthRefusal(
+            source: "/Volumes/A001", results: [result(health: ["/Volumes/A001": SourceHealth()])]))
+        XCTAssertNil(CardSealService.healthRefusal(
+            source: "/Volumes/A001", results: [result(health: ["/Volumes/B001": SourceHealth(failedReads: 1)])]))
+    }
+
+    /// Health merges across the results of the run: one failing pass is enough.
+    func test_healthRefusal_worstAcrossResults() {
+        XCTAssertNotNil(CardSealService.healthRefusal(source: "/Volumes/A001", results: [
+            result(health: ["/Volumes/A001": SourceHealth()]),
+            result(health: ["/Volumes/A001": SourceHealth(spotMismatches: 1)])]))
     }
 }

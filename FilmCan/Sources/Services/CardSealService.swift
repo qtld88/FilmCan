@@ -37,19 +37,50 @@ enum CardSealService {
             destinationsVerified: destinationsVerified,
             mhlRef: mhlRef
         )
+        defer { NotificationCenter.default.post(name: .filmCanCardSealChanged, object: nil) }
         let marker = markerURL(for: source)
-        try FileManager.default.createDirectory(
-            at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let data = try JSONEncoder().encode(seal)
-        try data.write(to: marker, options: .atomic)
+        do {
+            try FileManager.default.createDirectory(
+                at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(seal)
+            try data.write(to: marker, options: .atomic)
+            unwritten.set(nil, for: source.path)
+        } catch {
+            unwritten.set(seal, for: source.path)
+            throw error
+        }
     }
+
+    /// Seals a locked or read-only card refused, kept until FilmCan quits: the backup is
+    /// complete all the same, and the badge and the eject warning must not deny it.
+    private final class Unwritten: @unchecked Sendable {
+        private let lock = NSLock()
+        private var seals: [String: CardSeal] = [:]
+        func get(_ path: String) -> CardSeal? { lock.withLock { seals[path] } }
+        func set(_ seal: CardSeal?, for path: String) { lock.withLock { seals[path] = seal } }
+    }
+    private static let unwritten = Unwritten()
+
+    static func sealIsOnlyInMemory(source: URL) -> Bool { unwritten.get(source.path) != nil }
 
     /// Current seal status of a source. Never throws; unreadable → `.none`.
     static func evaluate(source: URL) async -> SealState {
-        guard let data = try? Data(contentsOf: markerURL(for: source)),
-              let seal = try? JSONDecoder().decode(CardSeal.self, from: data),
-              seal.schemaVersion == CardSeal.currentSchemaVersion
-        else { return .none }
+        let onCard = (try? Data(contentsOf: markerURL(for: source)))
+            .flatMap { try? JSONDecoder().decode(CardSeal.self, from: $0) }
+        let state = await evaluate(onCard, source: source)
+        guard state != .sealed, let kept = unwritten.get(source.path) else {
+            // The seal on the card is the good one: the kept one belongs to an older state.
+            unwritten.set(nil, for: source.path)
+            return state
+        }
+        // Another card of the same name may be mounted there now: its own seal answers
+        // unless the kept one really describes what is on it.
+        let keptState = await evaluate(kept, source: source)
+        return keptState == .sealed || onCard == nil ? keptState : state
+    }
+
+    private static func evaluate(_ seal: CardSeal?, source: URL) async -> SealState {
+        guard let seal, seal.schemaVersion == CardSeal.currentSchemaVersion else { return .none }
 
         // Reject a marker physically copied onto a different card.
         if let current = volumeUUID(for: source),
@@ -64,24 +95,50 @@ enum CardSealService {
         filter.excludePatterns = seal.excludePatterns
         filter.copyOnlyPatterns = seal.copyOnlyPatterns
 
-        let current = await enumerate(source: source, preset: filter)
-        struct Stamp: Equatable { let size: Int64; let modified: Int64 }
-        let currentByRel = Dictionary(current.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
+        let found = await FileEnumerator.enumerateFiles(sources: [source.path], preset: filter)
+        let current = found.entries.map {
+            CardSeal.Entry(relPath: $0.relativePath, size: $0.logicalSize, modified: $0.modified)
+        }
+        struct Stamp { let size: Int64; let modified: Int64 }
+        let currentByRel = Dictionary(current.filter { !isIndexingMarker($0) }.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
                                       uniquingKeysWith: { a, _ in a })
-        let sealByRel = Dictionary(seal.entries.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
+        // A seal written before the root's own ascmhl/ stopped being media lists it;
+        // the walk no longer does. That history is not the card's media, nor is the empty
+        // marker FilmCan leaves on the card, which older seals list too.
+        let sealEntries = seal.entries.filter { !isRootHistory($0.relPath) && !isIndexingMarker($0) }
+        let sealByRel = Dictionary(sealEntries.map { ($0.relPath, Stamp(size: $0.size, modified: $0.modified)) },
                                    uniquingKeysWith: { a, _ in a })
 
-        var added: [String] = []
+        // FAT and exFAT keep local time: after a time-zone or clock change every date of the
+        // card reads shifted by the same hours.
+        let shift = CardFingerprint.cardClockShift(currentByRel.compactMap { rel, now in
+            guard let then = sealByRel[rel], then.size == now.size else { return nil }
+            return (then.modified, now.modified)
+        })
+        func unchanged(_ then: Stamp, _ now: Stamp) -> Bool {
+            then.size == now.size && (now.modified == then.modified || now.modified - then.modified == shift)
+        }
+
+        // A run asks before it goes on without a link, and then never seals.
+        let prefix = source.path.hasSuffix("/") ? source.path : source.path + "/"
+        var added = found.unreadable.filter { LeftOutItem.isLink($0) && $0.hasPrefix(prefix) }
+            .map { String($0.dropFirst(prefix.count).dropLast(LeftOutItem.linkMark.count)) }
         var missing: [String] = []
         var modified: [String] = []
         for (rel, stamp) in currentByRel {
             if let old = sealByRel[rel] {
-                if old != stamp { modified.append(rel) }
+                if !unchanged(old, stamp) { modified.append(rel) }
             } else {
                 added.append(rel)
             }
         }
-        for rel in sealByRel.keys where currentByRel[rel] == nil {
+        for (rel, stamp) in sealByRel where currentByRel[rel] == nil {
+            // Sealed when its folder pattern ("*/PROXIES/") still skipped nothing: the file
+            // was backed up, and it counts as long as it is there unchanged.
+            let url = source.appendingPathComponent(rel)
+            if let v = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+               let size = v.fileSize, let date = v.contentModificationDate,
+               unchanged(stamp, Stamp(size: Int64(size), modified: Int64(date.timeIntervalSince1970))) { continue }
             missing.append(rel)
         }
 
@@ -101,6 +158,26 @@ enum CardSealService {
         guard let plan, plan.ignoredUnreadable.isEmpty,
               !plan.files.isEmpty, !plannedDestinations.isEmpty else { return false }
         return Set(plannedDestinations).isSubset(of: provenDestinations(results, plan: plan))
+    }
+
+    /// Why a card whose reads went wrong this run is not sealed, nil when it may be.
+    /// A failing card ("Do not format this card") or a disconnected one is never
+    /// declared backed up, whatever the destinations prove. A worn card still seals.
+    static func healthRefusal(source: String, results: [TransferResult]) -> String? {
+        let wanted = URL(fileURLWithPath: source).resolvingSymlinksInPath().standardizedFileURL.path
+        var failing = false, disconnected = false
+        for result in results {
+            for (root, h) in result.sourceHealth
+            where root == source
+                || URL(fileURLWithPath: root).resolvingSymlinksInPath().standardizedFileURL.path == wanted {
+                if h.verdict == .unreliable { failing = true }
+                if h.disconnected { disconnected = true }
+            }
+        }
+        let card = (source as NSString).lastPathComponent
+        if failing { return "\(card) is not sealed: the card is failing (do not format it)" }
+        if disconnected { return "\(card) is not sealed: the card was disconnected during the copy" }
+        return nil
     }
 
     /// Destinations whose successful result proves every planned file.
@@ -123,11 +200,13 @@ enum CardSealService {
 
     // MARK: - Helpers
 
-    private static func enumerate(source: URL, preset: OrganizationPreset?) async -> [CardSeal.Entry] {
-        let result = await FileEnumerator.enumerateFiles(sources: [source.path], preset: preset)
-        return result.entries.map {
-            CardSeal.Entry(relPath: $0.relativePath, size: $0.logicalSize, modified: $0.modified)
-        }
+    private static func isRootHistory(_ relPath: String) -> Bool {
+        relPath.split(separator: "/").first?.lowercased() == CardHistory.folderName
+            && relPath.contains("/")
+    }
+
+    private static func isIndexingMarker(_ entry: CardSeal.Entry) -> Bool {
+        entry.relPath == SpotlightIndexing.markerName && entry.size == 0
     }
 
     private static func volumeUUID(for url: URL) -> String? {

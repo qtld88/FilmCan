@@ -15,4 +15,10 @@ struct NotificationSettings {
     var webhookIncludeFullPaths: Bool
     /// False for a generated phone topic: the keychain token is for the user's own server only.
     var ntfySendsToken: Bool = true
+
+    var sendsNtfy: Bool { ntfyEnabled && !ntfyURL.isEmpty }
+    var sendsWebhook: Bool { webhookEnabled && !webhookURL.isEmpty }
+
+    static let defaultTitleTemplate = "{source}'s backup to {destination} for {movie} : {backupStatus}"
+    static let defaultMessageTemplate = "{bytes} ({files} files) from {source} has been {backupAction} to {destination} in {duration}.\n{backupDetails}"
 }

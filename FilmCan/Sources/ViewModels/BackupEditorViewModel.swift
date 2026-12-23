@@ -43,6 +43,7 @@ class BackupEditorViewModel: ObservableObject {
             storage.lastSourcePath = newValue.last
             let removed = Set(previous).subtracting(newValue)
             config.excludedSourcePaths.subtract(removed)
+            forgetMediaKinds(for: removed)
             guessMediaKinds(for: newValue.filter { !previous.contains($0) })
             save()
             if !removed.isEmpty { keepReaddedSourcesUnchecked(removed, previous: previous) }
@@ -87,6 +88,7 @@ class BackupEditorViewModel: ObservableObject {
         guard index < config.sourcePaths.count else { return }
         let path = config.sourcePaths.remove(at: index)
         config.excludedSourcePaths.remove(path)
+        forgetMediaKinds(for: [path])
         save()
     }
     
@@ -289,7 +291,12 @@ class BackupEditorViewModel: ObservableObject {
     var genericCardSupportActive: Bool { !config.rollNumbering.enabled }
 
     @Published var genericCardWarning: GenericCardWarning?
-    private var dismissedGenericCards: Set<String> = []
+    /// Lives in `GenericCardDismissals` (per movie, for the app session): a tab switch
+    /// builds a new view model, and the alert came back every time (QA G7).
+    private var dismissedGenericCards: Set<String> {
+        get { GenericCardDismissals.shared.keys(for: config.id) }
+        set { GenericCardDismissals.shared.set(newValue, for: config.id) }
+    }
     /// Card keys whose name the user typed (or cleared): never auto-written again.
     private var userEditedGenericCards: Set<String> = []
     /// Card keys whose name this session suggested: the only ones recomputed.
@@ -418,6 +425,7 @@ class BackupEditorViewModel: ObservableObject {
     /// under a path can be a different one: its roll name is looked up again.
     func drivesDidChange() {
         refreshAutoDetectedSources()
+        refreshMediaKinds()
         refreshAutoDetectedSoundSources()
         refreshAutoDetectedCards()
         refreshAutoDetectedDestinations()
@@ -488,21 +496,53 @@ class BackupEditorViewModel: ObservableObject {
     }
 
     /// A source added by hand gets Camera or Sound from its content, as in Quick Copy.
-    /// A choice already saved for that path is kept.
+    /// A choice already saved for that card is kept.
     private func guessMediaKinds(for added: [String]) {
         for path in added where config.sourceMediaKinds[path] == nil {
-            if MediaKindGuesser.guess(path: path) == .sound {
-                config.sourceMediaKinds[path] = .sound
-            }
+            if MediaKindGuesser.guess(path: path) == .sound { tag(path, .sound) }
         }
     }
 
-    func setMediaKind(_ kind: SourceMediaKind, for path: String) {
-        if kind == .camera {
-            config.sourceMediaKinds[path] = nil   // camera is the default; keep the map small
-        } else {
-            config.sourceMediaKinds[path] = kind
+    /// Identity of the card mounted at a path (a test gives its own).
+    var cardKey: (String) -> String = { RollNumberer.cardKey(forPath: $0) }
+
+    private func tag(_ path: String, _ kind: SourceMediaKind) {
+        config.sourceMediaKinds[path] = kind
+        config.sourceMediaKindCards[path] = cardKey(path)
+    }
+
+    private func forgetMediaKinds<S: Sequence>(for paths: S) where S.Element == String {
+        for path in paths {
+            config.sourceMediaKinds[path] = nil
+            config.sourceMediaKindCards[path] = nil
         }
+    }
+
+    private var guessedCards: [String: String] = [:]
+
+    /// Two cards with the same name mount at the same path. The Camera/Sound tag belongs
+    /// to the card: when another one is there now, the tag goes and the content decides.
+    func refreshMediaKinds() {
+        let before = config
+        for path in config.sourcePaths where FileManager.default.fileExists(atPath: path) {
+            let key = cardKey(path)
+            guard config.sourceMediaKinds[path] != nil else {
+                // Listed by an earlier version, or added by a name rule: look once per card.
+                if guessedCards.updateValue(key, forKey: path) != key { guessMediaKinds(for: [path]) }
+                continue
+            }
+            if let known = config.sourceMediaKindCards[path], known != key {
+                forgetMediaKinds(for: [path])
+                guessMediaKinds(for: [path])
+            } else {
+                config.sourceMediaKindCards[path] = key
+            }
+        }
+        if config != before { save() }
+    }
+
+    func setMediaKind(_ kind: SourceMediaKind, for path: String) {
+        tag(path, kind)   // Camera too: a choice made by hand beats every automatic rule
         save()
     }
 
@@ -599,11 +639,7 @@ class BackupEditorViewModel: ObservableObject {
     /// Shoot day a run started now would use — same computation as
     /// `TransferViewModel.applyRollNumberingAndDay`, so the folder preview matches the copy.
     func effectiveShootDay(now: Date = Date()) -> String {
-        guard config.dayAutoAdvance else { return config.day }
-        let state = RollNumberingStore.shared.state(for: config.id)
-        return ShootDayCounter.advance(
-            day: state.currentDay ?? config.day, lastRun: state.lastRunDate,
-            now: now, calendar: .current)
+        ShootDayCounter.day(of: config, state: RollNumberingStore.shared.state(for: config.id), now: now)
     }
 
     /// The one way to change the shoot day (movie header and Destinations › Naming).
@@ -683,12 +719,12 @@ class BackupEditorViewModel: ObservableObject {
                                            volumePath: path, resolved: added)
             if updated != sources { sources = updated; changed = true }
             if role == .sound {
-                for day in added where kinds[day] != .sound { kinds[day] = .sound; changed = true }
+                for day in added where kinds[day] == nil { kinds[day] = .sound; changed = true }
             }
         }
         if changed {
             config.sourcePaths = sources
-            config.sourceMediaKinds = kinds
+            for (path, kind) in kinds where config.sourceMediaKinds[path] != kind { tag(path, kind) }
             save()
             refreshGenericCards()
         }
@@ -770,7 +806,7 @@ class BackupEditorViewModel: ObservableObject {
                 }
                 for resolved in resolvedMatches {
                     if !updated.contains(resolved) { updated.append(resolved); changed = true }
-                    if kinds[resolved] != .sound { kinds[resolved] = .sound; changed = true }
+                    if kinds[resolved] == nil { kinds[resolved] = .sound; changed = true }
                 }
                 let pruned = keepingOnlyToday(updated, volumePath: volumeURL.path, resolved: resolvedMatches)
                 if pruned != updated { updated = pruned; changed = true }
@@ -779,7 +815,7 @@ class BackupEditorViewModel: ObservableObject {
 
         if changed {
             config.sourcePaths = updated
-            config.sourceMediaKinds = kinds
+            for (path, kind) in kinds where config.sourceMediaKinds[path] != kind { tag(path, kind) }
             save()
             refreshGenericCards()
         }
@@ -1181,4 +1217,14 @@ class BackupEditorViewModel: ObservableObject {
             updateSelectedPresetFromCurrent()
         }
     }
+}
+
+/// Generic card alerts the user dismissed, per movie, until the app quits.
+@MainActor
+final class GenericCardDismissals {
+    static let shared = GenericCardDismissals()
+    private var byConfig: [UUID: Set<String>] = [:]
+
+    func keys(for configId: UUID) -> Set<String> { byConfig[configId] ?? [] }
+    func set(_ keys: Set<String>, for configId: UUID) { byConfig[configId] = keys }
 }

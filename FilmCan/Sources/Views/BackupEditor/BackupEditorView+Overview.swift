@@ -21,6 +21,9 @@ extension BackupEditorView {
         }
     }
 
+    /// This movie's own run, not the one of another movie copying at the same time.
+    var run: TransferViewModel { transferViewModel.runModel(for: viewModel.config.id) }
+
     // MARK: - Run subtitle (logic in `MainScreenSummary.swift`)
 
     private var subtitleSources: [FolderTreeBuilder.Source] {
@@ -71,7 +74,8 @@ extension BackupEditorView {
                 in: FolderTreeBuilder.lines(for: destination, sources: sources, options: options))
         }
         return RunSubtitle.text(sourceCount: sources.count, driveCount: destinations.count,
-                                newFoldersPerDrive: perDrive, isRunning: false)
+                                newFoldersPerDrive: perDrive, isRunning: false,
+                                forceRecopy: viewModel.config.forceRecopy)
     }
 
     /// Run would drop the day's folder level: the film uses `{day}` and none is set.
@@ -133,7 +137,8 @@ extension BackupEditorView {
                     set: { viewModel.destinations = $0 }
                 ),
                 transferViewModel: transferViewModel,
-                progress: transferViewModel.progress,
+                run: run,
+                progress: run.progress,
                 refreshToken: driveRefreshCounter,
                 showsTitle: false,
                 headerView: AnyView(
@@ -142,6 +147,7 @@ extension BackupEditorView {
                 footerView: nil,
                 isTourHighlighted: appState.activeTourTargetId == "destinationPanel",
                 requiredBytes: includedRequiredBytes,
+                catalogHeldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
                 mediaKind: { viewModel.mediaKind(for: $0) },
@@ -165,15 +171,11 @@ extension BackupEditorView {
                     let frame = geo[flowFrame]
                     let sourceCenters = anchors.sources.mapValues { geo[$0].midY - frame.minY }
                     let destinationCenters = anchors.destinations.mapValues { geo[$0].midY - frame.minY }
-                    let fulfilled = fulfilledDestinationsForCurrentConfig()
-                    let storedDriveIds = transferViewModel.isTransferActive(for: viewModel.config.id)
-                        ? []
-                        : storedDriveIds(from: fulfilled)
                     FlowLinkView(
                         sources: flow.nodes,
                         destinations: destinationDriveNodes(),
                         totalBytes: flow.totalBytes,
-                        destinationStoredDrives: storedDriveIds,
+                        destinationStoredDrives: anchors.storedDrives,
                         sourceCenters: sourceCenters,
                         destinationCenters: destinationCenters
                     )
@@ -239,7 +241,8 @@ extension BackupEditorView {
                     set: { viewModel.destinations = $0 }
                 ),
                 transferViewModel: transferViewModel,
-                progress: transferViewModel.progress,
+                run: run,
+                progress: run.progress,
                 refreshToken: driveRefreshCounter,
                 showsTitle: false,
                 headerView: AnyView(
@@ -248,6 +251,7 @@ extension BackupEditorView {
                 footerView: nil,
                 isTourHighlighted: appState.activeTourTargetId == "destinationPanel",
                 requiredBytes: includedRequiredBytes,
+                catalogHeldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
                 mediaKind: { viewModel.mediaKind(for: $0) },
@@ -273,20 +277,98 @@ extension BackupEditorView {
     func refreshPreview(bypassCache: Bool = false) {
         let sources = viewModel.sourcePaths
         let included = viewModel.includedSourcePaths
+        let preset = previewOrganizationPreset
         previewInfo.isLoading = true
 
         Task.detached(priority: .utility) {
-            var (bytes, files, folders, sizes, itemCounts) = PreviewCalculator.calculateTotalsAndSizes(for: sources, bypassCache: bypassCache)
+            var (bytes, files, folders, sizes, itemCounts) = PreviewCalculator.calculateTotalsAndSizes(for: sources, preset: preset, bypassCache: bypassCache)
             if included.count != sources.count {
-                (bytes, files, folders, _, _) = PreviewCalculator.calculateTotalsAndSizes(for: included)
+                (bytes, files, folders, _, _) = PreviewCalculator.calculateTotalsAndSizes(for: included, preset: preset)
             }
             await MainActor.run {
+                // Another refresh started meanwhile with other cards or filters.
+                guard viewModel.sourcePaths == sources, viewModel.includedSourcePaths == included,
+                      PreviewCalculator.filters(of: previewOrganizationPreset)
+                        == PreviewCalculator.filters(of: preset) else { return }
                 previewInfo.totalBytes = bytes
                 previewInfo.fileCount = files
                 previewInfo.folderCount = folders
                 previewInfo.sourceSizes = sizes
                 previewInfo.sourceItemCounts = itemCounts
                 previewInfo.isLoading = false
+                refreshCatalogCredit()
+            }
+        }
+    }
+
+    /// What the drives already hold of this job by the Catalog or by their checksum lists.
+    var storedCopyCredit: [String: Int64] {
+        DestinationSpaceCheck.mergingHeld(catalogHeldBytes, manifestHeldBytes)
+    }
+
+    /// Where the next run will place each source: the same preset, shoot tokens, day,
+    /// roll names and copy mode the folder preview and the run use.
+    var runPlacement: DestinationSpaceCheck.RunPlacement {
+        let sources = viewModel.includedSourcePaths
+        var names: [String: String] = [:]
+        for path in sources {
+            if let name = viewModel.rollNamePreview(for: path)
+                ?? viewModel.rollNameOverride(for: path)
+                ?? viewModel.netflixRollNameFixes[path] {
+                names[path] = name
+            }
+        }
+        return DestinationSpaceCheck.RunPlacement(
+            preset: previewOrganizationPreset,
+            copyFolderContents: viewModel.config.copyFolderContents,
+            date: Date(),
+            metadata: previewShootMetadata,
+            mediaKinds: Dictionary(uniqueKeysWithValues: sources.map { ($0, viewModel.mediaKind(for: $0)) }),
+            rollNames: names)
+    }
+
+    /// Recomputes `catalogHeldBytes` off the main thread (clip keys and checksum lists
+    /// read the drives): the Catalog's whole cards, or the files the checksum list on
+    /// each destination already proves. Unknown until it returns: the bar then asks for
+    /// the whole job.
+    func refreshCatalogCredit() {
+        let sources = viewModel.includedSourcePaths
+        let destinations = viewModel.destinations
+        let sizes = previewInfo.sourceSizes
+        let placement = runPlacement
+        let kinds = placement.mediaKinds
+        let rolls = MediaCatalogStore.shared.rolls
+        // The 6 s drive tick calls this: no checksum-list reads on drives a run is
+        // writing to. The bar shows live progress then; the credit is kept as it was.
+        let readsManifests = !transferViewModel.isTransferring
+            && !transferViewModel.isTransferActive(for: viewModel.config.id)
+        guard !sources.isEmpty, !destinations.isEmpty else {
+            catalogHeldBytes = [:]
+            manifestHeldBytes = [:]
+            return
+        }
+        Task.detached(priority: .utility) {
+            var held: [String: Int64] = [:]
+            if !rolls.isEmpty {
+                let cards = sources.map { path in
+                    DestinationSpaceCheck.CardToCredit(
+                        path: path, bytes: sizes[path] ?? 0,
+                        clipKeys: CardFingerprint.keys(forSource: path),
+                        mediaKind: kinds[path] ?? .camera)
+                }
+                held = DestinationSpaceCheck.catalogHeld(
+                    cards: cards, destinations: destinations, rolls: rolls,
+                    volumeUUID: { DriveUtilities.volumeUUID(for: $0) },
+                    folderExists: { FileManager.default.fileExists(atPath: $0) })
+            }
+            let manifest = readsManifests ? DestinationSpaceCheck.manifestHeld(
+                sources: sources, destinations: destinations, placement: placement) : nil
+            await MainActor.run {
+                // A newer refresh started meanwhile with other inputs: drop this one.
+                guard viewModel.includedSourcePaths == sources,
+                      viewModel.destinations == destinations else { return }
+                catalogHeldBytes = held
+                if let manifest { manifestHeldBytes = manifest }
             }
         }
     }
@@ -306,7 +388,7 @@ extension BackupEditorView {
                     sizes[summary.id] = 0
                     names[summary.id] = summary.name
                     if transferViewModel.isTransferActive(for: viewModel.config.id),
-                       let snapshot = transferViewModel.driveCapacitySnapshot[summary.id] {
+                       let snapshot = run.driveCapacitySnapshot[summary.id] {
                         totals[summary.id] = snapshot.totalBytes ?? 0
                         available[summary.id] = snapshot.availableBytes ?? 0
                     } else {
@@ -347,14 +429,20 @@ extension BackupEditorView {
             var available: [String: Int64] = [:]
             var totals: [String: Int64] = [:]
             var names: [String: String] = [:]
+            var held: [String: Int64] = [:]
             var order: [String] = []
+            // Same credit as the Save To bar: a stopped run's verified part, or a card
+            // the Catalog shows there. Force Recopy needs everything again.
+            let credit = viewModel.config.forceRecopy ? [:] : DestinationSpaceCheck.mergingHeld(
+                transferViewModel.partialHeldBytes(for: viewModel.config.id), storedCopyCredit)
             for destination in viewModel.includedDestinationPaths {
                 let cached = DriveInfoCache.shared.info(for: destination)
                 let summary = cached.summary
+                held[summary.id] = max(held[summary.id] ?? 0, credit[destination] ?? 0)
                 if available[summary.id] == nil {
                     order.append(summary.id)
                     if transferViewModel.isTransferActive(for: viewModel.config.id),
-                       let snapshot = transferViewModel.driveCapacitySnapshot[summary.id] {
+                       let snapshot = run.driveCapacitySnapshot[summary.id] {
                         totals[summary.id] = snapshot.totalBytes ?? 0
                         available[summary.id] = snapshot.availableBytes ?? 0
                     } else {
@@ -370,35 +458,19 @@ extension BackupEditorView {
                     name: names[id] ?? "Drive",
                     sizeBytes: 0,
                     totalBytes: totals[id],
-                    availableBytes: available[id] ?? 0
+                    availableBytes: available[id] ?? 0,
+                    heldBytes: held[id] ?? 0
                 )
             }
         }
     }
 
     private func fulfilledDestinationsForCurrentConfig() -> Set<String> {
-        var fulfilled = transferViewModel.verifiedDestinationsByConfig[viewModel.config.id] ?? []
+        var fulfilled = transferViewModel.destinationsHolding(previewInfo.totalBytes, for: viewModel.config.id)
         guard transferViewModel.isTransferActive(for: viewModel.config.id) else { return fulfilled }
-        for result in transferViewModel.results where result.success {
+        for result in run.results where result.success {
             fulfilled.insert(result.destination)
         }
         return fulfilled
-    }
-
-    private func storedDriveIds(from fulfilledDestinations: Set<String>) -> Set<String> {
-        guard !fulfilledDestinations.isEmpty else { return [] }
-        var destinationsByDrive: [String: [String]] = [:]
-        for destination in viewModel.destinations {
-            let summary = DriveInfoCache.shared.info(for: destination).summary
-            destinationsByDrive[summary.id, default: []].append(destination)
-        }
-
-        var storedDriveIds = Set<String>()
-        for (driveId, destinations) in destinationsByDrive {
-            if destinations.allSatisfy({ fulfilledDestinations.contains($0) }) {
-                storedDriveIds.insert(driveId)
-            }
-        }
-        return storedDriveIds
     }
 }

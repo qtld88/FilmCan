@@ -65,6 +65,17 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         }
     }
     
+    /// True when the user (or a Mac policy) turned FilmCan's banners off in System Settings:
+    /// nothing FilmCan sends is shown, and macOS does not say so.
+    func isBlockedByMacOS() async -> Bool {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        return Self.isBlocked(settings.authorizationStatus)
+    }
+
+    static func isBlocked(_ status: UNAuthorizationStatus) -> Bool { status == .denied }
+
+    static let systemSettingsURL = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
+
     func notify(title: String, body: String, identifier: String = UUID().uuidString) {
         let center = UNUserNotificationCenter.current()
         
@@ -105,7 +116,7 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         if result.success {
             notify(
                 title: "Backup Complete",
-                body: "\(result.configurationName): \(summary.filesTransferred) files transferred"
+                body: "\(result.configurationName): \(UIStrings.files(summary.filesTransferred)) transferred"
             )
         } else {
             notify(

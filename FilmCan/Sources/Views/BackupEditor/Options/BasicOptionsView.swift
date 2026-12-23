@@ -25,12 +25,11 @@ struct BasicOptionsView: View {
                                  "About twice as fast as Paranoid"],
                           bad: ["Doesn't re-read the card: misses corruption in memory during the copy"]),
                     .init("Off",
-                          good: ["Fastest — no hashing or checking"],
+                          good: ["Fastest: nothing is read back"],
                           bad: ["A write error or corruption goes undetected",
-                                "No checksum list: the log can't list individual files (status and counts only)"])
+                                "The checksum list is written, but nothing proves the drives match it"])
                 ],
-                notes: ["Paranoid is recommended for safety-critical backups.",
-                        "The log's per-file list comes from the checksum list, so it needs Fast check or Paranoid."]
+                notes: ["Paranoid is recommended for safety-critical backups."]
             )
 
             HStack(spacing: OptionsLayout.spacing) {
@@ -223,20 +222,20 @@ struct BasicOptionsView: View {
             OptionsToggleRow(
                 icon: "checkmark.shield",
                 title: "Re-verify on resume",
-                subtitle: "Re-reads files already backed up before skipping them",
+                subtitle: "Re-reads the card and the copies already on the drives before skipping them",
                 isOn: $viewModel.reVerifyExistingOnResume,
                 info: InfoPopoverContent(
                     title: "Re-verify existing files on resume",
-                    description: "When resuming a backup, re-read each already-copied source file to confirm it hasn't changed since the last run.",
+                    description: "When resuming a backup, read each file already backed up again, on the card and on every drive, and compare both with the checksum list. A damaged copy is copied again.",
                     options: [
-                        .init("Off (trust size)",
-                              good: ["Fast resume — skips based on file size match"],
-                              bad: ["Won't catch same-size content changes"]),
-                        .init("On (re-read source)",
-                              good: ["Detects same-size file replacements cryptographically"],
-                              bad: ["Slower — re-reads every already-backed-up file"])
+                        .init("Off (trust size and date)",
+                              good: ["Fast resume: only a file whose date changed is read again on the card"],
+                              bad: ["Won't see a copy damaged on a drive"]),
+                        .init("On (re-read card and copies)",
+                              good: ["Finds a file replaced on the card, and a copy damaged on a drive"],
+                              bad: ["Slower: reads every file already backed up, on the card and on each drive"])
                     ],
-                    notes: ["Use when card contents may have been silently corrupted or replaced with same-size data."]
+                    notes: ["Use it when you doubt the card or a drive."]
                 ),
                 availableWidth: availableWidth
             )
@@ -251,7 +250,7 @@ struct BasicOptionsView: View {
                     description: "Whether a re-run copies files that are already backed up.",
                     options: [
                         .init("Off (resume skip)",
-                              good: ["Skips files already in every destination's checksum list and still present",
+                              good: ["On each destination, skips the files in its checksum list and still present",
                                      "Fast re-runs — only new/changed files are copied"],
                               bad: ["A file deleted from a destination is re-copied (presence is checked)"]),
                         .init("On (force re-copy)",

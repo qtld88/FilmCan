@@ -77,6 +77,15 @@ final class RollNumberingStore {
         var assignments: [String: String] = [:]
         var currentDay: String?
         var lastRunDate: Date?
+
+        /// A name the user chose for a card. The number it had stays taken: a folder of
+        /// that name may be on a drive.
+        mutating func give(_ name: String, to card: String) {
+            if let old = assignments[card], old != name {
+                assignments[RollNumberingStore.forgottenKeyPrefix + old] = old
+            }
+            assignments[card] = name
+        }
     }
 
     private let fileURL: URL
@@ -86,8 +95,7 @@ final class RollNumberingStore {
         if let fileURL {
             self.fileURL = fileURL
         } else {
-            let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            self.fileURL = base.appendingPathComponent("FilmCan", isDirectory: true)
+            self.fileURL = AppFolders.applicationSupport.appendingPathComponent("FilmCan", isDirectory: true)
                 .appendingPathComponent("roll-numbering.json")
         }
         load()
@@ -100,6 +108,18 @@ final class RollNumberingStore {
     func update(_ state: ConfigState, for configId: UUID) {
         states[configId.uuidString] = state
         save()
+    }
+
+    /// Numbers coming from another Mac or an older export: added to those given here, which
+    /// win for a card known on both sides. The most recent shoot day stays.
+    func merge(_ imported: ConfigState, for configId: UUID) {
+        var state = state(for: configId)
+        state.assignments.merge(imported.assignments) { here, _ in here }
+        if let day = imported.lastRunDate, day > (state.lastRunDate ?? .distantPast) {
+            state.lastRunDate = day
+            state.currentDay = imported.currentDay
+        }
+        update(state, for: configId)
     }
 
     /// Drops everything stored for a film (used by tests to leave no trace).

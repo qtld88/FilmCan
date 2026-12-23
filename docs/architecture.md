@@ -11,7 +11,7 @@ _Last checked against the code: 2026-11-17 (`main` after `cb1ad31`, sessions 1�
 
 **Views (SwiftUI)**
 UI components only. Layout and user interaction.
-Examples: `DestinationListView`, `InlineFanOutProgress` (per-destination progress row: two-color bar, percent, bytes/speed/ETA pills), `FanOutProgressBar`, `FailedDestRetryPanel`, `RetryRepairSheet`, `ExFATBanner`, `AlreadyBackedUpSheet`.
+Examples: `DestinationListView`, `InlineFanOutProgress` (per-destination progress row: two-color bar, percent, bytes/speed/ETA pills), `FanOutProgressBar`, `FailedDestRetryPanel`, `RetryRepairSheet`, `DriveFlushBanner`, `AlreadyBackedUpSheet`.
 Progress lives inside each destination card; there is no separate summary view.
 
 **ViewModels**
@@ -61,7 +61,7 @@ Formatting, hashing (`XXH128StreamingHasher`), constants (memory caps, chunk siz
 
 ## Persistence (Local Only)
 
-FilmCan stores configuration, movies (each with its own organization preset), history, roll numbering and the catalog in `~/Library/Application Support/FilmCan/`. Report copies go to `ReportArchive`'s base folder. No cloud storage, no remote API. Hash lists live on each destination: ASC MHL under `<roll>/ascmhl/` (the default style) or the simple hidden `<destination>/.filmcan/hashlists/<roll>.mhl`. On the source card, FilmCan writes only `.filmcan/seal.json`. Temp files during copy use `<destination>/.filmcan-<uuid>-<basename>` and are cleaned at next job start by `OrphanCleaner`.
+FilmCan stores configuration, movies (each with its own organization preset), history, roll numbering and the catalog in `~/Library/Application Support/FilmCan/`. Report copies go to `ReportArchive`'s base folder. No cloud storage, no remote API. Hash lists live on each destination: ASC MHL under `<roll>/ascmhl/` (the default style) or the simple hidden `<destination>/.filmcan/hashlists/<roll>.mhl`. On the source card, FilmCan writes `.filmcan/seal.json` (the seal) and, on an external volume, `.metadata_never_index` (`SpotlightIndexing`, on by default, Settings › General turns it off). Temp files during copy use `<destination>/.filmcan-<uuid>-<basename>` and are cleaned at next job start by `OrphanCleaner`.
 
 ---
 
@@ -78,7 +78,7 @@ FilmCan stores configuration, movies (each with its own organization preset), hi
 7. Progress streams back via `DestProgress` snapshots driving each destination card's `InlineFanOutProgress`. The view clamps copy/verify bytes to a per-dest running max so concurrent emits never step the bars backward
 8. If the whole backup was already present, no history card is recorded — `TransferViewModel` surfaces an `AlreadyBackedUpSheet` (with a *Verify data* button) instead
 9. After success: card seal, catalog record, PDF report (if the movie has it on), notifications.
-10. If any destination fails, `FailedDestRetryPanel` mounts under the transfer controls (**From source** re-runs the engine for that drive; **From sibling** copies from a verified neighbor's MHL)
+10. If any destination fails, `FailedDestRetryPanel` mounts under the transfer controls (**Source** re-runs the engine for that drive; **Sibling: ‹drive›** copies from a verified neighbor's MHL)
 
 ### Quick Copy path (Finder)
 
@@ -90,14 +90,23 @@ normal fan-out pipeline via `startTransfer(config:organizationPresetOverride:)`.
 Quick Copy offers Stop only (no Pause). Loose files: one source per selection.
 When FilmCan was launched only for the quick copy, closing the last window quits it.
 Quick Copy reads the picked movie's own preset and never writes it.
-Spec: `docs/superpowers/specs/2026-10-15-quick-copy-design.md`.
+User page: `docs/features/quick-copy.md`.
+
+### Card health, spot check, card history, dates, report export, RAW stills
+
+- `SourceReads` / `SourceHealth`: every card read is retried (5 attempts, short pauses), reads over 5 s count as slow, a vanished card is `disconnected`. Verdict good/suspect/unreliable; unreliable or disconnected is never sealed.
+- `SpotCheck`: Fast verify re-reads 1 MiB windows of the card after the copy; a differing window, or a file with a retried/slow/failed read, escalates to a full source re-hash. Files not re-readable are listed in `not-reread.json` and block the seal.
+- `CardHistory`: strict reader of a card's own root `ascmhl/` folder; the folder is not copied as media, and its history is continued at each destination roll when the conditions hold, else a warning (or an alert on a hash disagreement).
+- `FileDates`: source creation/modification dates applied to each copy, and to filled folders at the end of the run (deepest first). Best effort.
+- `BackupReportExport`: CSV and JSON next to the PDF, with the SHA-256 of the checksum list and Sony clip values (`SonyClipXML`).
+- `RawStills`: runs the camera maker's tools (REDline, art-cmd, `braw-still`) on the destination copy for R3D, ARRIRAW and BRAW stills.
 
 ---
 
 ## Safety guarantees (FilmCan Engine)
 
 - **No half-written files in the destination.** All writes go to `.filmcan-*` temp files. A temp is renamed into place only when its byte count equals the source's; a source read error mid-file discards the temp and fails that file at each destination (the rest of the run continues). A flush, close or rename failure removes the temp. A hard quit or crash can still leave a temp: see Orphan cleanup.
-- **Drive cache flushed before claiming success on exFAT / externals.** `F_FULLFSYNC` is invoked on the write handle; failure to honor the call is logged via `os_log` rather than swallowed.
+- **Drive cache flushed before claiming success on exFAT / externals.** `F_FULLFSYNC` is invoked on the write handle; failure to honor the call is logged via `os_log` rather than swallowed. That covers each file's bytes, before its rename. After the last write of a run (renames, checksum lists, chain, ledgers, folder dates), `VolumeFlush` flushes each destination volume once, before "done" is said, and the card once its seal is written. Best effort, 30 s at most: a refused or stuck flush is logged and never fails the backup. The log and the PDF report are written later and are not covered: eject before unplugging.
 - **No silent corruption.** Source is read once with `F_NOCACHE` so we hash bytes coming off the platter, not the OS cache. Destinations are re-read from disk in Fast and Paranoid; Paranoid also re-reads the source, and a source that cannot be re-read fails verification for that file. A destination is called verified, and a card sealed, only with a per-file hash proof (`DestResult.verifiedSourcePaths`).
 - **Hash-list aggregation is race-safe.** One writer actor (`ASCMHLWriter` or `SimpleMHLWriter`) per (destination, roll); concurrent file completions serialize through the actor.
 - **Orphan cleanup.** Any `.filmcan-*` left behind by a crash or hard quit is removed at the next job start.
@@ -112,6 +121,6 @@ Spec: `docs/superpowers/specs/2026-10-15-quick-copy-design.md`.
 
 **Secrets** (ntfy token, webhook headers and secret) are in the keychain via `KeychainStore`. The phone-push topic is a weak secret kept in preferences on purpose, so it survives updates.
 
-**App Sandbox is intentionally disabled.** FilmCan reads and writes arbitrary user-selected removable volumes (camera cards, external drives) and must follow symbolic links across arbitrary mount points. Sandboxing this with security-scoped bookmarks would require a significant redesign and is tracked as future work.
+**App Sandbox is intentionally disabled.** FilmCan reads and writes arbitrary user-selected removable volumes (camera cards, external drives) and must follow symbolic links across arbitrary mount points (a source or destination that is a link; a link inside a source folder is reported, not followed). Sandboxing this with security-scoped bookmarks would require a significant redesign and is tracked as future work.
 
 **`libxxhash.0.dylib` is bundled** inside `Contents/Resources/rsync/lib/<arch>/` and loaded at runtime via `dlopen` by `XXHash.swift`. The rsync binary is also bundled (arm64 + x86_64, lipo-merged for distribution) solely as the carrier for libxxhash — the rsync copy engine was removed in 1.2.x. `package_release.sh` re-signs all nested binaries and dylibs with the release identity (self-signed `FilmCan Release`, ad-hoc fallback). The DMG is **not notarized** — see `docs/release.md`.

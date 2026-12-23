@@ -4,7 +4,7 @@ import Foundation
 /// records each manifest generation and the C4 hash of that manifest, forming the
 /// chain of custody the ASC MHL tooling requires.
 enum ASCMHLChain {
-    struct Ref: Equatable { let seq: Int; let path: String; let c4: String }
+    struct Ref: Hashable, Sendable { let seq: Int; let path: String; let c4: String }
 
     static func chainURL(ascmhlDir: URL) -> URL {
         ascmhlDir.appendingPathComponent("ascmhl_chain.xml")
@@ -38,9 +38,17 @@ enum ASCMHLChain {
     static func readStrict(ascmhlDir: URL) throws -> [Ref] {
         let url = chainURL(ascmhlDir: ascmhlDir)
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        guard let data = try? Data(contentsOf: url) else { throw ChainError.unreadable(url) }
+        guard let data = try? Data(contentsOf: url),
+              let refs = parse(data: data) else { throw ChainError.unreadable(url) }
+        return refs
+    }
+
+    /// The refs of chain bytes, sorted by sequence; nil when they do not parse. `strict`
+    /// (a chain FilmCan did not write): also nil when a `<hashlist>` lacks its number,
+    /// path or C4, instead of skipping it.
+    static func parse(data: Data, strict: Bool = false) -> [Ref]? {
         let parser = ChainParser()
-        guard parser.parse(data: data) else { throw ChainError.unreadable(url) }
+        guard parser.parse(data: data), !(strict && parser.incomplete) else { return nil }
         return parser.refs.sorted { $0.seq < $1.seq }
     }
 
@@ -65,6 +73,25 @@ enum ASCMHLChain {
             return (chainMax + 1, unchained.map { $0.url })
         }
         return (max(chainMax, diskMax) + 1, [])
+    }
+
+    /// For a roll with nothing left to copy, whose newest FilmCan list is outside its
+    /// chain. A complete list the chain could not take (locked, disk full) is added to it
+    /// now, as it is: nothing is written again or removed. Returns true when only a new
+    /// generation can close the roll: the list is partial, or does not follow the chain
+    /// (a lost one). Throws when the chain still cannot be written.
+    static func closeOpenList(ascmhlDir: URL) throws -> Bool {
+        guard let refs = try? readStrict(ascmhlDir: ascmhlDir) else { return false }
+        let isProof = filmCanProofFilter(ascmhlDir: ascmhlDir)
+        guard let newest = manifestFilesNewestFirst(ascmhlDir: ascmhlDir).first(where: isProof),
+              !refs.contains(where: { $0.path == newest.lastPathComponent }),
+              (try? ASCMHLReader.read(url: newest)) != nil else { return false }
+        let next = (refs.map(\.seq).max() ?? 0) + 1
+        guard !isReadablePartial(newest), CardHistory.sequence(inName: newest.lastPathComponent) == next
+        else { return true }
+        try append(ascmhlDir: ascmhlDir, sequence: next, manifestFileName: newest.lastPathComponent,
+                   manifestData: Data(contentsOf: newest))
+        return false
     }
 
     private static func isReadablePartial(_ url: URL) -> Bool {
@@ -115,12 +142,57 @@ enum ASCMHLChain {
         }.map { $0.url }
     }
 
+    /// The tool FilmCan writes in every generation's `<creatorinfo>`.
+    static let filmCanTool = "FilmCan"
+
+    /// The `<tool>` a generation names in its creator info (read from its head only),
+    /// nil when it names none or cannot be read.
+    static func creatorTool(url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 64 * 1024),
+              let text = String(data: head, encoding: .utf8) ?? String(data: head, encoding: .isoLatin1),
+              let match = text.range(of: #"<tool\b[^>]*>[^<]*</tool>"#, options: .regularExpression) else { return nil }
+        let element = text[match]
+        guard let open = element.firstIndex(of: ">"), let close = element.range(of: "</tool>") else { return nil }
+        return String(element[element.index(after: open)..<close.lowerBound])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Which generations of a roll can prove anything to FilmCan (resume, a report
+    /// made after the fact): written by FilmCan, and numbered above every chained
+    /// generation another tool wrote (a card's continued history), so a damaged own
+    /// generation never falls back to the card's hashes.
+    static func filmCanProofFilter(ascmhlDir: URL) -> (URL) -> Bool {
+        let floor = proofFloor(ascmhlDir: ascmhlDir)
+        return { url in
+            guard let seq = CardHistory.sequence(inName: url.lastPathComponent), seq > floor else { return false }
+            return creatorTool(url: url) == filmCanTool
+        }
+    }
+
+    /// The highest generation a continued card history brought in (whoever wrote it,
+    /// as `CardHistoryMarker` records) or another tool wrote into the chain (0 when
+    /// none): nothing at or below it is FilmCan's proof.
+    static func proofFloor(ascmhlDir: URL) -> Int {
+        var floor = CardHistoryMarker.importedThrough(ascmhlDir: ascmhlDir)
+        for ref in read(ascmhlDir: ascmhlDir) {
+            if let tool = creatorTool(url: ascmhlDir.appendingPathComponent(ref.path)), tool != filmCanTool {
+                floor = max(floor, ref.seq)
+            }
+        }
+        return floor
+    }
+
     /// Append (or replace) the generation `sequence` with the C4 of `manifestData`,
     /// preserving all other generations, and rewrite the chain file. A chain that
     /// exists but cannot be read is never rewritten: it is renamed aside, untouched,
     /// and `ChainError.unreadableSetAside` is thrown so the run reports it.
+    /// `preceding`: generations recorded in the same write, before this one (a card's
+    /// history continued at the destination). Their numbers must be free or already
+    /// hold the same ref.
     static func append(ascmhlDir: URL, sequence: Int, manifestFileName: String,
-                       manifestData: Data) throws {
+                       manifestData: Data, preceding: [Ref] = []) throws {
         try FileManager.default.createDirectory(at: ascmhlDir, withIntermediateDirectories: true)
         let c4 = C4Hash.id(of: manifestData)
         let existing: [Ref]
@@ -130,8 +202,9 @@ enum ASCMHLChain {
             let keptAs = try setAside(url)
             throw ChainError.unreadableSetAside(original: url, keptAs: keptAs)
         }
-        var refs = existing.filter { $0.seq != sequence }
-        refs.append(Ref(seq: sequence, path: manifestFileName, c4: c4))
+        let added = preceding + [Ref(seq: sequence, path: manifestFileName, c4: c4)]
+        var refs = existing.filter { old in !added.contains { $0.seq == old.seq } }
+        refs.append(contentsOf: added)
         refs.sort { $0.seq < $1.seq }
 
         var xml = #"<?xml version="1.0" encoding="UTF-8"?>"# + "\n"
@@ -173,6 +246,8 @@ enum ASCMHLChain {
 
 private final class ChainParser: NSObject, XMLParserDelegate {
     var refs: [ASCMHLChain.Ref] = []
+    /// A `<hashlist>` without a valid number, path or C4.
+    var incomplete = false
     private var curSeq: Int?
     private var curPath: String?
     private var curC4: String?
@@ -194,6 +269,8 @@ private final class ChainParser: NSObject, XMLParserDelegate {
         case "hashlist":
             if let s = curSeq, let pth = curPath, let c = curC4 {
                 refs.append(.init(seq: s, path: pth, c4: c))
+            } else {
+                incomplete = true
             }
         default: break
         }

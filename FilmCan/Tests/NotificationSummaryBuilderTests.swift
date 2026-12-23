@@ -4,11 +4,11 @@ import XCTest
 final class NotificationSummaryBuilderTests: XCTestCase {
 
     func test_formatQuotedList_variants() {
-        XCTAssertEqual(NotificationSummaryBuilder.formatQuotedList([]), "No items")
-        XCTAssertEqual(NotificationSummaryBuilder.formatQuotedList(["/a/One"]), "\"One\"")
-        XCTAssertEqual(NotificationSummaryBuilder.formatQuotedList(["/a/One", "/b/Two"]),
+        XCTAssertEqual(NotificationSummaryBuilder.quotedNames([]), "No items")
+        XCTAssertEqual(NotificationSummaryBuilder.quotedNames(["One"]), "\"One\"")
+        XCTAssertEqual(NotificationSummaryBuilder.quotedNames(["One", "Two"]),
                        "\"One\" and \"Two\"")
-        XCTAssertEqual(NotificationSummaryBuilder.formatQuotedList(["/a/A", "/b/B", "/c/C", "/d/D"]),
+        XCTAssertEqual(NotificationSummaryBuilder.quotedNames(["A", "B", "C", "D"]),
                        "\"A\", \"B\", \"C\", and 1 others")
     }
 
@@ -50,7 +50,7 @@ final class NotificationSummaryBuilderTests: XCTestCase {
 
     func test_destinationSummary_successBranch() {
         let s = NotificationSummaryBuilder.destinationSummary(
-            source: "/Volumes/CARD/A001", config: makeConfig(),
+            sources: ["/Volumes/CARD/A001"], config: makeConfig(),
             result: makeResult(success: true, error: nil),
             totalFiles: 3, totalBytes: 1_000_000, settings: emptyTemplateSettings)
         XCTAssertTrue(s.allSuccess)
@@ -64,17 +64,17 @@ final class NotificationSummaryBuilderTests: XCTestCase {
 
     func test_destinationSummary_cancelledBranch() {
         let s = NotificationSummaryBuilder.destinationSummary(
-            source: "/Volumes/CARD/A001", config: makeConfig(),
+            sources: ["/Volumes/CARD/A001"], config: makeConfig(),
             result: makeResult(success: false, error: "Run was cancelled by user"),
             totalFiles: 0, totalBytes: 0, settings: emptyTemplateSettings)
         XCTAssertFalse(s.allSuccess)
         XCTAssertEqual(s.title, "A001's backup for Ep01: Cancelled by user.")
-        XCTAssertTrue(s.body.contains("failed to back up"))
+        XCTAssertTrue(s.body.contains("was not fully backed up to DEST (stopped after 5s)"), s.body)
     }
 
     func test_destinationSummary_failedBranch() {
         let s = NotificationSummaryBuilder.destinationSummary(
-            source: "/Volumes/CARD/A001", config: makeConfig(),
+            sources: ["/Volumes/CARD/A001"], config: makeConfig(),
             result: makeResult(success: false, error: "Disk full"),
             totalFiles: 0, totalBytes: 0, settings: emptyTemplateSettings)
         XCTAssertFalse(s.allSuccess)
@@ -87,7 +87,7 @@ final class NotificationSummaryBuilderTests: XCTestCase {
         settings.ntfyTitleTemplate = "{movie} → {backupStatus}"
         settings.ntfyMessageTemplate = "{files} files / {source}"
         let s = NotificationSummaryBuilder.destinationSummary(
-            source: "/Volumes/CARD/A001", config: makeConfig(),
+            sources: ["/Volumes/CARD/A001"], config: makeConfig(),
             result: makeResult(success: true, error: nil),
             totalFiles: 3, totalBytes: 1_000_000, settings: settings)
         XCTAssertEqual(s.messageTitle, "Ep01 → Done.")

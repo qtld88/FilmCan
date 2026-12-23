@@ -49,7 +49,7 @@ Open **Own ntfy server** in Settings › Notifications and turn on **Use my own 
 
 ## Webhook
 
-Send a JSON payload to your own endpoint (Discord, Slack, custom server, etc.).
+Send a JSON payload to your own endpoint (an automation tool such as n8n, a custom server…). Slack and Discord expect a format of their own and refuse this one: put a tool that converts it in between.
 
 1. Enable **Webhook** in FilmCan **Settings**
 2. Paste your **Webhook URL**
@@ -71,12 +71,23 @@ Payload format:
     "files": "...",
     "duration": "...",
     "backupStatus": "...",
-    "backupDetails": "..."
+    "backupDetails": "...",
+    "cardHealth": "..."
   }
 }
 ```
 
 The **title** and **message** use the same templates as ntfy. Use custom headers to add auth tokens (e.g., `Authorization: Bearer <token>`).
+
+---
+
+## Card health in notifications
+
+When a card did not read cleanly, every notification says so, whatever your message template: a line such as `Failing card A001: ...` or `Worn card A001: ...` or `Card disconnected A001: ...`, followed by what to do. It names the card, never its path. The template field `{cardHealth}` holds this line.
+
+If a card's own ASC MHL history disagrees with what FilmCan read, the red alert text is always added to the ntfy and webhook message too.
+
+In the webhook, `fields.cardHealth` holds the sentence above, empty when the card was good.
 
 ---
 
@@ -167,7 +178,7 @@ Ouvrez **Own ntfy server** dans Settings › Notifications et activez **Use my o
 
 ## Webhook
 
-Envoyez une charge utile JSON à votre propre endpoint (Discord, Slack, serveur personnalisé, etc.).
+Envoyez une charge utile JSON à votre propre endpoint (un outil d'automatisation comme n8n, un serveur personnalisé…). Slack et Discord attendent leur propre format et refusent celui-ci : passez par un outil qui le convertit.
 
 1. Activez **Webhook** dans FilmCan **Settings**
 2. Collez votre **Webhook URL**
@@ -189,12 +200,23 @@ Format de charge utile :
     "files": "...",
     "duration": "...",
     "backupStatus": "...",
-    "backupDetails": "..."
+    "backupDetails": "...",
+    "cardHealth": "..."
   }
 }
 ```
 
 Le **title** et le **message** utilisent les mêmes modèles que ntfy. Utilisez des en-têtes personnalisés pour ajouter des jetons d'authentification (par ex., `Authorization: Bearer <token>`).
+
+---
+
+## Santé de la carte dans les notifications
+
+Quand une carte n'a pas été lue proprement, chaque notification le dit, quel que soit votre modèle de message : une ligne du type `Failing card A001: ...`, `Worn card A001: ...` ou `Card disconnected A001: ...`, suivie de ce qu'il faut faire. Elle nomme la carte, jamais son chemin. Le champ de modèle `{cardHealth}` contient cette ligne.
+
+Si l'historique ASC MHL propre à une carte diffère de ce que FilmCan a lu, le texte de l'alerte rouge est toujours ajouté aussi au message ntfy et webhook.
+
+Dans le webhook, `fields.cardHealth` contient la phrase ci-dessus, vide quand la carte était bonne.
 
 ---
 
@@ -287,7 +309,7 @@ Ohne Konto und ohne etwas einzutippen.
 
 ## Webhook
 
-Senden Sie eine JSON-Nutzlast an Ihren eigenen Endpoint (Discord, Slack, benutzerdefinierter Server usw.).
+Senden Sie eine JSON-Nutzlast an Ihren eigenen Endpoint (ein Automatisierungswerkzeug wie n8n, ein eigener Server …). Slack und Discord erwarten ein eigenes Format und lehnen dieses ab: Schalten Sie ein Werkzeug dazwischen, das es umwandelt.
 
 1. Aktivieren Sie **Webhook** in FilmCan **Settings**
 2. Fügen Sie Ihre **Webhook URL** ein
@@ -309,12 +331,23 @@ Nutzlastformat:
     "files": "...",
     "duration": "...",
     "backupStatus": "...",
-    "backupDetails": "..."
+    "backupDetails": "...",
+    "cardHealth": "..."
   }
 }
 ```
 
 Der **title** und die **message** verwenden dieselben Vorlagen wie ntfy. Verwenden Sie benutzerdefinierte Header, um Authentifizierungstoken hinzuzufügen (z. B. `Authorization: Bearer <token>`).
+
+---
+
+## Kartenzustand in Benachrichtigungen
+
+Wurde eine Karte nicht sauber gelesen, sagt das jede Benachrichtigung, unabhängig von Ihrer Nachrichtenvorlage: eine Zeile wie `Failing card A001: ...`, `Worn card A001: ...` oder `Card disconnected A001: ...`, gefolgt von dem, was zu tun ist. Sie nennt die Karte, nie ihren Pfad. Das Vorlagenfeld `{cardHealth}` enthält diese Zeile.
+
+Weicht die ASC-MHL-Historie einer Karte von dem ab, was FilmCan gelesen hat, wird der rote Alert-Text immer auch der ntfy- und Webhook-Nachricht hinzugefügt.
+
+Im Webhook enthält `fields.cardHealth` den obigen Satz, leer wenn die Karte gut war.
 
 ---
 
@@ -407,7 +440,7 @@ Abra **Own ntfy server** en Settings › Notifications y active **Use my own ntf
 
 ## Webhook
 
-Envíe una carga JSON a su propio endpoint (Discord, Slack, servidor personalizado, etc.).
+Envíe una carga JSON a su propio endpoint (una herramienta de automatización como n8n, un servidor propio…). Slack y Discord esperan su propio formato y rechazan este: use en medio una herramienta que lo convierta.
 
 1. Habilite **Webhook** en FilmCan **Settings**
 2. Pegue su **Webhook URL**
@@ -429,12 +462,23 @@ Formato de carga:
     "files": "...",
     "duration": "...",
     "backupStatus": "...",
-    "backupDetails": "..."
+    "backupDetails": "...",
+    "cardHealth": "..."
   }
 }
 ```
 
 El **title** y el **message** utilizan las mismas plantillas que ntfy. Utilice encabezados personalizados para agregar tokens de autenticación (por ejemplo, `Authorization: Bearer <token>`).
+
+---
+
+## Estado de la tarjeta en las notificaciones
+
+Cuando una tarjeta no se leyó limpiamente, cada notificación lo dice, sea cual sea su plantilla de mensaje: una línea como `Failing card A001: ...`, `Worn card A001: ...` o `Card disconnected A001: ...`, seguida de lo que hay que hacer. Nombra la tarjeta, nunca su ruta. El campo de plantilla `{cardHealth}` contiene esta línea.
+
+Si el historial ASC MHL propio de una tarjeta no coincide con lo que FilmCan leyó, el texto de la alerta roja se añade siempre también al mensaje de ntfy y webhook.
+
+En el webhook, `fields.cardHealth` contiene la frase anterior, vacía cuando la tarjeta era buena.
 
 ---
 

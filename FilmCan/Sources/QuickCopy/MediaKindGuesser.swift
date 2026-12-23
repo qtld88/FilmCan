@@ -1,8 +1,10 @@
 import Foundation
 
-/// Guesses whether a Finder selection item is camera media or production sound.
-/// A folder is Sound when strictly more than half of its (visible, bounded-scan)
-/// files have an audio extension; a single file is classified by its own extension.
+/// Guesses whether a source is camera media or production sound. A correction saved on
+/// the Recognition page wins, then the card detector that writes the "Sound recorder
+/// card" label, so label and switch agree. A folder neither knows is Sound when strictly
+/// more than half of its (visible, bounded-scan) files have an audio extension; a single
+/// file is classified by its own extension.
 enum MediaKindGuesser {
     static let audioExtensions: Set<String> = ["wav", "bwf", "aif", "aiff", "mp3", "m4a", "flac"]
 
@@ -13,6 +15,12 @@ enum MediaKindGuesser {
         var isDir: ObjCBool = false
         guard fileManager.fileExists(atPath: path, isDirectory: &isDir) else { return .camera }
         if !isDir.boolValue { return isAudio(path) ? .sound : .camera }
+        switch savedRole(path) {
+        case .sound: return .sound
+        case .camera: return .camera
+        default: break
+        }
+        if let card = CameraCardDetector.detect(rootPath: path) { return card.brand.isSound ? .sound : .camera }
 
         guard let enumerator = fileManager.enumerator(
             at: URL(fileURLWithPath: path).resolvingSymlinksInPath(),
@@ -29,6 +37,13 @@ enum MediaKindGuesser {
             if total >= scanLimit { break }
         }
         return total > 0 && audio * 2 > total ? .sound : .camera
+    }
+
+    /// The correction is stored per drive: it speaks for the card, not for a folder on it.
+    private static func savedRole(_ path: String) -> CardRole? {
+        guard FilmDriveDetector.volumeRoot(path)?.standardizedFileURL.path == URL(fileURLWithPath: path).standardizedFileURL.path
+        else { return nil }
+        return FanOutCopier.sourceVolumeUUID(path).flatMap { CardRoleOverrides.role(forVolumeUUID: $0) }
     }
 
     private static func isAudio(_ path: String) -> Bool {

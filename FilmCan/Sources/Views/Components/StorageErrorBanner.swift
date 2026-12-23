@@ -6,6 +6,8 @@ import SwiftUI
 struct StorageErrorBanner: View {
     let loadError: String?
     let saveError: String?
+    /// False when the unreadable file was set aside by an earlier launch: saving works again.
+    var savingIsBlocked = true
 
     /// A load failure blocks `save()` for the rest of the session; a save failure may
     /// clear itself on the next successful write.
@@ -13,7 +15,8 @@ struct StorageErrorBanner: View {
 
     private var headline: String {
         isBlocking
-            ? "FilmCan has stopped saving your settings"
+            ? (savingIsBlocked ? "FilmCan has stopped saving your settings"
+                               : "Some of your settings were lost")
             : "Your last change could not be saved"
     }
 

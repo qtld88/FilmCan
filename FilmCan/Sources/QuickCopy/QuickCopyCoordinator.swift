@@ -19,6 +19,8 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
 
     private override init() {
         super.init()
+        // The quit check that a still-running report deferred runs when the last one ends.
+        ReportJobs.shared.onIdle = { [weak self] in self?.quitIfIdle() }
         NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -30,13 +32,19 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
 
     private func hiddenWindowBecameKey(_ id: ObjectIdentifier) {
         guard hiddenWindows.remove(id) != nil else { return }
+        userClaimedApp = true
         launchedForQuickCopy = false
     }
 
     /// True when FilmCan was started for a quick copy → auto-quit at the end.
     private(set) var launchedForQuickCopy = false
+    /// The user took the real app over (New Window, a movie file, Dock reopen):
+    /// a later request is never a launch-for-quick-copy.
+    private var userClaimedApp = false
 
-    var hasRunningQuickCopy: Bool { sessions.values.contains { $0.isRunning } }
+    /// `phase`, not `isRunning`: once the results are on screen, the seal, the log, the
+    /// history and the catalog are still being written.
+    var hasRunningQuickCopy: Bool { sessions.values.contains { $0.phase == .running } }
 
     func cancelAllRunning() {
         sessions.values.forEach { $0.stop() }
@@ -49,10 +57,11 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
         let existing = paths.filter { FileManager.default.fileExists(atPath: $0) }
         guard !existing.isEmpty else { return }
 
-        // No launch date → never treat the request as launch-triggered (never auto-quit).
-        if sessions.isEmpty, !launchedForQuickCopy,
-           let launchDate = NSRunningApplication.current.launchDate,
-           Date().timeIntervalSince(launchDate) < Self.launchWindow {
+        if OpenRequestRouting.countsAsQuickCopyLaunch(
+            hasSessions: !sessions.isEmpty, alreadyFlagged: launchedForQuickCopy,
+            userClaimedApp: userClaimedApp,
+            launchDate: NSRunningApplication.current.launchDate, now: Date(),
+            window: Self.launchWindow) {
             launchedForQuickCopy = true
         }
         if launchedForQuickCopy { scheduleMainWindowHiding() }
@@ -64,8 +73,10 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
         present(session)
     }
 
-    /// File › New Window: the user wants the real app, so never auto-quit under it.
+    /// File › New Window or a `.filmcan-movie` open: the user wants the real app,
+    /// so never auto-quit under it.
     func userOpenedMainWindow() {
+        userClaimedApp = true
         launchedForQuickCopy = false
     }
 
@@ -151,10 +162,28 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
         quitIfIdle()
     }
 
+    private var canQuit: Bool {
+        Self.shouldQuit(launchedForQuickCopy: launchedForQuickCopy, hasSessions: !sessions.isEmpty,
+                        transfersActive: TransferViewModel.shared.hasActiveTransfers(),
+                        reportsRunning: ReportJobs.shared.running)
+    }
+
+    /// Phone and webhook messages of the last copy leave first, for 15 s at most.
     private func quitIfIdle() {
-        guard launchedForQuickCopy, sessions.isEmpty else { return }
-        guard !TransferViewModel.shared.hasActiveTransfers() else { return }
-        NSApp.terminate(nil)
+        guard canQuit else { return }
+        PendingMessages.whenSent(timeout: 15) { [weak self] in
+            MainActor.assumeIsolated {
+                guard self?.canQuit == true else { return }
+                NSApp.terminate(nil)
+            }
+        }
+    }
+
+    /// A quick-copy launch quits once its windows are gone, nothing copies and no report is
+    /// still being written (the last report's end asks again).
+    nonisolated static func shouldQuit(launchedForQuickCopy: Bool, hasSessions: Bool,
+                                       transfersActive: Bool, reportsRunning: Int) -> Bool {
+        launchedForQuickCopy && !hasSessions && !transfersActive && reportsRunning == 0
     }
 
     // MARK: Main window
@@ -188,6 +217,7 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
             hiddenWindows.contains(ObjectIdentifier($0)) && !$0.isVisible
         }) else { return false }
         hiddenWindows.remove(ObjectIdentifier(window))
+        userClaimedApp = true
         launchedForQuickCopy = false
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -204,8 +234,12 @@ final class QuickCopyCoordinator: NSObject, NSWindowDelegate {
     }
 
     /// The user wants the real app (Dock click with no window, "Edit in FilmCan…"):
-    /// stop auto-quitting and bring the main window back.
-    func showMainWindow() {
+    /// stop auto-quitting and bring the main window back. `film`: the movie to show there.
+    func showMainWindow(film: UUID? = nil) {
+        if let film, AppState.shared.storage.configurations.contains(where: { $0.id == film }) {
+            AppState.shared.selectedConfigId = film
+        }
+        userClaimedApp = true
         launchedForQuickCopy = false
         NSApp.activate(ignoringOtherApps: true)
         if let hidden = NSApp.windows.first(where: isMainAppWindow) {

@@ -37,18 +37,10 @@ struct BackupListView: View {
                                 // names, earlier copies): select the movie, then run it there.
                                 NSApp.keyWindow?.makeFirstResponder(nil)
                                 appState.selectConfig(config)
-                                DispatchQueue.main.async {
-                                    NotificationCenter.default.post(name: .filmCanHotkeyRunNow, object: nil)
-                                }
+                                appState.runRequest = config.id
                             },
                             onDuplicate: {
-                                var newConfig = config
-                                newConfig.id = UUID()
-                                newConfig.name = config.name + " Copy"
-                                newConfig.createdAt = Date()
-                                newConfig.lastUsedAt = nil
-                                appState.storage.add(newConfig)
-                                appState.selectedConfigId = newConfig.id
+                                appState.duplicateConfig(config)
                             },
                             onDelete: {
                                 deleteCandidate = config
@@ -140,7 +132,7 @@ struct BackupListView: View {
                 .font(.system(size: 11, weight: .bold))
         }
         .buttonStyle(.borderless)
-        .foregroundColor(.black)
+        .foregroundColor(FilmCanTheme.onAccent)
         .padding(4)
         .background(FilmCanTheme.brandYellow)
         .clipShape(Circle())
@@ -238,6 +230,7 @@ private struct MovieTabButton: View {
             Button("Show Sources in Finder") { onShowSource() }
             Button("Show Destinations in Finder") { onShowDestination() }
             Button("Show Logs in Finder") { onShowLogs() }
+                .disabled(!config.logEnabled)
             Divider()
             Button("Delete\u{2026}", role: .destructive) { onDelete() }
                 .disabled(isActiveTransfer)
@@ -290,7 +283,7 @@ private struct MovieTabButton: View {
     }
 
     private var iconColor: Color {
-        isSelected ? FilmCanTheme.brandYellow : FilmCanTheme.textSecondary
+        isSelected ? FilmCanTheme.accentText : FilmCanTheme.textSecondary
     }
 
     private var textColor: Color {
@@ -357,17 +350,26 @@ private struct MovieTabDropDelegate: DropDelegate {
     }
 }
 
+@MainActor
 private func openLogs(for config: BackupConfiguration) {
-    guard config.logEnabled else { return }
-    let path: String?
-    switch config.logLocation {
-    case .custom:
-        path = config.customLogPath.isEmpty ? nil : config.customLogPath
-    case .sameAsDestination:
-        path = config.destinationPaths.first
+    let entry = AppState.shared.storage.transferHistory.first {
+        $0.configId == config.id && $0.results.contains { $0.logFilePath != nil }
     }
-    guard let folder = path else { return }
+    guard let folder = logsFolder(for: config, lastLogs: entry?.results.compactMap(\.logFilePath) ?? []) else {
+        NSSound.beep()
+        return
+    }
     NSWorkspace.shared.open(URL(fileURLWithPath: folder))
+}
+
+/// The folder that holds the movie's logs: where the last run wrote one, else where the
+/// next run will. A Netflix movie writes to "Reports" inside each day's folder, so
+/// before its first run the destination is the closest one.
+func logsFolder(for config: BackupConfiguration, lastLogs: [String],
+                exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> String? {
+    let written = lastLogs.filter(exists).map { ($0 as NSString).deletingLastPathComponent }
+    let custom = config.logLocation == .custom && config.customLogPath.hasPrefix("/") ? [config.customLogPath] : []
+    return (written + custom + config.destinationPaths).first(where: exists)
 }
 
 private func showInFinder(paths: [String]) {

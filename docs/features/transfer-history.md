@@ -8,7 +8,7 @@ Review past backups and verify data.
 ## Limitations
 
 - History is stored locally on your Mac (not synced).
-- Clearing history removes resume and verification context for that backup.
+- Clearing history removes the record of a backup and its **Check data** action. It does not affect resuming: **Run Now** reads what is already done from the checksum list on each destination.
 
 ---
 
@@ -18,6 +18,12 @@ Review past backups and verify data.
 - Files copied / skipped / failed
 - Hash list path (if generated)
 - Configuration used
+
+---
+
+## Card health and alerts
+
+Each run also keeps how its card read. A card that needed retries, read slowly or gave different data shows as **Worn card** or **Failing card**, and a card pulled out mid-copy as **Card disconnected**, with the same sentence as the notifications. A red alert (for example when a card's own ASC MHL history disagrees with what FilmCan read) is saved with the run and shown in red. See [Transfer Errors](../reference/transfer-errors.md).
 
 ---
 
@@ -32,8 +38,8 @@ Click the **clock** icon
 **Check Data**  
 Compares destination's files against the saved hashes.
 
-**Use It Again**  
-Recreate a backup from a past run.
+**New Movie from These Settings**  
+Creates a new movie with the settings of a past run.
 
 **Delete history card**  
 Remove this history entry.
@@ -69,7 +75,7 @@ Examinez les backups passés et vérifiez les données.
 ## Limitations
 
 - L'historique est stocké localement sur votre Mac (non synchronisé).
-- Effacer l'historique supprime la reprise et le contexte de vérification pour ce backup.
+- Effacer l'historique supprime la trace d'un backup et son action **Check data**. La reprise n'en dépend pas : **Run Now** lit ce qui est déjà fait dans la checksum list de chaque destination.
 
 ---
 
@@ -79,6 +85,12 @@ Examinez les backups passés et vérifiez les données.
 - Fichiers copiés / ignorés / échoués
 - Chemin de la liste de hachage (si généré)
 - Configuration utilisée
+
+---
+
+## Santé de la carte et alertes
+
+Chaque run garde aussi la façon dont sa carte a été lue. Une carte qui a demandé des essais, lu lentement ou donné des données différentes s'affiche comme **Worn card** ou **Failing card**, et une carte retirée en pleine copie comme **Card disconnected**, avec la même phrase que les notifications. Une alerte rouge (par exemple quand l'historique ASC MHL propre à une carte diffère de ce que FilmCan a lu) est enregistrée avec le run et affichée en rouge. Voir [Transfer Errors](../reference/transfer-errors.md).
 
 ---
 
@@ -93,8 +105,8 @@ Cliquez sur l'icône **clock**
 **Check Data**  
 Compare les fichiers de la destination par rapport aux hachages enregistrés.
 
-**Use It Again**  
-Recréez un backup à partir d'une exécution antérieure.
+**New Movie from These Settings**  
+Crée un nouveau film avec les réglages d'une sauvegarde passée.
 
 **Delete history card**  
 Supprimez cette entrée d'historique.
@@ -130,7 +142,7 @@ L'historique est conservé selon vos paramètres. Supprimez les entrées à tout
 ## Einschränkungen
 
 - Der Verlauf wird lokal auf Ihrem Mac gespeichert (nicht synchronisiert).
-- Das Löschen des Verlaufs entfernt den Fortsetzen- und Verifizierungskontext für dieses Backup.
+- Das Löschen des Verlaufs entfernt den Eintrag eines Backups und seine Aktion **Check data**. Das Fortsetzen hängt nicht davon ab: **Run Now** liest aus der Prüfsummenliste auf jedem Ziel, was schon erledigt ist.
 
 ---
 
@@ -140,6 +152,12 @@ L'historique est conservé selon vos paramètres. Supprimez les entrées à tout
 - Kopierte/übersprungene/fehlerhafte Dateien
 - Pfad der Hash-Liste (falls generiert)
 - Verwendete Konfiguration
+
+---
+
+## Kartenzustand und Alerts
+
+Jeder Lauf speichert auch, wie seine Karte gelesen wurde. Eine Karte, die Wiederholungen brauchte, langsam las oder unterschiedliche Daten lieferte, erscheint als **Worn card** oder **Failing card**, eine mitten im Kopieren abgezogene Karte als **Card disconnected**, mit demselben Satz wie in den Benachrichtigungen. Ein roter Alert (zum Beispiel wenn die ASC-MHL-Historie einer Karte von dem abweicht, was FilmCan gelesen hat) wird mit dem Lauf gespeichert und rot angezeigt. Siehe [Transfer Errors](../reference/transfer-errors.md).
 
 ---
 
@@ -154,8 +172,8 @@ Klicken Sie auf das Symbol **clock**
 **Check Data**  
 Vergleichen Sie die Dateien des Ziels mit den gespeicherten Hashes.
 
-**Use It Again**  
-Erstellen Sie ein Backup aus einem früheren Lauf neu.
+**New Movie from These Settings**  
+Legt einen neuen Film mit den Einstellungen eines früheren Laufs an.
 
 **Delete history card**  
 Entfernen Sie diesen Verlaufseintrag.
@@ -191,7 +209,7 @@ Revise backups anteriores y verifique datos.
 ## Limitaciones
 
 - El historial se almacena localmente en su Mac (no sincronizado).
-- Borrar el historial elimina el contexto de reanudación y verificación para ese backup.
+- Borrar el historial elimina el registro de un respaldo y su acción **Check data**. La reanudación no depende de él: **Run Now** lee lo que ya está hecho en la lista de checksums de cada destino.
 
 ---
 
@@ -201,6 +219,12 @@ Revise backups anteriores y verifique datos.
 - Archivos copiados/omitidos/fallidos
 - Ruta de lista de hash (si se generó)
 - Configuración utilizada
+
+---
+
+## Estado de la tarjeta y alertas
+
+Cada ejecución guarda también cómo se leyó su tarjeta. Una tarjeta que necesitó reintentos, leyó despacio o dio datos distintos aparece como **Worn card** o **Failing card**, y una tarjeta extraída en plena copia como **Card disconnected**, con la misma frase que las notificaciones. Una alerta roja (por ejemplo cuando el historial ASC MHL propio de una tarjeta no coincide con lo que FilmCan leyó) se guarda con la ejecución y se muestra en rojo. Ver [Transfer Errors](../reference/transfer-errors.md).
 
 ---
 
@@ -215,8 +239,8 @@ Haga clic en el icono **clock**
 **Check Data**  
 Compara los archivos del destino con los hashes guardados.
 
-**Use It Again**  
-Recrear un backup desde una ejecución anterior.
+**New Movie from These Settings**  
+Crea una película nueva con los ajustes de una ejecución anterior.
 
 **Delete history card**  
 Elimine esta entrada del historial.

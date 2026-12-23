@@ -38,7 +38,7 @@ failed drive can be repaired without restarting the others.
 ## Setup
 
 1. Add multiple destinations in **Save To** (drag drives or click **Add another destination**)
-2. Pick the **Copy mode** in Options (default **Automatic** is usually right)
+2. Pick the **Copy mode** in **Movie settings › Copy & Verify** (default **Automatic** is usually right)
 3. Drag destinations to reorder
 
 ---
@@ -57,10 +57,10 @@ failed drive can be repaired without restarting the others.
 
 If a drive fails mid-job, you don't have to start over. After the run, the failed row has a **Retry** button. Pressing it opens the repair sheet:
 
-- **From source**, if the original source(s) are still mounted, FilmCan re-runs the fan-out engine for that single drive.
-- **From sibling**, FilmCan reads the verified neighbor drive's MHL, copies each listed file to the failed drive, and hash-verifies as it goes. The source card no longer needs to be mounted. This is the cinema set workflow: keep going, fix the drive at lunch.
+- **Source**, if the original source(s) are still mounted, FilmCan re-runs the fan-out engine for that single drive.
+- **Sibling: ‹drive›**, FilmCan reads the verified neighbor drive's MHL, copies each listed file to the failed drive, and hash-verifies as it goes. The source card no longer needs to be mounted. This is the cinema set workflow: keep going, fix the drive at lunch.
 
-The **From sibling** option only enables when at least one other destination from the same job succeeded.
+The **Sibling: ‹drive›** option only enables when at least one other destination from the same job succeeded.
 
 ---
 
@@ -117,7 +117,7 @@ lecteur défaillant peut être réparé sans redémarrer les autres.
 ## Configuration
 
 1. Ajoutez plusieurs destinations dans **Save To** (glissez les lecteurs ou cliquez sur **Add another destination**)
-2. Choisissez le **Copy mode** dans Options (le **Automatique** par défaut est généralement correct)
+2. Choisissez le **Copy mode** dans **Movie settings › Copy & Verify** (le **Automatique** par défaut est généralement correct)
 3. Glissez les destinations pour les réorganiser
 
 ---
@@ -136,10 +136,10 @@ lecteur défaillant peut être réparé sans redémarrer les autres.
 
 Si un lecteur échoue au milieu du travail, vous n'avez pas besoin de recommencer. Après la run, la ligne défaillante a un bouton **Retry**. En appuyant dessus, la feuille de réparation s'ouvre :
 
-- **From source**, si la ou les source(s) d'origine sont toujours montées, FilmCan relance le moteur fan-out pour ce seul lecteur.
-- **From sibling**, FilmCan lit le MHL du lecteur voisin vérifié, copie chaque fichier listé vers le lecteur défaillant et vérifie par hash à mesure que cela avance. La carte source n'a plus besoin d'être montée. C'est le flux de travail du plateau de cinéma : continuez, réparez le lecteur à midi.
+- **Source**, si la ou les source(s) d'origine sont toujours montées, FilmCan relance le moteur fan-out pour ce seul lecteur.
+- **Sibling: ‹drive›**, FilmCan lit le MHL du lecteur voisin vérifié, copie chaque fichier listé vers le lecteur défaillant et vérifie par hash à mesure que cela avance. La carte source n'a plus besoin d'être montée. C'est le flux de travail du plateau de cinéma : continuez, réparez le lecteur à midi.
 
-L'option **From sibling** ne s'active que quand au moins une autre destination de la même tâche a réussi.
+L'option **Sibling: ‹drive›** ne s'active que quand au moins une autre destination de la même tâche a réussi.
 
 ---
 
@@ -196,7 +196,7 @@ ausgefallenes Laufwerk kann repariert werden, ohne die anderen neu zu starten.
 ## Einrichtung
 
 1. Fügen Sie mehrere Ziele in **Save To** hinzu (Laufwerke ziehen oder auf **Add another destination** klicken)
-2. Wählen Sie den **Copy mode** in Options (Standard **Automatisch** ist normalerweise richtig)
+2. Wählen Sie den **Copy mode** in **Movie settings › Copy & Verify** (Standard **Automatisch** ist normalerweise richtig)
 3. Ziehen Sie Ziele, um sie neu zu ordnen
 
 ---
@@ -215,10 +215,10 @@ ausgefallenes Laufwerk kann repariert werden, ohne die anderen neu zu starten.
 
 Wenn ein Laufwerk mitten im Job ausfällt, müssen Sie nicht von vorne beginnen. Nach dem Run hat die fehlerhafte Zeile eine **Retry**-Schaltfläche. Drücken Sie sie, um das Reparaturblatt zu öffnen:
 
-- **From source**, wenn die Original-Quelle(n) noch eingebunden ist/sind, startet FilmCan das Fan-Out-Engine für dieses einzelne Laufwerk erneut.
-- **From sibling**, FilmCan liest die MHL des verifizierten Nachbarlaufwerks, kopiert jede aufgelistete Datei auf das fehlerhafte Laufwerk und verifiziert per Hash. Die Quellkarte muss nicht mehr eingebunden sein. Dies ist der Workflow für Filmsets: weitermachen, Laufwerk bei Mittag reparieren.
+- **Source**, wenn die Original-Quelle(n) noch eingebunden ist/sind, startet FilmCan das Fan-Out-Engine für dieses einzelne Laufwerk erneut.
+- **Sibling: ‹drive›**, FilmCan liest die MHL des verifizierten Nachbarlaufwerks, kopiert jede aufgelistete Datei auf das fehlerhafte Laufwerk und verifiziert per Hash. Die Quellkarte muss nicht mehr eingebunden sein. Dies ist der Workflow für Filmsets: weitermachen, Laufwerk bei Mittag reparieren.
 
-Die **From sibling**-Option wird nur aktiviert, wenn mindestens ein anderes Ziel aus demselben Job erfolgreich war.
+Die **Sibling: ‹drive›**-Option wird nur aktiviert, wenn mindestens ein anderes Ziel aus demselben Job erfolgreich war.
 
 ---
 
@@ -275,7 +275,7 @@ disco que falla se puede reparar sin reiniciar los demás.
 ## Configuración
 
 1. Agregue múltiples destinos en **Save To** (arrastre unidades o haga clic en **Add another destination**)
-2. Elija el **Copy mode** en Options (el **Automático** predeterminado suele ser correcto)
+2. Elija el **Copy mode** en **Movie settings › Copy & Verify** (el **Automático** predeterminado suele ser correcto)
 3. Arrastre los destinos para reordenarlos
 
 ---
@@ -294,10 +294,10 @@ disco que falla se puede reparar sin reiniciar los demás.
 
 Si una unidad falla a mitad del trabajo, no tiene que empezar de nuevo. Después de la ejecución, la fila fallida tiene un botón **Retry**. Al presionarlo, se abre la hoja de reparación:
 
-- **From source**, si la(s) fuente(s) original(es) todavía está(n) montada(s), FilmCan reexecuta el motor fan-out para esa unidad individual.
-- **From sibling**, FilmCan lee el MHL de la unidad vecina verificada, copia cada archivo listado a la unidad fallida y verifica por hash a medida que avanza. La tarjeta de fuente ya no necesita estar montada. Este es el flujo de trabajo del set de cine: continúe, repare la unidad al mediodía.
+- **Source**, si la(s) fuente(s) original(es) todavía está(n) montada(s), FilmCan reexecuta el motor fan-out para esa unidad individual.
+- **Sibling: ‹drive›**, FilmCan lee el MHL de la unidad vecina verificada, copia cada archivo listado a la unidad fallida y verifica por hash a medida que avanza. La tarjeta de fuente ya no necesita estar montada. Este es el flujo de trabajo del set de cine: continúe, repare la unidad al mediodía.
 
-La opción **From sibling** solo se activa cuando al menos otro destino del mismo trabajo tuvo éxito.
+La opción **Sibling: ‹drive›** solo se activa cuando al menos otro destino del mismo trabajo tuvo éxito.
 
 ---
 

@@ -161,6 +161,9 @@ private struct NewWindowMenuItems: View {
 
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // FilmCan is always dark. Without this, a Mac in light mode gives the settings
+        // pages a white background under the app's own near-white text.
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         // Finder → Services → FilmCan Copy. Refresh the registry at every launch so
         // the entry appears without a logout.
         NSApp.servicesProvider = QuickCopyServiceProvider.shared
@@ -168,9 +171,22 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = QuickCopyCoordinator.shared   // instantiate early so its window-key observer is registered
     }
 
-    /// Dock-icon drop of files/folders.
+    private var didFinishLaunching = false
+
+    /// Finder double-click of a `.filmcan-movie` → new movie in the main window;
+    /// any other file/folder (Dock drop) → Quick Copy.
     func application(_ application: NSApplication, open urls: [URL]) {
-        QuickCopyCoordinator.shared.open(paths: urls.filter(\.isFileURL).map(\.path))
+        let routed = OpenRequestRouting.split(urls)
+        let coordinator = QuickCopyCoordinator.shared
+        if !routed.quickCopyPaths.isEmpty { coordinator.open(paths: routed.quickCopyPaths) }
+        guard !routed.movieFiles.isEmpty else { return }
+        // After any Quick Copy open: clears its launch flag, so the main window
+        // is neither hidden nor auto-quit. At launch the WindowGroup opens it itself.
+        coordinator.userOpenedMainWindow()
+        if didFinishLaunching { coordinator.showMainWindow() }
+        for url in routed.movieFiles {
+            NewMovieChoice.importSettingsFile(at: url, appState: AppState.shared)
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -179,6 +195,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        didFinishLaunching = true
         NSApp.servicesProvider = QuickCopyServiceProvider.shared
         FinderEjectGuard.start()
         #if DEBUG
@@ -197,6 +214,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         // older than the Keychain switch, and erase the plaintext copy.
         SecretsMigration.run()
 
+        // A backup the previous process never finished (killed, crashed) goes to history.
+        // Not in the test host: it shares the real history.json.
+        if !AppFolders.isRunningTests {
+            let historyLimit = UserDefaults.standard.object(forKey: "historyRetentionLimit") as? Int ?? 200
+            for entry in InterruptedRunJournal.shared.takeLeftovers().reversed() {
+                ConfigurationStorage.shared.appendHistory(entry, retentionLimit: historyLimit)
+            }
+        }
+
         // Initialize notification service
         let notificationService = NotificationService.shared
 
@@ -206,14 +232,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         // Starts Sparkle's background update scheduler (skipped under XCTest —
         // the test host launches the real app, and tests shouldn't depend on
         // network reachability to the production update feed)
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+        if !AppFolders.isRunningTests {
             _ = UpdaterService.shared
         }
 
         #if DEBUG
         // Skip under XCTest — the background timer firing into the test host's
         // launch/teardown intermittently crashed the runner at bootstrap.
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+        if !AppFolders.isRunningTests {
             MainThreadWatchdog.shared.start()
         }
         #endif
@@ -236,6 +262,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         let progress = transferViewModel.progress
         let isBusy = transferViewModel.hasActiveTransfers()
             || quickCopy.hasRunningQuickCopy
+            || ReportJobs.shared.running > 0
+            || DriveWork.shared.running > 0
             || progress.isRunning
             || progress.verificationPhase == .verifying
             || progress.verificationPhase == .generatingHashList
@@ -245,7 +273,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let alert = NSAlert()
         alert.messageText = "Quit FilmCan?"
-        alert.informativeText = "A copy or verification is in progress. Quitting now stops it. Running the backup again picks up where it stopped."
+        let onlyReports = isBusy && ReportJobs.shared.running > 0 && !transferViewModel.hasActiveTransfers()
+            && !quickCopy.hasRunningQuickCopy && !progress.isRunning && progress.verificationPhase != .verifying
+            && progress.verificationPhase != .generatingHashList && !progress.sourceHashingActive
+        let copying = transferViewModel.hasActiveTransfers() || quickCopy.hasRunningQuickCopy
+        alert.informativeText = !copying && DriveWork.shared.running > 0
+            ? "A data check, a repair or a report is still running. Quitting now stops it."
+            : onlyReports
+            ? "A backup report is still being written. Quitting now stops it; the backup itself is complete."
+            : "A copy or verification is in progress. Quitting now stops it. Running the backup again picks up where it stopped."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Keep Copying")
         alert.addButton(withTitle: "Stop and Quit")

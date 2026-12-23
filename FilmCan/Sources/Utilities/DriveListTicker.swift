@@ -36,7 +36,14 @@ final class DriveListTicker {
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification,
                      NSWorkspace.didRenameVolumeNotification] {
-            workspaceObservers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { _ in post() })
+            workspaceObservers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { note in
+                if name == NSWorkspace.didMountNotification,
+                   let volume = (note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL)?.path {
+                    PreviewCalculator.forget(volume: volume)
+                    center.post(name: .filmCanVolumeMounted, object: volume)
+                }
+                post()
+            })
         }
     }
 
@@ -49,5 +56,40 @@ final class DriveListTicker {
         let workspace = NSWorkspace.shared.notificationCenter
         workspaceObservers.forEach { workspace.removeObserver($0) }
         workspaceObservers.removeAll()
+    }
+}
+
+/// When a drive-list tick must re-run auto-detection. Detection reads the folders of
+/// every mounted volume (camera-card signatures, rule sub-paths, sound day folders),
+/// which blocked the main thread 0.2–3.6 s on every 6 s tick (QA G7). Its result only
+/// changes when a volume is mounted, unmounted or renamed, so a tick scans again only
+/// then, or after `maxAge` (day folders roll over at midnight).
+struct DriveScanGate {
+    static let maxAge: TimeInterval = 60
+    private var lastSignature: [String]?
+    private var lastScan = Date.distantPast
+
+    mutating func shouldScan(signature: [String], now: Date, force: Bool) -> Bool {
+        guard force || signature != lastSignature || now.timeIntervalSince(lastScan) >= Self.maxAge else {
+            return false
+        }
+        lastSignature = signature
+        lastScan = now
+        return true
+    }
+
+    /// Device + mount point of every mounted file system, from the kernel's mount
+    /// table (`getmntinfo`, MNT_NOWAIT): no I/O to any volume. A card swapped under
+    /// the same name gets a new device node, so it still reads as a change.
+    static func mountSignature() -> [String] {
+        var mounts: UnsafeMutablePointer<statfs>?
+        let count = getmntinfo(&mounts, MNT_NOWAIT)
+        guard count > 0, let mounts else { return [] }
+        return (0..<Int(count)).map { i -> String in
+            var entry = mounts[i]
+            let from = withUnsafeBytes(of: &entry.f_mntfromname) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
+            let on = withUnsafeBytes(of: &entry.f_mntonname) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
+            return from + "|" + on
+        }.sorted()
     }
 }

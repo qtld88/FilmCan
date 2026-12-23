@@ -29,7 +29,7 @@ struct FolderStructure: Equatable {
     ]
 
     /// Nil when the tree cannot show `camera` / `sound` and give them back unchanged:
-    /// a name the tree does not know (`{source}`, `{counter}`, file dates…), an empty
+    /// a name the tree does not know (`{source}`, file dates…), an empty
     /// folder name, a backslash, or spaces around the text.
     static func parse(camera: String, sound: String) -> FolderStructure? {
         guard let cameraParts = segments(of: camera), let soundParts = segments(of: sound) else { return nil }
@@ -52,7 +52,7 @@ struct FolderStructure: Equatable {
 
     /// A folder name the tree can show: not empty, and every `{…}` in it is a known word.
     /// The folder must also be one a run writes exactly as shown: a name the run would
-    /// alter (accents, "&", doubled or leading underscores, "." or "..") is not showable.
+    /// alter ("&", doubled or leading underscores, "." or "..") is not showable.
     static func isShowable(_ segment: String) -> Bool {
         guard !segment.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
         // Each automatic word becomes a stand-in letter, in one pass: what is left of

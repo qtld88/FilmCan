@@ -26,6 +26,15 @@ enum DriveUtilities {
         }
     }
     
+    /// UUID of the volume holding `path` (nil when not mounted or unknown).
+    static func volumeUUID(for path: String) -> String? {
+        // The volume root, not the folder: another drive mounted under the same name
+        // may not have the folder at all.
+        let probe = volumeRootPath(for: path) ?? path
+        guard FileManager.default.fileExists(atPath: probe) else { return nil }
+        return try? URL(fileURLWithPath: probe).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+    }
+
     static func summary(for path: String) -> Summary {
         let url = URL(fileURLWithPath: path)
         let volumeFileSystemTypeKey = URLResourceKey(rawValue: "volumeFileSystemType")
@@ -219,6 +228,17 @@ enum DriveUtilities {
     ) -> String? {
         guard let root = volumeRootPath(for: path), !exists(root) else { return nil }
         return (root as NSString).lastPathComponent
+    }
+
+    /// Whether a drive is really mounted at `/Volumes/<name>`. Its folder can outlive the
+    /// drive for a moment after it is pulled out: then it is a plain folder of the startup
+    /// disk, on the same device as `/Volumes`. A link (the startup disk's own name) counts.
+    static func volumeIsMounted(_ root: String, volumesFolder: String = "/Volumes") -> Bool {
+        var entry = stat(), parent = stat()
+        guard lstat(root, &entry) == 0 else { return false }
+        if entry.st_mode & S_IFMT == S_IFLNK { return true }
+        guard stat(volumesFolder, &parent) == 0 else { return true }
+        return entry.st_dev != parent.st_dev
     }
 
     /// User-facing sentence for a destination whose drive is not connected.

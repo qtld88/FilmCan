@@ -12,8 +12,8 @@ enum NotificationSummaryBuilder {
         let wasPaused: Bool
     }
 
-    static func formatQuotedList(_ paths: [String]) -> String {
-        let names = paths.map { "\"\(($0 as NSString).lastPathComponent)\"" }
+    static func quotedNames(_ plain: [String]) -> String {
+        let names = plain.map { "\"\($0)\"" }
         if names.isEmpty { return "No items" }
         if names.count == 1 { return names[0] }
         if names.count == 2 { return "\(names[0]) and \(names[1])" }
@@ -40,80 +40,168 @@ enum NotificationSummaryBuilder {
         OrganizationTemplate.substituteTokens(template, values: replacements)
     }
 
+    /// "Rushes on SSD_A": two drives often hold a folder of the same name, so the drive
+    /// is always said. A drive picked as a whole, or a folder outside /Volumes, is its name.
+    static func placeName(_ path: String) -> String {
+        let folder = (path as NSString).lastPathComponent
+        let parts = (path as NSString).standardizingPath.split(separator: "/").map(String.init)
+        guard parts.count > 2, parts[0] == "Volumes" else { return folder }
+        return "\(folder) on \(parts[1])"
+    }
+
+    /// Names of the cards, with their drive when two of them share a folder name.
+    static func sourceNames(_ sources: [String]) -> [String] {
+        let short = sources.map { ($0 as NSString).lastPathComponent }
+        return zip(sources, short).map { path, name in
+            short.filter { $0 == name }.count > 1 ? placeName(path) : name
+        }
+    }
+
+    static func joinedNames(_ names: [String]) -> String {
+        if names.count <= 2 { return names.joined(separator: " and ") }
+        if names.count == 3 { return "\(names[0]), \(names[1]) and \(names[2])" }
+        return names.prefix(3).joined(separator: ", ") + " and \(names.count - 3) more"
+    }
+
+    /// Replaces each absolute path in a sentence by its last component. Engine errors
+    /// carry the whole path; a message leaves the Mac, so it names the file only.
+    static func withoutFolders(_ text: String) -> String {
+        text.replacingOccurrences(
+            of: #"(^|[\s"“(])/(?:[^/\n"]*[^/\n"\s]/)+([^/\s"])"#,
+            with: "$1$2", options: .regularExpression)
+    }
+
+    /// What a successful copy does not prove. Always said, whatever the template.
+    static func reserves(result: TransferResult, ignoredUnreadable: Int, ignoredLinks: Int = 0) -> [String] {
+        var lines: [String] = []
+        if result.success {
+            if result.destinationResults.first?.verifyMode == .off {
+                lines.append("The files were not checked after the copy (Verification is Off).")
+            }
+            if ignoredUnreadable > 0 {
+                lines.append("\(ignoredUnreadable) unreadable item\(ignoredUnreadable == 1 ? " was" : "s were") left out of this backup.")
+            }
+            if ignoredLinks > 0 {
+                lines.append("\(ignoredLinks) link\(ignoredLinks == 1 ? " was" : "s were") left out of this backup.")
+            }
+        }
+        if let warning = result.warningMessage, !warning.isEmpty { lines.append(warning) }
+        return lines
+    }
+
     /// Build the per-destination summary from already-resolved totals.
     static func destinationSummary(
-        source: String,
+        sources: [String],
         config: BackupConfiguration,
         result: TransferResult,
         totalFiles: Int,
         totalBytes: Int64,
-        settings: NotificationSettings
+        ignoredUnreadable: Int = 0,
+        ignoredLinks: Int = 0,
+        settings: NotificationSettings,
+        fullPaths: Bool = false
     ) -> DestinationNotificationSummary {
         let wasPaused = result.wasPaused
         let isCancelled = (result.errorMessage ?? "").lowercased().contains("cancelled")
         let allSuccess = result.success && !isCancelled
-        let sourceName = (source as NSString).lastPathComponent
-        let destinationName = (result.destination as NSString).lastPathComponent
+        let sourceName = joinedNames(sourceNames(sources))
+        let destinationName = placeName(result.destination)
         let bytesText = FilmCanFormatters.bytes(totalBytes, style: .decimal)
         let durationText = Self.durationString(durations: result.duration.map { [$0] } ?? []) ?? "0s"
+        func outgoing(_ text: String) -> String { fullPaths ? text : withoutFolders(text) }
+        let reserves = Self.reserves(result: result, ignoredUnreadable: ignoredUnreadable, ignoredLinks: ignoredLinks).map(outgoing)
 
         let backupAction: String
-        if !result.success || isCancelled {
-            backupAction = "failed to back up"
-        } else if result.isAlreadyAtDestination {
-            backupAction = "already in place"
-        } else {
-            backupAction = "backed up"
-        }
-
         let backupStatus: String
         let backupDetails: String
-        if result.success && !isCancelled {
-            backupStatus = "Done."
-            backupDetails = "No backup failed."
-        } else if isCancelled {
+        // Replaces "has been {backupAction} to {destination}" (the default text, and the
+        // one saved in the settings of many users): it only reads well for a success.
+        var outcome: (text: String, time: String)?
+        if isCancelled {
+            backupAction = "stopped"
             backupStatus = "Cancelled by user."
-            backupDetails = "1 destination(s) failed. 1 cancelled by user."
-        } else {
+            backupDetails = "The copy was stopped before the end. Run it again to finish."
+            outcome = ("was not fully backed up to {destination}", " (stopped after {duration})")
+        } else if !result.success {
+            backupAction = "failed to back up"
             backupStatus = "Failed."
-            backupDetails = result.errorMessage ?? "Backup failed."
+            backupDetails = outgoing(result.errorMessage ?? "Backup failed.")
+            outcome = ("could not be backed up to {destination}", " (failed after {duration})")
+        } else {
+            backupStatus = "Done."
+            if result.isAlreadyAtDestination {
+                backupAction = "already in place"
+                outcome = ("was already in place at {destination}", "")
+            } else {
+                backupAction = "backed up"
+            }
+            if !reserves.isEmpty {
+                backupDetails = reserves.joined(separator: "\n")
+            } else if result.isAlreadyAtDestination {
+                backupDetails = "Nothing to copy: every file was already there."
+            } else {
+                backupDetails = result.wasVerified ? "Every copied file was read back and checked." : "No problem was reported."
+            }
         }
 
-        let title = "\(sourceName)'s backup for \(config.name): \(backupStatus)"
-        let body = "\(bytesText) (\(totalFiles) files) from \(sourceName) has been \(backupAction) to \(destinationName) in \(durationText)."
+        let cardHealth = SourceHealthNotice.messageLine(for: result.sourceHealth)
+        let alert = result.alertMessage.flatMap { $0.isEmpty ? nil : outgoing($0) }
+        // Always said, whatever the template: a card that did not read cleanly, a card
+        // history that disagrees, and what this copy does not prove.
+        let always = [cardHealth, alert].compactMap { $0 } + reserves
 
-        let sourcesText = Self.formatQuotedList([source])
-        let destinationsText = Self.formatQuotedList(config.destinationPaths)
-        let template = settings.ntfyMessageTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
-        let titleTemplate = settings.ntfyTitleTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
-        let replacements: [String: String] = [
+        let title = "\(sourceName)'s backup for \(config.name): \(backupStatus)"
+        // This message is about one drive: naming the others next to its status would say
+        // that they succeeded (or failed) too.
+        let words: [String: String] = [
             "{movie}": config.name,
             "{source}": sourceName,
             "{destination}": destinationName,
-            "{sources}": sourcesText,
-            "{destinations}": destinationsText,
+            "{sources}": quotedNames(sourceNames(sources)),
+            "{destinations}": quotedNames([destinationName]),
             "{backupAction}": backupAction,
             "{bytes}": bytesText,
             "{files}": "\(totalFiles)",
             "{duration}": durationText,
             "{backupStatus}": backupStatus,
-            "{backupDetails}": backupDetails
+            "{backupDetails}": backupDetails,
+            "{cardHealth}": cardHealth ?? ""
         ]
+        func filled(_ template: String) -> String {
+            var template = template
+            if let outcome {
+                template = template
+                    .replacingOccurrences(of: "has been {backupAction} to {destination} in {duration}",
+                                          with: outcome.text + outcome.time)
+                    .replacingOccurrences(of: "has been {backupAction} to {destination}", with: outcome.text)
+            }
+            if totalFiles == 1 { template = template.replacingOccurrences(of: "{files} files", with: "{files} file") }
+            return Self.applyTemplate(template, replacements: words)
+        }
+        func complete(_ text: String) -> String {
+            always.reduce(text) { $0.contains($1) ? $0 : $0 + "\n" + $1 }
+        }
 
-        let messageTitle = titleTemplate.isEmpty
-            ? title
-            : Self.applyTemplate(titleTemplate, replacements: replacements)
+        let body = complete(filled("{bytes} (\(UIStrings.files(totalFiles))) from {source} has been {backupAction} to {destination} in {duration}."))
+        let template = settings.ntfyMessageTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
+        let titleTemplate = settings.ntfyTitleTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let messageBody = template.isEmpty
-            ? body
-            : Self.applyTemplate(template, replacements: replacements)
+        // The webhook's separate fields: every drive of the run stays listed there.
+        var fields = words
+        fields["{destinations}"] = quotedNames(config.destinationPaths.map(placeName))
+        if fullPaths {
+            fields["{source}"] = sources.first ?? ""
+            fields["{destination}"] = result.destination
+            fields["{sources}"] = quotedNames(sources)
+            fields["{destinations}"] = quotedNames(config.destinationPaths)
+        }
 
         return DestinationNotificationSummary(
             title: title,
             body: body,
-            messageTitle: messageTitle,
-            messageBody: messageBody,
-            fields: replacements,
+            messageTitle: titleTemplate.isEmpty ? title : filled(titleTemplate),
+            messageBody: template.isEmpty ? body : complete(filled(template)),
+            fields: fields,
             allSuccess: allSuccess,
             wasPaused: wasPaused
         )

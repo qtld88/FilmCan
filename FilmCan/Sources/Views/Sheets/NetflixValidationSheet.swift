@@ -6,7 +6,7 @@ struct NetflixValidationInfo: Identifiable {
 }
 
 /// Non-blocking pre-flight warning for Netflix-prohibited roll names. Lets the user
-/// auto-fix (rename the source folders), run anyway, or cancel.
+/// auto-fix (corrected names at the destination only), run anyway, or cancel.
 struct NetflixValidationSheet: View {
     let info: NetflixValidationInfo
     let onAutoFix: () -> Void
@@ -32,7 +32,7 @@ struct NetflixValidationSheet: View {
                     }
                 }
             }
-            Text("Auto-fix renames the affected source folders on disk (prohibited characters → “_”, duplicates get a numeric suffix).")
+            Text("Auto-fix changes only the folder names at the destination (prohibited characters become “_”, duplicates get a number). Nothing is renamed on your cards.")
                 .font(.caption)
                 .foregroundColor(.secondary)
             HStack {

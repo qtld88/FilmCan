@@ -1,7 +1,7 @@
 import Foundation
 
-/// Lightweight hidden hash list at `<dest>/.filmcan/hashlists/<roll>.mhl` — no chain,
-/// no generations. For users who don't need a Netflix/ASC delivery-grade manifest.
+/// Lightweight hidden hash list — no chain, no generations. For users who don't need a
+/// Netflix/ASC delivery-grade manifest. It lives at `listURL`.
 /// The format matches the legacy reader (`<file name="..."><hash>HEX</hash></file>`),
 /// so resume-skip still works via `FanOutCopier.loadExistingMHLEntries`.
 actor SimpleMHLWriter: MHLWriting {
@@ -12,14 +12,45 @@ actor SimpleMHLWriter: MHLWriting {
     private var entries: [MHLEntry] = []
     private var indexByRelPath: [String: Int] = [:]
     private var finalized = false
+    private var pace: MHLSavePace
+    /// Verification Off: see `ASCMHLWriter.unverifiedReason`.
+    private let unverifiedReason: String?
 
-    init(destRoot: String, rollName: String) throws {
+    /// `<dest>/.filmcan/hashlists/<roll>.mhl` for a roll right at the destination. A roll
+    /// inside folders of its own (by day, Camera / Sound…) keeps its list in the folder it
+    /// sits in, or two rolls of one name would replace each other's list.
+    static func listURL(destRoot: String, rollFolder: String, rollName: String) -> URL {
+        let dest = URL(fileURLWithPath: destRoot), roll = URL(fileURLWithPath: rollFolder)
+        let isPlain = roll.path == dest.path || roll.path == dest.appendingPathComponent(rollName).path
+        return (isPlain ? dest : roll)
+            .appendingPathComponent(".filmcan").appendingPathComponent("hashlists")
+            .appendingPathComponent("\(rollName).mhl")
+    }
+
+    /// Every list on disk that may name files of `rollFolder`. Cards copied into one folder
+    /// ("Copy folder contents only", loose files) each keep their own list there.
+    static func listURLs(destRoot: String, rollFolder: String, rollName: String) -> [URL] {
+        let own = listURL(destRoot: destRoot, rollFolder: rollFolder, rollName: rollName)
+        let roll = URL(fileURLWithPath: rollFolder)
+        guard roll.path != URL(fileURLWithPath: destRoot).appendingPathComponent(rollName).path else { return [own] }
+        // Older versions kept the lists at the destination whatever the folder.
+        let folders = Set([own, listURL(destRoot: destRoot, rollFolder: destRoot, rollName: rollName)]
+            .map { $0.deletingLastPathComponent() })
+        return folders.flatMap {
+            (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? []
+        }.filter { $0.pathExtension == "mhl" }
+    }
+
+    /// `rollFolder`: the folder the listed paths start from; the destination when nil.
+    init(destRoot: String, rollFolder: String? = nil, rollName: String, unverifiedReason: String? = nil,
+         saveInterval: TimeInterval = Constants.mhlSaveInterval,
+         now: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
+        self.pace = MHLSavePace(interval: saveInterval, now: now)
+        self.unverifiedReason = unverifiedReason
         // Directory is created lazily in render(), so a roll with nothing copied
         // this run leaves no hidden hash-list folder behind.
-        let dir = URL(fileURLWithPath: destRoot)
-            .appendingPathComponent(".filmcan").appendingPathComponent("hashlists")
-        let url = dir.appendingPathComponent("\(rollName).mhl")
-        self.dirURL = dir
+        let url = Self.listURL(destRoot: destRoot, rollFolder: rollFolder ?? destRoot, rollName: rollName)
+        self.dirURL = url.deletingLastPathComponent()
         self.fileURL = url
         self.manifestPath = url.path
     }
@@ -28,7 +59,9 @@ actor SimpleMHLWriter: MHLWriting {
         guard !finalized, !existing.isEmpty else { return }
         // The format has no algorithm field and is read back as xxh128: an entry
         // recorded with another algorithm cannot be carried without relabelling it.
-        let fresh = existing.filter { indexByRelPath[$0.relPath] == nil && $0.algorithm == MHLEntry.xxh128 }
+        // A name listed twice counts once: the first, as on resume.
+        var seen = Set(indexByRelPath.keys)
+        let fresh = existing.filter { $0.algorithm == MHLEntry.xxh128 && seen.insert($0.relPath).inserted }
         entries = fresh + entries
         indexByRelPath = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.relPath, $0) })
     }
@@ -42,10 +75,19 @@ actor SimpleMHLWriter: MHLWriting {
             indexByRelPath[relPath] = entries.count
             entries.append(entry)
         }
-        if entries.count % Constants.mhlFlushEveryFiles == 0 { try render() }
+        if pace.isDue { try flush() }
     }
 
-    func flush() throws { try render() }
+    func forget(relPath: String) {
+        guard !finalized, let i = indexByRelPath[relPath] else { return }
+        entries.remove(at: i)
+        indexByRelPath = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.relPath, $0) })
+    }
+
+    func flush() throws {
+        try render()
+        pace.saved()
+    }
 
     func seal() async throws {
         guard !finalized else { return }
@@ -74,6 +116,9 @@ actor SimpleMHLWriter: MHLWriting {
         ) {
             try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
             var xml = #"<?xml version="1.0" encoding="UTF-8"?>"# + "\n<hashlist>\n"
+            if let reason = unverifiedReason {
+                xml += "<!-- filmcan:unverified reason=\"\(Self.esc(reason))\" -->\n"
+            }
             for e in entries {
                 let mt = e.mtime.map { " mtime=\"\($0)\"" } ?? ""
                 xml += "<file name=\"\(Self.esc(e.relPath))\"\(mt)><hash>\(e.hash)</hash></file>\n"

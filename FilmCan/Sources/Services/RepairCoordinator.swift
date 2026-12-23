@@ -21,7 +21,7 @@ enum RepairCoordinator {
 
     /// Sibling branch: for EVERY roll of the sibling (one manifest per roll), copy each
     /// listed file from the sibling into the failed dest, hash-checked while writing and
-    /// read back from disk. Seals a fresh ASC MHL generation for each roll that fully
+    /// read back from disk. A different file already there is kept, and that line fails. Seals a fresh ASC MHL generation for each roll that fully
     /// lands. The outcome is a success only when every roll was read and every file of
     /// every roll repaired.
     static func repairFromSibling(
@@ -46,14 +46,26 @@ enum RepairCoordinator {
 
     /// The roll's entries: the given manifest when it is on disk and readable, else the
     /// newest readable generation of the same `ascmhl/` folder (a run that copied nothing
-    /// new to a roll writes no generation). Nil when nothing readable lists the roll.
+    /// new to a roll writes no generation). A simple hidden list is read as it is. Nil when
+    /// nothing readable lists the roll.
     static func rollEntries(manifestPath: String) -> [ASCMHLReader.Entry]? {
         let url = URL(fileURLWithPath: manifestPath)
+        if isSimpleList(url) {
+            let entries = (try? SimpleMHLReader.read(url: url)) ?? []
+            return entries.isEmpty ? nil : entries.map {
+                ASCMHLReader.Entry(relPath: $0.relPath, size: nil, hash: $0.hash, mtime: $0.mtime,
+                                   algorithm: $0.algorithm)
+            }
+        }
         if let entries = try? ASCMHLReader.read(url: url), !entries.isEmpty { return entries }
         for candidate in ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: url.deletingLastPathComponent()) {
             if let entries = try? ASCMHLReader.read(url: candidate), !entries.isEmpty { return entries }
         }
         return nil
+    }
+
+    private static func isSimpleList(_ url: URL) -> Bool {
+        url.deletingLastPathComponent().lastPathComponent == "hashlists"
     }
 
     private static func repairRoll(
@@ -67,7 +79,10 @@ enum RepairCoordinator {
         // path rather than joining relPath onto the bare dest root.
         let siblingRoot = sibling.destinationPath
         let failedRoot = failed.destinationPath
-        let siblingRoll = mhlURL.deletingLastPathComponent().deletingLastPathComponent().path
+        let isSimple = isSimpleList(mhlURL)
+        let siblingRoll = HashListVerifier.rollFolder(
+            forManifestPath: manifestPath,
+            rootsFallback: Array(Set(sibling.plannedRollFolders.values).union(sibling.rollFolders.values)).sorted())
         let relRoll = siblingRoll.hasPrefix(siblingRoot)
             ? String(siblingRoll.dropFirst(siblingRoot.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             : ""
@@ -80,9 +95,13 @@ enum RepairCoordinator {
             return [((relRoll.isEmpty ? mhlURL.lastPathComponent : relRoll), false)]
         }
 
+        // The interrupted run left its temp files here; a run from source sweeps them
+        // in its pre-flight, a sibling repair did not (QA 2026-12-11 #9: 323 MB left).
+        await OrphanCleaner.shared.cleanOrphans(
+            rollFolders: [URL(fileURLWithPath: failedRoll)], destRoots: [])
+
         // A flat roll ("Copy folder contents only") shares its folder and manifest with
-        // every card dumped there: repair only the files this run's cards hold, and never
-        // replace a different file already at the failed destination.
+        // every card dumped there: repair only the files this run's cards hold.
         let flatRoots = sibling.flatRollFiles.keys.filter { sibling.rollFolders[$0] == siblingRoll }
         let isFlatFolder = !flatRoots.isEmpty
         let flatAllowed = Set(flatRoots.flatMap { sibling.flatRollFiles[$0] ?? [] })
@@ -99,8 +118,11 @@ enum RepairCoordinator {
             }
             let siblingFilePath = (siblingRoll as NSString).appendingPathComponent(entry.relPath)
             let failedFilePath = (failedRoll as NSString).appendingPathComponent(entry.relPath)
-            if isFlatFolder, FileManager.default.fileExists(atPath: failedFilePath) {
-                let present = Hashing.hash(for: URL(fileURLWithPath: failedFilePath), algorithm: .xxh128)
+            // Never replace a different file already at the failed destination: the user may
+            // have chosen to keep it. An identical one is kept, read back from the disk.
+            if FileManager.default.fileExists(atPath: failedFilePath) {
+                let present = try? await FanOutCopier.rereadHashDetached(
+                    url: URL(fileURLWithPath: failedFilePath), chunkSz: 8 * 1024 * 1024, perfKey: "repair check")
                 let same = present?.lowercased() == entry.hash.lowercased()
                 perFile.append((label, same))
                 if same {
@@ -128,7 +150,21 @@ enum RepairCoordinator {
         // Chain of custody: seal a fresh ASC MHL generation for the repaired roll so
         // it isn't left certified-but-manifestless. Only when EVERY file of the roll
         // landed and hash-verified — a partial repair must never seal a manifest.
-        if !copied.isEmpty, perFile.allSatisfy({ $0.success }) {
+        if isSimple, !copied.isEmpty, perFile.allSatisfy({ $0.success }) {
+            // Same style as the sibling. The list is one file: keep what it already names.
+            let rollName = mhlURL.deletingPathExtension().lastPathComponent
+            let earlier = FanOutCopier.loadManifestEntries(
+                destPath: failedRoot, rootName: rollName, rollFolder: failedRoll)
+                .filter { FileManager.default.fileExists(
+                    atPath: (failedRoll as NSString).appendingPathComponent($0.relPath)) }
+            if let writer = try? SimpleMHLWriter(destRoot: failedRoot, rollFolder: failedRoll, rollName: rollName) {
+                await writer.seed(earlier)
+                for e in copied {
+                    try? await writer.append(relPath: e.relPath, size: e.size, hash: e.hash, mtime: e.mtime)
+                }
+                try? await writer.seal()
+            }
+        } else if !copied.isEmpty, perFile.allSatisfy({ $0.success }) {
             let ascDir = URL(fileURLWithPath: failedRoll).appendingPathComponent("ascmhl")
             let rollName = isFlatFolder
                 ? (flatRoots.sorted().first.map { ($0 as NSString).lastPathComponent } ?? "roll")
@@ -149,6 +185,15 @@ enum RepairCoordinator {
                 try? await writer.seal()
             }
         }
+        // Folder dates follow the sibling's, set after the manifest so it does not
+        // bump them. The roll folder counts only when it is not the destination root.
+        source.dates.clearFolders()
+        for e in copied {
+            source.dates.record(FileDates.folderPairs(
+                sourceTop: siblingRoll, destTop: failedRoll,
+                relDir: (e.relPath as NSString).deletingLastPathComponent, includeTop: !relRoll.isEmpty && !isFlatFolder))
+        }
+        source.dates.applyFolderDates()
         return perFile
     }
 
@@ -161,10 +206,12 @@ enum RepairCoordinator {
         organizationPreset: OrganizationPreset?,
         copyFolderContents: Bool,
         duplicatePolicy: OrganizationPreset.DuplicatePolicy,
+        duplicateCounterTemplate: String = "_001",
         sourceMediaKinds: [String: SourceMediaKind],
         hashListStyle: HashListStyle,
         rollNames: [String: String] = [:],
-        shootMetadata: ShootMetadata = .empty
+        shootMetadata: ShootMetadata = .empty,
+        runDate: Date? = nil
     ) async -> SourceRepairOutcome {
         // Sanity check: every source path must still exist on disk before we attempt re-copy.
         let fm = FileManager.default
@@ -188,7 +235,7 @@ enum RepairCoordinator {
                 organizationPreset: organizationPreset,
                 copyFolderContents: copyFolderContents,
                 duplicatePolicy: duplicatePolicy,
-                duplicateCounterTemplate: "",
+                duplicateCounterTemplate: duplicateCounterTemplate,
                 duplicateResolver: nil,
                 verifyMode: failed.verifyMode,
                 dryRun: false,
@@ -196,6 +243,10 @@ enum RepairCoordinator {
                 sourceMediaKinds: sourceMediaKinds,
                 rollNames: rollNames,
                 hashListStyle: hashListStyle,
+                runDate: runDate,
+                // The run already asked about the links of this source. An unreadable item
+                // still stops the repair.
+                unreadableHandler: { $0.allSatisfy(LeftOutItem.isLink) },
                 progressHandler: nil
             )
             return SourceRepairOutcome(recovered: recovered)

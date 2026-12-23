@@ -96,6 +96,25 @@ final class VerifiedProofTests: XCTestCase {
         XCTAssertTrue(ledger.contains("b.bin"))
     }
 
+    /// QA 2026-12-10 #16: an MHL reader could not tell an Off manifest from a verified
+    /// one. Both styles now say so; a Fast run's manifest does not.
+    func test_offManifest_isMarkedUnverified_bothStyles_fastIsNot() async throws {
+        try addClip("a.bin")
+        let off = try await run(mode: .off)
+        let offText = try String(contentsOfFile: try XCTUnwrap(off.result.mhlPath), encoding: .utf8)
+        XCTAssertTrue(offText.contains("filmcan:unverified"), offText)
+
+        try addClip("b.bin")
+        let simple = try await run(mode: .off, style: .simpleHidden)
+        let simpleText = try String(contentsOfFile: try XCTUnwrap(simple.result.mhlPath), encoding: .utf8)
+        XCTAssertTrue(simpleText.contains("filmcan:unverified"), simpleText)
+
+        try addClip("c.bin")
+        let fast = try await run(mode: .fast)
+        let fastText = try String(contentsOfFile: try XCTUnwrap(fast.result.mhlPath), encoding: .utf8)
+        XCTAssertFalse(fastText.contains("filmcan:unverified"), fastText)
+    }
+
     /// Off, then Fast: the manifest lists both files but no one compared them. The
     /// Fast run must look at them — a same-size corrupted copy is recopied, never
     /// skipped and sealed on the manifest's word.

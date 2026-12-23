@@ -5,7 +5,8 @@ enum LogFolderNamer {
         template: String,
         destination: String,
         sources: [String],
-        date: Date = Date()
+        date: Date = Date(),
+        counter: Int = 1
     ) -> String {
         let trimmed = template.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
@@ -47,7 +48,7 @@ enum LogFolderNamer {
             "{date}": dateStr,
             "{time}": timeStr,
             "{datetime}": dateTimeStr,
-            "{counter}": "001",
+            "{counter}": String(format: "%03d", counter),
             "{filename}": baseName,
             "{ext}": ext.isEmpty ? "" : ".\(ext)",
             "{filecreationdate}": fileCreatedDate,

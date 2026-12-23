@@ -176,7 +176,7 @@ struct QuickCopySetupView: View {
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
                 legendItem(info.usedColor, "\(FilmCanFormatters.bytes(usedOther)) used")
-                legendItem(info.backupSegmentColor.opacity(FCCapacity.toCopyOpacity),
+                legendItem(info.backupSegmentColor,
                            "\(FilmCanFormatters.bytes(toCopy)) \(alreadyThere ? "already there" : "to copy")")
                 legendItem(info.freeColor, "\(FilmCanFormatters.bytes(left)) left")
             }
@@ -245,7 +245,7 @@ struct QuickCopySetupView: View {
                 HStack(alignment: .top, spacing: 10) {
                     Text("\(index + 1)")
                         .font(FCType.metaStrong)
-                        .foregroundColor(.black)
+                        .foregroundColor(FilmCanTheme.onAccent)
                         .frame(width: 20, height: 20)
                         .background(Circle().fill(FilmCanTheme.brandYellow))
                     VStack(alignment: .leading, spacing: 3) {
@@ -267,9 +267,9 @@ struct QuickCopySetupView: View {
                                 .help(item.path)
                             Spacer(minLength: 4)
                             if session.form.showsMediaKind {
-                                CameraSoundSwitch(kind: item.kind) { session.form.items[index].kind = $0 }
+                                CameraSoundSwitch(kind: item.kind) { session.form.setKind($0, for: item.path) }
                             }
-                            EjectButton(path: item.path, warnIfUnsealed: true,
+                            EjectButton(path: item.path, cards: session.form.items.map(\.path),
                                         onEjected: { session.removeEjectedVolume(containing: item.path) },
                                         onError: session.showEjectError)
                             Button { session.removeSource(item.path) } label: { Image(systemName: "xmark") }
@@ -288,7 +288,7 @@ struct QuickCopySetupView: View {
             Button { session.addSourceViaPanel() } label: {
                 Label("Add source", systemImage: "plus")
             }
-            .buttonStyle(.plain).foregroundColor(FilmCanTheme.brandYellow)
+            .buttonStyle(.plain).foregroundColor(FilmCanTheme.accentText)
             .help("Or drop files and folders on this card")
         }
         .qcFileDrop { session.addSources($0) }
@@ -350,7 +350,7 @@ struct QuickCopySetupView: View {
             Button { session.addDestinationViaPanel() } label: {
                 Label("Add destination", systemImage: "plus")
             }
-            .buttonStyle(.plain).foregroundColor(FilmCanTheme.brandYellow)
+            .buttonStyle(.plain).foregroundColor(FilmCanTheme.accentText)
             .help("Or drop folders or drives on this card")
             if sharedTree, let first = session.form.connectedDestinations.first {
                 Divider().padding(.vertical, 2)
@@ -391,7 +391,9 @@ struct QuickCopySetupView: View {
                         .foregroundColor(FilmCanTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button("Edit in FilmCan") { QuickCopyCoordinator.shared.showMainWindow() }
+                Button("Edit in FilmCan") {
+                    QuickCopyCoordinator.shared.showMainWindow(film: session.form.selectedFilmId)
+                }
                     .buttonStyle(.link)
             } else {
                 QCSettingRow(label: "Verification") {
@@ -499,6 +501,17 @@ struct QuickCopyProgressView: View {
         worker.results.last { $0.destination == destination }
     }
 
+    /// Where the engine put each source, once the destination has its result.
+    private func rollFolders(for destination: String) -> [String: String] {
+        guard let dest = result(for: destination)?.destinationResults.first else { return [:] }
+        return dest.plannedRollFolders.merging(dest.rollFolders) { $1 }
+    }
+
+    private func shownFolders(for destination: String) -> [String] {
+        let written = session.form.writtenFolders(rollFolders(for: destination))
+        return written.isEmpty ? session.form.copyFolders(for: destination) : written
+    }
+
     private var anySuccess: Bool { worker.results.contains { $0.success } }
 
     private var allActiveDestsVerifying: Bool {
@@ -523,6 +536,7 @@ struct QuickCopyProgressView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     header
+                    if !fullyFinished { DriveFlushBanner(activeDests: worker.progress.perDestProgress) }
                     ForEach(destinations, id: \.self) { destination in
                         destinationCard(destination)
                     }
@@ -616,7 +630,7 @@ struct QuickCopyProgressView: View {
     private func destinationCard(_ destination: String) -> some View {
         let name = (destination as NSString).lastPathComponent
         QCPanel(title: name, style: .data(icon: "externaldrive.fill", accent: cardAccent(for: destination))) {
-            ForEach(session.form.copyFolders(for: destination), id: \.self) { folder in
+            ForEach(shownFolders(for: destination), id: \.self) { folder in
                 Button { openInFinder(folder, under: destination) } label: {
                     Label(folder, systemImage: "folder")
                         .font(FCType.meta).lineLimit(1).truncationMode(.middle)
@@ -649,12 +663,22 @@ struct QuickCopyProgressView: View {
             VStack(alignment: .leading, spacing: 4) {
                 FanOutProgressBar(copyFraction: 1, verifyFraction: 1, status: .complete)
                 let verified = session.form.effectiveVerification != .off
-                Label(verified ? "Copied and verified" : "Copied",
-                      systemImage: "checkmark.circle.fill")
-                    .foregroundColor(FilmCanTheme.successText)
+                if let left = worker.unreadableNote {
+                    Label((verified ? "Copied and verified, but incomplete. " : "Copied, but incomplete. ") + left,
+                          systemImage: "exclamationmark.triangle.fill")
+                        .foregroundColor(FilmCanTheme.brandOrange)
+                } else {
+                    Label(verified ? "Copied and verified" : "Copied",
+                          systemImage: "checkmark.circle.fill")
+                        .foregroundColor(FilmCanTheme.successText)
+                }
                 Text("\(result.filesTransferred) file\(result.filesTransferred == 1 ? "" : "s") copied"
                      + (result.filesSkipped > 0 ? ", \(result.filesSkipped) already there" : ""))
                     .font(FCType.meta).foregroundColor(FilmCanTheme.textSecondary)
+                if let alert = result.alertMessage, !alert.isEmpty {
+                    Label(alert, systemImage: "exclamationmark.octagon.fill")
+                        .font(FCType.meta).foregroundColor(FilmCanTheme.dangerText)
+                }
                 if let warning = result.warningMessage {
                     Text(warning).font(FCType.meta).foregroundColor(FilmCanTheme.brandOrange)
                 }
@@ -678,7 +702,18 @@ struct QuickCopyProgressView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(!fullyFinished)
             } else {
+                let pending = worker.progress.perDestProgress.map(\.pendingVerifyFiles).max() ?? 0
+                if session.stopRequested, !session.stopNowRequested, pending > 0 {
+                    Text(DestinationListView.stoppingMessage(pendingVerifyFiles: pending,
+                                                             destinationCount: destinations.count))
+                        .font(FCType.metaStrong)
+                        .foregroundColor(FilmCanTheme.textSecondary)
+                }
                 Spacer()
+                if session.stopRequested, !session.stopNowRequested, pending > 0 {
+                    Button("Stop Now") { session.stopNow() }
+                        .tint(FilmCanTheme.dangerText)
+                }
                 Button(session.stopRequested ? "Stopping…" : "Stop") { session.stop() }
                     .disabled(session.stopRequested)
             }
@@ -705,7 +740,7 @@ struct QuickCopyProgressView: View {
             guard let ok = worker.results.first(where: { $0.success }) else { return }
             destination = ok.destination
         }
-        let path = session.form.revealPath(for: destination)
+        let path = session.form.revealPath(for: destination, rollFolders: rollFolders(for: destination))
         let target = FileManager.default.fileExists(atPath: path) ? path : destination
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: target)])
     }

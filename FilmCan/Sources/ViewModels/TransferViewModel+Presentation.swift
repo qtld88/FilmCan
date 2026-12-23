@@ -16,8 +16,25 @@ extension TransferViewModel {
         let etaText: String
         let failureMessage: String?
         let warningMessage: String?
+        var alertMessage: String? = nil
         let canCancel: Bool
         let shouldShowInfo: Bool
+
+        /// The result's own warning, then a line about a card that did not read
+        /// cleanly. Shown on the destination card only: the result's warning feeds the
+        /// PDF, which has its own card block.
+        /// Shown in red above the warning: a card history that disagrees.
+        static func alertText(for result: TransferResult?) -> String? {
+            guard let a = result?.alertMessage, !a.isEmpty else { return nil }
+            return a
+        }
+
+        static func warningText(for result: TransferResult?) -> String? {
+            guard let result else { return nil }
+            let parts = [result.warningMessage, SourceHealthNotice.messageLine(for: result.sourceHealth)]
+                .compactMap { $0 }.filter { !$0.isEmpty }
+            return parts.isEmpty ? nil : parts.joined(separator: " ")
+        }
     }
 
     func destinationPresentation(
@@ -31,7 +48,7 @@ extension TransferViewModel {
         let status = destinationStatus(for: destination, result: result, progress: progress)
         let stats = destinationStats(for: destination, result: result, progress: progress)
         let failureMessage = failureStatus(for: result)
-        let warningMessage = result?.warningMessage
+        let warningMessage = DestinationPresentation.warningText(for: result)
         let canCancel = !cancelledDestinations.contains(destination)
             && result == nil
             && isTransferring
@@ -43,6 +60,7 @@ extension TransferViewModel {
             etaText: stats.etaText,
             failureMessage: failureMessage,
             warningMessage: warningMessage,
+            alertMessage: DestinationPresentation.alertText(for: result),
             canCancel: canCancel,
             shouldShowInfo: shouldShowInfo
         )

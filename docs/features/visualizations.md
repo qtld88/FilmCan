@@ -41,7 +41,6 @@ Real-time transfer status.
 ## Status Colors
 
 - **Green**: active or done
-- **Orange**: paused
 - **Gray**: pending
 - **Red**: error
 
@@ -88,7 +87,6 @@ Statut de transfert en temps réel.
 ## Couleurs de statut
 
 - **Vert** : actif ou terminé
-- **Orange** : en pause
 - **Gris** : en attente
 - **Rouge** : erreur
 
@@ -135,7 +133,6 @@ Echtzeitübertragungsstatus.
 ## Statusfarben
 
 - **Grün** : aktiv oder fertig
-- **Orange** : angehalten
 - **Grau** : ausstehend
 - **Rot** : Fehler
 
@@ -182,6 +179,5 @@ Estado de transferencia en tiempo real.
 ## Colores de estado
 
 - **Verde** : activo o completado
-- **Naranja** : pausado
 - **Gris** : pendiente
 - **Rojo** : error

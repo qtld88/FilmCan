@@ -26,6 +26,13 @@ struct DestResult: Equatable {
     /// Source root path → roll folder written at this destination this run. Roots whose
     /// files were all skipped (resume) are absent.
     var rollFolders: [String: String] = [:]
+    /// Source root path → the folder its files were planned into at this destination, for
+    /// EVERY planned root: also a card already there in full, or one no file of which could
+    /// be written (its folder may not exist).
+    var plannedRollFolders: [String: String] = [:]
+    /// Source root path → names of the files this run wrote and kept for that root, as in
+    /// `transferredFileNames`. Two cards can hold a clip of the same name.
+    var transferredByRoot: [String: [String]] = [:]
     /// Source root path → the card's own file paths (relative to its roll folder), for
     /// flat rolls only ("Copy folder contents only"). Their roll folder is shared with
     /// whatever else sits there, so the report and the catalog list these, never the
@@ -37,4 +44,17 @@ struct DestResult: Equatable {
     /// "verified" flag require every planned file here; a run with Verification Off
     /// leaves it empty.
     var verifiedSourcePaths: Set<String> = []
+    /// Bytes this destination needed this run (after resume). 0 when unknown.
+    var bytesPlanned: Int64 = 0
+    var historyNotes: [String] = []
+    /// Card history disagreements (the card's checksum differs from what FilmCan read):
+    /// shown as errors, apart from the harmless `historyNotes`. Also a file Fast kept
+    /// without a second card read that the card now reads differently.
+    var historyErrors: [String] = []
+    /// Fast: roll-relative names of files whose second card read failed (read error or
+    /// card gone) while the destination re-read matched the copy-time hash. Kept, with a note.
+    var sourceNotRereadFiles: [String] = []
+    /// Paranoid: roll-relative names of complete copies kept here although the card could
+    /// not be read again. Not verified: the destination fails, no hash list names them.
+    var keptUnverifiedFiles: [String] = []
 }

@@ -15,8 +15,9 @@ enum Constants {
     static let localDestTimeoutSec: TimeInterval = 30.0
     static let networkDestTimeoutSec: TimeInterval = 120.0
     static let paranoidSourceSpeedThresholdMBps: Double = 100.0
-    static let mhlFlushEveryFiles: Int = 5
-    static let mhlFlushEveryBytes: Int64 = 5 * 1024 * 1024 * 1024
+    /// Each save rewrites the whole hash list: by time, so that its cost does not grow with
+    /// the number of files. A crash costs at most this much of files to check again.
+    static let mhlSaveInterval: TimeInterval = 2
 
     static func ringCapBytesPerDest(
         physRamBytes: UInt64 = ProcessInfo.processInfo.physicalMemory

@@ -52,15 +52,18 @@ enum RunSubtitle {
     /// `newFoldersPerDrive` holds one count per included drive. When every drive
     /// gets the same folders the sentence says so ("3 folders per drive"), so a
     /// two-drive backup does not read as 6 separate folders.
+    /// `forceRecopy`: every file is copied again, so the "skipped" sentence would lie.
     static func text(sourceCount: Int, driveCount: Int, newFoldersPerDrive: [Int], isRunning: Bool,
-                     dayMissing: Bool = false) -> String {
+                     dayMissing: Bool = false, forceRecopy: Bool = false) -> String {
         if isRunning { return "Backup in progress" }
         if sourceCount == 0 { return "Add a card or a folder to copy" }
         if driveCount == 0 { return "Add a drive to save to" }
         if dayMissing { return dayMissingSubtitle }
+        if forceRecopy { return "Every file is copied again" }
         let counts = newFoldersPerDrive.filter { $0 > 0 }
         guard let first = counts.first else {
-            return "Folders already exist: only missing files are copied"
+            // Also true of an empty folder: nothing is new, nothing is there yet.
+            return "Into existing folders: files already there are skipped"
         }
         let sameOnEveryDrive = counts.count == newFoldersPerDrive.count && counts.allSatisfy { $0 == first }
         if newFoldersPerDrive.count > 1 && sameOnEveryDrive {

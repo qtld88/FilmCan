@@ -25,12 +25,6 @@ enum OrganizationTemplate {
         let renamedItem: String
     }
 
-    /// Remove empty path segments (e.g. from an empty {cameraFormat} token) so the
-    /// folder path never contains "//" or a stray leading/trailing separator.
-    static func collapseEmptySegments(_ path: String) -> String {
-        path.split(separator: "/", omittingEmptySubsequences: true).joined(separator: "/")
-    }
-
     static func resolve(
         preset: OrganizationPreset,
         sourcePath: String,
@@ -70,7 +64,8 @@ enum OrganizationTemplate {
         let folderTemplate = rawTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedFolder = (!preset.useFolderTemplate || folderTemplate.isEmpty)
             ? ""
-            : collapseEmptySegments(applyTokens(folderTemplate, values: tokenValues, allowPathSeparators: true))
+            : keepingFoldersWrittenBefore(substituteTokens(folderTemplate, values: tokenValues),
+                                          under: destinationRoot, typed: [metadata.episode, metadata.day])
 
         let renameTemplate = preset.renameTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
         let renameOnly = preset.renameOnlyPatterns
@@ -80,11 +75,9 @@ enum OrganizationTemplate {
             || renameOnly.contains { matches(sourceName, pattern: $0) }
         let resolvedName = (!preset.useRenameTemplate || renameTemplate.isEmpty || !shouldRename)
             ? sourceName
-            : resolveRename(
-                template: renameTemplate,
-                sourcePath: sourcePath,
-                tokenValues: tokenValues
-            )
+            : keepingNameWrittenBefore(
+                renamed(template: renameTemplate, sourcePath: sourcePath, tokenValues: tokenValues),
+                under: (destinationRoot as NSString).appendingPathComponent(resolvedFolder))
 
         return ResolvedDestination(folderPath: resolvedFolder, renamedItem: resolvedName)
     }
@@ -121,6 +114,11 @@ enum OrganizationTemplate {
         sourcePath: String,
         tokenValues: [String: String]
     ) -> String {
+        let raw = renamed(template: template, sourcePath: sourcePath, tokenValues: tokenValues)
+        return sanitizeTemplate(raw, allowPathSeparators: false)
+    }
+
+    private static func renamed(template: String, sourcePath: String, tokenValues: [String: String]) -> String {
         let fileName = (sourcePath as NSString).lastPathComponent
         let ext = (fileName as NSString).pathExtension
         let baseName = ext.isEmpty ? fileName : (fileName as NSString).deletingPathExtension
@@ -129,7 +127,46 @@ enum OrganizationTemplate {
         values["{filename}"] = baseName
         values["{ext}"] = ext.isEmpty ? "" : ".\(ext)"
 
-        return applyTokens(template, values: values, allowPathSeparators: false)
+        return substituteTokens(template, values: values)
+    }
+
+    // MARK: Folders written before names kept their accents
+
+    /// The folder path as a run writes it now, except where the drive already holds the
+    /// folder under the name older versions gave it ("Am_lie" for "Amélie"): that one goes
+    /// on being used, so a movie never ends up with two folders. Same for the project and
+    /// day as Quick Copy used to write them ("Docu_Truc" for "Docu Truc").
+    private static func keepingFoldersWrittenBefore(_ raw: String, under root: String, typed: [String]) -> String {
+        var path = ""
+        for part in raw.replacingOccurrences(of: "\\", with: "/").split(separator: "/") {
+            guard let name = folderNameAsWritten(String(part)) else { continue }
+            var quickCopy = String(part)
+            for value in typed where !value.isEmpty {
+                quickCopy = quickCopy.replacingOccurrences(of: value, with: QuickCopyFormModel.sanitizeName(value))
+            }
+            let old = [String(part), quickCopy].map { sanitizePathComponent($0, asciiOnly: true).map(collapseUnderscores) }
+            let parent = (root as NSString).appendingPathComponent(path)
+            path = (path as NSString).appendingPathComponent(nameInUse(name, old: old, under: parent))
+        }
+        return path
+    }
+
+    private static func keepingNameWrittenBefore(_ raw: String, under parent: String) -> String {
+        let raw = raw.replacingOccurrences(of: "\\", with: "/")
+        return nameInUse(sanitizeTemplate(raw, allowPathSeparators: false),
+                         old: [sanitizePathComponent(raw, asciiOnly: true)], under: parent)
+    }
+
+    /// Same rule for an assigned roll name, already cleaned.
+    static func rollNameInUse(_ name: String, under parent: String) -> String {
+        nameInUse(name, old: [sanitizePathComponent(name, asciiOnly: true).map(collapseUnderscores)], under: parent)
+    }
+
+    private static func nameInUse(_ name: String, old: [String?], under parent: String) -> String {
+        let older = old.compactMap { $0 }.filter { !$0.isEmpty && $0 != name }
+        guard !older.isEmpty else { return name }
+        let exists = { FileManager.default.fileExists(atPath: (parent as NSString).appendingPathComponent($0)) }
+        return exists(name) ? name : older.first(where: exists) ?? name
     }
 
     private static func baseTokenValues(
@@ -281,19 +318,19 @@ enum OrganizationTemplate {
         return visible.isEmpty ? nil : visible
     }
 
-    private static func sanitizePathComponent(_ name: String) -> String? {
+    private static let asciiNameCharacters = CharacterSet(
+        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_. ()")
+    private static let nameCharacters = asciiNameCharacters.union(.alphanumerics)
+
+    /// Letters of any language are kept, in one spelling (composed) on every drive.
+    /// `asciiOnly`: the names older versions wrote.
+    private static func sanitizePathComponent(_ name: String, asciiOnly: Bool = false) -> String? {
         if name == "." || name == ".." { return nil }
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_. ()")
-        var result = ""
-        result.reserveCapacity(name.count)
-        for scalar in name.unicodeScalars {
-            if allowed.contains(scalar) {
-                result.append(Character(scalar))
-            } else {
-                result.append("_")
-            }
-        }
-        let trimmed = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        let allowed = asciiOnly ? asciiNameCharacters : nameCharacters
+        let source = asciiOnly ? name : name.precomposedStringWithCanonicalMapping
+        var result = String.UnicodeScalarView()
+        for scalar in source.unicodeScalars { result.append(allowed.contains(scalar) ? scalar : "_") }
+        let trimmed = String(result).trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
 

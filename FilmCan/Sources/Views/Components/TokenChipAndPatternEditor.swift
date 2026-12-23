@@ -133,6 +133,7 @@ struct PatternEditor: View {
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $editorText)
                 .font(.system(.body, design: .monospaced))
+                .darkEditor()
                 .frame(minHeight: 56)
                 .focused($isFocused)
                 .onChange(of: editorText) { newValue in
@@ -175,5 +176,13 @@ struct PatternEditor: View {
         text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+    }
+}
+
+extension View {
+    /// The text view under a TextEditor paints the system's own background: white when the
+    /// Mac forces the light look, under the app's near-white text. Ours shows instead.
+    func darkEditor() -> some View {
+        scrollContentBackground(.hidden).foregroundColor(FilmCanTheme.textPrimary)
     }
 }

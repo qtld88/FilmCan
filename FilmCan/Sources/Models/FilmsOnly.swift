@@ -8,13 +8,16 @@ extension FilmPresetOwnership {
     /// One-time migration at load: every movie gets its own copy of the shared preset
     /// it pointed at, then every shared record goes, then own copies whose movie no
     /// longer exists. Running it again on its own result changes nothing.
+    /// `keepingOrphans`: records of movies that are not in the list stay (the movies
+    /// file could not be read and may still be put back).
     static func migrateToFilmsOnly(configurations: [BackupConfiguration],
-                                   presets: [OrganizationPreset]) -> Adoption {
+                                   presets: [OrganizationPreset],
+                                   keepingOrphans: Bool = false) -> Adoption {
         let adopted = adopt(configurations: configurations, presets: presets)
         let movieIds = Set(adopted.configurations.map(\.id))
         let kept = adopted.presets.filter { preset in
             guard let owner = preset.ownerFilmId else { return false }
-            return movieIds.contains(owner)
+            return keepingOrphans || movieIds.contains(owner)
         }
         let back = bringBackSetAside(configurations: adopted.configurations, presets: kept)
         return Adoption(configurations: back.configurations, presets: back.presets,
@@ -35,34 +38,13 @@ extension FilmPresetOwnership {
             let film = configs[index]
             guard let recordIndex = all.firstIndex(where: { $0.ownerFilmId == film.id }) else { continue }
             let aside = all[recordIndex]
-            var record = OrganizationPreset()
+            var record = OrganizationPreset.ownSettings(of: film)
             record.id = aside.id
-            record.ownerFilmId = film.id
-            record.name = "Custom"
-            record.useFolderTemplate = film.offOrganizationUseFolderTemplate
-            record.folderTemplate = film.offOrganizationUseFolderTemplate
-                ? film.offOrganizationFolderTemplate : aside.folderTemplate
             if !film.offOrganizationUseFolderTemplate {
+                record.folderTemplate = aside.folderTemplate
                 record.soundFolderTemplate = aside.soundFolderTemplate
             }
-            record.useRenameTemplate = film.offOrganizationUseRenameTemplate
-            record.renameTemplate = film.offOrganizationUseRenameTemplate
-                ? film.offOrganizationRenameTemplate : aside.renameTemplate
-            record.renameOnlyPatterns = film.offOrganizationRenameOnlyPatterns
-            record.includePatterns = film.offOrganizationIncludePatterns
-            record.excludePatterns = film.offOrganizationExcludePatterns
-            record.copyOnlyPatterns = film.offOrganizationCopyOnlyPatterns
-            record.useCustomDate = film.offOrganizationUseCustomDate
-            record.customDate = film.offOrganizationCustomDate
-            record.copyFolderContents = film.copyFolderContents
-            record.runInParallel = film.runInParallel
-            record.engineOptions = film.engineOptions
-            record.logEnabled = film.logEnabled
-            record.logLocation = film.logLocation
-            record.customLogPath = film.customLogPath
-            record.logFileNameTemplate = film.logFileNameTemplate
-            record.duplicatePolicy = film.duplicatePolicy
-            record.duplicateCounterTemplate = film.duplicateCounterTemplate
+            if !film.offOrganizationUseRenameTemplate { record.renameTemplate = aside.renameTemplate }
             all[recordIndex] = record
             configs[index].mirrorOrganization(from: record)
             configs[index].selectedOrganizationPresetId = record.id
@@ -109,11 +91,79 @@ enum FilmStarter {
             return Result(config: config, preset: nil)
         }
         let copy = FilmPresetOwnership.ownCopy(
-            of: FilmTemplate.replacingLeadingFilmFolder(in: preset, filmName: source.name),
+            of: FilmTemplate.startingRecord(from: preset, filmName: source.name),
             for: config.id)
         config.selectedOrganizationPresetId = copy.id
         config.mirrorOrganization(from: copy)
         return Result(config: config, preset: copy)
+    }
+
+    /// "Duplicate": the same movie, cards and drives included, with its own settings
+    /// record. Two movies on one record would change each other's folders, and deleting
+    /// one would take the other's settings away.
+    static func duplicate(of source: BackupConfiguration, presets: [OrganizationPreset]) -> Result {
+        var config = source
+        config.id = UUID()
+        config.name = source.name + " Copy"
+        config.createdAt = Date()
+        config.lastUsedAt = nil
+        guard let id = source.selectedOrganizationPresetId,
+              let preset = presets.first(where: { $0.id == id }) else {
+            return Result(config: config, preset: nil)
+        }
+        let copy = FilmPresetOwnership.ownCopy(of: preset, for: config.id)
+        config.selectedOrganizationPresetId = copy.id
+        return Result(config: config, preset: copy)
+    }
+
+    /// "New Movie from These Settings" in History: the settings of that run, cards and
+    /// drives included, with its own settings record. An older entry kept only a part of
+    /// them; `notes` says what the user must check.
+    static func recalling(_ entry: TransferHistoryEntry, name: String,
+                          presets: [OrganizationPreset]) -> (started: Result, notes: [String]) {
+        var config: BackupConfiguration
+        var preset = entry.runContext?.preset
+        var notes: [String] = []
+        if let settings = entry.runContext?.settings {
+            config = settings
+            config.runRollNames = [:]
+            config.genericRollNames = [:]
+        } else {
+            config = BackupConfiguration.empty
+            config.sourcePaths = entry.sources
+            config.destinationPaths = entry.destinations
+            config.copyFolderContents = entry.options.copyFolderContents
+            config.runInParallel = entry.options.runInParallel
+            config.logEnabled = entry.options.logEnabled
+            if let policy = OrganizationPreset.DuplicatePolicy(rawValue: entry.options.duplicatePolicy) {
+                config.duplicatePolicy = policy
+            }
+            config.duplicateCounterTemplate = entry.options.duplicateCounterTemplate
+            config.engineOptions.postVerify = entry.options.postVerify
+            config.engineOptions.onlyCopyChanged = entry.options.onlyCopyChanged
+            config.engineOptions.allowResume = entry.options.allowResume
+            notes.append("This older entry does not say how the copy was verified: the new movie uses Fast check.")
+            if let context = entry.runContext {
+                config.sourceMediaKinds = context.sourceMediaKinds
+                config.hashListStyle = context.hashListStyle
+                if let camera = context.cameraFolderTemplate { config.cameraFolderTemplate = camera }
+                if let sound = context.soundFolderTemplate { config.soundFolderTemplate = sound }
+                preset = presets.first { $0.id == context.organizationPresetId }
+            }
+            notes.append(preset == nil
+                ? "Folders, renaming and filters are not in this entry: set them in Movie settings."
+                : "Folders, renaming and filters are the ones the movie has today.")
+        }
+        config.id = UUID()
+        config.name = name
+        config.createdAt = Date()
+        config.lastUsedAt = nil
+        config.selectedOrganizationPresetId = nil
+        guard let preset else { return (Result(config: config, preset: nil), notes) }
+        let copy = FilmPresetOwnership.ownCopy(of: preset, for: config.id)
+        config.selectedOrganizationPresetId = copy.id
+        config.mirrorOrganization(from: copy)
+        return (Result(config: config, preset: copy), notes)
     }
 
     /// "Movie 3": numbered after the existing ones, skipping names already taken.
@@ -180,7 +230,7 @@ struct MovieSettingsFile: Codable, Equatable {
         var folderSettings: OrganizationPreset?
         if let id = movie.selectedOrganizationPresetId,
            let own = presets.first(where: { $0.id == id }) {
-            folderSettings = FilmTemplate.replacingLeadingFilmFolder(in: own, filmName: movie.name)
+            folderSettings = FilmTemplate.startingRecord(from: own, filmName: movie.name)
             folderSettings?.ownerFilmId = nil
             folderSettings?.id = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
         }
@@ -212,7 +262,11 @@ struct MovieSettingsFile: Codable, Equatable {
         config.name = uniqueName(base.isEmpty ? file.movie.name : base, existing: existingNames)
 
         var copy: OrganizationPreset?
-        if let settings = file.folderSettings {
+        // A file written by an earlier version can carry the other shoot's date.
+        config.organizationUseCustomDate = false
+        config.offOrganizationUseCustomDate = false
+        if var settings = file.folderSettings {
+            settings.useCustomDate = false
             let own = FilmPresetOwnership.ownCopy(of: settings, for: config.id)
             config.selectedOrganizationPresetId = own.id
             config.mirrorOrganization(from: own)
@@ -227,5 +281,36 @@ struct MovieSettingsFile: Codable, Equatable {
         var number = 2
         while taken.contains("\(base) \(number)") { number += 1 }
         return "\(base) \(number)"
+    }
+}
+
+extension OrganizationPreset {
+    /// The settings a movie holds itself, as a record: what it runs with while it has no
+    /// record of its own (its folder layout was never touched).
+    static func ownSettings(of film: BackupConfiguration) -> OrganizationPreset {
+        var record = OrganizationPreset()
+        record.ownerFilmId = film.id
+        record.name = "Custom"
+        record.useFolderTemplate = film.offOrganizationUseFolderTemplate
+        record.folderTemplate = film.offOrganizationFolderTemplate
+        record.useRenameTemplate = film.offOrganizationUseRenameTemplate
+        record.renameTemplate = film.offOrganizationRenameTemplate
+        record.renameOnlyPatterns = film.offOrganizationRenameOnlyPatterns
+        record.includePatterns = film.offOrganizationIncludePatterns
+        record.excludePatterns = film.offOrganizationExcludePatterns
+        record.copyOnlyPatterns = film.offOrganizationCopyOnlyPatterns
+        record.useCustomDate = film.offOrganizationUseCustomDate
+        record.customDate = film.offOrganizationCustomDate
+        record.copyFolderContents = film.copyFolderContents
+        record.runInParallel = film.runInParallel
+        record.engineOptions = film.engineOptions
+        record.logEnabled = film.logEnabled
+        record.logLocation = film.logLocation
+        record.customLogPath = film.customLogPath
+        record.logFileNameTemplate = film.logFileNameTemplate
+        record.duplicatePolicy = film.duplicatePolicy
+        record.duplicateCounterTemplate = film.duplicateCounterTemplate
+        record.hashListStyle = film.hashListStyle
+        return record
     }
 }

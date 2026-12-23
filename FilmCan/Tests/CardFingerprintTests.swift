@@ -189,6 +189,35 @@ final class CardFingerprintTests: XCTestCase {
             for: [.init(plannedName: "Untitled", earlier: hits)], formatDate: { _ in "" }))
     }
 
+    /// QA 2026-12-11: a failed run (copy not verified, files removed) is not "already copied".
+    func test_earlierCopies_ignoreUnverifiedCopies() {
+        let keys = [clipKey("C0003.MP4", 5 * mb, 1)]
+        var failedRun = roll("C0003.MP4", drive: "TINY_SSD", clipKeys: keys)
+        failedRun.copies[0].verified = false
+        XCTAssertEqual(MediaCatalog.earlierCopies(ofClipKeys: keys, mediaKind: .camera, in: [failedRun]), [])
+
+        var mixed = roll("C0003.MP4", drive: "SHUTTLE_A", clipKeys: keys)
+        mixed.copies.append(CatalogCopy(destVolumeUUID: "TINY_SSD", destVolumeName: "TINY_SSD",
+                                        rollFolderPath: "/Volumes/TINY_SSD/C0003.MP4",
+                                        verified: false, date: Date(timeIntervalSince1970: 2_000)))
+        let hits = MediaCatalog.earlierCopies(ofClipKeys: keys, mediaKind: .camera, in: [mixed])
+        XCTAssertEqual(hits.first?.roll.copies.map(\.destVolumeName), ["SHUTTLE_A"])
+    }
+
+    /// QA 2026-12-10 #4: one roll copied by two runs listed twice.
+    func test_warningText_sameEarlierRollFromTwoRuns_isOneLine() {
+        let keys = [clipKey("C0004.MP4", 5 * mb, 1)]
+        let first = roll("C0004.MP4", drive: "BKP_EXFAT", clipKeys: keys, date: 1_000)
+        let second = roll("C0004.MP4", drive: "2FAST", clipKeys: keys, date: 2_000)
+        let hits = [CatalogEarlierCopy(roll: first, matchingClips: 1, cardClips: 1),
+                    CatalogEarlierCopy(roll: second, matchingClips: 1, cardClips: 1)]
+        let text = EarlierCopyWarning.message(
+            for: [.init(plannedName: "UNTITLED_01", earlier: hits)],
+            formatDate: { "\(Int($0.timeIntervalSince1970))" })
+        XCTAssertEqual(text, "“UNTITLED_01” already copied as “C0004.MP4” on BKP_EXFAT, 2FAST (2000)."
+                       + "\n\nThe folders on your drives will have different names for the same card.")
+    }
+
     func test_catalogJSON_withoutClipKeys_stillDecodes() throws {
         let legacy = """
         [{"configId":null,"copies":[],"files":[],"firstBackedUp":"2026-11-12T10:00:00Z",

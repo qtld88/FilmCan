@@ -20,6 +20,23 @@ struct MHLEntry: Sendable {
     static let xxh128 = "xxh128"
 }
 
+/// When a growing hash list is due for a save: at the first entry, then at most once per
+/// interval, counted from the end of the last save.
+struct MHLSavePace: Sendable {
+    let interval: TimeInterval
+    /// Monotonic: a clock change must neither block the saves nor cause one per file.
+    let now: @Sendable () -> TimeInterval
+    private var lastSave: TimeInterval?
+
+    init(interval: TimeInterval, now: @escaping @Sendable () -> TimeInterval) {
+        self.interval = interval
+        self.now = now
+    }
+
+    var isDue: Bool { lastSave.map { now() - $0 >= interval } ?? true }
+    mutating func saved() { lastSave = now() }
+}
+
 /// Common interface for hash-list writers so the fan-out engine can target either
 /// the ASC MHL format (Netflix-ready: visible `ascmhl/` + generation chain) or a
 /// lightweight hidden `.filmcan/hashlists/<roll>.mhl`. Both implementors are actors.
@@ -28,6 +45,8 @@ protocol MHLWriting: Actor {
     nonisolated var manifestPath: String { get }
     func seed(_ existing: [MHLEntry])
     func append(relPath: String, size: Int64, hash: String, mtime: Int64?) async throws
+    /// Drops a seeded entry: the file was written again and nobody checked the new copy.
+    func forget(relPath: String)
     func flush() throws
     func seal() async throws
     func finalizeAsPartial(reason: String) async throws

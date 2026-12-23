@@ -62,6 +62,21 @@ enum DriveEjector {
         }
     }
 
+    /// Mounted volumes that leave with `root` when its whole disk is ejected, itself
+    /// included. Empty for a network share. Blocking: call off the main thread.
+    static func volumesOnSameDisk(as root: String) -> [String] {
+        guard let session = DASessionCreate(kCFAllocatorDefault) else { return [] }
+        func wholeDisk(_ url: URL) -> String? {
+            guard let disk = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, url as CFURL),
+                  let whole = DADiskCopyWholeDisk(disk), let name = DADiskGetBSDName(whole) else { return nil }
+            return String(cString: name)
+        }
+        guard let mine = wholeDisk(URL(fileURLWithPath: root)) else { return [] }
+        let mounted = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil,
+                                                            options: [.skipHiddenVolumes]) ?? []
+        return mounted.filter { $0.path.hasPrefix("/Volumes/") && wholeDisk($0) == mine }.map(\.path).sorted()
+    }
+
     // MARK: - DiskArbitration plumbing
 
     private final class EjectContext {
