@@ -1441,7 +1441,24 @@ actor FanOutCopier {
         // and the names that belong to a clip of this run (never a numbered copy).
         let counterStyles = [config.duplicateCounterTemplate, "_001"]
         let plannedNames = Set(allPlannedFiles.map { TakenNames.key(plannedSourceName($0)) })
-        func destsNeeding(_ f: PlannedFile) async -> [DestWriter.Config] {
+        // A Stop during one of these reads ends the run as cancelled: a file nobody finished
+        // checking is neither "already there" nor to be copied. Nil: the file cannot be read.
+        let isStopped: @Sendable () -> Bool = { [config] in
+            config.shouldCancel?() == true || config.shouldAbandonVerify?() == true
+        }
+        func resumeHash(_ path: String, _ perfKey: String, sourceRoot: String? = nil) async throws -> String? {
+            do {
+                return try await Self.rereadHashDetached(
+                    url: URL(fileURLWithPath: path), chunkSz: 8 * 1024 * 1024, perfKey: perfKey,
+                    sourceReads: sourceRoot == nil ? nil : sourceReads, sourceRoot: sourceRoot ?? "",
+                    shouldCancel: isStopped)
+            } catch is CancellationError where isStopped() {
+                throw CancellationError()
+            } catch {
+                return nil
+            }
+        }
+        func destsNeeding(_ f: PlannedFile) async throws -> [DestWriter.Config] {
             let name = plannedSourceName(f)
             if config.forceRecopy {
                 // Re-copy everything, but a backed-up file of another size is still
@@ -1465,9 +1482,7 @@ actor FanOutCopier {
             if config.reVerifyExistingOnResume {
                 // Unchanged resume semantics: an unreadable source has no hash
                 // and is therefore re-copied.
-                sourceHashForReverify = try? await Self.rereadHashDetached(
-                    url: URL(fileURLWithPath: f.absPath), chunkSz: 8 * 1024 * 1024,
-                    perfKey: "resume re-verify", sourceReads: sourceReads, sourceRoot: f.rootPath)
+                sourceHashForReverify = try await resumeHash(f.absPath, "resume re-verify", sourceRoot: f.rootPath)
             }
             // A file Fast kept while the card failed its second read: read it from the
             // card once (for every destination) before trusting the skip.
@@ -1485,7 +1500,7 @@ actor FanOutCopier {
                 /// `checkDate`: the entry may be another clip's, so its name and size are
                 /// not enough (flat roll, numbered name).
                 func compare(_ recorded: (fileName: String, hash: String, size: Int64, mtime: Int64?),
-                             at path: String, checkDate: Bool) async -> RecordedCopy {
+                             at path: String, checkDate: Bool) async throws -> RecordedCopy {
                     // Missing → copy.
                     guard let destSize = Self.fileByteCount(atPath: path) else { return .copyAgain }
                     // A manifest written before FilmCan recorded logical sizes holds the ALLOCATED
@@ -1497,10 +1512,8 @@ actor FanOutCopier {
                         // No hash to read for a numbered file that has another length.
                         if destSize != f.logicalSize, path != target { return .copyAgain }
                         if sourceHashForReverify == nil {
-                            sourceHashForReverify = try? await Self.rereadHashDetached(
-                                url: URL(fileURLWithPath: f.absPath), chunkSz: 8 * 1024 * 1024,
-                                perfKey: "flat roll identity check", sourceReads: sourceReads,
-                                sourceRoot: f.rootPath, shouldCancel: config.shouldCancel)
+                            sourceHashForReverify = try await resumeHash(
+                                f.absPath, "flat roll identity check", sourceRoot: f.rootPath)
                         }
                         // Unreadable source → recopied.
                         guard let sourceHash = sourceHashForReverify else { return .copyAgain }
@@ -1514,9 +1527,7 @@ actor FanOutCopier {
                         // still matches the manifest it is the backed-up file and the source
                         // changed — a conflict, not a damaged copy.
                         if recorded.size == 0,
-                           let destHash = try? await Self.rereadHashDetached(
-                               url: URL(fileURLWithPath: path), chunkSz: 8 * 1024 * 1024,
-                               perfKey: "resume conflict check"),
+                           let destHash = try await resumeHash(path, "resume conflict check"),
                            destHash.lowercased() == recorded.hash.lowercased() {
                             return .otherContent
                         }
@@ -1534,7 +1545,7 @@ actor FanOutCopier {
                 let own = entries.first { $0.fileName == name }
                 var verdict = RecordedCopy.otherContent   // not recorded under its own name
                 if let own {
-                    verdict = await compare(own, at: target, checkDate: isFlat(f))
+                    verdict = try await compare(own, at: target, checkDate: isFlat(f))
                     if verdict == .same { found = (own, target) }
                 }
                 // Another file holds the clip's name there: an earlier run may have put the
@@ -1546,7 +1557,7 @@ actor FanOutCopier {
                         && !plannedNames.contains(TakenNames.key(entry.fileName)) {
                         let path = (folder as NSString).appendingPathComponent(
                             (entry.fileName as NSString).lastPathComponent)
-                        if await compare(entry, at: path, checkDate: true) == .same {
+                        if try await compare(entry, at: path, checkDate: true) == .same {
                             found = (entry, path); break
                         }
                     }
@@ -1559,9 +1570,7 @@ actor FanOutCopier {
                     let rollFolder = rollFolderByDestRoot[dest.destPath]?[f.rootName] ?? ""
                     if ledgerAtStart[rollFolder]?.contains(recorded.fileName) == true {
                         // Unreadable → no hash → recopied (resume semantics unchanged).
-                        let destHash = try? await Self.rereadHashDetached(
-                            url: URL(fileURLWithPath: path), chunkSz: 8 * 1024 * 1024,
-                            perfKey: "resume re-hash")
+                        let destHash = try await resumeHash(path, "resume re-hash")
                         guard let destHash, destHash.lowercased() == recorded.hash.lowercased() else {
                             needed.append(dest); continue
                         }
@@ -1572,10 +1581,8 @@ actor FanOutCopier {
                             if let sourceHashForReverify {
                                 cardReread = .some(sourceHashForReverify)
                             } else {
-                                cardReread = .some(try? await Self.rereadHashDetached(
-                                    url: URL(fileURLWithPath: f.absPath), chunkSz: 8 * 1024 * 1024,
-                                    perfKey: "card re-read", sourceReads: sourceReads,
-                                    sourceRoot: f.rootPath, shouldCancel: config.shouldCancel))
+                                cardReread = .some(try await resumeHash(
+                                    f.absPath, "card re-read", sourceRoot: f.rootPath))
                             }
                         }
                         let again = cardReread ?? nil
@@ -1583,9 +1590,7 @@ actor FanOutCopier {
                             // Skipped (the copy matches its manifest), never proven.
                             notRereadFailedByRollFolder[rollFolder, default: []].insert(recorded.fileName)
                             if again == nil {
-                                if config.shouldCancel?() != true {
-                                    builders[dest.destPath]?.sourceNotRereadFiles.append(name)
-                                }
+                                builders[dest.destPath]?.sourceNotRereadFiles.append(name)
                             } else {
                                 let note = "\(name) reads differently on the card than the backed-up copy: the card is not sealed"
                                 DebugLog.error(note)
@@ -1670,7 +1675,7 @@ actor FanOutCopier {
         var neededDestsByPlan: [[DestWriter.Config]] = []
         var neededCountByDestRoot: [String: [String: Int]] = [:]
         for f in allPlannedFiles {
-            let needed = await destsNeeding(f)
+            let needed = try await destsNeeding(f)
             let neededSet = Set(needed.map { $0.destPath })
             for dest in config.destinations {
                 if neededSet.contains(dest.destPath) {
@@ -2726,8 +2731,24 @@ actor FanOutCopier {
                     // like any other file). Different or unreadable → a real conflict; the
                     // existing file is left alone and the destination does not succeed.
                     // An unreadable existing file is a conflict (nil), never a match.
-                    let existingHash = try? await Self.rereadHashDetached(
-                        url: destFileURL, chunkSz: chunkSz, perfKey: "skip compare")
+                    let existingHash: String?
+                    do {
+                        existingHash = try await Self.rereadHashDetached(
+                            url: destFileURL, chunkSz: chunkSz, perfKey: "skip compare",
+                            shouldCancel: { self.stopRequested })
+                    } catch is CancellationError where stopRequested {
+                        // Stop before the answer is known: neither a copy nor a conflict.
+                        return DestWriterResult(
+                            destPath: destCfg.destPath, displayName: destCfg.displayName,
+                            success: false, bytesTransferred: totalBytes, filesTransferred: 0,
+                            durationSec: Date().timeIntervalSince(startTime),
+                            mhlPath: nil, failureReason: .userCancel,
+                            verifyMode: destCfg.verifyMode, destHashFromStream: nil,
+                            writtenFilePath: destFileURL.path
+                        )
+                    } catch {
+                        existingHash = nil
+                    }
                     guard let existingHash, existingHash == destHash else {
                         await emitFailed(.conflict)
                         return DestWriterResult(
@@ -3854,6 +3875,7 @@ actor FanOutCopier {
             // ~= 3x a multi-GB clip = >15 GB). Drain per chunk.
             while true {
                 if shouldAbandon?() == true { throw Error.verifyAbandoned }
+                if shouldCancel?() == true { throw CancellationError() }
                 let chunkLen = try autoreleasepool { () throws -> Int in
                     let readStart = DispatchTime.now()
                     if #available(macOS 10.15.4, *) {

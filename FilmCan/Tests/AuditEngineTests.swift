@@ -1523,4 +1523,70 @@ final class AuditEngineTests: XCTestCase {
         let gone = await CardSealService.evaluate(source: card)
         XCTAssertEqual(gone, .broken(added: [], missing: ["PROXIES/p.mov"], modified: []))
     }
+
+    // MARK: ENG-11
+
+    /// A run that ends as stopped: thrown as a cancellation, or cancelled everywhere.
+    private func assertStopped(_ cfg: FanOutCopier.Configuration, _ message: String,
+                               file: StaticString = #filePath, line: UInt = #line) async {
+        do {
+            let r = try await FanOutCopier(config: cfg).run()
+            XCTAssertTrue(r.allSatisfy { !$0.success && $0.failureReason == .userCancel },
+                          "\(message): \(r.map { ($0.success, $0.failureReason) })", file: file, line: line)
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(message): \(error)", file: file, line: line)
+        }
+    }
+
+    func test_ENG11_stopDuringReverifyOfTheCard_endsAtOnce_neverASuccess() async throws {
+        try write("c/A001/a.mov", bytes: 20 << 20); try write("c/A001/b.mov"); _ = try dir("d")
+        _ = try await FanOutCopier(config: config(["c/A001"], ["d"])).run()
+        let listed = try chainedNames("d/A001")
+        let stopped = Flag(), readAfter = Flag(), asked = Flag()
+        var cfg = config(["c/A001"], ["d"])
+        cfg.reVerifyExistingOnResume = true
+        cfg.shouldCancel = { stopped.isSet }
+        cfg.duplicateResolver = { _ in asked.set(); return [:] }
+        cfg._testSourceReadAttempt = { _, _, _ in if stopped.isSet { readAfter.set() }; stopped.set() }
+        await assertStopped(cfg, "re-verify")
+        XCTAssertTrue(stopped.isSet)
+        XCTAssertFalse(readAfter.isSet, "nothing is read after the Stop")
+        XCTAssertFalse(asked.isSet, "no question after the Stop")
+        XCTAssertEqual(try chainedNames("d/A001"), listed)
+        XCTAssertEqual(unchained("d/A001"), [])
+    }
+
+    /// Files written with Verification Off are read back at the drive on the next run.
+    func test_ENG11_stopDuringARereadOfTheDrive_isNotASuccess() async throws {
+        try write("c/A001/a.mov"); try write("c/A001/b.mov"); _ = try dir("d")
+        _ = try await FanOutCopier(config: config(["c/A001"], ["d"], mode: .off)).run()
+        for abandon in [false, true] {
+            var cfg = config(["c/A001"], ["d"])
+            if abandon { cfg.shouldAbandonVerify = { true } } else { cfg.shouldCancel = { true } }
+            await assertStopped(cfg, "drive re-read, Stop Now \(abandon)")
+        }
+        let after = try await FanOutCopier(config: config(["c/A001"], ["d"])).run()
+        XCTAssertEqual(after.first?.success, true)
+        XCTAssertEqual(after.first?.filesTransferred, 0)
+        XCTAssertEqual(after.first?.verifiedSourcePaths.count, 2)
+    }
+
+    /// Stop while a file already there is compared with the clip: a Stop, not a conflict.
+    func test_ENG11_stopWhileComparingAnExistingFile_isAStop() async throws {
+        let clip = try write("c/A001/a.mov"); let folder = try dir("d/A001")
+        try clip.write(to: folder.appendingPathComponent("a.mov"))
+        let readDone = Flag()
+        var cfg = config(["c/A001"], ["d"])
+        cfg.duplicatePolicy = .skip
+        cfg._testSourceReadAttempt = { _, _, _ in readDone.set() }
+        // True from the moment the temp file is gone: the comparison is then running.
+        cfg.shouldCancel = {
+            guard readDone.isSet else { return false }
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            return !names.contains { $0.hasPrefix(".") && $0 != ".filmcan" }
+        }
+        await assertStopped(cfg, "compare")
+        XCTAssertEqual(read("d/A001/a.mov"), clip)
+        XCTAssertEqual(chain("d/A001").count, 0)
+    }
 }
