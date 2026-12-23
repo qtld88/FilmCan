@@ -403,7 +403,7 @@ enum CardHistoryPlanner {
         let list = CardHistory.shortList
         guard style == .ascMHL else { return refuse(L("this backup writes the simple hidden hash list, not ASC MHL")) }
         guard isOneToOne else {
-            return refuse(L("the folder layout does not keep the card's folders as they are under the roll folder (\"Copy folder contents\")"))
+            return refuse(L("the folder layout does not keep the card's folders as they are under the roll folder (for example, \"Copy folder contents only\" is on)"))
         }
         guard history.uncheckablePaths.isEmpty else {
             return refuse(LF("it records no xxh128 checksum, only another type FilmCan does not compute, for %@ file(s): %@",

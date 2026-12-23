@@ -304,7 +304,7 @@ extension QuickTourStep {
         ),
         QuickTourStep(
             title: "Drive Space + Flow",
-            message: "Vertical bars show used (dark), backup (green), and free (light) space. The flow lines show how much data moves from each source drive to each destination.",
+            message: "Vertical bars show used (light grey), backup (green), and free (dark grey) space. The flow lines show how much data moves from each source drive to each destination.",
             targetId: "capacityBars",
             placement: .bottom,
             requirement: .none

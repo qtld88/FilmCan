@@ -116,7 +116,7 @@ struct LogsOptionsView: View {
             cons: ["Takes extra time after the copy (runs in the background)"],
             notes: [
                 "MXF clips need Apple's free Pro Video Formats package, otherwise they show an icon.",
-                "ARRI, RED and BRAW clips show an icon unless a QuickLook plugin is installed."
+                "ARRI, RED and BRAW clips show an icon unless the camera maker's free tool is installed."
             ]
         )
     }

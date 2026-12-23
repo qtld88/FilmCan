@@ -23,7 +23,7 @@ struct BasicOptionsView: View {
                           good: ["Re-reads every file on the drives and compares it with the copy",
                                  "Catches a bad write, even one the drive reported as OK",
                                  "About twice as fast as Paranoid"],
-                          bad: ["Doesn't re-read the card: misses corruption in memory during the copy"]),
+                          bad: ["Re-reads samples of the card, not all of it: an error outside the samples can go unseen"]),
                     .init("Off",
                           good: ["Fastest: nothing is read back"],
                           bad: ["A write error or corruption goes undetected",

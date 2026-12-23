@@ -630,7 +630,8 @@ struct NotificationsSettingsView: View {
             ("{files}", "Number of files in the backup."),
             ("{duration}", "Total backup time."),
             ("{backupStatus}", "Status line."),
-            ("{backupDetails}", "Details line.")
+            ("{backupDetails}", "Details line."),
+            ("{cardHealth}", "What is wrong with the card. Empty when it read well.")
         ]
     }
 
