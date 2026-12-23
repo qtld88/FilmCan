@@ -148,6 +148,50 @@ final class AuditEngineDecisionsTests: XCTestCase {
         XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("d1/A001").path).isEmpty)
     }
 
+    /// The message says "connect the card and run again to check": that run checks, it does
+    /// not ask what to do with files FilmCan wrote itself.
+    func test_ENG03_nextRun_checksTheKeptCopies_withoutAQuestion() async throws {
+        let clip = try write("cards/A001/clip.bin")
+        try write("cards/A001/other.bin")
+        for policy in [OrganizationPreset.DuplicatePolicy.ask, .increment, .skip] {
+            try dir("d1")
+            var cfg = config(["cards/A001"], ["d1"], mode: .paranoid)
+            cfg._testNilSourceRereadFileNames = ["clip.bin"]
+            _ = try await run(cfg)
+
+            let asked = Log()
+            var again = config(["cards/A001"], ["d1"], mode: .paranoid)
+            again.duplicatePolicy = policy
+            again.duplicateResolver = { conflicts in conflicts.forEach { asked.add($0.resolvedPath) }; return [:] }
+            let next = try await run(again)
+            XCTAssertEqual(asked.all, [], "\(policy)")
+            XCTAssertTrue(next.first.success, "\(policy)")
+            XCTAssertTrue(next.seals, "\(policy)")
+            XCTAssertEqual(listed("d1", "A001"), ["clip.bin", "other.bin"])
+            XCTAssertEqual(try fm.contentsOfDirectory(atPath: url("d1/A001").path).filter { $0.hasSuffix(".bin") }.count, 2)
+            try fm.removeItem(at: url("d1"))
+        }
+        XCTAssertEqual(read("cards/A001/clip.bin"), clip)
+    }
+
+    /// The kept copy is not what the card holds: the question comes back, nothing is replaced.
+    func test_ENG03_nextRun_keptCopyDiffers_asks() async throws {
+        try write("cards/A001/clip.bin"); try dir("d1")
+        var cfg = config(["cards/A001"], ["d1"], mode: .paranoid)
+        cfg._testNilSourceRereadFileNames = ["clip.bin"]
+        _ = try await run(cfg)
+        let other = try write("d1/A001/clip.bin")
+        let asked = Log()
+        var again = config(["cards/A001"], ["d1"], mode: .paranoid)
+        again.duplicatePolicy = .ask
+        again.duplicateResolver = { conflicts in conflicts.forEach { asked.add($0.resolvedPath) }; return [:] }
+        let next = try await run(again)
+        XCTAssertEqual(asked.all, [url("d1/A001/clip.bin").path])
+        XCTAssertEqual(read("d1/A001/clip.bin"), other)
+        XCTAssertFalse(next.first.success)
+        XCTAssertFalse(next.seals)
+    }
+
     /// Part of the card was checked: the new list names only that part.
     func test_ENG03_forceRecopy_newList_doesNotNameTheUnverifiedFile() async throws {
         try write("cards/A001/a.bin"); try write("cards/A001/b.bin")

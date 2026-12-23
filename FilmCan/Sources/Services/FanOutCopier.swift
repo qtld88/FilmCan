@@ -2047,11 +2047,29 @@ actor FanOutCopier {
                 manifestedRelPathsByDestRoot[key] = Set(entries.map { $0.fileName })
             }
         }
-        let conflicts = ConflictScanner.scan(
+        var conflicts = ConflictScanner.scan(
             plannedTargets: plannedTargets,
             manifestedRelPathsByDestRoot: manifestedRelPathsByDestRoot,
             changedManifestedPaths: changedManifestedPaths)
         conflictDecisionByPath = [:]
+        // A copy an earlier run kept without being able to check it: this run checks it
+        // instead of asking. Same content as the card: kept, listed. Anything else: a question.
+        if !config.forceRecopy, config.duplicatePolicy != .overwrite {
+            let plannedByTarget = Dictionary(zip(plannedFiles, neededDestsByPlan).flatMap { f, needed in
+                needed.map { (copyPath(of: f, at: $0), f) }
+            }, uniquingKeysWith: { a, _ in a })
+            for c in conflicts where c.kind == .unmanifested {
+                guard let f = plannedByTarget[c.resolvedPath],
+                      let rollFolder = rollFolderByDestRoot[c.destPath]?[c.rootName],
+                      ledgerAtStart[rollFolder]?.names.contains(c.fileName) == true,
+                      Self.fileByteCount(atPath: c.resolvedPath) == f.logicalSize,
+                      let copy = try await copyHash(c.resolvedPath),
+                      let card = try await resumeHash(f.absPath, "kept copy check", sourceRoot: f.rootPath),
+                      copy.lowercased() == card.lowercased() else { continue }
+                conflictDecisionByPath[c.resolvedPath] = ConflictDecision(policy: .skip)
+            }
+            conflicts.removeAll { conflictDecisionByPath[$0.resolvedPath] != nil }
+        }
         if !conflicts.isEmpty {
             // One decision per conflict. Nothing answered for a file ⇒ Skip.
             let answers: [String: ConflictDecision]
