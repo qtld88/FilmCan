@@ -654,4 +654,46 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertEqual(report?.mismatched, 1, "the check goes on after the unreadable file")
         XCTAssertEqual(report?.missing, 1)
     }
+
+    // MARK: MOV-06, MOV-02
+
+    private func folders(_ rel: String) -> [String] {
+        ((try? fm.contentsOfDirectory(atPath: tmp.appendingPathComponent(rel).path)) ?? []).filter { !$0.hasPrefix(".") }
+    }
+
+    /// Two passes of one run (drive after drive), then a repair: one folder name. The
+    /// speed and the recorded "last seen" keep the real clock.
+    @MainActor
+    func test_MOV06_passesOfOneRun_shareTheirFolderName() async throws {
+        try write("c/A001/clip.mov")
+        _ = try dir("d1"); _ = try dir("d2"); _ = try dir("d3")
+        var preset = OrganizationPreset()
+        preset.folderTemplate = "{datetime}"
+        preset.useFolderTemplate = true
+        let runDate = Date(timeIntervalSince1970: 1_700_000_000)   // 2023: never "now"
+        for dest in ["d1", "d2"] {
+            var cfg = config(["c/A001"], [dest])
+            cfg.organizationPreset = preset
+            cfg.runDate = runDate
+            let r = try await FanOutCopier(config: cfg).run()
+            XCTAssertEqual(r.first?.success, true)
+        }
+        let failed = DestResult(
+            destinationPath: tmp.appendingPathComponent("d3").path, displayName: "d3", success: false,
+            filesTransferred: 0, filesSkipped: 0, filesFailedAfterCopy: 1, bytesTransferred: 0,
+            failureReason: .ioError("simulated"), mhlPath: nil, durationSec: 0, verifyMode: .fast)
+        let outcome = await RepairCoordinator.repairFromSource(
+            failed: failed, sources: [tmp.appendingPathComponent("c/A001").path],
+            organizationPreset: preset, copyFolderContents: false, duplicatePolicy: .skip,
+            sourceMediaKinds: [:], hashListStyle: .ascMHL, runDate: runDate)
+        XCTAssertTrue(outcome.allOK)
+
+        let name = try XCTUnwrap(folders("d1").first)
+        XCTAssertTrue(name.hasPrefix("202311"), name)
+        XCTAssertEqual(folders("d1"), [name])
+        XCTAssertEqual(folders("d2"), [name])
+        XCTAssertEqual(folders("d3"), [name])
+        let seen = RollIdentityStore.read(rollFolder: tmp.appendingPathComponent("d1/\(name)/A001").path)?.lastSeen
+        XCTAssertLessThan(abs(try XCTUnwrap(seen).timeIntervalSinceNow), 60)
+    }
 }

@@ -78,6 +78,7 @@ class CustomCopierService: ObservableObject, TransferService {
         rollNames: [String: String] = [:],
         hashListStyle: HashListStyle = .ascMHL,
         reVerifyExistingOnResume: Bool = false,
+        runDate: Date? = nil,
         unreadableHandler: (@Sendable ([String]) async -> Bool)? = nil,
         rollIdentityHandler: (@Sendable (FanOutCopier.RollIdentityQuery) async -> Bool)? = nil,
         progressHandler: (@Sendable ([DestProgress]) -> Void)?
@@ -112,6 +113,7 @@ class CustomCopierService: ObservableObject, TransferService {
         )
 
         fanOutConfig.shouldAbandonVerify = { cancellationState.isAbandonedNow() }
+        fanOutConfig.runDate = runDate
         fanOutConfig.duplicatePolicy = duplicatePolicy
         fanOutConfig.duplicateCounterTemplate = duplicateCounterTemplate
         fanOutConfig.unreadableHandler = unreadableHandler

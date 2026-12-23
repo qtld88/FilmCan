@@ -210,7 +210,8 @@ struct CopyResult: Sendable {
     let bytesTotalByDest: [String: Int64]
     let filesTotalByDest: [String: Int]
     let skippedByDest: [String: Int]
-    let jobStartTime: Date
+    /// When the run really started (speed and ETA), whatever its `runDate`.
+    let clockStart: Date
     /// The source root name (for MHL writer lookup in the verify lane).
     let rootName: String
     /// The source root path (the `SourceHealth` key for the Paranoid re-read).
@@ -263,6 +264,9 @@ actor FanOutCopier {
         var hashListStyle: HashListStyle = .ascMHL
         /// Ignore prior hash lists and re-copy every file (disables resume skip).
         var forceRecopy: Bool = false
+        /// The date every folder and rename token takes, so that the passes of one run
+        /// (one per drive, a repair) share their folder names. Nil ⇒ when `run()` starts.
+        var runDate: Date? = nil
         /// Polled cooperatively to abort the run when the user hits Stop.
         var shouldCancel: (@Sendable () -> Bool)?
         /// When true, resume re-hashes the current source and compares to the recorded
@@ -972,7 +976,7 @@ actor FanOutCopier {
                         RollIdentity(volumeUUID: Self.sourceVolumeUUID(src),
                                      volumeName: Self.sourceVolumeName(src),
                                      sourcePath: (src as NSString).standardizingPath,
-                                     lastSeen: jobStartTime),
+                                     lastSeen: Date()),
                         rollFolder: rollFolder)
                 }
                 let writer: any MHLWriting
@@ -1192,9 +1196,11 @@ actor FanOutCopier {
             },
             ignoredUnreadable: enumResult.unreadable)
 
-        // Wall-clock start, also the date used for organization-template path resolution
+        // Wall-clock start: speed and ETA.
+        let clockStart = Date()
+        // The date used for organization-template path resolution, one for the whole run
         // so the resume presence-check and the actual copy agree.
-        let jobStartTime = Date()
+        let jobStartTime = config.runDate ?? clockStart
 
         // Distinct DIRECTORY roots that share a basename would otherwise collapse to one
         // roll folder + one ascmhl/ (two cards conflated). Assign a unique name per such
@@ -1913,7 +1919,8 @@ actor FanOutCopier {
                             rootPath: file.rootPath,
                             relPath: file.relPath,
                             sharedMHLsByDest: sharedMHLsByDest,
-                            jobStartTime: jobStartTime
+                            jobStartTime: jobStartTime,
+                            clockStart: clockStart
                         )
                     }
                     inFlight += 1
@@ -2407,7 +2414,8 @@ actor FanOutCopier {
         rootPath: String,
         relPath: String,
         sharedMHLsByDest: [String: [String: any MHLWriting]],
-        jobStartTime: Date
+        jobStartTime: Date,
+        clockStart: Date
     ) async throws -> CopyResult {
         let sourcePath = sourceURL.path
 
@@ -2536,7 +2544,7 @@ actor FanOutCopier {
                                         copyDoneNow: prog.bytesCompleted,
                                         copyTotal: destBytesTotal,
                                         verifyMode: destCfg.verifyMode,
-                                        jobStart: jobStartTime)
+                                        jobStart: clockStart)
                                     prog.speedBytesPerSecond = se.speed
                                     prog.estimatedTimeRemaining = se.eta
                                     prog.filesSkipped = destSkipped
@@ -2667,7 +2675,7 @@ actor FanOutCopier {
                     copyDoneNow: prog.bytesCompleted,
                     copyTotal: destBytesTotal,
                     verifyMode: destCfg.verifyMode,
-                    jobStart: jobStartTime)
+                    jobStart: clockStart)
                 prog.speedBytesPerSecond = se.speed
                 prog.estimatedTimeRemaining = se.eta
                 prog.filesSkipped = destSkipped
@@ -2843,7 +2851,7 @@ actor FanOutCopier {
             bytesTotalByDest: bytesTotalByDest,
             filesTotalByDest: filesTotalByDest,
             skippedByDest: skippedByDest,
-            jobStartTime: jobStartTime,
+            clockStart: clockStart,
             rootName: rootName,
             rootPath: rootPath,
             srcMtime: srcMtime,
@@ -3009,7 +3017,7 @@ actor FanOutCopier {
                     prog.currentFile = "Verifying \(c.sourceName)…"
                     let se = await self.combinedThroughputETA(
                         destPath: r.destPath, copyDoneNow: nil,
-                        copyTotal: dTotal, verifyMode: r.verifyMode, jobStart: c.jobStartTime)
+                        copyTotal: dTotal, verifyMode: r.verifyMode, jobStart: c.clockStart)
                     prog.speedBytesPerSecond = se.speed
                     prog.estimatedTimeRemaining = se.eta
                     prog.filesSkipped = c.skippedByDest[r.destPath] ?? 0
@@ -3179,7 +3187,7 @@ actor FanOutCopier {
                                 prog.currentFile = "Verifying \(c.sourceName)…"
                                 let se = await self.combinedThroughputETA(
                                     destPath: destPath, copyDoneNow: nil,
-                                    copyTotal: dTotal, verifyMode: mode, jobStart: c.jobStartTime)
+                                    copyTotal: dTotal, verifyMode: mode, jobStart: c.clockStart)
                                 prog.speedBytesPerSecond = se.speed
                                 prog.estimatedTimeRemaining = se.eta
                                 prog.filesSkipped = c.skippedByDest[destPath] ?? 0
@@ -3261,7 +3269,7 @@ actor FanOutCopier {
                     prog.currentFile = hashMatchesExpected ? "✓ \(c.sourceName)" : "✗ \(c.sourceName)"
                     let se = await self.combinedThroughputETA(
                         destPath: destPath, copyDoneNow: nil,
-                        copyTotal: dTotal, verifyMode: destVerifyMode, jobStart: c.jobStartTime)
+                        copyTotal: dTotal, verifyMode: destVerifyMode, jobStart: c.clockStart)
                     prog.speedBytesPerSecond = se.speed
                     prog.estimatedTimeRemaining = se.eta
                     prog.filesSkipped = c.skippedByDest[destPath] ?? 0

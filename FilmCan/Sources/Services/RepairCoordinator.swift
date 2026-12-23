@@ -181,7 +181,8 @@ enum RepairCoordinator {
         sourceMediaKinds: [String: SourceMediaKind],
         hashListStyle: HashListStyle,
         rollNames: [String: String] = [:],
-        shootMetadata: ShootMetadata = .empty
+        shootMetadata: ShootMetadata = .empty,
+        runDate: Date? = nil
     ) async -> SourceRepairOutcome {
         // Sanity check: every source path must still exist on disk before we attempt re-copy.
         let fm = FileManager.default
@@ -213,6 +214,7 @@ enum RepairCoordinator {
                 sourceMediaKinds: sourceMediaKinds,
                 rollNames: rollNames,
                 hashListStyle: hashListStyle,
+                runDate: runDate,
                 progressHandler: nil
             )
             return SourceRepairOutcome(recovered: recovered)
