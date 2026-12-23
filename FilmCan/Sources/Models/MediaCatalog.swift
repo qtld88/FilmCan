@@ -14,6 +14,11 @@ struct CatalogCopy: Codable, Equatable {
     /// The card's own paths when it was copied with "Copy folder contents only": its
     /// roll folder is shared with other content, so only these are listed. Nil otherwise.
     var flatRollFiles: [String]? = nil
+    /// Files of the roll (relPath) this drive does not hold: the card got new clips and a
+    /// later run did not reach this drive. Nil when it holds them all.
+    var missingFiles: [String]? = nil
+
+    var isComplete: Bool { missingFiles?.isEmpty ?? true }
 
     /// Two copies are the same drive when their UUIDs match; without UUIDs fall back to
     /// the volume root of the path. Never compare by volume name ("Untitled" × 2).
@@ -50,10 +55,30 @@ struct CatalogRoll: Codable, Identifiable, Equatable {
 
     /// Identity used to merge a new run into an existing roll.
     var identityKey: String {
-        "\(configId?.uuidString ?? projectName)|\(rollName)|\(sourceVolumeUUID ?? sourcePath)"
+        "\(configId?.uuidString ?? projectName)|\(rollName)|\(sourceKey)"
     }
 
-    var verifiedDriveCount: Int { Set(copies.filter(\.verified).map(\.driveKey)).count }
+    /// The volume plus the folder on it: two folders of one shuttle drive are two sources.
+    /// The volume's own name is left out, so a card mounted as "CARD 1" is still the card.
+    private var sourceKey: String {
+        guard let sourceVolumeUUID else { return sourcePath }
+        let root = CatalogCopy.volumeRoot(of: sourcePath)
+        let folder = root == "/" ? sourcePath : String(sourcePath.dropFirst(root.count))
+        return "\(sourceVolumeUUID)|\(folder)"
+    }
+
+    /// Number of drives holding a verified copy of every file of the roll. A file that
+    /// reached fewer drives than the others sets the count.
+    var verifiedDriveCount: Int {
+        let verified = copies.filter(\.verified)
+        let drives = Set(verified.map(\.driveKey))
+        let lacking = Set(verified.flatMap { $0.missingFiles ?? [] })
+        guard !lacking.isEmpty else { return drives.count }
+        let missingByCopy = verified.map { ($0.driveKey, Set($0.missingFiles ?? [])) }
+        return lacking.map { path in
+            Set(missingByCopy.filter { !$0.1.contains(path) }.map(\.0)).count
+        }.min() ?? drives.count
+    }
 
     var coverage: CatalogCoverage {
         let n = verifiedDriveCount
@@ -124,7 +149,9 @@ enum MediaCatalog {
             return result
         }
         var roll = result[idx]
-        if roll.clipKeys?.isEmpty ?? true { roll.clipKeys = incoming.clipKeys }
+        let sameClips = sameCard(roll, incoming)
+        roll.clipKeys = mergedClipKeys(roll.clipKeys, incoming.clipKeys)
+        let before = roll
         var byPath: [String: CatalogFile] = [:]
         for f in roll.files { byPath[f.relPath] = f }
         for f in incoming.files { byPath[f.relPath] = f }
@@ -136,9 +163,52 @@ enum MediaCatalog {
                 roll.copies.append(copy)
             }
         }
+        for i in roll.copies.indices {
+            roll.copies[i].missingFiles = missingFiles(
+                onDrive: roll.copies[i].driveKey, of: roll.files,
+                before: before, incoming: incoming, sameClips: sameClips)
+        }
         roll.firstBackedUp = min(roll.firstBackedUp, incoming.firstBackedUp)
         result[idx] = roll
         return result
+    }
+
+    /// The files of the merged roll that neither side recorded on that drive. When both
+    /// runs hold the same clips, a file under another name (rename settings) or a small
+    /// index file the camera rewrote still counts as held.
+    private static func missingFiles(onDrive drive: String, of files: [CatalogFile],
+                                     before: CatalogRoll, incoming: CatalogRoll,
+                                     sameClips: Bool) -> [String]? {
+        var held: [CatalogFile] = []
+        let current = incoming.copies.first { $0.driveKey == drive }
+        for (roll, isPast) in [(before, true), (incoming, false)] {
+            guard let copy = roll.copies.first(where: { $0.driveKey == drive }) else { continue }
+            // A failed copy replaced by a verified one proved nothing on its own.
+            if isPast, !copy.verified, current?.verified == true { continue }
+            // A list that could not be read back (drive gone): the same clips are enough.
+            if roll.files.isEmpty, sameClips { return nil }
+            let missing = Set(copy.missingFiles ?? [])
+            held += roll.files.filter { !missing.contains($0.relPath) }
+        }
+        let sizeByPath = Dictionary(held.map { ($0.relPath, Set([$0.size])) },
+                                    uniquingKeysWith: { $0.union($1) })
+        let sizes = sameClips ? Set(held.map(\.size)) : []
+        let missing = files.filter { file in
+            if let known = sizeByPath[file.relPath], sameClips || known.contains(file.size) { return false }
+            return !sizes.contains(file.size)
+        }.map(\.relPath)
+        return missing.isEmpty ? nil : missing
+    }
+
+    /// The clips of both runs. When one run holds all the clips of the other (dates may be
+    /// shifted by whole hours), its keys are kept as they are.
+    private static func mergedClipKeys(_ old: [String]?, _ new: [String]?) -> [String]? {
+        guard let old, !old.isEmpty else { return new }
+        guard let new, !new.isEmpty else { return old }
+        let common = CardFingerprint.matchingClipCount(old, new)
+        if common == Set(old).count { return new }
+        if common == Set(new).count { return old }
+        return Set(old).union(new).sorted()
     }
 
     /// The same card: the same clips (dates equal, or all shifted by one whole number
@@ -186,6 +256,9 @@ enum MediaCatalog {
         for var roll in rolls where roll.mediaKind == mediaKind {
             roll.copies = roll.copies.filter(\.verified)
             guard !roll.copies.isEmpty else { continue }
+            // A drive that lacks the newest clips is not named as holding the card.
+            let complete = roll.copies.filter(\.isComplete)
+            if !complete.isEmpty { roll.copies = complete }
             let matching: Int
             if let keys = roll.clipKeys, !keys.isEmpty {
                 matching = CardFingerprint.matchingClipCount(clipKeys, keys)
@@ -212,7 +285,10 @@ enum MediaCatalog {
                 if base.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
                     hits.append(CatalogClipHit(rollId: roll.id, rollName: roll.rollName,
                                                projectName: roll.projectName, shootDay: roll.shootDay,
-                                               file: file, copies: roll.copies))
+                                               file: file,
+                                               copies: roll.copies.filter {
+                                                   !($0.missingFiles ?? []).contains(file.relPath)
+                                               }))
                 }
             }
         }
@@ -221,6 +297,22 @@ enum MediaCatalog {
                 < ($1.projectName, $1.shootDay, $1.rollName, $1.file.relPath)
         }
         return Array(hits.prefix(limit))
+    }
+
+    /// The Catalog's orange notes: rolls on one drive, then rolls no drive holds verified.
+    static func notes(for rolls: [CatalogRoll]) -> [String] {
+        let single = rolls.filter { $0.coverage == .single }.count
+        let unverified = rolls.filter { $0.coverage == .unverified }.count
+        var lines: [String] = []
+        if single > 0 {
+            lines.append("\(single) roll\(single == 1 ? " is" : "s are") on one drive only. "
+                         + "Copy \(single == 1 ? "it" : "them") to a second drive before formatting the card.")
+        }
+        if unverified > 0 {
+            lines.append("\(unverified) roll\(unverified == 1 ? " is" : "s are") not fully verified. "
+                         + "Run the backup again with verification on before formatting the card.")
+        }
+        return lines
     }
 
     /// Rolls with coverage != .safe, newest first.

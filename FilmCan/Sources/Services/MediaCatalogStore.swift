@@ -157,9 +157,13 @@ final class MediaCatalogStore: ObservableObject {
         if !order.isEmpty { save() }
     }
 
-    /// True when `dr` holds a hash-compared copy of every planned file of `sourcePath`.
+    /// True when `dr` holds a hash-compared copy of every planned file of `sourcePath`,
+    /// and nothing unreadable was left out of that source.
     nonisolated static func isProven(_ dr: DestResult, sourcePath: String, plan: RunPlan?) -> Bool {
         guard let plan else { return false }
+        let inSource = sourcePath.hasSuffix("/") ? sourcePath : sourcePath + "/"
+        guard !plan.ignoredUnreadable.contains(where: { $0 == sourcePath || $0.hasPrefix(inSource) })
+        else { return false }
         let needed = Set(plan.files(inRoot: sourcePath).map(\.sourcePath))
         return !needed.isEmpty && needed.isSubset(of: dr.verifiedSourcePaths)
     }

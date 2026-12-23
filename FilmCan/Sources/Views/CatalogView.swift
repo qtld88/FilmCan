@@ -96,7 +96,7 @@ struct CatalogView: View {
     // MARK: Coverage mode
 
     private var coverageList: some View {
-        let atRisk = MediaCatalog.atRisk(rolls)
+        let notes = MediaCatalog.notes(for: rolls)
         return Group {
             if rolls.isEmpty {
                 placeholder(scope == nil
@@ -104,8 +104,8 @@ struct CatalogView: View {
                     : "No roll recorded for this movie yet. Rolls appear here after their first backup.")
             } else {
                 List {
-                    if !atRisk.isEmpty {
-                        Text("\(atRisk.count) roll\(atRisk.count == 1 ? " is" : "s are") on one drive only. Copy \(atRisk.count == 1 ? "it" : "them") to a second drive before formatting the card.")
+                    ForEach(notes, id: \.self) { note in
+                        Text(note)
                             .font(FCType.bodyStrong)
                             .foregroundColor(FilmCanTheme.brandOrange)
                             .padding(8)
@@ -274,15 +274,21 @@ struct CatalogView: View {
                 }
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
-                .background(copy.verified ? FilmCanTheme.brandGreen.opacity(0.25) : FilmCanTheme.card)
+                .background(copy.verified && copy.isComplete ? FilmCanTheme.brandGreen.opacity(0.25) : FilmCanTheme.card)
                 .cornerRadius(6)
                 .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!connected)
-                .help(connected ? "Reveal on \(copy.destVolumeName)" : "\(copy.destVolumeName) not connected")
+                .help(chipHelp(copy, connected: connected))
                 .accessibilityLabel(connected ? "Reveal on \(copy.destVolumeName)" : "\(copy.destVolumeName), not connected")
         }
+    }
+
+    private func chipHelp(_ copy: CatalogCopy, connected: Bool) -> String {
+        let base = connected ? "Reveal on \(copy.destVolumeName)" : "\(copy.destVolumeName) not connected"
+        guard let missing = copy.missingFiles?.count, missing > 0 else { return base }
+        return "\(base). \(UIStrings.files(missing)) of this roll \(missing == 1 ? "is" : "are") not on this drive."
     }
 
     private func coverageBadge(_ coverage: CatalogCoverage) -> some View {
