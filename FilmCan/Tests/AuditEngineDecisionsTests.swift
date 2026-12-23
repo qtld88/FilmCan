@@ -410,4 +410,45 @@ final class AuditEngineDecisionsTests: XCTestCase {
         let after = await CardSealService.evaluate(source: source)
         XCTAssertEqual(after, .broken(added: ["RUSHES_J2"], missing: [], modified: []))
     }
+
+    // MARK: VER-14 — the seal badge after a time-zone or clock change
+
+    func test_VER14_badge_acceptsOneWholeHourShiftForTheWholeCard() async throws {
+        let day = Date(timeIntervalSince1970: 1_760_000_000)
+        let names = ["a.mov", "b.mov", "CLIPS/c.mov"]
+        func shift(_ s: TimeInterval, _ files: [String]) throws {
+            for n in files { try setDate("cards/A001/\(n)", day.addingTimeInterval(s)) }
+        }
+        for n in names { try write("cards/A001/\(n)", date: day) }
+        try dir("d1")
+        let o = try await run(config(["cards/A001"], ["d1"]))
+        let source = url("cards/A001")
+        try await CardSealService.seal(source: source, entries: CardSealService.entries(of: o.plan, source: source.path),
+                                       preset: nil, destinationsVerified: ["d1"], mhlRef: nil)
+        func badge() async -> SealState { await CardSealService.evaluate(source: source) }
+        func changed(_ files: [String]) -> SealState { .broken(added: [], missing: [], modified: files) }
+
+        var state = await badge()
+        XCTAssertEqual(state, .sealed)
+        for hours in [1.0, -2, 14] {
+            try shift(hours * 3600, names)
+            state = await badge()
+            XCTAssertEqual(state, .sealed, "\(hours) h")
+        }
+        try shift(15 * 3600, names)
+        state = await badge()
+        XCTAssertEqual(state, changed(["CLIPS/c.mov", "a.mov", "b.mov"]))
+        try shift(3600 + 420, names)
+        state = await badge()
+        XCTAssertEqual(state, changed(["CLIPS/c.mov", "a.mov", "b.mov"]), "7 minutes are not a time zone")
+        try shift(0, names); try shift(420, ["b.mov"])
+        state = await badge()
+        XCTAssertEqual(state, changed(["b.mov"]))
+        try shift(3600, ["b.mov"])
+        state = await badge()
+        XCTAssertEqual(state, changed(["b.mov"]), "one file alone is not the card's clock")
+        try shift(3600, names); try write("cards/A001/a.mov", bytes: 100, date: day.addingTimeInterval(3600))
+        state = await badge()
+        XCTAssertEqual(state, changed(["a.mov"]), "another size is a change whatever the date")
+    }
 }

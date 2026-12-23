@@ -244,12 +244,13 @@ final class CardSealServiceTests: XCTestCase {
     }
 
     /// Same name, same size, different modification time: not the file that was copied.
+    /// (A gap of whole hours for the whole card is a clock change, VER-14.)
     func test_sameSizeDifferentMtime_breaksSealAsModified() async throws {
         try write("A001.MOV", bytes: 10)
         try await CardSealService.seal(source: root, preset: nil, destinationsVerified: [], mhlRef: nil)
         let url = root.appendingPathComponent("A001.MOV")
         try FileManager.default.setAttributes(
-            [.modificationDate: Date(timeIntervalSinceNow: 3600)], ofItemAtPath: url.path)
+            [.modificationDate: Date(timeIntervalSinceNow: 5000)], ofItemAtPath: url.path)
         let state = await CardSealService.evaluate(source: root)
         XCTAssertEqual(state, .broken(added: [], missing: [], modified: ["A001.MOV"]))
     }
