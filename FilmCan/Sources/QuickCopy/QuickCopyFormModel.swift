@@ -539,6 +539,30 @@ struct QuickCopyFormModel {
         return template.hasSuffix("/") ? template + folder : template + "/" + folder
     }
 
+    /// `template` with its folder named after Camera turned into a Sound one ("Camera" →
+    /// "Sound", "Camera_Media" → "Sound_Media"). Nil when no folder is named after it: a
+    /// token such as {cameraFormat} is not a name.
+    static func soundTemplate(besideCameraIn template: String) -> String? {
+        if template.contains("Camera_Media") {
+            return template.replacingOccurrences(of: "Camera_Media", with: "Sound_Media")
+        }
+        var parts = template.components(separatedBy: "/")
+        for index in parts.indices {
+            let part = parts[index]
+            var from = part.startIndex
+            while let match = part.range(of: "camera", options: [.caseInsensitive, .diacriticInsensitive],
+                                         range: from..<part.endIndex) {
+                let before = part[..<match.lowerBound]
+                if before.filter({ $0 == "{" }).count == before.filter({ $0 == "}" }).count {
+                    parts[index] = part.replacingCharacters(in: match, with: "Sound")
+                    return parts.joined(separator: "/")
+                }
+                from = match.upperBound
+            }
+        }
+        return nil
+    }
+
     /// Stored or basic-mode preset with the date and the derived sound template,
     /// before the user's typed folder names.
     private func organizedPreset() -> OrganizationPreset? {
@@ -572,10 +596,10 @@ struct QuickCopyFormModel {
             // No picked date means "Today", whatever the stored preset says.
             preset.useCustomDate = pickedDate != nil
             if let picked = pickedDate { preset.customDate = picked }
-            // A preset without a sound template would send Sound cards to Camera_Media.
-            if Self.isBlank(preset.soundFolderTemplate), preset.folderTemplate.contains("Camera_Media") {
-                preset.soundFolderTemplate = preset.folderTemplate
-                    .replacingOccurrences(of: "Camera_Media", with: "Sound_Media")
+            // A preset without a sound folder would send Sound cards to the Camera one.
+            if Self.isBlank(preset.soundFolderTemplate) || preset.soundFolderTemplate == preset.folderTemplate,
+               let sound = Self.soundTemplate(besideCameraIn: preset.folderTemplate) {
+                preset.soundFolderTemplate = sound
             }
         }
         return preset

@@ -52,8 +52,8 @@ final class AuditQuickCopyTests: XCTestCase {
         XCTAssertEqual(session.phase, .finished)
     }
 
-    private func item(_ name: String) -> QuickCopyFormModel.Item {
-        .init(path: "/Volumes/CARD/\(name)", isDirectory: true, kind: .camera)
+    private func item(_ name: String, _ kind: SourceMediaKind = .camera) -> QuickCopyFormModel.Item {
+        .init(path: "/Volumes/CARD/\(name)", isDirectory: true, kind: kind)
     }
 
     // MARK: QCK-01
@@ -120,6 +120,49 @@ final class AuditQuickCopyTests: XCTestCase {
         XCTAssertFalse(form.organizationActive)
         XCTAssertNil(form.missingMediaFolderKind)
         XCTAssertFalse(form.lacksMediaFolder)
+    }
+
+    /// A movie with a Camera folder and no Sound folder kept Run grey, asking for a name
+    /// the preview already showed. Sound cards go to a Sound folder next to it.
+    func test_movieWithACameraFolderOnly_runsAsItIs() {
+        for (template, camera, sound) in [
+            ("{movie}/Camera", "Docu/Camera/A001", "Docu/Sound/ZOOM"),
+            ("{movie}/01_CAMERA/{cameraFormat}", "Docu/01_CAMERA/ARRI/A001", "Docu/01_Sound/ARRI/ZOOM"),
+        ] {
+            for soundTemplate in ["", template] {
+                var film = BackupConfiguration()
+                film.name = "Docu"
+                film.cameraFormat = "ARRI"
+                var preset = OrganizationPreset()
+                preset.ownerFilmId = film.id
+                preset.useFolderTemplate = true
+                preset.folderTemplate = template
+                preset.soundFolderTemplate = soundTemplate
+                film.selectedOrganizationPresetId = preset.id
+                var form = QuickCopyFormModel(items: [item("A001")])
+                form.savedFilms = [film]
+                form.savedPresets = [preset]
+                form.selectFilm(film.id)
+                form.destinations = ["/Volumes/SSD"]
+                form.pathExists = { $0 == "/Volumes/SSD" }
+                XCTAssertNil(form.blocker)
+                XCTAssertEqual(form.relativePaths(for: "/Volumes/SSD"), [camera])
+                form.items[0] = item("ZOOM", .sound)
+                XCTAssertNil(form.blocker)
+                XCTAssertEqual(form.relativePaths(for: "/Volumes/SSD"), [sound])
+            }
+        }
+    }
+
+    func test_soundTemplate_besideTheCameraFolder() {
+        for (camera, sound) in [
+            ("{date}/Camera_Media/{cameraFormat}", "{date}/Sound_Media/{cameraFormat}"),
+            ("Cameras/Camera_Media", "Cameras/Sound_Media"),
+            ("Camera", "Sound"), ("{day}/Caméra/{date}", "{day}/Sound/{date}"),
+            ("{day}/{cameraFormat}", nil), ("{date}", nil), ("", nil),
+        ] as [(String, String?)] {
+            XCTAssertEqual(QuickCopyFormModel.soundTemplate(besideCameraIn: camera), sound, camera)
+        }
     }
 
     // MARK: QCK-03, QCK-10
