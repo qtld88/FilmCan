@@ -958,15 +958,6 @@ class TransferViewModel: ObservableObject {
         FilmDriveDetector.runMediaKinds(film: config, sources: sources)
     }
 
-    private func volumeName(forPath path: String) -> String {
-        let url = URL(fileURLWithPath: path)
-        if let values = try? url.resourceValues(forKeys: [.volumeNameKey]),
-           let name = values.volumeName, !name.isEmpty {
-            return name
-        }
-        return (path as NSString).lastPathComponent
-    }
-
     private func destinationNotificationSummary(
         source: String,
         config: BackupConfiguration,
