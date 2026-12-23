@@ -104,8 +104,8 @@ struct BackupEditorView: View {
         DispatchQueue.main.async { optionsReady = true }
         refreshPreview()
         DriveInfoCache.shared.prime(viewModel.sourcePaths + viewModel.destinations)
-        viewModel.refreshMediaKinds()
         viewModel.refreshAutoDetectedSources()
+        viewModel.refreshMediaKinds()
         viewModel.refreshAutoDetectedSoundSources()
         viewModel.refreshAutoDetectedCards()
         viewModel.refreshAutoDetectedDestinations()

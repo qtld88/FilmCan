@@ -424,8 +424,8 @@ class BackupEditorViewModel: ObservableObject {
     /// (a new "Untitled" card mounts at the same path as the one ejected), but the card
     /// under a path can be a different one: its roll name is looked up again.
     func drivesDidChange() {
-        refreshMediaKinds()
         refreshAutoDetectedSources()
+        refreshMediaKinds()
         refreshAutoDetectedSoundSources()
         refreshAutoDetectedCards()
         refreshAutoDetectedDestinations()
@@ -518,13 +518,19 @@ class BackupEditorViewModel: ObservableObject {
         }
     }
 
+    private var guessedCards: [String: String] = [:]
+
     /// Two cards with the same name mount at the same path. The Camera/Sound tag belongs
     /// to the card: when another one is there now, the tag goes and the content decides.
     func refreshMediaKinds() {
         let before = config
         for path in config.sourcePaths where FileManager.default.fileExists(atPath: path) {
-            guard config.sourceMediaKinds[path] != nil else { continue }
             let key = cardKey(path)
+            guard config.sourceMediaKinds[path] != nil else {
+                // Listed by an earlier version, or added by a name rule: look once per card.
+                if guessedCards.updateValue(key, forKey: path) != key { guessMediaKinds(for: [path]) }
+                continue
+            }
             if let known = config.sourceMediaKindCards[path], known != key {
                 forgetMediaKinds(for: [path])
                 guessMediaKinds(for: [path])
