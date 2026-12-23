@@ -22,6 +22,26 @@ final class VolumesInUse: ObservableObject, @unchecked Sendable {
         return "/Volumes/\(components[2])"
     }
 
+    /// A network share has no disk to eject. Reads the mount table kept in memory: a share
+    /// that stopped answering cannot block this.
+    static func isNetworkShare(_ path: String, mounts: () -> [(root: String, isLocal: Bool)] = mountTable) -> Bool {
+        guard let root = volumeRoot(for: path) else { return false }
+        return mounts().contains { $0.root == root && !$0.isLocal }
+    }
+
+    static func mountTable() -> [(root: String, isLocal: Bool)] {
+        let count = getfsstat(nil, 0, MNT_NOWAIT)
+        guard count > 0 else { return [] }
+        var table = Array<statfs>(repeating: statfs(), count: Int(count))
+        let read = getfsstat(&table, Int32(MemoryLayout<statfs>.stride * table.count), MNT_NOWAIT)
+        return table.prefix(max(0, Int(read))).map { entry in
+            let root = withUnsafePointer(to: entry.f_mntonname) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) { String(cString: $0) }
+            }
+            return (root, entry.f_flags & UInt32(MNT_LOCAL) != 0)
+        }
+    }
+
     func acquire(paths: [String]) -> UUID {
         let roots = Array(Set(paths.compactMap(Self.volumeRoot(for:))))
         let token = UUID()

@@ -120,4 +120,14 @@ final class AuditWindowTests: XCTestCase {
         config.customLogPath = "/Users/me/Logs"
         XCTAssertEqual(logsFolder(for: config, lastLogs: [], exists: { _ in true }), "/Users/me/Logs")
     }
+
+    // MARK: EJC-09
+
+    func test_EJC09_aNetworkShareIsNotEjectable_aDriveIs() {
+        let mounts = { [(root: "/", isLocal: true), (root: "/Volumes/SSD", isLocal: true), (root: "/Volumes/NAS", isLocal: false)] }
+        XCTAssertTrue(VolumesInUse.isNetworkShare("/Volumes/NAS/Rushes", mounts: mounts))
+        XCTAssertFalse(VolumesInUse.isNetworkShare("/Volumes/SSD/Rushes", mounts: mounts))
+        XCTAssertFalse(VolumesInUse.isNetworkShare("/Users/me/Rushes", mounts: mounts))
+        XCTAssertTrue(VolumesInUse.mountTable().contains { $0.root == "/" && $0.isLocal })
+    }
 }
