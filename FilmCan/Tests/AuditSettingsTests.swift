@@ -56,4 +56,17 @@ final class AuditSettingsTests: XCTestCase {
         XCTAssertNotNil(SecretField.load("k", store: store).problem)
         XCTAssertNotNil(SecretField.save("v", for: "k", store: store))
     }
+
+    func test_SET08_emptiedHeadersStayEmpty() {
+        let store = FakeSecrets()
+        store.values = ["webhookSecret": "OLD", "webhookHeaders": ""]
+        SecretsMigration.moveWebhookSecretIntoHeaders(store: store)
+        XCTAssertEqual(store.values["webhookHeaders"], "")
+        XCTAssertNil(store.values["webhookSecret"])
+
+        store.values = ["webhookSecret": "OLD"]
+        store.refuses = true
+        SecretsMigration.moveWebhookSecretIntoHeaders(store: store)
+        XCTAssertEqual(store.values, ["webhookSecret": "OLD"])
+    }
 }
