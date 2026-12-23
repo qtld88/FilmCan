@@ -1090,4 +1090,43 @@ final class AuditEngineTests: XCTestCase {
             }
         }
     }
+
+    // MARK: ENG-06
+
+    func test_ENG06_looseFileAdded_keepsTheEarlierOnesListed() async throws {
+        for name in ["a.mov", "b.mov", "c.mov"] { try write("s/\(name)") }
+        _ = try dir("d")
+        _ = try await FanOutCopier(config: config(["s/a.mov", "s/b.mov"], ["d"])).run()
+        let all = ["s/a.mov", "s/b.mov", "s/c.mov"]
+        let added = try await FanOutCopier(config: config(all, ["d"])).run()
+        XCTAssertEqual(added.first?.filesTransferred, 1)
+        XCTAssertEqual(try chainedNames("d"), ["a.mov", "b.mov", "c.mov"])
+
+        let asked = Flag()
+        var cfg = config(all, ["d"])
+        cfg.duplicateResolver = { _ in asked.set(); return [:] }
+        let again = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(again.first?.success, true)
+        XCTAssertEqual(again.first?.filesTransferred, 0)
+        XCTAssertFalse(asked.isSet)
+
+        // A file removed from the drive does not stay listed.
+        try fm.removeItem(at: tmp.appendingPathComponent("d/a.mov"))
+        try write("s/e.mov")
+        _ = try await FanOutCopier(config: config(["s/b.mov", "s/e.mov"], ["d"])).run()
+        XCTAssertEqual(try chainedNames("d"), ["b.mov", "c.mov", "e.mov"])
+    }
+
+    /// A loose file dropped where a card was copied "contents only": the card stays listed.
+    func test_ENG06_looseFileBesideAFlatCard_keepsTheCardListed() async throws {
+        for i in 1...4 { try write("A001/DCIM/c\(i).mov") }
+        try write("s/x.mov"); _ = try dir("d")
+        var cfg = config(["A001"], ["d"])
+        cfg.copyFolderContents = true
+        _ = try await FanOutCopier(config: cfg).run()
+        _ = try await FanOutCopier(config: config(["s/x.mov"], ["d"])).run()
+        XCTAssertEqual(try chainedNames("d"), Set((1...4).map { "DCIM/c\($0).mov" } + ["x.mov"]))
+        let again = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(again.first?.filesTransferred, 0)
+    }
 }

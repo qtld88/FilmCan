@@ -1806,25 +1806,24 @@ actor FanOutCopier {
         // Seed each writer with the destination's prior entries so a resumed run
         // appends rather than truncating. Carry the real file size (not 0), and
         // only carry forward an entry whose file STILL EXISTS at the destination —
-        // a file deleted out-of-band must not stay certified in the manifest.
+        // a file deleted out-of-band must not stay certified in the manifest. Entry paths
+        // are relative to the roll folder, for a loose file too (its list is the folder's).
+        var isOnDisk: [String: Bool] = [:]   // loose files share one list: look once per file
         for (destPath, byRoot) in sharedMHLsByDest {
             for (rootName, writer) in byRoot {
-                guard let existing = carriedMHLByDest[destPath]?[rootName], !existing.isEmpty else { continue }
+                guard let existing = carriedMHLByDest[destPath]?[rootName], !existing.isEmpty,
+                      let rollFolder = rollFolderByDestRoot[destPath]?[rootName] else { continue }
                 let isDir = directoryRoots.contains(rootName)
-                let rp = rootPathsByName[rootName] ?? rootName
                 let present = existing.filter { entry in
                     // A legacy run copied the card's ascmhl/ as media: never carry it.
                     if isDir, entry.relPath.split(separator: "/").first?.lowercased() == CardHistory.folderName {
                         return false
                     }
-                    let destFile = Self.resolveDestFilePath(
-                        destRoot: destPath, rootName: rootName, rootPath: rp,
-                        relPath: isDir ? entry.relPath : "",
-                        preset: config.organizationPreset,
-                        copyFolderContents: config.copyFolderContents,
-                        date: jobStartTime, metadata: config.shootMetadata,
-                        mediaKind: mediaKind(forRoot: rp), rollNameIsAssigned: isAssignedRoll(rp))
-                    return FileManager.default.fileExists(atPath: destFile)
+                    let destFile = (rollFolder as NSString).appendingPathComponent(entry.relPath)
+                    if let known = isOnDisk[destFile] { return known }
+                    let found = FileManager.default.fileExists(atPath: destFile)
+                    isOnDisk[destFile] = found
+                    return found
                 }
                 if !present.isEmpty {
                     await writer.seed(present)
