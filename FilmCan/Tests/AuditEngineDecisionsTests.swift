@@ -263,6 +263,30 @@ final class AuditEngineDecisionsTests: XCTestCase {
         XCTAssertEqual(reads.count("a.wav") + reads.count("c.wav"), 0, "only the file with another date costs time")
     }
 
+    /// The card fails exactly while the file is compared: what changed is unknown, so the
+    /// backed-up file is not replaced without asking.
+    func test_VER01_otherDate_andTheCardCannotBeRead_isAConflict() async throws {
+        let day = Date(timeIntervalSince1970: 1_760_000_000)
+        let old = try write("cards/A001/clip.wav", date: day)
+        try dir("d1")
+        _ = try await run(config(["cards/A001"], ["d1"]))
+        let new = try write("cards/A001/clip.wav", date: day.addingTimeInterval(90))
+        let asked = Log()
+        var cfg = config(["cards/A001"], ["d1"])
+        cfg.duplicatePolicy = .ask
+        cfg.duplicateResolver = { conflicts in
+            conflicts.forEach { asked.add($0.resolvedPath) }
+            return [:]
+        }
+        cfg._testSourceReadAttempt = { _, _, _ in if asked.all.isEmpty { throw POSIXError(.EIO) } }
+        let o = try await run(cfg)
+        XCTAssertEqual(asked.all.count, 1, "the question is asked")
+        XCTAssertFalse(o.first.success)
+        XCTAssertFalse(o.seals)
+        XCTAssertEqual(read("d1/A001/clip.wav"), old)
+        XCTAssertNotEqual(old, new)
+    }
+
     /// FAT/exFAT after a time-zone or clock change: every date moves by the same hours.
     func test_VER01_wholeCardShiftedByWholeHours_isNotReadAgain_exceptTheOddFile() async throws {
         let day = Date(timeIntervalSince1970: 1_760_000_000)
@@ -502,6 +526,39 @@ final class AuditEngineDecisionsTests: XCTestCase {
             let again = try await run(cfg)
             XCTAssertEqual(again.results.map(\.filesSkipped), [2, 2])
             for d in ["d1", "d2"] { try fm.removeItem(at: url(d)) }
+        }
+    }
+
+    /// The duplicate policy speaks of files that are not this clip's backup: not of a damaged one.
+    func test_DOC01_andENG03_theDuplicatePolicyDoesNotGetInTheWay() async throws {
+        for policy in [OrganizationPreset.DuplicatePolicy.skip, .ask, .verify, .increment, .overwrite] {
+            let a = try write("cards/A001/a.mov")
+            try dir("d1")
+            var cfg = config(["cards/A001"], ["d1"], mode: .paranoid)
+            cfg.duplicatePolicy = policy
+            _ = try await run(cfg)
+
+            try write("d1/A001/a.mov")
+            cfg.reVerifyExistingOnResume = true
+            let o = try await run(cfg)
+            XCTAssertTrue(o.first.success, "\(policy): \(String(describing: o.first.failureReason))")
+            XCTAssertEqual(o.first.filesTransferred, 1, "\(policy)")
+            XCTAssertEqual(read("d1/A001/a.mov"), a, "\(policy)")
+            XCTAssertTrue(o.seals, "\(policy)")
+
+            // Paranoid could not read the card again over that backup; the copy then goes bad.
+            cfg.reVerifyExistingOnResume = false
+            var force = cfg
+            force.forceRecopy = true
+            force._testNilSourceRereadFileNames = ["a.mov"]
+            let kept = try await run(force)
+            XCTAssertFalse(kept.first.success, "\(policy)")
+            try write("d1/A001/a.mov")
+            let next = try await run(cfg)
+            XCTAssertTrue(next.first.success, "\(policy): \(String(describing: next.first.failureReason))")
+            XCTAssertEqual(read("d1/A001/a.mov"), a, "\(policy)")
+            XCTAssertTrue(next.seals, "\(policy)")
+            try fm.removeItem(at: url("d1"))
         }
     }
 

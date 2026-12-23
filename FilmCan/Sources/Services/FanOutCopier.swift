@@ -1606,8 +1606,11 @@ actor FanOutCopier {
                             sourceHashForReverify = try await resumeHash(
                                 f.absPath, "flat roll identity check", sourceRoot: f.rootPath)
                         }
-                        // Unreadable source → recopied.
-                        guard let sourceHash = sourceHashForReverify else { return .copyAgain }
+                        // Unreadable source: maybe other content, so never over the listed
+                        // file without asking.
+                        guard let sourceHash = sourceHashForReverify else {
+                            return path == target ? .otherContent : .copyAgain
+                        }
                         if sourceHash.lowercased() != recorded.hash.lowercased() { return .otherContent }
                     }
                     // The destination file must be as long as the source (also covers a
@@ -1635,8 +1638,9 @@ actor FanOutCopier {
                     }
                     if config.reVerifyExistingOnResume || (!checkDate && !sameDate),
                        sourceHashForReverify?.lowercased() != recorded.hash.lowercased() {
-                        // The source no longer hashes to what was backed up.
-                        return sourceHashForReverify != nil ? .otherContent : .copyAgain
+                        // The source no longer hashes to what was backed up. With another
+                        // date it may not, and unreadable does not mean unchanged: ask.
+                        return sourceHashForReverify != nil || !sameDate ? .otherContent : .copyAgain
                     }
                     if config.reVerifyExistingOnResume {
                         if copyHashByPath[path] == nil { copyHashByPath[path] = .some(try await copyHash(path)) }
