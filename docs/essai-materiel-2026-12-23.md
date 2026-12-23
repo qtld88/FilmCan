@@ -1,0 +1,42 @@
+# Essai sur vrai matériel, 2026-12-23
+
+Version testée : `main` local, commit `efdc3de`, build Debug isolée (`com.filmcan.app.qa`).
+Preuves : `~/FilmCanQA/materiel-2026-12-23/`.
+
+**État : en cours.** Les lignes « à faire » ne sont pas jouées.
+
+## Matériel
+
+| Rôle | Volume | Détail |
+|---|---|---|
+| Carte | `UNTITLED` | SD 64 Go, exFAT, lecteur interne, 5 clips, 26,26 Go |
+| SSD | `2FAST` | Samsung T5 2 To, USB 5 Gb/s, APFS |
+| Disque dur | `TLF 4` | Expansion HDD 5 To, USB 5 Gb/s, exFAT |
+
+Règle de l'utilisateur : aucun débranchement sans éjecter.
+
+## Résultats
+
+| Test | Matériel | Attendu | Vu | Verdict |
+|---|---|---|---|---|
+| Copie complète Fast vers deux disques (12 fichiers, 26,26 Go) | carte, SSD, disque dur | tout copié et vérifié, carte scellée | 12 fichiers par disque, « verified », sceau de 12 fichiers sur la carte, 16 min 39 | réussi |
+| Affichage de la copie dès le départ (G3) | les trois | barre, débit et temps restant avancent | 59 à 68 Mo/s affichés, temps restant présent dès les 45 premières secondes | réussi |
+| Carte fatiguée | carte | signalée si les lectures sont lentes | « Worn card », 85 lectures de plus de 5 s ; blocages de 5,1 s revus hors de FilmCan, 178 reprises du lecteur SD dans le journal système | réussi, alerte juste |
+| Démontage demandé pendant la copie (`diskutil unmount`) | carte | refusé avec une explication | refusé : « FilmCan is copying to or from this drive. Stop the copy first. » | réussi |
+| Bandeau « Keep this drive connected » | SSD, disque dur | visible, nomme les disques | visible, mais nomme les dossiers : « full, full » | défaut D1 |
+| Rapport PDF, CSV, JSON, checksum list, catalogue | SSD, disque dur | disent ce qui s'est passé | empreintes et état justes, carte usée citée dans le PDF, deux copies au catalogue | réussi (fichiers lus, pas l'écran) |
+| Copies comparées à la carte, empreintes calculées hors de FilmCan | SSD, disque dur | identiques | calcul en cours | à faire |
+| Deuxième run sur la même carte | les trois | rien de recopié, message juste | | à faire |
+| Paranoid sur 3 petits clips (3,4 Go) | les trois | copié, vérifié, scellé | | à faire |
+| Stop, Stop Now, relance | les trois | pas de fichier incomplet, reprise | | à faire |
+| Éjection depuis l'app, puis relecture après rebranchement | SSD, disque dur | tout est là sous son nom final | | à faire |
+| Débrancher sans éjecter juste après « done » (EJC-10) | disque dur | tout est là | refusé par l'utilisateur : rushes importants sur `TLF 4` | non testé |
+| Carte ou disque arraché pendant une copie | tous | arrêt propre | même raison | non testé |
+
+## Défauts
+
+| N° | Gravité | Défaut | Comment le voir |
+|---|---|---|---|
+| D1 | gêne | Le bandeau nomme les dossiers de destination, pas les disques. | Deux destinations dont le dossier a le même nom sur deux disques, puis Run. |
+| D2 | gêne | La carte affiche « Backed up & verified » en vert pendant une nouvelle copie, à cause d'un ancien sceau. | Carte déjà scellée, nouveau movie, nouvelles destinations, Run : badge vert à 4 %. |
+| D3 | cosmétique | Le journal texte ne signale pas la carte usée ; le PDF et la notification le font. | Lire `transfer_*.log` après une copie d'une carte lente. |
