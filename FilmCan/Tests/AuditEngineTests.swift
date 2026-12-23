@@ -696,4 +696,50 @@ final class AuditEngineTests: XCTestCase {
         let seen = RollIdentityStore.read(rollFolder: tmp.appendingPathComponent("d1/\(name)/A001").path)?.lastSeen
         XCTAssertLessThan(abs(try XCTUnwrap(seen).timeIntervalSinceNow), 60)
     }
+
+    // MARK: EJC-05
+
+    /// A run that starts on the same drive sweeps the leftover temps of its folders: the
+    /// temp a repair is writing is not a leftover.
+    /// Afterwards, repaired or not, its name protects nothing any more.
+    func test_EJC05_sweepDuringARepair_keepsItsTempFile() async throws {
+        let block = try write("d1/clip.mov", bytes: 1 << 20)
+        var big = Data()
+        for _ in 0..<96 { big.append(block) }
+        let source = tmp.appendingPathComponent("d1/clip.mov")
+        try big.write(to: source)
+        let hash = try await FanOutCopier.rereadHashDetached(url: source, chunkSz: 1 << 20)
+
+        for (folder, expected) in [("good", hash), ("bad", "00")] {
+            let dest = try dir(folder)
+            let done = Flag()
+            let sweep = Task { () -> Set<String> in
+                var seen = Set<String>()
+                while !done.isSet {
+                    let names = (try? FileManager.default.contentsOfDirectory(atPath: dest.path)) ?? []
+                    seen.formUnion(names.filter { $0.hasPrefix(".filmcan-") })
+                    await OrphanCleaner.shared.cleanOrphans(rollFolders: [dest], destRoots: [dest])
+                }
+                return seen
+            }
+            var failure: Error?
+            do {
+                try await SiblingDestSource().copyFromSibling(
+                    fileName: "clip.mov", from: source.path, to: dest.appendingPathComponent("clip.mov").path,
+                    expectedHash: expected, requiresFullFsync: false, chunkSize: 1 << 16)
+            } catch { failure = error }
+            done.set()
+            let temps = await sweep.value
+            XCTAssertEqual(read("\(folder)/clip.mov"), folder == "good" ? big : nil, folder)
+            if folder == "bad" {
+                guard case SiblingDestSource.Error.hashMismatch? = failure else { return XCTFail("\(String(describing: failure))") }
+            } else {
+                XCTAssertNil(failure)
+            }
+            let temp = try XCTUnwrap(temps.first, "\(folder): the sweep ran while the repair was writing")
+            try Data([1]).write(to: dest.appendingPathComponent(temp))
+            await OrphanCleaner.shared.cleanOrphans(rollFolders: [dest], destRoots: [])
+            XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent(temp).path), folder)
+        }
+    }
 }
