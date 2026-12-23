@@ -26,7 +26,7 @@ Règle de l'utilisateur : aucun débranchement sans éjecter.
 | Bandeau « Keep this drive connected » | SSD, disque dur | visible, nomme les disques | visible, mais nomme les dossiers : « full, full » | défaut D1 |
 | Rapport PDF, CSV, JSON, checksum list, catalogue | SSD, disque dur | disent ce qui s'est passé | empreintes et état justes, carte usée citée dans le PDF, deux copies au catalogue | réussi (fichiers lus, pas l'écran) |
 | Copies comparées à la carte, empreintes calculées hors de FilmCan | SSD, disque dur | identiques | 12 fichiers sur 12 identiques sur chaque disque (xxh128sum), avant éjection | réussi |
-| Deuxième run sur la même carte | les trois | rien de recopié, message juste | | à faire |
+| Deuxième run sur la même carte | les trois | rien de recopié, message juste | « Already backed up, 12 files here, nothing to copy » en quelques secondes, aucun fichier réécrit (dates et numéros inchangés) | réussi |
 | Paranoid sur 3 petits clips (3,4 Go) | les trois | copié, vérifié, scellé | | à faire |
 | Stop, Stop Now, relance | les trois | pas de fichier incomplet, reprise | | à faire |
 | Éjection depuis l'app, puis relecture après rebranchement | SSD, disque dur | tout est là sous son nom final | | à faire |
