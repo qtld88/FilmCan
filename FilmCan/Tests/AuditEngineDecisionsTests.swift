@@ -995,4 +995,74 @@ final class AuditEngineDecisionsTests: XCTestCase {
         XCTAssertTrue(o.seals)
         XCTAssertTrue(UnverifiedLedger.load(rollFolder: ledger).isEmpty)
     }
+
+    // MARK: Stop Now, then Run
+
+    /// Run that gets Stop, then Stop Now, during the first destination re-read.
+    /// Returns the clips left under their real name.
+    private func runStoppedDuringTheCheck(_ cfg: FanOutCopier.Configuration, dest: String) async throws -> Set<String> {
+        let checking = Log()
+        var stopped = cfg
+        stopped._testOnDestReread = { _, _, _ in checking.add("reread") }
+        stopped.shouldCancel = { !checking.all.isEmpty }
+        stopped.shouldAbandonVerify = { !checking.all.isEmpty }
+        do {
+            let o = try await run(stopped)
+            XCTAssertFalse(o.results.contains(where: \.success))
+            XCTAssertFalse(o.seals)
+        } catch is CancellationError {}
+        return Set(try fm.contentsOfDirectory(atPath: url("\(dest)/A001").path).filter { $0.hasSuffix(".bin") })
+    }
+
+    /// "Files not yet checked stay on the drive [...]; the next backup checks them": it
+    /// does not ask what to do with files FilmCan wrote itself.
+    func test_stopNow_nextRun_checksTheCopies_withoutAQuestion() async throws {
+        let clips = ["a.bin", "b.bin", "c.bin"]
+        for clip in clips { try write("cards/A001/\(clip)") }
+        for (style, mode) in [(HashListStyle.ascMHL, VerifyMode.fast), (.simpleHidden, .fast), (.ascMHL, .paranoid)] {
+            for policy in [OrganizationPreset.DuplicatePolicy.ask, .increment, .skip] {
+                let label = "\(style) \(mode) \(policy)"
+                try dir("d1"); try dir("d2")
+                var cfg = config(["cards/A001"], ["d1", "d2"], mode: mode)
+                cfg.hashListStyle = style
+                let kept = try await runStoppedDuringTheCheck(cfg, dest: "d1")
+                XCTAssertFalse(kept.isEmpty, label)
+                XCTAssertEqual(UnverifiedLedger.load(rollFolder: url("d1/A001").path).names,
+                               kept.subtracting(listed("d1", "A001")), label)
+
+                let asked = Log()
+                var again = cfg
+                again.duplicatePolicy = policy
+                again.duplicateResolver = { conflicts in conflicts.forEach { asked.add($0.resolvedPath) }; return [:] }
+                let next = try await run(again)
+                XCTAssertEqual(asked.all, [], label)
+                XCTAssertTrue(next.results.allSatisfy(\.success), label)
+                XCTAssertTrue(next.seals, label)
+                for d in ["d1", "d2"] {
+                    for clip in clips { XCTAssertEqual(read("\(d)/A001/\(clip)"), read("cards/A001/\(clip)"), label) }
+                    XCTAssertEqual(try fm.contentsOfDirectory(atPath: url("\(d)/A001").path).filter { $0.hasSuffix(".bin") }.count, 3, label)
+                    XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("\(d)/A001").path).isEmpty, label)
+                    try fm.removeItem(at: url(d))
+                }
+            }
+        }
+    }
+
+    /// The copy left by Stop Now is not what the card holds: the question stays, nothing is replaced.
+    func test_stopNow_nextRun_copyDiffers_asks() async throws {
+        try write("cards/A001/a.bin"); try dir("d1")
+        let cfg = config(["cards/A001"], ["d1"])
+        let kept = try await runStoppedDuringTheCheck(cfg, dest: "d1")
+        XCTAssertEqual(kept, ["a.bin"])
+        let other = try write("d1/A001/a.bin")
+        let asked = Log()
+        var again = cfg
+        again.duplicatePolicy = .ask
+        again.duplicateResolver = { conflicts in conflicts.forEach { asked.add($0.resolvedPath) }; return [:] }
+        let next = try await run(again)
+        XCTAssertEqual(asked.all, [url("d1/A001/a.bin").path])
+        XCTAssertEqual(read("d1/A001/a.bin"), other)
+        XCTAssertFalse(next.first.success)
+        XCTAssertFalse(next.seals)
+    }
 }

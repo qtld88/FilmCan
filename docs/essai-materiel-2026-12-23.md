@@ -47,7 +47,7 @@ Règle de l'utilisateur : aucun débranchement sans éjecter.
 | D1 | gêne | Le bandeau nomme les dossiers de destination, pas les disques. | Deux destinations dont le dossier a le même nom sur deux disques, puis Run. |
 | D2 | gêne | La carte affiche « Backed up & verified » en vert pendant une nouvelle copie, à cause d'un ancien sceau. | Carte déjà scellée, nouveau movie, nouvelles destinations, Run : badge vert à 4 %. |
 | D3 | cosmétique | Le journal texte ne signale pas la carte usée ; le PDF et la notification le font. | Lire `transfer_*.log` après une copie d'une carte lente. |
-| D4 | gêne | Après « Stop Now », la relance demande quoi faire de fichiers que FilmCan a écrits lui-même. L'aide du bouton promet « the next backup checks them ». La copie attend tant que personne ne répond. Même gêne que celle corrigée par `8167750` pour une carte arrachée. | Stop, puis Stop Now pendant la vérification, puis Run. |
+| D4 | gêne | Après « Stop Now », la relance demande quoi faire de fichiers que FilmCan a écrits lui-même. L'aide du bouton promet « the next backup checks them ». La copie attend tant que personne ne répond. Même gêne que celle corrigée par `8167750` pour une carte arrachée. **Corrigé le 2026-12-23** (tests automatiques ; pas rejoué dans l'app avec la vraie carte). | Stop, puis Stop Now pendant la vérification, puis Run. |
 | D5 | cosmétique | Après cette reprise, le journal et la notification disent « 3 transferred, 0 skipped », alors que 2 clips sur 3 ont seulement été comparés. | Même geste, lire `transfer_*.log`. |
 
 ## Vitesse

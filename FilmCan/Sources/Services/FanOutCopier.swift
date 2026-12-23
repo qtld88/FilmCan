@@ -2117,14 +2117,17 @@ actor FanOutCopier {
             let plannedByTarget = Dictionary(zip(plannedFiles, neededDestsByPlan).flatMap { f, needed in
                 needed.map { (copyPath(of: f, at: $0), f) }
             }, uniquingKeysWith: { a, _ in a })
+            var cardHashes: [String: String] = [:]   // the card is read once for all destinations
             for c in conflicts where c.kind == .unmanifested {
                 guard let f = plannedByTarget[c.resolvedPath],
                       let rollFolder = rollFolderByDestRoot[c.destPath]?[c.rootName],
                       ledgerAtStart[rollFolder]?.names.contains(c.fileName) == true,
                       Self.fileByteCount(atPath: c.resolvedPath) == f.logicalSize,
-                      let copy = try await copyHash(c.resolvedPath),
-                      let card = try await resumeHash(f.absPath, "kept copy check", sourceRoot: f.rootPath),
-                      copy.lowercased() == card.lowercased() else { continue }
+                      let copy = try await copyHash(c.resolvedPath) else { continue }
+                if cardHashes[f.absPath] == nil {
+                    cardHashes[f.absPath] = try await resumeHash(f.absPath, "kept copy check", sourceRoot: f.rootPath)
+                }
+                guard let card = cardHashes[f.absPath], copy.lowercased() == card.lowercased() else { continue }
                 conflictDecisionByPath[c.resolvedPath] = ConflictDecision(policy: .skip)
             }
             conflicts.removeAll { conflictDecisionByPath[$0.resolvedPath] != nil }
@@ -2522,6 +2525,8 @@ actor FanOutCopier {
         sharedMHLsByDest: [String: [String: any MHLWriting]]
     ) async -> [PerSourceOutcome] {
         var out: [PerSourceOutcome] = []
+        // Copies Stop Now left unchecked, by destination then roll: listed once, at the end.
+        var leftUnchecked: [String: [String: Set<String>]] = [:]
         var it = channel.makeAsyncIterator()
         while let c = try? await it.next() {
             let outcome = await Self.$inVerifyLane.withValue(true) { await self.verifySource(c) }
@@ -2531,8 +2536,15 @@ actor FanOutCopier {
             if !outcome.sourceCorrupted {
                 for r in c.writerResults where outcome.keptUnverifiedDestPaths.contains(r.destPath) {
                     let name = r.transferredRelPath ?? c.sourceName
-                    recordKeptUnverified(destPath: r.destPath, rootName: c.rootName, name: name)
+                    recordKeptUnverified(destPath: r.destPath, rootName: c.rootName, names: [name])
                     await sharedMHLsByDest[r.destPath]?[c.rootName]?.forget(relPath: name)
+                }
+                for r in c.writerResults where r.success && r.filesTransferred > 0
+                    && outcome.cancelledDestPaths.contains(r.destPath)
+                    && !outcome.verifyFailedDestPaths.contains(r.destPath)
+                    && r.verifyMode != .off && config.verifyMode != .off {
+                    leftUnchecked[r.destPath, default: [:]][c.rootName, default: []]
+                        .insert(r.transferredRelPath ?? c.sourceName)
                 }
                 var appendFailed = outcome.verifyFailedDestPaths
                 for r in c.writerResults where r.success && r.filesTransferred > 0
@@ -2582,6 +2594,11 @@ actor FanOutCopier {
                 }
             }
             out.append(outcome)
+        }
+        for (destPath, byRoot) in leftUnchecked {
+            for (rootName, names) in byRoot {
+                recordKeptUnverified(destPath: destPath, rootName: rootName, names: names)
+            }
         }
         return out
     }
@@ -2664,12 +2681,13 @@ actor FanOutCopier {
         }
     }
 
-    /// A copy kept although the card could not be read again. An earlier list may name the
-    /// file it replaced ("Force re-copy"): written at once, so that no later run, even
-    /// after a crash, takes that entry as proof of the new copy.
-    private func recordKeptUnverified(destPath: String, rootName: String, name: String) {
+    /// Copies kept unchecked: the card could not be read again, or Stop Now ended the check.
+    /// The next run compares them with the card. An earlier list may name the file one of
+    /// them replaced ("Force re-copy"): written at once, so that no later run, even after a
+    /// crash, takes that entry as proof of the new copy.
+    private func recordKeptUnverified(destPath: String, rootName: String, names: Set<String>) {
         guard let rollFolder = rollFolderByDestRoot[destPath]?[rootName] else { return }
-        keptUnverifiedByRollFolder[rollFolder, default: []].insert(name)
+        keptUnverifiedByRollFolder[rollFolder, default: []].formUnion(names)
         var now = ledgerAtStart[rollFolder] ?? UnverifiedLedger()
         guard !now.allUnverified, !wildcardedRollFolders.contains(rollFolder) else { return }
         now.names.formUnion(keptUnverifiedByRollFolder[rollFolder] ?? [])
