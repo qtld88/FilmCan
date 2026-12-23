@@ -23,6 +23,9 @@ struct DestResult: Equatable {
     /// Manifest-relative names of files actually copied this run (truthful list,
     /// independent of the cumulative hash list).
     var transferredFileNames: [String] = []
+    /// Those of `transferredFileNames` that were already at the destination: compared with
+    /// the card and kept, not written by this run.
+    var adoptedFileNames: [String] = []
     /// Source root path → roll folder written at this destination this run. Roots whose
     /// files were all skipped (resume) are absent.
     var rollFolders: [String: String] = [:]
@@ -57,4 +60,18 @@ struct DestResult: Equatable {
     /// Paranoid: roll-relative names of complete copies kept here although the card could
     /// not be read again. Not verified: the destination fails, no hash list names them.
     var keptUnverifiedFiles: [String] = []
+
+    /// Files this run wrote, for display: a kept file counts as already there.
+    var filesWritten: Int { max(0, filesTransferred - adoptedFileNames.count) }
+    var filesAlreadyThere: Int { filesSkipped + adoptedFileNames.count }
+    /// Names of the files this run wrote. Two cards can hold a clip of the same name, so
+    /// each kept file takes out one name only.
+    var writtenFileNames: [String] {
+        var kept = Dictionary(adoptedFileNames.map { ($0, 1) }, uniquingKeysWith: +)
+        return transferredFileNames.filter { name in
+            guard let n = kept[name], n > 0 else { return true }
+            kept[name] = n - 1
+            return false
+        }
+    }
 }

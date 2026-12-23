@@ -995,4 +995,129 @@ final class AuditEngineDecisionsTests: XCTestCase {
         XCTAssertTrue(o.seals)
         XCTAssertTrue(UnverifiedLedger.load(rollFolder: ledger).isEmpty)
     }
+
+    // MARK: Stop Now, then Run
+
+    /// Run that gets Stop, then Stop Now, during the first destination re-read.
+    /// Returns the clips left under their real name.
+    private func runStoppedDuringTheCheck(_ cfg: FanOutCopier.Configuration, dest: String) async throws -> Set<String> {
+        let checking = Log()
+        var stopped = cfg
+        stopped._testOnDestReread = { _, _, _ in checking.add("reread") }
+        stopped.shouldCancel = { !checking.all.isEmpty }
+        stopped.shouldAbandonVerify = { !checking.all.isEmpty }
+        do {
+            let o = try await run(stopped)
+            XCTAssertFalse(o.results.contains(where: \.success))
+            XCTAssertFalse(o.seals)
+        } catch is CancellationError {}
+        return Set(try fm.contentsOfDirectory(atPath: url("\(dest)/A001").path).filter { $0.hasSuffix(".bin") })
+    }
+
+    /// "Files not yet checked stay on the drive [...]; the next backup checks them": it
+    /// does not ask what to do with files FilmCan wrote itself.
+    func test_stopNow_nextRun_checksTheCopies_withoutAQuestion() async throws {
+        let clips = ["a.bin", "b.bin", "c.bin"]
+        for clip in clips { try write("cards/A001/\(clip)") }
+        for (style, mode) in [(HashListStyle.ascMHL, VerifyMode.fast), (.simpleHidden, .fast), (.ascMHL, .paranoid)] {
+            for policy in [OrganizationPreset.DuplicatePolicy.ask, .increment, .skip] {
+                let label = "\(style) \(mode) \(policy)"
+                try dir("d1"); try dir("d2")
+                var cfg = config(["cards/A001"], ["d1", "d2"], mode: mode)
+                cfg.hashListStyle = style
+                let kept = try await runStoppedDuringTheCheck(cfg, dest: "d1")
+                XCTAssertFalse(kept.isEmpty, label)
+                XCTAssertEqual(UnverifiedLedger.load(rollFolder: url("d1/A001").path).names,
+                               kept.subtracting(listed("d1", "A001")), label)
+
+                let asked = Log()
+                var again = cfg
+                again.duplicatePolicy = policy
+                again.duplicateResolver = { conflicts in conflicts.forEach { asked.add($0.resolvedPath) }; return [:] }
+                let next = try await run(again)
+                XCTAssertEqual(asked.all, [], label)
+                XCTAssertTrue(next.results.allSatisfy(\.success), label)
+                XCTAssertTrue(next.seals, label)
+                for d in ["d1", "d2"] {
+                    for clip in clips { XCTAssertEqual(read("\(d)/A001/\(clip)"), read("cards/A001/\(clip)"), label) }
+                    XCTAssertEqual(try fm.contentsOfDirectory(atPath: url("\(d)/A001").path).filter { $0.hasSuffix(".bin") }.count, 3, label)
+                    XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("\(d)/A001").path).isEmpty, label)
+                    try fm.removeItem(at: url(d))
+                }
+            }
+        }
+    }
+
+    /// The copy left by Stop Now is not what the card holds: the question stays, nothing is replaced.
+    func test_stopNow_nextRun_copyDiffers_asks() async throws {
+        try write("cards/A001/a.bin"); try dir("d1")
+        let cfg = config(["cards/A001"], ["d1"])
+        let kept = try await runStoppedDuringTheCheck(cfg, dest: "d1")
+        XCTAssertEqual(kept, ["a.bin"])
+        let other = try write("d1/A001/a.bin")
+        let asked = Log()
+        var again = cfg
+        again.duplicatePolicy = .ask
+        again.duplicateResolver = { conflicts in conflicts.forEach { asked.add($0.resolvedPath) }; return [:] }
+        let next = try await run(again)
+        XCTAssertEqual(asked.all, [url("d1/A001/a.bin").path])
+        XCTAssertEqual(read("d1/A001/a.bin"), other)
+        XCTAssertFalse(next.first.success)
+        XCTAssertFalse(next.seals)
+    }
+
+    // MARK: Files already there, compared and kept
+
+    /// A kept file was not transferred: history, log and messages count it as already there.
+    func test_filesAlreadyThere_areNotCountedAsCopied() async throws {
+        let a = try write("cards/A001/a.bin"), b = try write("cards/A001/b.bin")
+        try write("cards/A001/c.bin")
+        try write("d1/A001/a.bin", a); try write("d1/A001/b.bin", b)
+        var cfg = config(["cards/A001"], ["d1"])
+        cfg.duplicatePolicy = .skip
+        let o = try await run(cfg)
+        XCTAssertTrue(o.first.success)
+        XCTAssertTrue(o.seals, "compared by hash: still a proof")
+
+        var fanOut = TransferResult(configurationName: "M", destination: url("d1").path, startTime: Date(), endTime: Date(), success: true)
+        fanOut.destinationResults = o.results
+        let all = await TransferViewModel(isBackgroundWorker: true).explodeFanOutResult(fanOut, configName: "M")
+        let shown = try XCTUnwrap(all.first)
+        XCTAssertEqual(shown.filesTransferred, 1)
+        XCTAssertEqual(shown.filesSkipped, 2)
+        XCTAssertEqual(shown.transferredPaths, ["c.bin"])
+    }
+
+    /// Every file was already there but never proven: this run checked them, so it keeps
+    /// its history, log and report instead of the "already backed up" message.
+    @MainActor
+    func test_everyFileAlreadyThere_butCheckedNow_isARealRun() async throws {
+        let a = try write("cards/A001/a.bin")
+        try write("d1/A001/a.bin", a)
+        var movie = BackupConfiguration()
+        movie.sourcePaths = [url("cards/A001").path]
+        movie.destinationPaths = [url("d1").path]
+        movie.duplicatePolicy = .skip
+        movie.logEnabled = false
+        movie.reportEnabled = false
+        let vm = TransferViewModel(isBackgroundWorker: true)
+        await vm.startTransfer(config: movie)
+        XCTAssertNil(vm.alreadyBackedUp)
+        let result = try XCTUnwrap(vm.results.first)
+        XCTAssertTrue(result.success)
+        XCTAssertEqual(result.filesTransferred, 0)
+        XCTAssertEqual(result.filesSkipped, 1)
+
+        // Proven now: the next run has nothing to do and says so.
+        await vm.startTransfer(config: movie)
+        XCTAssertNotNil(vm.alreadyBackedUp)
+    }
+
+    /// The seal of an earlier backup is not the state of the copy under way.
+    func test_sealBadge_isHiddenWhileTheCardIsCopied() {
+        for state in [SealState.sealed, .broken(added: ["x"], missing: [], modified: [])] {
+            XCTAssertEqual(state.shown(whileCopying: true), .none)
+            XCTAssertEqual(state.shown(whileCopying: false), state)
+        }
+    }
 }

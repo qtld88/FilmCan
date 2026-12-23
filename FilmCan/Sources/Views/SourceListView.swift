@@ -341,7 +341,8 @@ struct SourceListView: View {
                         .help(source.path)
                 }
 
-                CardSealBadge(sourcePath: source.path)
+                CardSealBadge(sourcePath: source.path,
+                              isCopying: isSelectionLocked && isIncluded(source.path))
             }
 
             Spacer()
@@ -606,6 +607,7 @@ struct SourceListView: View {
 
     private struct CardSealBadge: View {
         let sourcePath: String
+        let isCopying: Bool
         @State private var state: SealState = .none
         @State private var onlyInMemory = false
         @State private var revision = 0
@@ -624,7 +626,7 @@ struct SourceListView: View {
 
         @ViewBuilder
         private var content: some View {
-            switch state {
+            switch state.shown(whileCopying: isCopying) {
             case .sealed:
                 Label("Backed up & verified", systemImage: "checkmark.seal.fill")
                     .foregroundColor(.green)

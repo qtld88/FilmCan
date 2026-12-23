@@ -250,6 +250,9 @@ enum BackupLogWriter {
         if let warning = result.warningMessage, !warning.isEmpty {
             lines.append("Warning: \(warning)")
         }
+        if let health = SourceHealthNotice.messageLine(for: result.sourceHealth) {
+            lines.append("Card health: \(health)")
+        }
         lines.append("Start: \(localTime(start))")
         lines.append("End: \(localTime(end))")
         lines.append("Duration: \(duration)")

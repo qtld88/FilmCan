@@ -323,6 +323,18 @@ final class AuditQuickCopyTests: XCTestCase {
         XCTAssertEqual(DriveFlushBanner.affected([row(.active, flush: false)]).count, 0)
     }
 
+    /// Two destination folders of one name on two drives read "full, full".
+    func test_banner_namesTheDrives_notTheFolders() {
+        func row(_ path: String) -> DestProgress {
+            var row = DestProgress(id: path, displayName: (path as NSString).lastPathComponent, status: .active)
+            row.requiresFullFsync = true
+            return row
+        }
+        XCTAssertEqual(DriveFlushBanner.names([row("/Volumes/2FAST/T/full"), row("/Volumes/TLF 4/T/full")]), ["2FAST", "TLF 4"])
+        XCTAssertEqual(DriveFlushBanner.names([row("/Volumes/2FAST/a"), row("/Volumes/2FAST/b")]), ["2FAST"], "one drive, named once")
+        XCTAssertEqual(DriveFlushBanner.names([row("/Volumes/2FAST")]), ["2FAST"])
+    }
+
     // MARK: NOT-12
 
     func test_NOT12_quitWaitsForTheMessages_butNotForever() {

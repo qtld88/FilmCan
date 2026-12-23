@@ -403,7 +403,11 @@ class TransferViewModel: ObservableObject {
             // every file (nothing copied). Don't add a history card — show an
             // "already backed up" popup instead.
             let nothingCopied = !perDestResults.isEmpty
-                && perDestResults.allSatisfy { $0.success && $0.filesTransferred == 0 && $0.filesSkipped > 0 }
+                && perDestResults.allSatisfy {
+                    $0.success && $0.filesTransferred == 0 && $0.filesSkipped > 0
+                        // Files compared for the first time are work done: history, log and report.
+                        && $0.destinationResults.allSatisfy(\.adoptedFileNames.isEmpty)
+                }
             if nothingCopied {
                 let ids = Set(perDestResults.map { $0.id })
                 results.removeAll { ids.contains($0.id) }
@@ -1327,10 +1331,10 @@ class TransferViewModel: ObservableObject {
                 errorMessage: dr.success ? nil : dr.failureReason?.displayMessage,
                 warningMessage: Self.destinationWarning(dr),
                 alertMessage: dr.historyErrors.isEmpty ? nil : dr.historyErrors.joined(separator: " "),
-                filesTransferred: dr.filesTransferred,
+                filesTransferred: dr.filesWritten,
                 bytesTransferred: dr.bytesTransferred,
                 totalBytes: max(dr.bytesPlanned, dr.bytesTransferred),
-                filesSkipped: dr.filesSkipped,
+                filesSkipped: dr.filesAlreadyThere,
                 errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? L("Failed")]
                     + dr.keptUnverifiedFiles.map { LF("Kept, not verified: %@", String(describing: $0)) },
                 hashListPath: dr.mhlPath,
@@ -1339,7 +1343,7 @@ class TransferViewModel: ObservableObject {
             )
             // Truthful "transferred items" list: exactly the files copied this run,
             // not the (cumulative) hash list which also carries forward prior entries.
-            r.transferredPaths = dr.transferredFileNames
+            r.transferredPaths = dr.writtenFileNames
             r.hashListPaths = dr.mhlPaths
             r.hashRoots = Set(dr.plannedRollFolders.merging(dr.rollFolders, uniquingKeysWith: { $1 }).values).sorted()
             r.destinationResults = [dr]
