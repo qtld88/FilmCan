@@ -1277,15 +1277,26 @@ class TransferViewModel: ObservableObject {
     static func destinationWarning(_ dr: DestResult) -> String? {
         let unsealed = HistoryRecorder.manifestUnsealedWarning(
             dr.success ? dr.manifestUnsealedReason : nil, verified: dr.verifyMode != .off)
-        let parts = [unsealed, notRereadWarning(dr.sourceNotRereadFiles)]
+        let parts = [unsealed, keptUnverifiedWarning(dr.keptUnverifiedFiles), notRereadWarning(dr.sourceNotRereadFiles)]
             .compactMap { $0 } + dr.historyNotes
         return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
+    private static func firstNames(_ files: [String]) -> String {
+        files.prefix(5).joined(separator: ", ") + (files.count > 5 ? ", and \(files.count - 5) more" : "")
+    }
+
+    /// Paranoid kept these copies: the card could not be read again to check them.
+    static func keptUnverifiedWarning(_ files: [String]) -> String? {
+        guard !files.isEmpty else { return nil }
+        return "The card could not be read again after the copy. \(UIStrings.files(files.count)) kept on this drive but "
+            + "not verified: \(firstNames(files)). Connect the card and run again to check."
     }
 
     /// Fast kept these files: the card failed its second read, the destination matched.
     static func notRereadWarning(_ files: [String]) -> String? {
         guard !files.isEmpty else { return nil }
-        let shown = files.prefix(5).joined(separator: ", ") + (files.count > 5 ? ", and \(files.count - 5) more" : "")
+        let shown = firstNames(files)
         return "The card could not be read a second time for \(files.count) file(s): \(shown). "
             + "Each copy matches the checksum read during the copy."
     }
@@ -1308,7 +1319,8 @@ class TransferViewModel: ObservableObject {
                 bytesTransferred: dr.bytesTransferred,
                 totalBytes: max(dr.bytesPlanned, dr.bytesTransferred),
                 filesSkipped: dr.filesSkipped,
-                errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? "Failed"],
+                errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? "Failed"]
+                    + dr.keptUnverifiedFiles.map { "Kept, not verified: \($0)" },
                 hashListPath: dr.mhlPath,
                 // Fast and Paranoid both read every destination file back from disk.
                 wasVerified: dr.success && dr.verifyMode != .off

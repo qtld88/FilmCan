@@ -60,6 +60,12 @@ actor SimpleMHLWriter: MHLWriting {
         if entries.count % Constants.mhlFlushEveryFiles == 0 { try render() }
     }
 
+    func forget(relPath: String) {
+        guard !finalized, let i = indexByRelPath[relPath] else { return }
+        entries.remove(at: i)
+        indexByRelPath = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.relPath, $0) })
+    }
+
     func flush() throws { try render() }
 
     func seal() async throws {

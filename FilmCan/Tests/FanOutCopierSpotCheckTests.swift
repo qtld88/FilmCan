@@ -707,7 +707,7 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
         XCTAssertTrue(NotRereadLedger.load(rollFolder: roll).contains("a.mov"))
     }
 
-    /// Paranoid unchanged: a source re-read that yields nothing is a verification failure.
+    /// Paranoid: a source re-read that yields nothing fails the file, and keeps the copy (ENG-03).
     func test_paranoid_cardReadErrorOnSecondRead_stillFails() async throws {
         let card = try makeCard()
         let d1 = try makeDir("d1")
@@ -715,9 +715,11 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
             sources: [card.path], dests: [d1], verify: .paranoid,
             attempt: failSecondRead("a.mov", POSIXError(.EIO))))
         let results = try await copier.run()
-        XCTAssertFalse(fm.fileExists(atPath: d1.appendingPathComponent("A001/a.mov").path))
+        XCTAssertEqual(try Data(contentsOf: d1.appendingPathComponent("A001/a.mov")),
+                       try Data(contentsOf: card.appendingPathComponent("a.mov")))
         let r = try XCTUnwrap(results.first)
         XCTAssertFalse(r.success)
+        XCTAssertEqual(r.keptUnverifiedFiles, ["a.mov"])
         XCTAssertTrue(r.sourceNotRereadFiles.isEmpty)
     }
 

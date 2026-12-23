@@ -1,0 +1,186 @@
+import XCTest
+@testable import FilmCan
+
+/// Audit 2026-12-22, engine findings that waited for the owner's decision (2026-12-23).
+/// Test names start with the finding's ID. Real files in temp folders, no mocks.
+final class AuditEngineDecisionsTests: XCTestCase {
+
+    private var tmp: URL!
+    private let fm = FileManager.default
+
+    override func setUpWithError() throws {
+        // realpath: the enumerator reports /private/var paths, not the /var symlink.
+        let raw = fm.temporaryDirectory.appendingPathComponent("audit-decisions-\(UUID().uuidString)")
+        try fm.createDirectory(at: raw, withIntermediateDirectories: true)
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        tmp = realpath(raw.path, &buffer) != nil ? URL(fileURLWithPath: String(cString: buffer)) : raw
+    }
+
+    override func tearDownWithError() throws { try? fm.removeItem(at: tmp) }
+
+    // MARK: Helpers
+
+    /// Things seen from another thread.
+    private final class Log: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String] = []
+        func add(_ s: String) { lock.withLock { items.append(s) } }
+        var all: [String] { lock.withLock { items } }
+        func count(_ part: String) -> Int { all.filter { $0.contains(part) }.count }
+        func clear() { lock.withLock { items = [] } }
+    }
+
+    private func url(_ rel: String) -> URL { tmp.appendingPathComponent(rel) }
+    private func randomData(_ n: Int) -> Data { Data((0..<n).map { _ in UInt8.random(in: 0...255) }) }
+
+    private func dir(_ rel: String) throws { try fm.createDirectory(at: url(rel), withIntermediateDirectories: true) }
+
+    @discardableResult
+    private func write(_ rel: String, _ data: Data? = nil, bytes: Int = 8192, date: Date? = nil) throws -> Data {
+        try fm.createDirectory(at: url(rel).deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = data ?? randomData(bytes)
+        try data.write(to: url(rel))
+        if let date { try setDate(rel, date) }
+        return data
+    }
+
+    private func setDate(_ rel: String, _ date: Date) throws {
+        try fm.setAttributes([.modificationDate: date], ofItemAtPath: url(rel).path)
+    }
+
+    private func date(_ rel: String) throws -> Date {
+        try XCTUnwrap(fm.attributesOfItem(atPath: url(rel).path)[.modificationDate] as? Date)
+    }
+
+    private func read(_ rel: String) -> Data? { try? Data(contentsOf: url(rel)) }
+
+    private func config(_ sources: [String], _ dests: [String], mode: VerifyMode = .fast) -> FanOutCopier.Configuration {
+        FanOutCopier.Configuration(
+            sources: sources.map { url($0).path },
+            destinations: dests.map {
+                DestWriter.Config(destPath: url($0).path, displayName: $0, verifyMode: mode,
+                                  requiresFullFsync: false, chunkSize: 32768)
+            },
+            verifyMode: mode, mhlBasePath: nil, dryRun: false, progressHandler: nil)
+    }
+
+    private struct Outcome {
+        let results: [DestResult]
+        let plan: RunPlan
+        var first: DestResult { results[0] }
+        /// Would the run seal the card?
+        var seals: Bool {
+            CardSealService.shouldSeal(plannedDestinations: results.map(\.destinationPath), results: results.map {
+                var r = TransferResult(configurationName: "m", destination: $0.destinationPath, startTime: Date())
+                r.success = $0.success
+                r.destinationResults = [$0]
+                return r
+            }, plan: plan)
+        }
+    }
+
+    private func run(_ cfg: FanOutCopier.Configuration) async throws -> Outcome {
+        let copier = FanOutCopier(config: cfg)
+        let results = try await copier.run()
+        return Outcome(results: results, plan: await copier.runPlan)
+    }
+
+    private func listed(_ dest: String, _ roll: String) -> Set<String> {
+        Set(FanOutCopier.loadManifestEntries(destPath: url(dest).path, rootName: roll,
+                                             rollFolder: url("\(dest)/\(roll)").path).map(\.relPath))
+    }
+
+    // MARK: ENG-03 — the card goes away before Paranoid reads it a second time
+
+    func test_ENG03_cardGoneBeforeTheSecondRead_keepsTheCopies_notVerified() async throws {
+        let clip = try write("cards/A001/clip.bin"), other = try write("cards/A001/other.bin")
+        try dir("d1"); try dir("d2")
+        var cfg = config(["cards/A001"], ["d1", "d2"], mode: .paranoid)
+        cfg._testNilSourceRereadFileNames = ["clip.bin"]
+        let o = try await run(cfg)
+
+        for (i, d) in ["d1", "d2"].enumerated() {
+            let r = o.results[i]
+            XCTAssertEqual(read("\(d)/A001/clip.bin"), clip, "a complete copy is never deleted")
+            XCTAssertEqual(read("\(d)/A001/other.bin"), other)
+            XCTAssertFalse(r.success)
+            XCTAssertEqual(r.failureReason, .sourceUnavailable, "nothing was found different")
+            XCTAssertEqual(r.keptUnverifiedFiles, ["clip.bin"])
+            XCTAssertEqual(listed(d, "A001"), ["other.bin"])
+            XCTAssertFalse(r.verifiedSourcePaths.contains { $0.hasSuffix("clip.bin") })
+            let shown = await TransferViewModel.destinationWarning(r)
+            let warning = try XCTUnwrap(shown)
+            XCTAssertTrue(warning.contains("clip.bin") && warning.contains("not verified"), warning)
+        }
+        XCTAssertFalse(o.seals)
+
+        // The card is back: the file is compared before it counts.
+        var again = config(["cards/A001"], ["d1", "d2"], mode: .paranoid)
+        again.duplicatePolicy = .skip
+        let next = try await run(again)
+        XCTAssertTrue(next.results.allSatisfy(\.success))
+        XCTAssertEqual(listed("d1", "A001"), ["clip.bin", "other.bin"])
+        XCTAssertTrue(next.seals)
+        XCTAssertFalse(UnverifiedLedger.load(rollFolder: url("d1/A001").path).contains("clip.bin"))
+    }
+
+    func test_ENG03_forceRecopyOverAVerifiedBackup_keepsTheFile_andTheOldListProvesNothing() async throws {
+        let a = try write("cards/A001/a.bin")
+        try dir("d1")
+        let backup = try await run(config(["cards/A001"], ["d1"], mode: .paranoid))
+        XCTAssertTrue(backup.seals)
+
+        var force = config(["cards/A001"], ["d1"], mode: .paranoid)
+        force.forceRecopy = true
+        force._testNilSourceRereadFileNames = ["a.bin"]
+        let failed = try await run(force)
+        XCTAssertFalse(failed.first.success)
+        XCTAssertEqual(read("d1/A001/a.bin"), a)
+        XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("d1/A001").path).contains("a.bin"))
+
+        // The copy nobody checked is damaged: the list of the first backup must not vouch for it.
+        let damaged = randomData(8192)
+        try write("d1/A001/a.bin", damaged)
+        let next = try await run(config(["cards/A001"], ["d1"], mode: .paranoid))
+        XCTAssertEqual(next.first.filesTransferred, 1)
+        XCTAssertEqual(read("d1/A001/a.bin"), a)
+        XCTAssertTrue(next.seals)
+        XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("d1/A001").path).isEmpty)
+    }
+
+    /// Part of the card was checked: the new list names only that part.
+    func test_ENG03_forceRecopy_newList_doesNotNameTheUnverifiedFile() async throws {
+        try write("cards/A001/a.bin"); try write("cards/A001/b.bin")
+        try dir("d1")
+        for style in [HashListStyle.ascMHL, .simpleHidden] {
+            var first = config(["cards/A001"], ["d1"], mode: .paranoid)
+            first.hashListStyle = style
+            first.forceRecopy = true
+            _ = try await run(first)
+            var force = first
+            force._testNilSourceRereadFileNames = ["b.bin"]
+            let failed = try await run(force)
+            XCTAssertFalse(failed.first.success)
+            XCTAssertNotNil(read("d1/A001/b.bin"))
+            let list = try String(contentsOfFile: XCTUnwrap(failed.first.mhlPath), encoding: .utf8)
+            XCTAssertTrue(list.contains("a.bin"))
+            XCTAssertFalse(list.contains("b.bin"), "\(style)")
+            try fm.removeItem(at: url("d1")); try dir("d1")
+        }
+    }
+
+    /// A run stopped by a corrupt file still remembers the unverified one.
+    func test_ENG03_runThatThrows_remembersTheUnverifiedFile() async throws {
+        try write("cards/A001/a.bin")
+        try write("cards/B001/b.bin")
+        try dir("d1")
+        _ = try await run(config(["cards/A001", "cards/B001"], ["d1"], mode: .paranoid))
+        var force = config(["cards/A001", "cards/B001"], ["d1"], mode: .paranoid)
+        force.forceRecopy = true
+        force._testNilSourceRereadFileNames = ["a.bin"]
+        force._testCorruptSourceRereadFileNames = ["b.bin"]
+        do { _ = try await run(force); XCTFail("corruption stops the run") } catch FanOutCopier.Error.sourceCorruption {}
+        XCTAssertNotNil(read("d1/A001/a.bin"))
+        XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("d1/A001").path).contains("a.bin"))
+    }
+}

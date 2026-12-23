@@ -28,6 +28,8 @@ protocol MHLWriting: Actor {
     nonisolated var manifestPath: String { get }
     func seed(_ existing: [MHLEntry])
     func append(relPath: String, size: Int64, hash: String, mtime: Int64?) async throws
+    /// Drops a seeded entry: the file was written again and nobody checked the new copy.
+    func forget(relPath: String)
     func flush() throws
     func seal() async throws
     func finalizeAsPartial(reason: String) async throws

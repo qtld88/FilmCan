@@ -114,6 +114,12 @@ actor ASCMHLWriter: MHLWriting {
         if entries.count % Constants.mhlFlushEveryFiles == 0 { try flush() }
     }
 
+    func forget(relPath: String) {
+        guard !finalized, let i = indexByRelPath[relPath] else { return }
+        entries.remove(at: i)
+        indexByRelPath = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.relPath, $0) })
+    }
+
     /// A checkpoint. Marked partial: if the app dies here, the next run replaces this
     /// file and closes the roll instead of taking it for a finished generation.
     func flush() throws { try render(partialReason: "Backup in progress") }

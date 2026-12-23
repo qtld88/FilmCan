@@ -81,6 +81,8 @@ struct DestResultBuilder {
     var historyErrors: [String] = []
     /// See `DestResult.sourceNotRereadFiles`.
     var sourceNotRereadFiles: [String] = []
+    /// See `DestResult.keptUnverifiedFiles`.
+    var keptUnverifiedFiles: [String] = []
 
     mutating func replaceManifestPath(_ old: String, with new: String) {
         mhlPaths = mhlPaths.map { $0 == old ? new : $0 }
@@ -140,6 +142,13 @@ struct DestResultBuilder {
         verificationFailed = true
     }
 
+    /// The card could not be read again: the copy stays, unverified. Not a mismatch.
+    mutating func markKeptUnverified(_ name: String) {
+        success = false
+        keptUnverifiedFiles.append(name)
+        if !failures.contains(.sourceUnavailable) { failures.append(.sourceUnavailable) }
+    }
+
     mutating func markCancelled() {
         success = false
         if !failures.contains(.userCancel) { failures.append(.userCancel) }
@@ -159,7 +168,7 @@ struct DestResultBuilder {
             success: ok,
             filesTransferred: totalFiles,
             filesSkipped: skipped,
-            filesFailedAfterCopy: verificationFailed ? totalFiles : failures.count,
+            filesFailedAfterCopy: verificationFailed ? totalFiles : max(failures.count, keptUnverifiedFiles.count),
             bytesTransferred: totalBytes,
             failureReason: ok ? nil : Self.failureCause(failures: failures,
                                                        verificationFailed: verificationFailed,
@@ -180,7 +189,8 @@ struct DestResultBuilder {
             bytesPlanned: bytesPlanned,
             historyNotes: historyNotes,
             historyErrors: historyErrors,
-            sourceNotRereadFiles: sourceNotRereadFiles.sorted()
+            sourceNotRereadFiles: sourceNotRereadFiles.sorted(),
+            keptUnverifiedFiles: keptUnverifiedFiles.sorted()
         )
     }
 }
@@ -198,6 +208,9 @@ struct PerSourceOutcome: Sendable {
     /// Fast: the card failed the second read (read error or gone) with no sign of
     /// different data; the destinations whose re-read matched keep the file, with a note.
     var sourceNotReread = false
+    /// Paranoid: of `verifyFailedDestPaths`, those where the only trouble is that the card
+    /// could not be read again. The copy stays, unverified.
+    var keptUnverifiedDestPaths: Set<String> = []
 }
 
 /// Result of the copy phase for one source file, handed to the verify lane so
@@ -453,6 +466,8 @@ actor FanOutCopier {
     private var verifiedNamesByRollFolder: [String: Set<String>] = [:]
     /// Resumed manifest names that were listed as unverified and re-hashed this run.
     private var rehashedNamesByRollFolder: [String: Set<String>] = [:]
+    /// Copies kept this run although the card could not be read again (Paranoid).
+    private var keptUnverifiedByRollFolder: [String: Set<String>] = [:]
     /// The not-reread ledger of each roll folder as it stood when the run began.
     private var notRereadAtStart: [String: NotRereadLedger] = [:]
     /// Names kept this run although the card failed its second read.
@@ -1143,6 +1158,7 @@ actor FanOutCopier {
         offNamesByRollFolder.removeAll()
         verifiedNamesByRollFolder.removeAll()
         rehashedNamesByRollFolder.removeAll()
+        keptUnverifiedByRollFolder.removeAll()
         notRereadAtStart.removeAll()
         notRereadAddedByRollFolder.removeAll()
         notRereadClearedByRollFolder.removeAll()
@@ -2081,7 +2097,12 @@ actor FanOutCopier {
                 }
             }
             for dp in outcome.verifyFailedDestPaths {
-                builders[dp]?.markVerificationFailed()
+                if outcome.keptUnverifiedDestPaths.contains(dp) {
+                    let name = outcome.writerResults.first { $0.destPath == dp }?.transferredRelPath
+                    builders[dp]?.markKeptUnverified(name ?? (outcome.sourcePath as NSString).lastPathComponent)
+                } else {
+                    builders[dp]?.markVerificationFailed()
+                }
             }
             for dp in outcome.cancelledDestPaths {
                 builders[dp]?.markCancelled()
@@ -2303,6 +2324,11 @@ actor FanOutCopier {
             // Append MHL ONLY after verify passes — never before. If the file was
             // deleted (nil hash, hash mismatch, source corruption) no entry is written.
             if !outcome.sourceCorrupted {
+                for r in c.writerResults where outcome.keptUnverifiedDestPaths.contains(r.destPath) {
+                    let name = r.transferredRelPath ?? c.sourceName
+                    recordKeptUnverified(destPath: r.destPath, rootName: c.rootName, name: name)
+                    await sharedMHLsByDest[r.destPath]?[c.rootName]?.forget(relPath: name)
+                }
                 var appendFailed = outcome.verifyFailedDestPaths
                 for r in c.writerResults where r.success && r.filesTransferred > 0
                     && !appendFailed.contains(r.destPath) && !outcome.cancelledDestPaths.contains(r.destPath) {
@@ -2346,7 +2372,8 @@ actor FanOutCopier {
                         verifyFailedDestPaths: appendFailed,
                         sourceCorrupted: outcome.sourceCorrupted,
                         cancelledDestPaths: outcome.cancelledDestPaths,
-                        sourceNotReread: outcome.sourceNotReread))
+                        sourceNotReread: outcome.sourceNotReread,
+                        keptUnverifiedDestPaths: outcome.keptUnverifiedDestPaths))
                     continue
                 }
             }
@@ -2401,6 +2428,7 @@ actor FanOutCopier {
                 } else {
                     updated.names.formUnion(offNamesByRollFolder[rollFolder] ?? [])
                 }
+                updated.names.formUnion(keptUnverifiedByRollFolder[rollFolder] ?? [])
                 guard updated != old || wildcardedRollFolders.contains(rollFolder) else { continue }
                 do {
                     try UnverifiedLedger.save(updated, rollFolder: rollFolder)
@@ -2408,6 +2436,22 @@ actor FanOutCopier {
                     DebugLog.warn("Unverified ledger not updated for \(rollFolder): \(error)")
                 }
             }
+        }
+    }
+
+    /// A copy kept although the card could not be read again. An earlier list may name the
+    /// file it replaced ("Force re-copy"): written at once, so that no later run, even
+    /// after a crash, takes that entry as proof of the new copy.
+    private func recordKeptUnverified(destPath: String, rootName: String, name: String) {
+        guard let rollFolder = rollFolderByDestRoot[destPath]?[rootName] else { return }
+        keptUnverifiedByRollFolder[rollFolder, default: []].insert(name)
+        var now = ledgerAtStart[rollFolder] ?? UnverifiedLedger()
+        guard !now.allUnverified, !wildcardedRollFolders.contains(rollFolder) else { return }
+        now.names.formUnion(keptUnverifiedByRollFolder[rollFolder] ?? [])
+        do {
+            try UnverifiedLedger.save(now, rollFolder: rollFolder)
+        } catch {
+            DebugLog.warn("Unverified ledger not updated for \(rollFolder): \(error)")
         }
     }
 
@@ -3108,6 +3152,7 @@ actor FanOutCopier {
         // Fast mode trusts the copy-time source hash but still re-reads every
         // destination below (after the same settle as Paranoid).
         var corrupted = false
+        var keptUnverified: Set<String> = []
         var abandonedDests: Set<String> = []
         // A stream mismatch found before Stop Now stays a verification failure; the
         // rest were stopped, not checked.
@@ -3179,21 +3224,22 @@ actor FanOutCopier {
             // by the Skip policy (conflict, or adopted because identical) is not.
             if sourceHashFromDisk == nil {
                 // The source could not be re-read: Paranoid cannot confirm this
-                // file, so it fails verification (never passes silently). The copy
-                // is removed so neither the manifest nor resume trusts it.
-                for r in c.writerResults where r.success && r.filesTransferred > 0 {
-                    if r.wroteFileThisRun { try? fm.removeItem(atPath: r.writtenFilePath) }
+                // file, so it fails (never passes silently). That says nothing against
+                // the copy, and on a dying card it may be the last one: it stays, out of
+                // the manifest and listed as unverified for the next run.
+                for r in c.writerResults where r.success && r.filesTransferred > 0 && !verifyFailed.contains(r.destPath) {
                     verifyFailed.insert(r.destPath)
+                    keptUnverified.insert(r.destPath)
                     await self.clearVerifyInFlight(destPath: r.destPath)
                     var prog = DestProgress(
                         id: r.destPath, displayName: (r.destPath as NSString).lastPathComponent,
-                        status: .failed(.verify), bytesTotal: c.bytesTotalByDest[r.destPath] ?? c.totalBytesAllSources,
+                        status: .failed(.sourceUnavailable), bytesTotal: c.bytesTotalByDest[r.destPath] ?? c.totalBytesAllSources,
                         filesTotal: c.filesTotalByDest[r.destPath] ?? c.totalSources, verifyMode: .paranoid)
                     prog.bytesCompleted = await self.finalizedBytesForDest(r.destPath)
                     prog.filesCompleted = await self.completedFilesForDest(r.destPath)
                     prog.verifyBytesTotal = c.bytesTotalByDest[r.destPath] ?? c.totalBytesAllSources
                     prog.verifyBytesCompleted = await self.verifiedBytesForDest(r.destPath)
-                    prog.currentFile = "Source re-read failed — retry"
+                    prog.currentFile = "Card not readable again: copy kept, not verified"
                     prog.filesSkipped = c.skippedByDest[r.destPath] ?? 0
                     prog.pendingVerifyFiles = await pendingAfterThisFile()
                     config.progressHandler?(prog)
@@ -3437,7 +3483,8 @@ actor FanOutCopier {
             verifyFailedDestPaths: verifyFailed,
             sourceCorrupted: corrupted,
             cancelledDestPaths: stoppedMidFile.union(abandonedDests),
-            sourceNotReread: sourceNotReread
+            sourceNotReread: sourceNotReread,
+            keptUnverifiedDestPaths: keptUnverified
         )
     }
 
