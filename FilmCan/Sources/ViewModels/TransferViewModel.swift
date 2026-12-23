@@ -1148,13 +1148,14 @@ class TransferViewModel: ObservableObject {
                         date: info.date, metadata: info.metadata,
                         mediaKind: info.mediaKinds[src] ?? .camera, rollNameIsAssigned: assigned)
                     var merged = flatEntriesByFolder[rollFolder] ?? [:]
-                    let simple = URL(fileURLWithPath: dest)
-                        .appendingPathComponent(FilmCanPaths.hidden).appendingPathComponent("hashlists")
-                        .appendingPathComponent("\(rootName).mhl")
+                    // This card's own list only: another card can share the folder.
+                    let simple = [rollFolder, dest].map {
+                        SimpleMHLWriter.listURL(destRoot: dest, rollFolder: $0, rollName: rootName)
+                    }
                     var read = false
                     for lists in [rollFolder, legacy].map({
                         ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: FanOutCopier.ascMHLDir(rollFolder: $0))
-                    }) + [[simple]] {
+                    }) + [simple] {
                         guard let entries = lists.lazy.compactMap({ HashListVerifier.readEntries(url: $0) }).first
                         else { continue }
                         read = true

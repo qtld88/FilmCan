@@ -252,6 +252,18 @@ final class AuditReportsTests: XCTestCase {
         XCTAssertTrue(ReportArchive.hashLists(for: result(d), style: .simpleHidden).isEmpty)
     }
 
+    /// A roll in folders of its own keeps its simple list there (MHL-07).
+    func test_MHL07_simpleListOfARollInADayFolder_isTheOneOfThatFolder() throws {
+        try write("abcd", "D/Day 2/A001/C1.mov")
+        try write("day 1", "D/.filmcan/hashlists/A001.mhl")
+        var d = dest(); d.rollFolders = ["/v/A001": tmp.path + "/D/Day 2/A001"]
+        let old = ReportArchive.hashLists(for: result(d), style: .simpleHidden)
+        XCTAssertEqual(old.map { try? String(contentsOf: $0.url) }, ["day 1"], "lists written before are still found")
+        try write("day 2", "D/Day 2/A001/.filmcan/hashlists/A001.mhl")
+        let lists = ReportArchive.hashLists(for: result(d), style: .simpleHidden)
+        XCTAssertEqual(lists.map { try? String(contentsOf: $0.url) }, ["day 2"])
+    }
+
     // MARK: PDF-16
 
     func test_PDF16_sameClipNameOnTwoCards_eachHasItsOwnStatus() throws {

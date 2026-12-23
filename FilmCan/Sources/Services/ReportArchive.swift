@@ -93,10 +93,9 @@ enum ReportArchive {
         let ascDir = FanOutCopier.ascMHLDir(rollFolder: rollFolder)
         let asc = ASCMHLChain.latestManifestFileName(ascmhlDir: ascDir)
             .map { ascDir.appendingPathComponent($0) }
-        let simpleURL = URL(fileURLWithPath: destinationPath)
-            .appendingPathComponent(".filmcan").appendingPathComponent("hashlists")
-            .appendingPathComponent("\(rollName).mhl")
-        let simple = FileManager.default.fileExists(atPath: simpleURL.path) ? simpleURL : nil
+        let simple = [rollFolder, destinationPath]
+            .map { SimpleMHLWriter.listURL(destRoot: destinationPath, rollFolder: $0, rollName: rollName) }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
         return style == .ascMHL ? (asc ?? simple) : (simple ?? asc)
     }
 
