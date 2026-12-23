@@ -27,8 +27,10 @@ Règle de l'utilisateur : aucun débranchement sans éjecter.
 | Rapport PDF, CSV, JSON, checksum list, catalogue | SSD, disque dur | disent ce qui s'est passé | empreintes et état justes, carte usée citée dans le PDF, deux copies au catalogue | réussi (fichiers lus, pas l'écran) |
 | Copies comparées à la carte, empreintes calculées hors de FilmCan | SSD, disque dur | identiques | 12 fichiers sur 12 identiques sur chaque disque (xxh128sum), avant éjection | réussi |
 | Deuxième run sur la même carte | les trois | rien de recopié, message juste | « Already backed up, 12 files here, nothing to copy » en quelques secondes, aucun fichier réécrit (dates et numéros inchangés) | réussi |
-| Paranoid sur 3 petits clips (3,4 Go) | les trois | copié, vérifié, scellé | | à faire |
-| Stop, Stop Now, relance | les trois | pas de fichier incomplet, reprise | | à faire |
+| Paranoid sur 3 petits clips (3,4 Go) | les trois | copié, vérifié, scellé | 3 clips par disque en 2 min 32, « Complete », copies identiques à la carte (contrôle externe) | réussi |
+| Stop au milieu d'un clip | les trois | arrêt propre, rien d'incomplet | arrêt en 1 à 2 s, fichier temporaire effacé sur les deux disques, historique, journal et PDF disent « 0 sur 3 » | réussi |
+| Stop Now pendant la vérification | les trois | arrêt immédiat, rien d'annoncé vérifié | arrêt en 2 s, clips gardés sous leur nom, hors de la checksum list | réussi |
+| Relance après Stop Now | les trois | les clips gardés sont contrôlés, le reste copié | une question « Duplicate found » s'ouvre (défaut D4) ; après « Skip », comparés sans être réécrits, 3e clip copié, copies identiques (contrôle externe) | réussi avec défaut |
 | Éjection depuis l'app, puis relecture après rebranchement | SSD, disque dur | tout est là sous son nom final | | à faire |
 | Débrancher sans éjecter juste après « done » (EJC-10) | disque dur | tout est là | refusé par l'utilisateur : rushes importants sur `TLF 4` | non testé |
 | Carte ou disque arraché pendant une copie | tous | arrêt propre | même raison | non testé |
@@ -40,3 +42,5 @@ Règle de l'utilisateur : aucun débranchement sans éjecter.
 | D1 | gêne | Le bandeau nomme les dossiers de destination, pas les disques. | Deux destinations dont le dossier a le même nom sur deux disques, puis Run. |
 | D2 | gêne | La carte affiche « Backed up & verified » en vert pendant une nouvelle copie, à cause d'un ancien sceau. | Carte déjà scellée, nouveau movie, nouvelles destinations, Run : badge vert à 4 %. |
 | D3 | cosmétique | Le journal texte ne signale pas la carte usée ; le PDF et la notification le font. | Lire `transfer_*.log` après une copie d'une carte lente. |
+| D4 | gêne | Après « Stop Now », la relance demande quoi faire de fichiers que FilmCan a écrits lui-même. L'aide du bouton promet « the next backup checks them ». La copie attend tant que personne ne répond. Même gêne que celle corrigée par `8167750` pour une carte arrachée. | Stop, puis Stop Now pendant la vérification, puis Run. |
+| D5 | cosmétique | Après cette reprise, le journal et la notification disent « 3 transferred, 0 skipped », alors que 2 clips sur 3 ont seulement été comparés. | Même geste, lire `transfer_*.log`. |
