@@ -2394,6 +2394,12 @@ actor FanOutCopier {
     /// error, drive gone) condemns the destination. Runs only after a failure.
     nonisolated static func writeFailure(_ error: any Swift.Error, sourceName: String,
                                          destPath: String) -> (reason: DestFailureReason, usable: Bool) {
+        // Everything read was written: the source file is not the size it was when the run
+        // was planned (still being recorded). Nothing to do with the destination.
+        if case DestWriter.WriterError.sizeMismatch(let written, let expected) = error {
+            return (.ioError("\(sourceName) changed size on the source during the backup "
+                + "(\(expected) bytes at the start, \(written) now). Copy it again once it is finished"), true)
+        }
         let fileOnly: Set<Int32> = [EPERM, EACCES, ENAMETOOLONG, EILSEQ, EINVAL, EFBIG,
                                     EISDIR, ENOTDIR, EEXIST, ENOTEMPTY]
         let usable = DestWriter.posixCode(error).map(fileOnly.contains) == true && canStillWrite(to: destPath)

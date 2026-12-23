@@ -900,4 +900,32 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertEqual(b.build().failureReason, .ioError("disk full"))
         XCTAssertEqual(b.build().filesFailedAfterCopy, 3)
     }
+
+    // MARK: VER-04
+
+    func test_VER04_fileThatGrowsAfterThePlan_failsAlone() async throws {
+        for mode in [VerifyMode.fast, .paranoid] {
+            for i in 1...6 { try write("\(mode)/A001/c\(i).mov") }
+            let clips = tmp.appendingPathComponent("\(mode)/A001")
+            _ = try dir("\(mode)/d1"); _ = try dir("\(mode)/d2")
+            let grown = Flag()
+            var cfg = config(["\(mode)/A001"], ["\(mode)/d1", "\(mode)/d2"], mode: mode)
+            // The first progress report comes after the plan, before the first copy.
+            cfg.progressHandler = { _ in
+                guard !grown.isSet else { return }
+                grown.set()
+                if let h = try? FileHandle(forWritingTo: clips.appendingPathComponent("c3.mov")) {
+                    _ = try? h.seekToEnd(); try? h.write(contentsOf: Data(count: 10)); try? h.close()
+                }
+            }
+            let results = try await FanOutCopier(config: cfg).run()
+            for (i, d) in ["d1", "d2"].enumerated() {
+                XCTAssertFalse(results[i].success)
+                XCTAssertEqual(results[i].filesFailedAfterCopy, 1, "\(mode)")
+                XCTAssertTrue(results[i].failureReason?.displayMessage.contains("c3.mov") == true,
+                              String(describing: results[i].failureReason))
+                XCTAssertEqual(visible("\(mode)/\(d)/A001"), ["c1.mov", "c2.mov", "c4.mov", "c5.mov", "c6.mov"])
+            }
+        }
+    }
 }
