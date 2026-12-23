@@ -663,24 +663,30 @@ actor FanOutCopier {
         return "\(base)-\(n)"
     }
 
-    /// The first destination at which a roll named `name` (resolved for `src`) already
-    /// holds a prior backup, paired with its recorded identity (nil if no sidecar).
-    private func firstExistingRoll(name: String, src: String, date: Date) -> (rollFolder: String, recorded: RollIdentity?)? {
-        for dest in config.destinations {
+    /// What the destinations already hold under the roll name `name` (resolved for `src`):
+    /// nil when no destination has a prior backup of that name. The name is shared by every
+    /// destination, so the least favourable one decides: another card anywhere, else an
+    /// unknown roll anywhere, else the same card everywhere.
+    private func existingRoll(name: String, src: String, date: Date, currentUUID: String?, currentPath: String)
+        -> (recommendation: RollIdentityRecommendation, recorded: RollIdentity?)? {
+        let found = config.destinations.compactMap { dest -> (recommendation: RollIdentityRecommendation, recorded: RollIdentity?)? in
             let rf = Self.resolveRollFolder(
                 destRoot: dest.destPath, rootName: name, rootPath: src,
                 isDirectoryRoot: true, preset: config.organizationPreset,
                 copyFolderContents: config.copyFolderContents, date: date,
                 metadata: config.shootMetadata, mediaKind: mediaKind(forRoot: src), rollNameIsAssigned: isAssignedRoll(src))
-            if Self.rollFolderHasPriorBackup(rf) {
-                return (rf, RollIdentityStore.read(rollFolder: rf))
-            }
+            guard Self.rollFolderHasPriorBackup(rf) else { return nil }
+            let recorded = RollIdentityStore.read(rollFolder: rf)
+            return (RollIdentityResolver.recommend(
+                recorded: recorded, currentUUID: currentUUID, currentPath: currentPath), recorded)
         }
-        return nil
+        return found.first { $0.recommendation == .newCard }
+            ?? found.first { $0.recommendation == .unknown }
+            ?? found.first
     }
 
     /// Adjust in-run roll names for cross-run collisions. For each directory source, if a
-    /// same-named roll already exists at a destination, decide resume-vs-new-card via the
+    /// same-named roll already exists at any destination, decide resume-vs-new-card via the
     /// source volume UUID (confirmed by the handler when present, else the recommendation
     /// is applied). A "new card" verdict bumps to the next free "-N" name and re-checks.
     private func resolveCrossRunRollNames(
@@ -704,9 +710,9 @@ actor FanOutCopier {
                 takenInRun.insert(candidate)
                 continue
             }
-            while let existing = firstExistingRoll(name: candidate, src: src, date: jobStartTime) {
-                let reco = RollIdentityResolver.recommend(
-                    recorded: existing.recorded, currentUUID: curUUID, currentPath: curPath)
+            while let existing = existingRoll(name: candidate, src: src, date: jobStartTime,
+                                              currentUUID: curUUID, currentPath: curPath) {
+                let reco = existing.recommendation
                 let proposed = Self.nextFreeName(base: base, avoiding: takenInRun)
                 let isResume: Bool
                 // A confident same-card verdict resumes silently — the common cancel/finish

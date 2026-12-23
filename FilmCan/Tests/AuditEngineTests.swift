@@ -527,4 +527,71 @@ final class AuditEngineTests: XCTestCase {
             XCTAssertEqual(read("d2/A001/a.mov"), s.foreign)
         }
     }
+
+    // MARK: MHL-02
+
+    private final class Queries: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [FanOutCopier.RollIdentityQuery] = []
+        func add(_ q: FanOutCopier.RollIdentityQuery) { lock.lock(); list.append(q); lock.unlock() }
+        var all: [FanOutCopier.RollIdentityQuery] { lock.lock(); defer { lock.unlock() }; return list }
+    }
+
+    /// X is already on d1. d2 holds another card, Y, of the same name, whose clip has the
+    /// same name and size as X's.
+    private func twoCardsNamedA001() async throws -> (x: Data, y: Data) {
+        let x = try write("x/A001/clip.mov"), y = try write("y/A001/clip.mov")
+        _ = try dir("d1"); _ = try dir("d2")
+        _ = try await FanOutCopier(config: config(["x/A001"], ["d1"])).run()
+        _ = try await FanOutCopier(config: config(["y/A001"], ["d2"])).run()
+        return (x, y)
+    }
+
+    func test_MHL02_otherCardOnAnyDestination_isNeverMerged() async throws {
+        let (x, y) = try await twoCardsNamedA001()
+        let roll = try XCTUnwrap(read("d2/A001/.filmcan/roll.json"))
+        for (n, order) in [["d1", "d2"], ["d2", "d1"]].enumerated() {
+            for policy in [OrganizationPreset.DuplicatePolicy.overwrite, .skip] {
+                for asks in [true, false] {
+                    let queries = Queries()
+                    var cfg = config(["x/A001"], order)
+                    cfg.duplicatePolicy = policy
+                    if asks { cfg.rollIdentityHandler = { q in queries.add(q); return false } }
+                    let r = try await FanOutCopier(config: cfg).run()
+                    let what = "order \(n), \(policy), asks \(asks)"
+                    XCTAssertTrue(r.allSatisfy(\.success), what)
+                    XCTAssertEqual(queries.all.map(\.recommendation), asks ? [.newCard] : [], what)
+                    XCTAssertEqual(queries.all.map(\.proposedNewName), asks ? ["A001-2"] : [], what)
+                    XCTAssertEqual(files("d2/A001"), ["clip.mov": y], what)
+                    XCTAssertEqual(read("d2/A001/.filmcan/roll.json"), roll, "\(what): still Y's roll")
+                    XCTAssertEqual(chain("d2/A001").count, 1, what)
+                    XCTAssertEqual(files("d2/A001-2"), ["clip.mov": x], what)
+                    XCTAssertEqual(files("d1/A001"), ["clip.mov": x], what)
+                }
+            }
+        }
+        XCTAssertFalse(fm.fileExists(atPath: tmp.appendingPathComponent("d2/A001-3").path), "a rerun resumes A001-2")
+    }
+
+    /// Unsure on the second drive only (a roll without `roll.json`): the user is asked.
+    func test_MHL02_unknownRollOnTheSecondDestination_asks() async throws {
+        _ = try await twoCardsNamedA001()
+        try fm.removeItem(at: tmp.appendingPathComponent("d2/A001/.filmcan/roll.json"))
+        let queries = Queries()
+        var cfg = config(["x/A001"], ["d1", "d2"])
+        cfg.rollIdentityHandler = { q in queries.add(q); return false }
+        _ = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(queries.all.map(\.recommendation), [.unknown])
+    }
+
+    func test_MHL02_sameCardOnEveryDestination_resumesWithoutAQuestion() async throws {
+        try write("x/A001/clip.mov"); _ = try dir("d1"); _ = try dir("d2"); _ = try dir("d3")
+        _ = try await FanOutCopier(config: config(["x/A001"], ["d1", "d2"])).run()
+        let queries = Queries()
+        var cfg = config(["x/A001"], ["d1", "d2", "d3"])
+        cfg.rollIdentityHandler = { q in queries.add(q); return false }
+        let r = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(r.map(\.filesTransferred), [0, 0, 1])
+        XCTAssertTrue(queries.all.isEmpty)
+    }
 }
