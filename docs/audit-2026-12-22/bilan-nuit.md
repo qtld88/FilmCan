@@ -7,7 +7,7 @@ Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné
 | | |
 |---|---|
 | Constats corrigés | **197 sur 197** : 172 dans la nuit (dont 27 par les branches réunies), puis les 25 que tu as validés le 23 décembre. |
-| Joués dans l'app de test | **105** : 104 passent, 1 en partie (NOT-01), 0 en échec |
+| Joués dans l'app de test | **108** : 107 passent, 1 en partie (NOT-01), 0 en échec |
 | Documentation relue (rien à jouer) | 24 |
 | Lignes graves pas jouées dans l'app | 4, toutes couvertes par des tests : MOV-04, SET-01, VER-09 (aucun geste ne la provoque), EJC-10 (vrai disque USB). Aucune bloquante. |
 | Autres lignes pas jouées (gênes, cosmétiques) | les autres, couvertes par les tests seulement |
@@ -49,9 +49,9 @@ Tu as répondu « tout comme recommandé ». Tout est codé sur la même branche
 | SET-05 | gêne | `f0f2632` | tests seulement |
 | SET-06 | gêne | `f0f2632` | tests seulement |
 | QCK-18 | gêne | `f0f2632` | tests seulement |
-| QCK-08 | gêne | `dbd00c4` | tests seulement |
-| QCK-09 | gêne | `dbd00c4` | tests seulement |
-| QCK-11 | gêne | `dbd00c4` | tests seulement |
+| QCK-08 | gêne | `dbd00c4` | **passe** |
+| QCK-09 | gêne | `dbd00c4` | **passe** |
+| QCK-11 | gêne | `dbd00c4` | **passe** |
 | NOT-13 | gêne | `03381a8` | tests seulement |
 | EJC-09 | gêne | `5d3125a` | tests seulement |
 | DOC-05 | gêne | `7cd955c` | relu |
@@ -60,7 +60,7 @@ Tu as répondu « tout comme recommandé ». Tout est codé sur la même branche
 
 **Questions de branches.** N° 24 : le sondage de la carte en mode Fast est gardé. N° 25 : rien à reprendre d'`audit-ui-cleanup`, un commit de même contenu (`10338e7`) est déjà dans `main`.
 
-**Défaut trouvé en relisant, corrigé (`0ff7aa6`), sérieux.** Une « Force re-copy » arrêtée avant son contrôle laissait l'ancienne liste garantir la nouvelle copie. Une copie abîmée passait pour vérifiée et la carte recevait son sceau. Reproduit par un test, puis corrigé : les fichiers à réécrire sont notés « non vérifiés » sur le disque avant le premier octet.
+**Défaut trouvé en relisant, corrigé (`0ff7aa6`), sérieux.** Une « Force re-copy » arrêtée avant son contrôle laissait l'ancienne liste garantir la nouvelle copie. Une copie abîmée passait pour vérifiée et la carte recevait son sceau. Reproduit par un test, puis corrigé : les fichiers à réécrire sont notés « non vérifiés » sur le disque avant le premier octet. Rejoué dans l'app avec Stop Now : le clip abîmé ensuite est bien recopié.
 
 **Question en trop après une carte arrachée, corrigée (`ea4c800`).** L'app disait « rebranche la carte et relance pour contrôler », puis demandait quoi faire de fichiers qu'elle avait écrits elle-même. Elle les compare maintenant à la carte, et ne pose la question que s'ils diffèrent. Vu dans l'app.
 
@@ -83,6 +83,8 @@ Tu as répondu « tout comme recommandé ». Tout est codé sur la même branche
 **Questions en trop sur une carte enregistrée sous « A077-2 » (gêne).** Deux cartes différentes portent le même nom. FilmCan recommande de ranger la seconde sous « A077-2 », ce qui est juste. Mais si tu relances cette seconde carte, il pose deux questions : « already copied under another name », puis de nouveau « This is a DIFFERENT card ». Il devrait reconnaître « A077-2 » tout seul. Aucun fichier n'est en danger. Je ne l'ai pas corrigé : ce n'est pas un des 197 constats, et cela touche au choix du dossier de la carte.
 
 **« 1 drive only » en trop dans le Catalog (gêne).** Si le dossier d'un roll contient des fichiers étrangers à la carte sur un des disques (vu après un « Retry » avec « Add counter »), le Catalog les compte comme des fichiers du roll. Il annonce alors « 1 drive only » pour une carte bien vérifiée sur deux disques. L'erreur va dans le sens prudent. Pas corrigé : ce n'est pas un des 197 constats.
+
+**Quick Copy demande un nom déjà affiché (gêne).** Avec un movie qui a un dossier Camera mais pas de dossier Sound séparé, Run reste gris avec « Name the Camera folder in the preview below », alors que Camera est déjà dans l'aperçu. Remplir le nom débloque. Règle plus ancienne que ces corrections. Pas corrigé : ce n'est pas un des 197 constats.
 
 ## Résultats partiels : ce qui manque
 
