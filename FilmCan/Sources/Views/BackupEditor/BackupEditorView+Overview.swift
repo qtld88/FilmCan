@@ -21,6 +21,9 @@ extension BackupEditorView {
         }
     }
 
+    /// This movie's own run, not the one of another movie copying at the same time.
+    var run: TransferViewModel { transferViewModel.runModel(for: viewModel.config.id) }
+
     // MARK: - Run subtitle (logic in `MainScreenSummary.swift`)
 
     private var subtitleSources: [FolderTreeBuilder.Source] {
@@ -134,7 +137,8 @@ extension BackupEditorView {
                     set: { viewModel.destinations = $0 }
                 ),
                 transferViewModel: transferViewModel,
-                progress: transferViewModel.progress,
+                run: run,
+                progress: run.progress,
                 refreshToken: driveRefreshCounter,
                 showsTitle: false,
                 headerView: AnyView(
@@ -167,15 +171,11 @@ extension BackupEditorView {
                     let frame = geo[flowFrame]
                     let sourceCenters = anchors.sources.mapValues { geo[$0].midY - frame.minY }
                     let destinationCenters = anchors.destinations.mapValues { geo[$0].midY - frame.minY }
-                    let fulfilled = fulfilledDestinationsForCurrentConfig()
-                    let storedDriveIds = transferViewModel.isTransferActive(for: viewModel.config.id)
-                        ? []
-                        : storedDriveIds(from: fulfilled)
                     FlowLinkView(
                         sources: flow.nodes,
                         destinations: destinationDriveNodes(),
                         totalBytes: flow.totalBytes,
-                        destinationStoredDrives: storedDriveIds,
+                        destinationStoredDrives: anchors.storedDrives,
                         sourceCenters: sourceCenters,
                         destinationCenters: destinationCenters
                     )
@@ -241,7 +241,8 @@ extension BackupEditorView {
                     set: { viewModel.destinations = $0 }
                 ),
                 transferViewModel: transferViewModel,
-                progress: transferViewModel.progress,
+                run: run,
+                progress: run.progress,
                 refreshToken: driveRefreshCounter,
                 showsTitle: false,
                 headerView: AnyView(
@@ -276,14 +277,19 @@ extension BackupEditorView {
     func refreshPreview(bypassCache: Bool = false) {
         let sources = viewModel.sourcePaths
         let included = viewModel.includedSourcePaths
+        let preset = previewOrganizationPreset
         previewInfo.isLoading = true
 
         Task.detached(priority: .utility) {
-            var (bytes, files, folders, sizes, itemCounts) = PreviewCalculator.calculateTotalsAndSizes(for: sources, bypassCache: bypassCache)
+            var (bytes, files, folders, sizes, itemCounts) = PreviewCalculator.calculateTotalsAndSizes(for: sources, preset: preset, bypassCache: bypassCache)
             if included.count != sources.count {
-                (bytes, files, folders, _, _) = PreviewCalculator.calculateTotalsAndSizes(for: included)
+                (bytes, files, folders, _, _) = PreviewCalculator.calculateTotalsAndSizes(for: included, preset: preset)
             }
             await MainActor.run {
+                // Another refresh started meanwhile with other cards or filters.
+                guard viewModel.sourcePaths == sources, viewModel.includedSourcePaths == included,
+                      PreviewCalculator.filters(of: previewOrganizationPreset)
+                        == PreviewCalculator.filters(of: preset) else { return }
                 previewInfo.totalBytes = bytes
                 previewInfo.fileCount = files
                 previewInfo.folderCount = folders
@@ -382,7 +388,7 @@ extension BackupEditorView {
                     sizes[summary.id] = 0
                     names[summary.id] = summary.name
                     if transferViewModel.isTransferActive(for: viewModel.config.id),
-                       let snapshot = transferViewModel.driveCapacitySnapshot[summary.id] {
+                       let snapshot = run.driveCapacitySnapshot[summary.id] {
                         totals[summary.id] = snapshot.totalBytes ?? 0
                         available[summary.id] = snapshot.availableBytes ?? 0
                     } else {
@@ -436,7 +442,7 @@ extension BackupEditorView {
                 if available[summary.id] == nil {
                     order.append(summary.id)
                     if transferViewModel.isTransferActive(for: viewModel.config.id),
-                       let snapshot = transferViewModel.driveCapacitySnapshot[summary.id] {
+                       let snapshot = run.driveCapacitySnapshot[summary.id] {
                         totals[summary.id] = snapshot.totalBytes ?? 0
                         available[summary.id] = snapshot.availableBytes ?? 0
                     } else {
@@ -462,26 +468,9 @@ extension BackupEditorView {
     private func fulfilledDestinationsForCurrentConfig() -> Set<String> {
         var fulfilled = transferViewModel.verifiedDestinationsByConfig[viewModel.config.id] ?? []
         guard transferViewModel.isTransferActive(for: viewModel.config.id) else { return fulfilled }
-        for result in transferViewModel.results where result.success {
+        for result in run.results where result.success {
             fulfilled.insert(result.destination)
         }
         return fulfilled
-    }
-
-    private func storedDriveIds(from fulfilledDestinations: Set<String>) -> Set<String> {
-        guard !fulfilledDestinations.isEmpty else { return [] }
-        var destinationsByDrive: [String: [String]] = [:]
-        for destination in viewModel.destinations {
-            let summary = DriveInfoCache.shared.info(for: destination).summary
-            destinationsByDrive[summary.id, default: []].append(destination)
-        }
-
-        var storedDriveIds = Set<String>()
-        for (driveId, destinations) in destinationsByDrive {
-            if destinations.allSatisfy({ fulfilledDestinations.contains($0) }) {
-                storedDriveIds.insert(driveId)
-            }
-        }
-        return storedDriveIds
     }
 }

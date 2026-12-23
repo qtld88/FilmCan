@@ -36,7 +36,14 @@ final class DriveListTicker {
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification,
                      NSWorkspace.didRenameVolumeNotification] {
-            workspaceObservers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { _ in post() })
+            workspaceObservers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { note in
+                if name == NSWorkspace.didMountNotification,
+                   let volume = (note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL)?.path {
+                    PreviewCalculator.forget(volume: volume)
+                    center.post(name: .filmCanVolumeMounted, object: volume)
+                }
+                post()
+            })
         }
     }
 

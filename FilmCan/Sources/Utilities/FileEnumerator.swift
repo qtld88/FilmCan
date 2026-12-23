@@ -23,140 +23,143 @@ enum FileEnumerator {
         sources: [String],
         preset: OrganizationPreset?
     ) async -> EnumerationResult {
-        await Task.detached(priority: .utility) {
-            var entries: [SourceFileEntry] = []
-            var unreadable: [String] = []
-            let fm = FileManager.default
+        await Task.detached(priority: .utility) { walk(sources: sources, preset: preset) }.value
+    }
 
-            let includePatterns = normalizedPatterns(preset?.includePatterns ?? [])
-            let copyOnlyPatterns = normalizedPatterns(preset?.copyOnlyPatterns ?? [])
-            var excludePatterns = normalizedPatterns(preset?.excludePatterns ?? [])
-            if excludePatterns.isEmpty {
-                excludePatterns = DefaultExcludes.patterns
-            }
+    /// Blocking: call off the main thread.
+    static func walk(sources: [String], preset: OrganizationPreset?) -> EnumerationResult {
+        var entries: [SourceFileEntry] = []
+        var unreadable: [String] = []
+        let fm = FileManager.default
 
-            let excludedDirectoryNames: Set<String> = [
-                ".Trashes",
-                ".fseventsd",
-                ".Spotlight-V100",
-                ".DocumentRevisions-V100",
-                ".TemporaryItems",
-                FilmCanPaths.hidden
-            ]
-            let excludedDirs = excludedDirectoryNames.union([FilmCanPaths.hidden])
+        let includePatterns = normalizedPatterns(preset?.includePatterns ?? [])
+        let copyOnlyPatterns = normalizedPatterns(preset?.copyOnlyPatterns ?? [])
+        var excludePatterns = normalizedPatterns(preset?.excludePatterns ?? [])
+        if excludePatterns.isEmpty {
+            excludePatterns = DefaultExcludes.patterns
+        }
 
-            let keys: Set<URLResourceKey> = [
-                .isRegularFileKey,
-                .isDirectoryKey,
-                .isSymbolicLinkKey,
-                .fileSizeKey,
-                .contentModificationDateKey,
-                .fileAllocatedSizeKey,
-                .totalFileAllocatedSizeKey
-            ]
+        let excludedDirectoryNames: Set<String> = [
+            ".Trashes",
+            ".fseventsd",
+            ".Spotlight-V100",
+            ".DocumentRevisions-V100",
+            ".TemporaryItems",
+            FilmCanPaths.hidden
+        ]
+        let excludedDirs = excludedDirectoryNames.union([FilmCanPaths.hidden])
 
-            for source in sources {
-                var isDir: ObjCBool = false
-                guard fm.fileExists(atPath: source, isDirectory: &isDir) else { continue }
+        let keys: Set<URLResourceKey> = [
+            .isRegularFileKey,
+            .isDirectoryKey,
+            .isSymbolicLinkKey,
+            .fileSizeKey,
+            .contentModificationDateKey,
+            .fileAllocatedSizeKey,
+            .totalFileAllocatedSizeKey
+        ]
 
-                if isDir.boolValue {
-                    // Walk the canonical folder: the enumerator reports resolved paths
-                    // (`/private/var/…`) and refuses a root that is itself a symlink.
-                    // Every path handed out stays in the form the user gave (`source`).
-                    let walkRoot = canonicalPath(source) ?? source
-                    let walkURL = URL(fileURLWithPath: walkRoot, isDirectory: true)
-                    if let enumerator = fm.enumerator(
-                        at: walkURL,
-                        includingPropertiesForKeys: Array(keys),
-                        options: [],
-                        errorHandler: { url, _ in
-                            unreadable.append(url.path)
-                            return true
-                        }
-                    ) {
-                        while let fileURL = enumerator.nextObject() as? URL {
-                            let path = fileURL.path
-                            if FilmCanPaths.isHidden(path) {
-                                enumerator.skipDescendants()
-                                continue
-                            }
-                            let values = try? fileURL.resourceValues(forKeys: keys)
-                            if values?.isSymbolicLink == true {
-                                continue
-                            }
-                            if values?.isDirectory == true {
-                                // The root's own ASC MHL history is never media: it is
-                                // continued at the destination or left out (CardHistory).
-                                // Structural, so a preset's own excludes cannot bring it back.
-                                let isRootHistory = enumerator.level == 1
-                                    && fileURL.lastPathComponent.lowercased() == CardHistory.folderName
-                                if excludedDirs.contains(fileURL.lastPathComponent) || isRootHistory {
-                                    enumerator.skipDescendants()
-                                }
-                                continue
-                            }
-                            guard values?.isRegularFile == true else { continue }
+        for source in sources {
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: source, isDirectory: &isDir) else { continue }
 
-                            guard let relative = relativePath(roots: [walkRoot, source], fileURL: fileURL),
-                                  !relative.isEmpty else {
-                                // Never flatten a file to its bare name: that loses its folder.
-                                unreadable.append(path)
-                                continue
-                            }
-
-                            if shouldInclude(
-                                relativePath: relative,
-                                fileName: fileURL.lastPathComponent,
-                                includePatterns: includePatterns,
-                                copyOnlyPatterns: copyOnlyPatterns,
-                                excludePatterns: excludePatterns
-                            ) {
-                                let logicalSize = Int64(values?.fileSize ?? 0)
-                                let allocatedSize = Int64(values?.totalFileAllocatedSize ?? values?.fileAllocatedSize ?? 0)
-                                entries.append(
-                                    SourceFileEntry(
-                                        sourcePath: joined(source, relative),
-                                        sourceRoot: source,
-                                        relativePath: relative,
-                                        logicalSize: logicalSize,
-                                        allocatedSize: max(logicalSize, allocatedSize),
-                                        sourceIsDirectory: true,
-                                        modified: Int64(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)
-                                    )
-                                )
-                            }
-                        }
+            if isDir.boolValue {
+                // Walk the canonical folder: the enumerator reports resolved paths
+                // (`/private/var/…`) and refuses a root that is itself a symlink.
+                // Every path handed out stays in the form the user gave (`source`).
+                let walkRoot = canonicalPath(source) ?? source
+                let walkURL = URL(fileURLWithPath: walkRoot, isDirectory: true)
+                if let enumerator = fm.enumerator(
+                    at: walkURL,
+                    includingPropertiesForKeys: Array(keys),
+                    options: [],
+                    errorHandler: { url, _ in
+                        unreadable.append(url.path)
+                        return true
                     }
-                } else {
-                    let fileURL = URL(fileURLWithPath: source)
-                    let relative = fileURL.lastPathComponent
-                    if shouldInclude(
-                        relativePath: relative,
-                        fileName: fileURL.lastPathComponent,
-                        includePatterns: includePatterns,
-                        copyOnlyPatterns: copyOnlyPatterns,
-                        excludePatterns: excludePatterns
-                    ) {
+                ) {
+                    while let fileURL = enumerator.nextObject() as? URL {
+                        let path = fileURL.path
+                        if FilmCanPaths.isHidden(path) {
+                            enumerator.skipDescendants()
+                            continue
+                        }
                         let values = try? fileURL.resourceValues(forKeys: keys)
-                        let logicalSize = Int64(values?.fileSize ?? 0)
-                        let allocatedSize = Int64(values?.totalFileAllocatedSize ?? values?.fileAllocatedSize ?? 0)
-                        entries.append(
-                            SourceFileEntry(
-                                sourcePath: source,
-                                sourceRoot: source,
-                                relativePath: relative,
-                                logicalSize: logicalSize,
-                                allocatedSize: max(logicalSize, allocatedSize),
-                                sourceIsDirectory: false,
-                                modified: Int64(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)
+                        if values?.isSymbolicLink == true {
+                            continue
+                        }
+                        if values?.isDirectory == true {
+                            // The root's own ASC MHL history is never media: it is
+                            // continued at the destination or left out (CardHistory).
+                            // Structural, so a preset's own excludes cannot bring it back.
+                            let isRootHistory = enumerator.level == 1
+                                && fileURL.lastPathComponent.lowercased() == CardHistory.folderName
+                            if excludedDirs.contains(fileURL.lastPathComponent) || isRootHistory {
+                                enumerator.skipDescendants()
+                            }
+                            continue
+                        }
+                        guard values?.isRegularFile == true else { continue }
+
+                        guard let relative = relativePath(roots: [walkRoot, source], fileURL: fileURL),
+                              !relative.isEmpty else {
+                            // Never flatten a file to its bare name: that loses its folder.
+                            unreadable.append(path)
+                            continue
+                        }
+
+                        if shouldInclude(
+                            relativePath: relative,
+                            fileName: fileURL.lastPathComponent,
+                            includePatterns: includePatterns,
+                            copyOnlyPatterns: copyOnlyPatterns,
+                            excludePatterns: excludePatterns
+                        ) {
+                            let logicalSize = Int64(values?.fileSize ?? 0)
+                            let allocatedSize = Int64(values?.totalFileAllocatedSize ?? values?.fileAllocatedSize ?? 0)
+                            entries.append(
+                                SourceFileEntry(
+                                    sourcePath: joined(source, relative),
+                                    sourceRoot: source,
+                                    relativePath: relative,
+                                    logicalSize: logicalSize,
+                                    allocatedSize: max(logicalSize, allocatedSize),
+                                    sourceIsDirectory: true,
+                                    modified: Int64(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)
+                                )
                             )
-                        )
+                        }
                     }
                 }
+            } else {
+                let fileURL = URL(fileURLWithPath: source)
+                let relative = fileURL.lastPathComponent
+                if shouldInclude(
+                    relativePath: relative,
+                    fileName: fileURL.lastPathComponent,
+                    includePatterns: includePatterns,
+                    copyOnlyPatterns: copyOnlyPatterns,
+                    excludePatterns: excludePatterns
+                ) {
+                    let values = try? fileURL.resourceValues(forKeys: keys)
+                    let logicalSize = Int64(values?.fileSize ?? 0)
+                    let allocatedSize = Int64(values?.totalFileAllocatedSize ?? values?.fileAllocatedSize ?? 0)
+                    entries.append(
+                        SourceFileEntry(
+                            sourcePath: source,
+                            sourceRoot: source,
+                            relativePath: relative,
+                            logicalSize: logicalSize,
+                            allocatedSize: max(logicalSize, allocatedSize),
+                            sourceIsDirectory: false,
+                            modified: Int64(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)
+                        )
+                    )
+                }
             }
+        }
 
-            return EnumerationResult(entries: entries, unreadable: unreadable)
-        }.value
+        return EnumerationResult(entries: entries, unreadable: unreadable)
     }
 
     /// The file's path below the first root it lies under; the file's own canonical

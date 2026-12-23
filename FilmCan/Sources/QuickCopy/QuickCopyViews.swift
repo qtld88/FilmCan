@@ -269,7 +269,7 @@ struct QuickCopySetupView: View {
                             if session.form.showsMediaKind {
                                 CameraSoundSwitch(kind: item.kind) { session.form.setKind($0, for: item.path) }
                             }
-                            EjectButton(path: item.path, warnIfUnsealed: true,
+                            EjectButton(path: item.path, cards: session.form.items.map(\.path),
                                         onEjected: { session.removeEjectedVolume(containing: item.path) },
                                         onError: session.showEjectError)
                             Button { session.removeSource(item.path) } label: { Image(systemName: "xmark") }

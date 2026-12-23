@@ -5,6 +5,8 @@ import AppKit
 struct DestinationListView: View {
     @Binding var destinations: [String]
     @ObservedObject var transferViewModel: TransferViewModel
+    /// This movie's own run (`runModel(for:)`): its bars, results and Stop buttons.
+    @ObservedObject var run: TransferViewModel
     @ObservedObject var progress: TransferProgress
     @ObservedObject private var driveCache = DriveInfoCache.shared
     var refreshToken: Int = 0
@@ -127,7 +129,7 @@ struct DestinationListView: View {
                 let added = updated.subtracting(knownDestinations)
                 if !added.isEmpty {
                     for path in added {
-                        transferViewModel.resetDestinationPresentation(for: path)
+                        run.resetDestinationPresentation(for: path)
                     }
                 }
                 knownDestinations = updated
@@ -285,7 +287,8 @@ struct DestinationListView: View {
                 )
                 .cornerRadius(FCRadius.inner)
                 .anchorPreference(key: DriveAnchorPreferenceKey.self, value: .bounds) { bounds in
-                    DriveAnchorData(destinations: [summary.id: bounds])
+                    DriveAnchorData(destinations: [summary.id: bounds],
+                                    storedDrives: backupStoredOnDrive ? [summary.id] : [])
                 }
                 .onDrag {
                     let payload = "drive:\(summary.id)"
@@ -320,7 +323,7 @@ struct DestinationListView: View {
             treatRootAsDrive: true
         )
         let displayPaths = destinationDisplayPaths(destinationRoot: destination.path)
-        let presentation = transferViewModel.destinationPresentation(
+        let presentation = run.destinationPresentation(
             for: destination.path,
             configId: configId,
             progress: progress
@@ -480,6 +483,7 @@ struct DestinationListView: View {
                     InlineFanOutProgress(progress: destProg, showPill: true,
                                          multiDestination: progress.perDestProgress.count > 1)
                         .padding(.leading, 28)
+                    resultNotes(presentation).padding(.leading, 28)
                 }
             } else if showProgress {
                 transferInfoRow(for: destination.path, presentation: presentation)
@@ -716,7 +720,7 @@ struct DestinationListView: View {
     /// Shown only when a repair is possible: a destination of THIS movie's last run
     /// failed (not stopped by the user) and another one of the same run succeeded.
     private var showsFailedDestRetryPanel: Bool {
-        guard transferViewModel.lastRunConfigId == configId else { return false }
+        guard run.lastRunConfigId == configId else { return false }
         let results = latestFanOutDestResults
         return results.contains(where: { $0.success })
             && results.contains(where: { !$0.success && $0.failureReason != .userCancel })
@@ -725,10 +729,11 @@ struct DestinationListView: View {
     private var failedDestRetryPanel: some View {
         FailedDestRetryPanel(
             results: latestFanOutDestResults,
-            sourcePaths: transferViewModel.currentSources,
+            sourcePaths: run.currentSources,
             onRepair: { failed, sibling, choice in
                 Task { @MainActor in
-                    let repaired = await transferViewModel.repairFailedDest(failed: failed, sibling: sibling, choice: choice)
+                    let repaired = await transferViewModel.repairFailedDest(failed: failed, sibling: sibling, choice: choice,
+                                                                            of: configId)
                     if !repaired {
                         repairFailureDestName = (failed.destinationPath as NSString).lastPathComponent
                     }
@@ -751,7 +756,7 @@ struct DestinationListView: View {
 
     /// Per-destination results of the last run (`results` is reset at each run start).
     private var latestFanOutDestResults: [DestResult] {
-        Self.runDestResults(transferViewModel.results)
+        Self.runDestResults(run.results)
     }
 
     /// Every pass of the run, not only the last one: sequential copy runs one pass per
@@ -830,14 +835,14 @@ struct DestinationListView: View {
     private func fulfilledDestinationsForCurrentConfig() -> Set<String> {
         var fulfilled = fulfilledDestinations
         guard isActiveTransfer else {
-            if transferViewModel.activeConfigId == configId {
+            if run.activeConfigId == configId {
                 for row in progress.perDestProgress where row.holdsBackup(of: requiredBytes) {
                     fulfilled.insert(row.id)
                 }
             }
             return fulfilled
         }
-        for result in transferViewModel.results where result.success {
+        for result in run.results where result.success {
             fulfilled.insert(result.destination)
         }
         return fulfilled
@@ -854,7 +859,7 @@ struct DestinationListView: View {
     // MARK: - Transfer Status
 
     private func transferResult(for destination: String) -> TransferResult? {
-        transferViewModel.results.last { $0.destination == destination }
+        run.results.last { $0.destination == destination }
     }
 
     private func transferInfoRow(
@@ -863,7 +868,6 @@ struct DestinationListView: View {
     ) -> some View {
         let failureText = presentation.failureMessage
         let failureDetails = failureDetails(for: destination)
-        let warning = presentation.warningMessage
         let showCancel = presentation.canCancel
         return VStack(alignment: .leading, spacing: 10) {
             if let failureText {
@@ -880,7 +884,7 @@ struct DestinationListView: View {
                     }
                     Spacer()
                     if showCancel {
-                        Button("Cancel") { transferViewModel.cancelDestination(destination) }
+                        Button("Cancel") { run.cancelDestination(destination) }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                     }
@@ -888,30 +892,12 @@ struct DestinationListView: View {
             } else if showCancel {
                 HStack {
                     Spacer()
-                    Button("Cancel") { transferViewModel.cancelDestination(destination) }
+                    Button("Cancel") { run.cancelDestination(destination) }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                 }
             }
-            if let alert = presentation.alertMessage {
-                HStack {
-                    Spacer(minLength: 0)
-                    Label(alert, systemImage: "exclamationmark.octagon.fill")
-                        .font(FCType.body)
-                        .foregroundColor(FilmCanTheme.dangerText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }
-            }
-            if let warning, !warning.isEmpty {
-                HStack {
-                    Spacer(minLength: 0)
-                    Text(warning)
-                        .font(FCType.body)
-                        .foregroundColor(FilmCanTheme.textSecondary)
-                    Spacer(minLength: 0)
-                }
-            }
+            resultNotes(presentation)
             HStack(spacing: 16) {
                 Label(presentation.progressText, systemImage: "externaldrive")
                     .font(FCType.body)
@@ -927,6 +913,24 @@ struct DestinationListView: View {
                     .frame(width: 120, alignment: .leading)
             }
             .padding(.leading, 24)
+        }
+    }
+
+    /// What the user must know about a finished destination: a card history that
+    /// disagrees (red), an unwritten checksum list, a worn card.
+    @ViewBuilder
+    private func resultNotes(_ presentation: TransferViewModel.DestinationPresentation) -> some View {
+        if let alert = presentation.alertMessage {
+            Label(alert, systemImage: "exclamationmark.octagon.fill")
+                .font(FCType.body)
+                .foregroundColor(FilmCanTheme.dangerText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let warning = presentation.warningMessage, !warning.isEmpty {
+            Label(warning, systemImage: "exclamationmark.triangle")
+                .font(FCType.body)
+                .foregroundColor(FilmCanTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -965,7 +969,7 @@ struct DestinationListView: View {
 
     private func progressValue(for destination: String, source: String) -> Double {
         if source.isEmpty {
-            if let value = transferViewModel.destinationProgress[destination] {
+            if let value = run.destinationProgress[destination] {
                 return min(max(0, value), 1)
             }
             if transferResult(for: destination)?.success == true {
@@ -973,7 +977,7 @@ struct DestinationListView: View {
             }
             return 0
         }
-        let value = transferViewModel.progressForPath(destination: destination, source: source)
+        let value = run.progressForPath(destination: destination, source: source)
         return min(max(0, value), 1)
     }
 
@@ -990,10 +994,10 @@ struct DestinationListView: View {
         }
 
         if isActiveTransfer,
-           let activeSource = transferViewModel.activeSource(for: destination),
+           let activeSource = run.activeSource(for: destination),
            !source.isEmpty,
            activeSource == source,
-           let live = transferViewModel.liveProgress(for: destination) {
+           let live = run.liveProgress(for: destination) {
             let total = max(live.filesTotal, 0)
             let completed = min(max(live.filesCompleted, 0), total)
             if total > 0, completed < total {
@@ -1005,7 +1009,7 @@ struct DestinationListView: View {
 
         if isActiveTransfer,
            !source.isEmpty,
-           let activeSource = transferViewModel.activeSource(for: destination),
+           let activeSource = run.activeSource(for: destination),
            activeSource != source {
             return "Waiting"
         }
@@ -1018,11 +1022,11 @@ struct DestinationListView: View {
 
     private func shouldShowVerificationRow(for destination: String, source: String, showProgress: Bool) -> Bool {
         guard isActiveTransfer else { return false }
-        guard let activeSource = transferViewModel.activeSource(for: destination) else { return false }
+        guard let activeSource = run.activeSource(for: destination) else { return false }
         if !source.isEmpty && activeSource != source {
             return false
         }
-        let liveHasStarted = transferViewModel.liveProgress(for: destination)?.verificationHasStarted ?? false
+        let liveHasStarted = run.liveProgress(for: destination)?.verificationHasStarted ?? false
         let wantsVerificationRow = postVerifyEnabled || liveHasStarted
         guard wantsVerificationRow else { return false }
         return showProgress
@@ -1030,13 +1034,13 @@ struct DestinationListView: View {
 
     private func verificationProgressValue(for destination: String, source: String, showProgress: Bool) -> Double {
         guard shouldShowVerificationRow(for: destination, source: source, showProgress: showProgress) else { return 0 }
-        guard let live = transferViewModel.liveProgress(for: destination) else { return 0 }
+        guard let live = run.liveProgress(for: destination) else { return 0 }
         return min(max(0, live.verificationWeightedProgress), 1)
     }
 
     private func verificationPercentText(for destination: String, source: String, showProgress: Bool) -> String? {
         guard shouldShowVerificationRow(for: destination, source: source, showProgress: showProgress) else { return nil }
-        guard let live = transferViewModel.liveProgress(for: destination) else { return nil }
+        guard let live = run.liveProgress(for: destination) else { return nil }
         guard live.verificationHasStarted else { return nil }
         guard live.verificationBytesTotal > 0 || live.verificationFilesTotal > 0 else { return nil }
         let percent = Int(round(live.verificationWeightedProgress * 100))
@@ -1045,7 +1049,7 @@ struct DestinationListView: View {
 
     private func verificationLabelText(for destination: String, source: String) -> String {
         guard shouldShowVerificationRow(for: destination, source: source, showProgress: true),
-              let live = transferViewModel.liveProgress(for: destination) else {
+              let live = run.liveProgress(for: destination) else {
             return "Will verify"
         }
         if !live.verificationHasStarted {
@@ -1147,7 +1151,7 @@ struct DestinationListView: View {
             var available: Int64? = cached.liveAvailableBytes
 
             if isActiveTransfer,
-               let snapshot = transferViewModel.driveCapacitySnapshot[summary.id] {
+               let snapshot = run.driveCapacitySnapshot[summary.id] {
                 total = snapshot.totalBytes
                 available = snapshot.availableBytes
             }
@@ -1241,7 +1245,7 @@ struct DestinationListView: View {
 
     private func ejectVolume(for path: String, onSuccess: (() -> Void)? = nil) {
         Task { @MainActor in
-            switch await VolumeEjectFlow.eject(path: path, warnIfUnsealed: false) {
+            switch await VolumeEjectFlow.eject(path: path) {
             case .ejected: onSuccess?()
             case .cancelled: break
             case .failed(let message): ejectErrorMessage = message

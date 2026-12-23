@@ -283,6 +283,9 @@ struct BackupEditorView: View {
             guard !transferViewModel.isTransferActive(for: viewModel.config.id) else { return }
             startTransfer()
         }
+        // "Run Now" of a tab: its editor may be new and not know its window yet.
+        .onReceive(AppState.shared.$runRequest) { _ in DispatchQueue.main.async { takeRunRequest() } }
+        .onChange(of: hostWindow) { _ in takeRunRequest() }
         .onReceive(NotificationCenter.default.publisher(for: .filmCanHotkeyAddSource)) { _ in
             guard MainWindowTarget.shouldHandle(in: hostWindow) else { return }
             presentAddSourcePanel()
@@ -295,12 +298,26 @@ struct BackupEditorView: View {
             guard MainWindowTarget.shouldHandle(in: hostWindow) else { return }
             refreshAllDriveData(force: true, includePreview: true)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .filmCanVolumeMounted)) { note in
+            guard let volume = note.object as? String,
+                  viewModel.sourcePaths.contains(where: { $0 == volume || $0.hasPrefix(volume + "/") }) else { return }
+            refreshPreview()
+        }
+        .onChange(of: PreviewCalculator.filters(of: previewOrganizationPreset)) { _ in refreshPreview() }
         .onReceive(NotificationCenter.default.publisher(for: .filmCanDriveListChanged)) { _ in
             refreshAllDriveData(includePreview: false)
             refreshCatalogCredit()
         }
         .onReceive(MediaCatalogStore.shared.$rolls.dropFirst()) { _ in refreshCatalogCredit() }
         .onChange(of: viewModel.destinations) { _ in refreshCatalogCredit() }
+    }
+
+    private func takeRunRequest() {
+        guard hostWindow != nil, MainWindowTarget.shouldHandle(in: hostWindow),
+              AppState.shared.runRequest == viewModel.config.id else { return }
+        AppState.shared.runRequest = nil
+        guard !transferViewModel.isTransferActive(for: viewModel.config.id) else { return }
+        startTransfer()
     }
 
     @ViewBuilder

@@ -172,7 +172,10 @@ enum DestinationSpaceCheck {
                 var recorded: [String: Int64] = [:]
                 for e in entries where recorded[e.fileName] == nil { recorded[e.fileName] = e.size }
                 let ledger = UnverifiedLedger.load(rollFolder: rollFolder)
-                if filesBySource[src] == nil { filesBySource[src] = sourceFiles(src, isDirectory: directory) }
+                if filesBySource[src] == nil { filesBySource[src] = FileEnumerator.walk(sources: [src], preset: placement.preset).entries.map {
+                    SourceFile(relPath: directory ? $0.relativePath : "", logicalSize: $0.logicalSize,
+                               countedSize: $0.allocatedSize)
+                } }
                 for f in filesBySource[src] ?? [] {
                     let name = f.relPath.isEmpty ? (src as NSString).lastPathComponent : f.relPath
                     guard let size = recorded[name], size != 0,
@@ -198,49 +201,6 @@ enum DestinationSpaceCheck {
         let logicalSize: Int64
         /// Size as `PreviewCalculator` adds it to the job.
         let countedSize: Int64
-    }
-
-    /// The source's files as `PreviewCalculator` walks them.
-    private static func sourceFiles(_ path: String, isDirectory: Bool) -> [SourceFile] {
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey,
-                                         .fileAllocatedSizeKey, .totalFileAllocatedSizeKey]
-        func sizes(_ v: URLResourceValues) -> (Int64, Int64) {
-            let logical = Int64(v.fileSize ?? 0)
-            let allocated = Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? 0)
-            return (logical, max(logical, allocated))
-        }
-        let root = URL(fileURLWithPath: path)
-        guard isDirectory else {
-            guard let v = try? root.resourceValues(forKeys: keys) else { return [] }
-            let (logical, counted) = sizes(v)
-            return [SourceFile(relPath: "", logicalSize: logical, countedSize: counted)]
-        }
-        let skipped: Set<String> = [".Trashes", ".fseventsd", ".Spotlight-V100",
-                                    ".DocumentRevisions-V100", ".TemporaryItems", FilmCanPaths.hidden]
-        // The walker may hand back /private/var for /var: accept either spelling.
-        let resolved = root.resolvingSymlinksInPath().path
-        let prefixes = [root.path, resolved, "/private" + resolved]
-            .map { $0.hasSuffix("/") ? $0 : $0 + "/" }
-        var files: [SourceFile] = []
-        guard let walker = FileManager.default.enumerator(
-            at: root, includingPropertiesForKeys: Array(keys), options: []) else { return [] }
-        for case let url as URL in walker {
-            guard !FilmCanPaths.isHidden(url.path),
-                  let v = try? url.resourceValues(forKeys: keys), v.isSymbolicLink != true
-            else {
-                if FilmCanPaths.isHidden(url.path) { walker.skipDescendants() }
-                continue
-            }
-            if v.isDirectory == true {
-                if skipped.contains(url.lastPathComponent) { walker.skipDescendants() }
-                continue
-            }
-            guard let prefix = prefixes.first(where: { url.path.hasPrefix($0) }) else { continue }
-            let rel = String(url.path.dropFirst(prefix.count))
-            let (logical, counted) = sizes(v)
-            files.append(SourceFile(relPath: rel, logicalSize: logical, countedSize: counted))
-        }
-        return files
     }
 
     /// Two credits for the same job: the larger one per destination.

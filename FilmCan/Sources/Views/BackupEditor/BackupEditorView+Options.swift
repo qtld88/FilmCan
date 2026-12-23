@@ -405,12 +405,12 @@ extension BackupEditorView {
         .help("Refresh Drives")
 
         if transferViewModel.isTransferActive(for: viewModel.config.id) {
-            StopRunButton(isStopping: transferViewModel.isCancellingAll,
+            StopRunButton(isStopping: run.isCancellingAll,
                           severalDestinations: viewModel.destinations.count > 1,
-                          pendingVerifyFiles: transferViewModel.progress.perDestProgress
+                          pendingVerifyFiles: run.progress.perDestProgress
                               .map(\.pendingVerifyFiles).max() ?? 0,
                           onStop: { transferViewModel.cancelAll(for: viewModel.config.id) },
-                          onStopNow: { transferViewModel.abandonPendingVerification() })
+                          onStopNow: { run.abandonPendingVerification() })
         } else {
             Button(action: { startTransfer() }) {
                 VStack(spacing: 1) {

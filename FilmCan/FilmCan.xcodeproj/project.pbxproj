@@ -32,6 +32,7 @@
 		0C45177AFD99A35DA722EE8C /* SonyClipXMLTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89FDEB6AA7B7994EA36ED0F4 /* SonyClipXMLTests.swift */; };
 		0C6E8C035A09C8748B2BE1B0 /* TotalTransfersEditMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F583D01B5F61457BFBA712E /* TotalTransfersEditMode.swift */; };
 		0CB0AFC966B7D447FC9D6A99 /* DonationPromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D93FFA7594374B35EFD1117A /* DonationPromptView.swift */; };
+		0CC5A11B3309DE6401E050BF /* AuditParallelRunsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7C9AE6F1842B24C11019CF /* AuditParallelRunsTests.swift */; };
 		0DDCED8B127CDFE938C12FB9 /* VolumesInUseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9702A15939ACCF3051FA1F75 /* VolumesInUseTests.swift */; };
 		0E5C6DCD8EF03EDC8D4A1CC8 /* FanOutCopierIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28B96018630A1BE87D3AE467 /* FanOutCopierIntegrationTests.swift */; };
 		0E95B59CFEE32CCD9145FECC /* MainWindowTarget.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB00E8D2C9910A149C1BDAC6 /* MainWindowTarget.swift */; };
@@ -70,6 +71,7 @@
 		2C18FF21CED994C1E8629F16 /* MainScreenSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FB63310B6D4F25D7040864F /* MainScreenSummaryTests.swift */; };
 		2C545EDA05D8310438D2A384 /* NotificationDispatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13571D2149AF730C60F05DA /* NotificationDispatcher.swift */; };
 		2C80BC542AAA4FCA0CA72F31 /* PhonePush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2233EED236664F3F2189EAE9 /* PhonePush.swift */; };
+		2CE399AF4041E3399E4D3374 /* AuditWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D6EE87D509D4171DC03408 /* AuditWindowTests.swift */; };
 		2E372B345407C3DFAE943E92 /* BackupConfigurationCodableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2385EEBD2967F607E913824F /* BackupConfigurationCodableTests.swift */; };
 		2FA02E97B025A34C03A61BB3 /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE80C99EBE7DB27893D4D33 /* DemoMode.swift */; };
 		30B8002B384E2E5611A44DD4 /* TestIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4FFA582E0E33615885A3C1 /* TestIsolationTests.swift */; };
@@ -639,6 +641,7 @@
 		CE789DBFBCCC89E8F4705009 /* ReportArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportArchive.swift; sourceTree = "<group>"; };
 		CE87AE92E6D0FD2C5F1566BA /* TitlebarAccessory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitlebarAccessory.swift; sourceTree = "<group>"; };
 		CF0BFB25C41CDA3D36896F59 /* OrphanCleanerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrphanCleanerTests.swift; sourceTree = "<group>"; };
+		CF7C9AE6F1842B24C11019CF /* AuditParallelRunsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditParallelRunsTests.swift; sourceTree = "<group>"; };
 		D2339F276B8D91A5D4667E75 /* RollIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollIdentity.swift; sourceTree = "<group>"; };
 		D24D110CD2578FC0A7854302 /* EngineOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineOptions.swift; sourceTree = "<group>"; };
 		D4DFFE10C2BCA3F6D1F6683A /* NamingOptionsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NamingOptionsSection.swift; sourceTree = "<group>"; };
@@ -681,6 +684,7 @@
 		EF371D249BB433DDD658E2F5 /* OrganizationEditorModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrganizationEditorModelTests.swift; sourceTree = "<group>"; };
 		EF842D326F7D722735E2C588 /* SpeedAdviceProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedAdviceProbe.swift; sourceTree = "<group>"; };
 		F25F2886E9D3F6531966D3A0 /* AppFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppFolders.swift; sourceTree = "<group>"; };
+		F3D6EE87D509D4171DC03408 /* AuditWindowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditWindowTests.swift; sourceTree = "<group>"; };
 		F40F951445F8238F0B740353 /* PreviewCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewCalculator.swift; sourceTree = "<group>"; };
 		F411E94D64B28DA278714E8D /* ReportJobsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportJobsTests.swift; sourceTree = "<group>"; };
 		F570E4E93F3AA7F0C77ECF02 /* ASCMHLChainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ASCMHLChainTests.swift; sourceTree = "<group>"; };
@@ -894,8 +898,10 @@
 				9C8976A22D4B39FE45F7E7EE /* AuditHistoryTests.swift */,
 				7F35E8241D0D863B6EC60E88 /* AuditMessagesTests.swift */,
 				1719C048B1135FBC4225E10D /* AuditMoviesTests.swift */,
+				CF7C9AE6F1842B24C11019CF /* AuditParallelRunsTests.swift */,
 				7BFD0CCF2FF2A23143D808C1 /* AuditReportsTests.swift */,
 				CE44435C33BDEB6CB1D882EE /* AuditSettingsTests.swift */,
+				F3D6EE87D509D4171DC03408 /* AuditWindowTests.swift */,
 				2385EEBD2967F607E913824F /* BackupConfigurationCodableTests.swift */,
 				DA33115E34C847104B67968D /* BackupLogWriterTests.swift */,
 				F8FA3EFE72F511E6BB341657 /* BackupReportTests.swift */,
@@ -1331,8 +1337,10 @@
 				69EF46F59225E0809D2C4FDB /* AuditHistoryTests.swift in Sources */,
 				F77920FDEB439E4F85813399 /* AuditMessagesTests.swift in Sources */,
 				1C199B3F5D11BBEA36444A88 /* AuditMoviesTests.swift in Sources */,
+				0CC5A11B3309DE6401E050BF /* AuditParallelRunsTests.swift in Sources */,
 				8AC322EE29879E43E031411F /* AuditReportsTests.swift in Sources */,
 				B62E5565C5EB25CB39809CF2 /* AuditSettingsTests.swift in Sources */,
+				2CE399AF4041E3399E4D3374 /* AuditWindowTests.swift in Sources */,
 				2E372B345407C3DFAE943E92 /* BackupConfigurationCodableTests.swift in Sources */,
 				C46ED6D795647E028D695967 /* BackupLogWriterTests.swift in Sources */,
 				B306282364C7C6FCEB0DF636 /* BackupReportTests.swift in Sources */,

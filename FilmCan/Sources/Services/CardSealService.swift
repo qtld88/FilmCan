@@ -37,19 +37,50 @@ enum CardSealService {
             destinationsVerified: destinationsVerified,
             mhlRef: mhlRef
         )
+        defer { NotificationCenter.default.post(name: .filmCanCardSealChanged, object: nil) }
         let marker = markerURL(for: source)
-        try FileManager.default.createDirectory(
-            at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let data = try JSONEncoder().encode(seal)
-        try data.write(to: marker, options: .atomic)
+        do {
+            try FileManager.default.createDirectory(
+                at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(seal)
+            try data.write(to: marker, options: .atomic)
+            unwritten.set(nil, for: source.path)
+        } catch {
+            unwritten.set(seal, for: source.path)
+            throw error
+        }
     }
+
+    /// Seals a locked or read-only card refused, kept until FilmCan quits: the backup is
+    /// complete all the same, and the badge and the eject warning must not deny it.
+    private final class Unwritten: @unchecked Sendable {
+        private let lock = NSLock()
+        private var seals: [String: CardSeal] = [:]
+        func get(_ path: String) -> CardSeal? { lock.withLock { seals[path] } }
+        func set(_ seal: CardSeal?, for path: String) { lock.withLock { seals[path] = seal } }
+    }
+    private static let unwritten = Unwritten()
+
+    static func sealIsOnlyInMemory(source: URL) -> Bool { unwritten.get(source.path) != nil }
 
     /// Current seal status of a source. Never throws; unreadable → `.none`.
     static func evaluate(source: URL) async -> SealState {
-        guard let data = try? Data(contentsOf: markerURL(for: source)),
-              let seal = try? JSONDecoder().decode(CardSeal.self, from: data),
-              seal.schemaVersion == CardSeal.currentSchemaVersion
-        else { return .none }
+        let onCard = (try? Data(contentsOf: markerURL(for: source)))
+            .flatMap { try? JSONDecoder().decode(CardSeal.self, from: $0) }
+        let state = await evaluate(onCard, source: source)
+        guard state != .sealed, let kept = unwritten.get(source.path) else {
+            // The seal on the card is the good one: the kept one belongs to an older state.
+            unwritten.set(nil, for: source.path)
+            return state
+        }
+        // Another card of the same name may be mounted there now: its own seal answers
+        // unless the kept one really describes what is on it.
+        let keptState = await evaluate(kept, source: source)
+        return keptState == .sealed || onCard == nil ? keptState : state
+    }
+
+    private static func evaluate(_ seal: CardSeal?, source: URL) async -> SealState {
+        guard let seal, seal.schemaVersion == CardSeal.currentSchemaVersion else { return .none }
 
         // Reject a marker physically copied onto a different card.
         if let current = volumeUUID(for: source),

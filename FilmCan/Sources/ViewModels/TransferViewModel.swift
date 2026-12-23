@@ -108,15 +108,19 @@ class TransferViewModel: ObservableObject {
     private var currentService: TransferService? = nil
     private let isBackgroundWorker: Bool
     private var concurrentWorkers: [UUID: TransferViewModel] = [:]
-    /// Workers already stopped, possibly still draining their verify lane, so a
-    /// later Stop Now still reaches them.
-    private var drainingWorkers: [TransferViewModel] = []
+    /// The last run of a movie that copied alongside another one: its tab keeps showing it.
+    private var finishedRuns: [UUID: TransferViewModel] = [:]
+    /// What the tab of a movie that has not run shows.
+    private lazy var blankRun = TransferViewModel(isBackgroundWorker: true)
+    /// A movie tab shows "Preparing" at once; Quick Copy has its own rows.
+    private var seedsPreparingRows: Bool
     private var concurrentWorkerCancellables: [UUID: Set<AnyCancellable>] = [:]
 
     private let partialHeldStore: PartialHeldStore
 
     init(isBackgroundWorker: Bool = false, partialHeldStore: PartialHeldStore = .standard) {
         self.isBackgroundWorker = isBackgroundWorker
+        self.seedsPreparingRows = !isBackgroundWorker
         self.partialHeldStore = partialHeldStore
         if !isBackgroundWorker { restorePartialHeld() }
         duplicatesObserver = duplicates.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
@@ -139,7 +143,7 @@ class TransferViewModel: ObservableObject {
                        recordAs: (id: UUID, name: String)? = nil,
                        rollNameFallbacks: [String: String] = [:]) async {
         if !isBackgroundWorker, isTransferring, activeConfigId != config.id {
-            startConcurrentTransfer(config: config)
+            startConcurrentTransfer(config: config, rollNameFallbacks: rollNameFallbacks)
             return
         }
         if !isBackgroundWorker, concurrentWorkers[config.id] != nil {
@@ -156,7 +160,10 @@ class TransferViewModel: ObservableObject {
         // movie's Run, which goes to a concurrent worker) sees this one as started.
         activeConfigId = included.id
         isTransferring = true
-        if !isBackgroundWorker { activeTransferConfigIds.insert(included.id) }
+        if !isBackgroundWorker {
+            activeTransferConfigIds.insert(included.id)
+            finishedRuns[included.id] = nil
+        }
         // Drive facts (card keys, camera detection, capacities, IOKit) are read off the
         // main thread, then used at the same steps as before.
         let probe = await Self.probeRun(sources: included.sourcePaths,
@@ -220,7 +227,7 @@ class TransferViewModel: ObservableObject {
         // resume-MHL scan, writability probe) — which can run >10s on slow disks
         // before the first byte moves. The engine's first real progress emit
         // overwrites these by id.
-        if !isBackgroundWorker {
+        if seedsPreparingRows {
             let prepVerifyMode = activeConfig.engineOptions.verificationMode
             progress.perDestProgress = activeConfig.destinationPaths.map { destPath in
                 DestProgress(
@@ -485,6 +492,7 @@ class TransferViewModel: ObservableObject {
     }
 
     func clearLastRun(for configId: UUID?) {
+        if let configId { finishedRuns[configId] = nil }
         guard !isTransferring else { return }
         if let configId, activeTransferConfigIds.contains(configId) {
             return
@@ -529,6 +537,15 @@ class TransferViewModel: ObservableObject {
         return false
     }
 
+    /// The run a movie's tab shows: its own, never the one of another movie saving to
+    /// the same drive. Running or stopping alongside another copy, else the run of this
+    /// model, else the last one it did alongside another copy.
+    func runModel(for configId: UUID) -> TransferViewModel {
+        if let worker = concurrentWorkers[configId] { return worker }
+        if lastRunConfigId == configId { return self }
+        return finishedRuns[configId] ?? blankRun
+    }
+
     func tabProgress(for configId: UUID) -> Double {
         if activeConfigId == configId, isTransferring {
             return progress.jobFraction
@@ -562,54 +579,66 @@ class TransferViewModel: ObservableObject {
         return concurrentWorkers.values.contains(where: { $0.isTransferring })
     }
 
-    private func startConcurrentTransfer(config: BackupConfiguration) {
+    private func startConcurrentTransfer(config: BackupConfiguration, rollNameFallbacks: [String: String]) {
         let activeConfig = AppState.shared.storage.configurations
             .first(where: { $0.id == config.id }) ?? config
         let configId = activeConfig.id
         guard concurrentWorkers[configId] == nil else { return }
 
-        let worker = TransferViewModel(isBackgroundWorker: true)
+        let worker = TransferViewModel(isBackgroundWorker: true, partialHeldStore: partialHeldStore)
+        worker.seedsPreparingRows = true
+        worker.lastRunConfigId = configId
+        worker.partialHeldBytesByConfig[configId] = partialHeldBytesByConfig[configId]
+        worker.verifiedVolumeIds = verifiedVolumeIds
+        verifiedDestinationsByConfig.removeValue(forKey: configId)
         registerConcurrentWorker(worker, configId: configId)
 
         Task { [weak self, worker] in
-            await worker.startTransfer(config: activeConfig)
-            await MainActor.run {
-                self?.finishConcurrentTransfer(configId: configId, worker: worker)
-            }
+            await worker.startTransfer(config: activeConfig, rollNameFallbacks: rollNameFallbacks)
+            self?.finishConcurrentTransfer(configId: configId, worker: worker)
         }
     }
 
     func registerConcurrentWorker(_ worker: TransferViewModel, configId: UUID) {
         concurrentWorkers[configId] = worker
+        finishedRuns[configId] = nil
         activeTransferConfigIds.insert(configId)
         tabProgressByConfig[configId] = 0
 
         var cancellables = Set<AnyCancellable>()
-        worker.duplicates.objectWillChange
+        worker.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
         trackTabProgress(of: worker.progress, configId: configId)
             .store(in: &cancellables)
-
-        worker.$isTransferring
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] running in
-                guard let self else { return }
-                if !running, self.concurrentWorkers[configId] == nil {
-                    self.activeTransferConfigIds.remove(configId)
-                }
-            }
-            .store(in: &cancellables)
-
         concurrentWorkerCancellables[configId] = cancellables
     }
 
-    private func finishConcurrentTransfer(configId: UUID, worker: TransferViewModel) {
+    /// The worker stays registered until its run has really ended, stopped or not: until
+    /// then the movie shows "Stopping…" and cannot start a second copy to the same folders.
+    func finishConcurrentTransfer(configId: UUID, worker: TransferViewModel) {
+        guard concurrentWorkers[configId] === worker else { return }
         tabProgressByConfig[configId] = worker.progress.jobFraction
         activeTransferConfigIds.remove(configId)
         concurrentWorkerCancellables[configId]?.forEach { $0.cancel() }
         concurrentWorkerCancellables.removeValue(forKey: configId)
         concurrentWorkers.removeValue(forKey: configId)
+        finishedRuns[configId] = worker
+        takeOverHeldCopies(of: worker, for: configId)
+        // The sheet reads this model only.
+        if let info = worker.alreadyBackedUp {
+            worker.alreadyBackedUp = nil
+            alreadyBackedUp = info
+        }
+    }
+
+    /// What that run proved on each drive, for the capacity bars and the space check.
+    private func takeOverHeldCopies(of worker: TransferViewModel, for configId: UUID) {
+        verifiedVolumeIds.merge(worker.verifiedVolumeIds) { $1 }
+        partialHeldBytesByConfig[configId] = worker.partialHeldBytesByConfig[configId]
+        if let held = worker.verifiedDestinationsByConfig[configId] {
+            setVerifiedDestinations(held, for: configId, jobBytes: worker.verifiedJobBytesByConfig[configId])
+        }
     }
 
     /// Seal each source card once the run is fully verified (best-effort — a seal
@@ -1056,7 +1085,7 @@ class TransferViewModel: ObservableObject {
             return
         }
         duplicatePromptCancelled = true
-        cancelAll()
+        stopThisRun()
         duplicates.submitDuplicateResolution(action: .skip, applyToAll: true, counterTemplate: nil)
     }
 
@@ -1358,6 +1387,7 @@ class TransferViewModel: ObservableObject {
                 rollNames: config.runRollNames,
                 hashListStyle: config.hashListStyle,
                 reVerifyExistingOnResume: config.reVerifyExistingOnResume,
+                runDate: transferStartTime,
                 unreadableHandler: { [weak self] paths async -> Bool in
                     guard let self else { return false }
                     return await self.resolveUnreadable(paths: paths)
@@ -1432,7 +1462,8 @@ class TransferViewModel: ObservableObject {
         var culprit: String?
         if let engineError = error as? FanOutCopier.Error {
             switch engineError {
-            case .insufficientSpace(let path, _, _), .destinationUnwritable(let path):
+            case .insufficientSpace(let path, _, _), .destinationUnwritable(let path),
+                 .destinationInsideSource(let path, _):
                 // Longest match: a destination nested in another one is the culprit itself.
                 culprit = destinations.filter { $0 == path || path.hasPrefix($0 + "/") }
                     .max { $0.count < $1.count }
@@ -1583,7 +1614,7 @@ class TransferViewModel: ObservableObject {
             return
         }
         if isParallelRun {
-            cancelAll()
+            stopThisRun()
             return
         }
 
@@ -1605,21 +1636,13 @@ class TransferViewModel: ObservableObject {
         currentService?.cancel()
     }
     
+    /// Every copy of every movie: Quit only.
     func cancelAll() {
-        if !isBackgroundWorker {
-            // App-level cancel: stop all in-flight transfers across tabs.
-            for worker in concurrentWorkers.values {
-                worker.cancelAll()
-            }
-            drainingWorkers.removeAll { !$0.isTransferring }
-            drainingWorkers.append(contentsOf: concurrentWorkers.values)
-            concurrentWorkers.removeAll()
-            concurrentWorkerCancellables.values.forEach { set in
-                set.forEach { $0.cancel() }
-            }
-            concurrentWorkerCancellables.removeAll()
-            activeTransferConfigIds.removeAll()
-        }
+        concurrentWorkers.values.forEach { $0.cancelAll() }
+        stopThisRun()
+    }
+
+    private func stopThisRun() {
         isCancellingAll = true
         shouldCancelCurrentOnly = true
         if isParallelRun {
@@ -1630,32 +1653,22 @@ class TransferViewModel: ObservableObject {
         duplicates.close()
     }
 
+    /// Stop on one movie: the copies of the other movies go on.
+    func cancelAll(for configId: UUID) {
+        if let worker = concurrentWorkers[configId] {
+            worker.stopThisRun()
+        } else if activeConfigId == configId {
+            stopThisRun()
+        }
+    }
+
     /// Stop Now, after Stop: drop the verification still running or queued. The
     /// files it would have checked keep their names and stay out of the manifest.
     func abandonPendingVerification() {
-        drainingWorkers.forEach { $0.abandonPendingVerification() }
-        drainingWorkers.removeAll()
         if isParallelRun {
             activeServices.forEach { $0.abandonVerification() }
         } else {
             currentService?.abandonVerification()
-        }
-    }
-
-    func cancelAll(for configId: UUID) {
-        if activeConfigId == configId {
-            cancelAll()
-            return
-        }
-        if let worker = concurrentWorkers[configId] {
-            worker.cancelAll()
-            drainingWorkers.removeAll { !$0.isTransferring }
-            drainingWorkers.append(worker)
-            concurrentWorkers.removeValue(forKey: configId)
-            concurrentWorkerCancellables[configId]?.forEach { $0.cancel() }
-            concurrentWorkerCancellables.removeValue(forKey: configId)
-            activeTransferConfigIds.remove(configId)
-            tabProgressByConfig.removeValue(forKey: configId)
         }
     }
 
@@ -1681,8 +1694,17 @@ class TransferViewModel: ObservableObject {
     func repairFailedDest(
         failed: DestResult,
         sibling: DestResult,
-        choice: RetryRepairSheet.RepairChoice
+        choice: RetryRepairSheet.RepairChoice,
+        of configId: UUID? = nil
     ) async -> Bool {
+        // The run of a movie that copied alongside another one: its own model holds it.
+        if let configId, case let owner = runModel(for: configId), owner !== self {
+            repairsRunning += 1
+            defer { repairsRunning -= 1 }
+            let repaired = await owner.repairFailedDest(failed: failed, sibling: sibling, choice: choice)
+            takeOverHeldCopies(of: owner, for: configId)
+            return repaired
+        }
         repairsRunning += 1
         defer { repairsRunning -= 1 }
         var held = [failed.destinationPath]
@@ -1722,7 +1744,8 @@ class TransferViewModel: ObservableObject {
                 sourceMediaKinds: context?.sourceMediaKinds ?? [:],
                 hashListStyle: context?.hashListStyle ?? .ascMHL,
                 rollNames: context?.rollNames ?? [:],
-                shootMetadata: context?.shootMetadata ?? .empty
+                shootMetadata: context?.shootMetadata ?? .empty,
+                runDate: lastRun?.startedAt
             )
             guard outcome.allOK, let done = outcome.recovered?.destinationResults.first else { return nil }
             repaired.filesTransferred = done.filesTransferred + done.filesSkipped

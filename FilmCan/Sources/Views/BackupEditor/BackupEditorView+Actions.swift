@@ -21,6 +21,12 @@ extension BackupEditorView {
                        skipEarlierCopyWarning: Bool = false) {
         // A pre-run check is still reading the cards: a second click must not start twice.
         guard !isPreparingRun else { return }
+        // A repair writes to the drives too, and a run cleans up the files it leaves behind.
+        guard transferViewModel.repairsRunning == 0 else {
+            viewModel.validationMessage = "A repair is still running. Run the backup once it is done."
+            viewModel.showValidationError = true
+            return
+        }
         guard viewModel.validate() else { return }
         if isShootDayMissing {
             viewModel.validationMessage = RunSubtitle.dayMissingMessage

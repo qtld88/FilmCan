@@ -14,6 +14,8 @@ class AppState: ObservableObject {
     @Published var isTransferring: Bool = false
     @Published var showProgress: Bool = false
     @Published var activeTourTargetId: String?
+    /// "Run Now" of a movie tab: taken by that movie's editor once it is on screen.
+    @Published var runRequest: UUID?
     
     let storage = ConfigurationStorage.shared
     let notificationService = NotificationService.shared
