@@ -3,7 +3,7 @@
 Version testée : `main` local, commit `efdc3de`, build Debug isolée (`com.filmcan.app.qa`).
 Preuves : `~/FilmCanQA/materiel-2026-12-23/`.
 
-**État : en cours.** Les lignes « à faire » ne sont pas jouées.
+**État : terminé.** Restent non testés les débranchements sans éjecter (à la demande de l'utilisateur) et la comparaison de vitesse avec l'ancien `main`.
 
 ## Matériel
 
@@ -31,7 +31,12 @@ Règle de l'utilisateur : aucun débranchement sans éjecter.
 | Stop au milieu d'un clip | les trois | arrêt propre, rien d'incomplet | arrêt en 1 à 2 s, fichier temporaire effacé sur les deux disques, historique, journal et PDF disent « 0 sur 3 » | réussi |
 | Stop Now pendant la vérification | les trois | arrêt immédiat, rien d'annoncé vérifié | arrêt en 2 s, clips gardés sous leur nom, hors de la checksum list | réussi |
 | Relance après Stop Now | les trois | les clips gardés sont contrôlés, le reste copié | une question « Duplicate found » s'ouvre (défaut D4) ; après « Skip », comparés sans être réécrits, 3e clip copié, copies identiques (contrôle externe) | réussi avec défaut |
-| Éjection depuis l'app, puis relecture après rebranchement | SSD, disque dur | tout est là sous son nom final | | à faire |
+| Éjection depuis l'app juste après une copie | SSD, disque dur | attend la fin du rapport, puis éjecte | bouton grisé à l'instant où « Complete » s'affiche, actif 35 s plus tard (délai exact non mesuré), puis les deux disques démontés, « Drive not connected » | réussi |
+| Relecture à froid des 8 copies, après éjection et remontage logiciel | SSD, disque dur | identiques à la carte, noms finaux | 40 fichiers sur 40 identiques, aucun fichier temporaire. Les câbles n'ont pas été débranchés | réussi |
+| Carte avant et après tous les essais | carte | clips identiques | relecture complète hors de FilmCan : 41 fichiers sur 42 identiques, tous les clips compris ; le seul changé est `.filmcan/seal.json`, réécrit par FilmCan | réussi |
+| Écriture hors des dossiers de test | SSD, disque dur | aucune | aucune par FilmCan ; macOS a créé `.__FILMCAN_TEST_2026-12-23` sur `TLF 4` | réussi |
+| Vraies données et préférences FilmCan | Mac | intactes | identiques avant et après (`qa_iso.sh check`) | réussi |
+| Vitesse comparée à `main` d'avant l'audit | tous | pas plus lent | la carte usée fausse la mesure | non testé |
 | Débrancher sans éjecter juste après « done » (EJC-10) | disque dur | tout est là | refusé par l'utilisateur : rushes importants sur `TLF 4` | non testé |
 | Carte ou disque arraché pendant une copie | tous | arrêt propre | même raison | non testé |
 
@@ -44,3 +49,14 @@ Règle de l'utilisateur : aucun débranchement sans éjecter.
 | D3 | cosmétique | Le journal texte ne signale pas la carte usée ; le PDF et la notification le font. | Lire `transfer_*.log` après une copie d'une carte lente. |
 | D4 | gêne | Après « Stop Now », la relance demande quoi faire de fichiers que FilmCan a écrits lui-même. L'aide du bouton promet « the next backup checks them ». La copie attend tant que personne ne répond. Même gêne que celle corrigée par `8167750` pour une carte arrachée. | Stop, puis Stop Now pendant la vérification, puis Run. |
 | D5 | cosmétique | Après cette reprise, le journal et la notification disent « 3 transferred, 0 skipped », alors que 2 clips sur 3 ont seulement été comparés. | Même geste, lire `transfer_*.log`. |
+
+## Vitesse
+
+- Pendant la copie, la carte limite tout : 59 à 68 Mo/s affichés vers les deux disques.
+- 16 min 39 pour 26,26 Go. FilmCan a relu en entier les 3 gros clips sur la carte, parce qu'elle répondait mal : environ deux passages de la carte au lieu d'un. Une carte saine n'a pas ce surcoût.
+- La carte ne permet pas de mesurer la vitesse maximale du SSD ni du disque dur.
+
+## Laissé sur les volumes
+
+- `2FAST` et `TLF 4` : `_FILMCAN_TEST_2026-12-23`, environ 31 Go sur chaque disque. Sur `TLF 4`, aussi `.__FILMCAN_TEST_2026-12-23` (4 Ko, macOS).
+- Carte : `.filmcan/seal.json` remplacé (copie de l'ancien : `~/FilmCanQA/materiel-2026-12-23/card-before/seal.json`). Aucun fichier ajouté.
