@@ -16,7 +16,7 @@ See [Copy Engines](./copy-engines.md) for engine behavior.
 
 - **Verification**: `Off`, `Fast`, or `Paranoid`. Default for new projects is
   `Fast`. See [Copy Engines](./copy-engines.md#verification-modes).
-- **Re-verify on resume**: before skipping a file that is already backed up, reads it again on the card and compares it with the checksum list. Off by default.
+- **Re-verify on resume**: before skipping a file that is already backed up, reads it again on the card and on every drive, and compares both with the checksum list. A damaged copy is copied again. Off by default.
 - **Force re-copy**: re-copies every file even if it's already backed up
   (disables resume skip). Off by default.
 - **If a file already exists**: `Skip`, `Overwrite`, `Add counter`, `Ask each time`. See [Destination Presets](./destination-presets.md).
@@ -96,7 +96,7 @@ Voir [Copy Engines](./copy-engines.md) pour le comportement du moteur.
 
 - **Verification** : `Off`, `Fast` ou `Paranoid`. La valeur par défaut pour les nouveaux projets est
   `Fast`. Voir [Copy Engines](./copy-engines.md#verification-modes).
-- **Re-verify on resume** : avant de sauter un fichier déjà sauvegardé, le relit sur la carte et le compare à la checksum list. Désactivé par défaut.
+- **Re-verify on resume** : avant de sauter un fichier déjà sauvegardé, le relit sur la carte et sur chaque disque, et compare les deux à la checksum list. Une copie abîmée est recopiée. Désactivé par défaut.
 - **Force re-copy** : copie à nouveau chaque fichier même s'il a déjà été sauvegardé
   (désactive la reprise du saut). Désactivé par défaut.
 - **If a file already exists** : `Skip`, `Overwrite`, `Add counter`, `Ask each time`. Voir [Destination Presets](./destination-presets.md).
@@ -176,7 +176,7 @@ Siehe [Copy Engines](./copy-engines.md) für das Engine-Verhalten.
 
 - **Verification** : `Off`, `Fast` oder `Paranoid`. Standard für neue Projekte ist
   `Fast`. Siehe [Copy Engines](./copy-engines.md#verification-modes).
-- **Re-verify on resume**: liest eine bereits gesicherte Datei vor dem Überspringen erneut von der Karte und vergleicht sie mit der Prüfsummenliste. Standardmäßig aus.
+- **Re-verify on resume**: liest eine bereits gesicherte Datei vor dem Überspringen erneut von der Karte und von jedem Laufwerk und vergleicht beide mit der Prüfsummenliste. Eine beschädigte Kopie wird erneut kopiert. Standardmäßig aus.
 - **Force re-copy** : kopiert jede Datei erneut, auch wenn sie bereits gesichert ist
   (deaktiviert die Fortsetzen-Übersprung). Standardmäßig deaktiviert.
 - **If a file already exists** : `Skip`, `Overwrite`, `Add counter`, `Ask each time`. Siehe [Destination Presets](./destination-presets.md).
@@ -256,7 +256,7 @@ Ver [Copy Engines](./copy-engines.md) para el comportamiento del motor.
 
 - **Verification** : `Off`, `Fast` o `Paranoid`. El valor predeterminado para nuevos proyectos es
   `Fast`. Ver [Copy Engines](./copy-engines.md#verification-modes).
-- **Re-verify on resume**: antes de omitir un archivo ya respaldado, lo relee en la tarjeta y lo compara con la lista de checksums. Desactivado por defecto.
+- **Re-verify on resume**: antes de omitir un archivo ya respaldado, lo relee en la tarjeta y en cada unidad, y compara ambos con la lista de checksums. Una copia dañada se vuelve a copiar. Desactivado por defecto.
 - **Force re-copy** : recopian cada archivo incluso si ya ha sido respaldado
   (deshabilita la reanudación de salto). Deshabilitado de forma predeterminada.
 - **If a file already exists** : `Skip`, `Overwrite`, `Add counter`, `Ask each time`. Ver [Destination Presets](./destination-presets.md).
