@@ -7,10 +7,10 @@ Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné
 | | |
 |---|---|
 | Constats corrigés | **172 sur 197**, dont 27 par les branches réunies. Les 25 autres attendent ta décision. |
-| Joués dans l'app de test | **80** : 73 passent, 7 passent en partie, 0 en échec |
+| Joués dans l'app de test | **79** : 73 passent, 6 passent en partie, 0 en échec |
 | Documentation relue (rien à jouer) | 22 |
 | Lignes graves ou bloquantes pas encore jouées | MHL-01, VER-02, EJC-02, HIS-09, HIS-11, MHL-09, MOV-11, NOT-01, PDF-06, QCK-01, QCK-02, QCK-03, QCK-04, QCK-05, WIN-06, WIN-08 |
-| Autres lignes pas jouées (gênes, cosmétiques) | 53, couvertes par les tests seulement |
+| Autres lignes pas jouées (gênes, cosmétiques) | 54, couvertes par les tests seulement |
 | Dernière suite complète | **1 333 tests, 0 échec**, 5 sautés, à 06:49, sur `cf10930` (même code que `4041174`, le dernier commit de code). Vraies données et préférences intactes. |
 
 **Échecs vus dans l'app cette nuit.** Tous sont corrigés ; HIS-09 reste à revoir à l'écran.
@@ -21,7 +21,20 @@ Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné
 - PDF-01 : le journal texte disait « SUCCESS » sans nommer les éléments illisibles. Corrigé, rejoué, passe.
 - HIS-09 : après une réparation, le disque était listé deux fois dans le Catalog. Corrigé, pas encore rejoué.
 
-**Défaut nouveau, pas corrigé (gêne).** Une carte enregistrée sous « A077-2 », comme FilmCan le recommande, puis relancée : l'app demande si elle a déjà été copiée sous un autre nom. La question est inutile, aucun fichier n'est en danger.
+## Défaut nouveau, pas corrigé
+
+**Questions en trop sur une carte enregistrée sous « A077-2 » (gêne).** Deux cartes différentes portent le même nom. FilmCan recommande de ranger la seconde sous « A077-2 », ce qui est juste. Mais si tu relances cette seconde carte, il pose deux questions : « already copied under another name », puis de nouveau « This is a DIFFERENT card ». Il devrait reconnaître « A077-2 » tout seul. Aucun fichier n'est en danger. Je ne l'ai pas corrigé : ce n'est pas un des 197 constats, et cela touche au choix du dossier de la carte.
+
+## Résultats partiels : ce qui manque
+
+| Constat | Vu dans l'app | Manque |
+|---|---|---|
+| ENG-01 | (a) fenêtre principale : copie refusée avant toute écriture, avec la raison | (b) et (c) dans Quick Copy |
+| ENG-02 | (a) les fichiers étrangers gardent leur checksum, le clip prend un nom libre | (b) la même chose après un « Retry » depuis la carte |
+| EJC-01 | fenêtre principale : le bandeau reste pendant la copie, puis part | Quick Copy |
+| EJC-03 | fenêtre principale : l'avertissement nomme D2 | Quick Copy |
+| HIS-01 | (b) deux rolls « SOUND » séparés, le 2e sur un seul disque | (a) 2 clips ajoutés, copiés sur BK1 seul |
+| MOV-05 | le bon nombre de fichiers est laissé de côté pour les 3 exemples | lire quels fichiers, pas seulement combien |
 
 ## À décider ensemble
 
@@ -174,7 +187,7 @@ Médianes : 13,7 s contre 14,0 s, soit **+2 %**, à la limite du bruit de mesure
 | NOT-18 | gêne | branches réunies | **passe** |
 | NOT-19 | gêne | `2750f9c` | relu |
 | NOT-20 | gêne | `2538efe` | pas jouée |
-| PDF-07 | gêne | `f02f5e1` | passe en partie (a) |
+| PDF-07 | gêne | `f02f5e1` | pas jouée |
 | PDF-08 | gêne | branches réunies | pas jouée |
 | PDF-09 | gêne | `f02f5e1` | pas jouée |
 | PDF-10 | gêne | `f02f5e1` | pas jouée |
