@@ -32,6 +32,26 @@ final class BackupLogWriterTests: XCTestCase {
         XCTAssertFalse(try String(contentsOfFile: log, encoding: .utf8).contains("Alert:"))
     }
 
+    /// The PDF and the notification name a worn card: the text log says it too.
+    func test_writeCustomLog_writesTheCardHealthLine() throws {
+        let log = NSTemporaryDirectory() + "log-\(UUID().uuidString).log"
+        defer { try? FileManager.default.removeItem(atPath: log) }
+        var result = TransferResult(configurationName: "M", destination: "/d", startTime: Date(), endTime: Date(), success: true)
+        func lines() throws -> [String] {
+            XCTAssertNil(BackupLogWriter.writeCustomLog(result: result, logFile: log, sources: ["/Volumes/A001"], destination: "/d"))
+            return try String(contentsOfFile: log, encoding: .utf8).components(separatedBy: "\n")
+        }
+        XCTAssertFalse(try lines().contains { $0.hasPrefix("Card health:") }, "nothing to say about a good card")
+
+        var worn = SourceHealth()
+        worn.slowReads = 85
+        result.sourceHealth = ["/Volumes/A001": worn]
+        let sentence = try XCTUnwrap(SourceHealthNotice.messageLine(for: result.sourceHealth))
+        XCTAssertTrue(sentence.contains("A001"), sentence)
+        let written = try lines()
+        XCTAssertTrue(written.contains("Card health: " + sentence), written.joined(separator: "\n"))
+    }
+
     func test_ensureWritableLogPath_createsParentAndIsWritable() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

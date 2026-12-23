@@ -33,4 +33,10 @@ enum SealState: Equatable {
     case sealed
     /// Card changed since the seal. Lists are relative paths.
     case broken(added: [String], missing: [String], modified: [String])
+
+    /// What the source card shows. The seal on the card is about an earlier backup: while
+    /// a copy of this card runs, it would read as the result of that copy.
+    func shown(whileCopying isCopying: Bool) -> SealState {
+        isCopying ? .none : self
+    }
 }

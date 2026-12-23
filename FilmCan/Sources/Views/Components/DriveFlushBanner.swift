@@ -15,8 +15,14 @@ struct DriveFlushBanner: View {
         }
     }
 
+    /// The drives, each once: two destination folders often have the same name. From the
+    /// path alone, because this redraws at every progress update.
+    static func names(_ rows: [DestProgress]) -> [String] {
+        DestinationSpaceCheck.driveNames(affected(rows).map(\.id), liveVolumeName: { _ in nil })
+    }
+
     private var affectedNames: String {
-        Self.affected(activeDests).map(\.displayName).joined(separator: listSeparator)
+        Self.names(activeDests).joined(separator: listSeparator)
     }
 
     var body: some View {

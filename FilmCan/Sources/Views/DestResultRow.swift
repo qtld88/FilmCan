@@ -16,10 +16,10 @@ struct DestResultRow: View {
                 HStack(spacing: 8) {
                     Text(ByteCountFormatter.string(fromByteCount: result.bytesTransferred, countStyle: .file))
                     Text("•")
-                    Text(UIStrings.files(result.filesTransferred))
-                    if result.filesSkipped > 0 {
+                    Text(UIStrings.files(result.filesWritten))
+                    if result.filesAlreadyThere > 0 {
                         Text("•")
-                        Text(LF("%@ already there", String(describing: result.filesSkipped)))
+                        Text(LF("%@ already there", String(describing: result.filesAlreadyThere)))
                             .foregroundColor(.secondary)
                     }
                     if result.filesFailedAfterCopy > 0 {

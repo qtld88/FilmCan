@@ -1065,4 +1065,59 @@ final class AuditEngineDecisionsTests: XCTestCase {
         XCTAssertFalse(next.first.success)
         XCTAssertFalse(next.seals)
     }
+
+    // MARK: Files already there, compared and kept
+
+    /// A kept file was not transferred: history, log and messages count it as already there.
+    func test_filesAlreadyThere_areNotCountedAsCopied() async throws {
+        let a = try write("cards/A001/a.bin"), b = try write("cards/A001/b.bin")
+        try write("cards/A001/c.bin")
+        try write("d1/A001/a.bin", a); try write("d1/A001/b.bin", b)
+        var cfg = config(["cards/A001"], ["d1"])
+        cfg.duplicatePolicy = .skip
+        let o = try await run(cfg)
+        XCTAssertTrue(o.first.success)
+        XCTAssertTrue(o.seals, "compared by hash: still a proof")
+
+        var fanOut = TransferResult(configurationName: "M", destination: url("d1").path, startTime: Date(), endTime: Date(), success: true)
+        fanOut.destinationResults = o.results
+        let all = await TransferViewModel(isBackgroundWorker: true).explodeFanOutResult(fanOut, configName: "M")
+        let shown = try XCTUnwrap(all.first)
+        XCTAssertEqual(shown.filesTransferred, 1)
+        XCTAssertEqual(shown.filesSkipped, 2)
+        XCTAssertEqual(shown.transferredPaths, ["c.bin"])
+    }
+
+    /// Every file was already there but never proven: this run checked them, so it keeps
+    /// its history, log and report instead of the "already backed up" message.
+    @MainActor
+    func test_everyFileAlreadyThere_butCheckedNow_isARealRun() async throws {
+        let a = try write("cards/A001/a.bin")
+        try write("d1/A001/a.bin", a)
+        var movie = BackupConfiguration()
+        movie.sourcePaths = [url("cards/A001").path]
+        movie.destinationPaths = [url("d1").path]
+        movie.duplicatePolicy = .skip
+        movie.logEnabled = false
+        movie.reportEnabled = false
+        let vm = TransferViewModel(isBackgroundWorker: true)
+        await vm.startTransfer(config: movie)
+        XCTAssertNil(vm.alreadyBackedUp)
+        let result = try XCTUnwrap(vm.results.first)
+        XCTAssertTrue(result.success)
+        XCTAssertEqual(result.filesTransferred, 0)
+        XCTAssertEqual(result.filesSkipped, 1)
+
+        // Proven now: the next run has nothing to do and says so.
+        await vm.startTransfer(config: movie)
+        XCTAssertNotNil(vm.alreadyBackedUp)
+    }
+
+    /// The seal of an earlier backup is not the state of the copy under way.
+    func test_sealBadge_isHiddenWhileTheCardIsCopied() {
+        for state in [SealState.sealed, .broken(added: ["x"], missing: [], modified: [])] {
+            XCTAssertEqual(state.shown(whileCopying: true), .none)
+            XCTAssertEqual(state.shown(whileCopying: false), state)
+        }
+    }
 }

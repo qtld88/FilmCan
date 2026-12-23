@@ -70,6 +70,8 @@ struct DestResultBuilder {
     /// Names of files actually copied this run (for a truthful transferred-items list).
     var transferredNames: [String] = []
     var transferredByRoot: [String: [String]] = [:]
+    /// See `DestResult.adoptedFileNames`.
+    var adoptedNames: [String] = []
     var rollFolders: [String: String] = [:]
     var plannedRollFolders: [String: String] = [:]
     var flatRollFiles: [String: [String]] = [:]
@@ -119,6 +121,7 @@ struct DestResultBuilder {
         }
         if result.success, let name = result.transferredRelPath {
             transferredNames.append(name)
+            if result.adoptedExisting { adoptedNames.append(name) }
             if let root = result.rootPath { transferredByRoot[root, default: []].append(name) }
         }
         totalDuration += result.durationSec
@@ -181,6 +184,7 @@ struct DestResultBuilder {
             durationSec: totalDuration,
             verifyMode: verifyMode,
             transferredFileNames: transferredNames,
+            adoptedFileNames: adoptedNames,
             rollFolders: rollFolders,
             plannedRollFolders: plannedRollFolders,
             transferredByRoot: transferredByRoot,
