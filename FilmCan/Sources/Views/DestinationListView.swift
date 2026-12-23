@@ -76,7 +76,7 @@ struct DestinationListView: View {
                     Button(action: addDestination) {
                         HStack {
                             Image(systemName: "plus.circle.fill")
-                                .foregroundColor(FilmCanTheme.brandYellow)
+                                .foregroundColor(FilmCanTheme.accentText)
                             Text("Add another destination")
                                 .font(FCType.body)
                         }
@@ -147,7 +147,7 @@ struct DestinationListView: View {
         VStack(spacing: 16) {
             Image(systemName: "folder.badge.plus")
                 .font(.system(size: 56))
-                .foregroundColor(FilmCanTheme.brandYellow.opacity(isDropTargeted ? 1.0 : 0.6))
+                .foregroundColor(FilmCanTheme.accentText.opacity(isDropTargeted ? 1.0 : 0.6))
                 .opacity(isDropTargeted ? 1.0 : 0.8)
                 .scaleEffect(isDropTargeted ? 1.1 : 1.0)
                 .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isDropTargeted)

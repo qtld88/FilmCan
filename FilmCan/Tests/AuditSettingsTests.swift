@@ -1,5 +1,6 @@
 import XCTest
 import Network
+import SwiftUI
 @testable import FilmCan
 
 /// Audit 2026-12-22, lot 6: settings and notifications. One test per finding, named by its ID.
@@ -29,6 +30,55 @@ final class AuditSettingsTests: XCTestCase {
                 hashListPath: nil), retentionLimit: 0)
         }
         XCTAssertEqual(storage.totalTransferCount, 1)
+    }
+
+    // MARK: SET-07
+
+    func test_SET07_aNameGivenToAGenericCardIsListed() {
+        let film = UUID()
+        let listed = RecognitionMemory.rolls(
+            states: [:], movies: [(id: film, name: "Citizen K")],
+            genericNames: [film.uuidString: ["U1|": "Untitled_01"]], mountedNames: ["U1": "Untitled"])
+        XCTAssertEqual(listed.first?.rolls.map(\.rollName), ["Untitled_01"])
+        XCTAssertEqual(listed.first?.rolls.first?.isGenericName, true)
+        XCTAssertEqual(listed.first?.rolls.first?.driveName, "Untitled")
+    }
+
+    // MARK: SET-09
+
+    func test_SET09_everyAccentIsReadable_asTextAndUnderText() {
+        let panel = Color(hexString: AppearanceDefaults.panelHex)
+        for hex in [AppearanceDefaults.accentKodak, AppearanceDefaults.accentFuji, AppearanceDefaults.accentSony,
+                    AppearanceDefaults.accentRed, AppearanceDefaults.accentArri] {
+            let accent = Color(hexString: hex)
+            XCTAssertGreaterThanOrEqual(FilmCanTheme.contrast(FilmCanTheme.readable(accent, on: panel), panel), 4.5, hex)
+            let best = max(FilmCanTheme.contrast(.black, accent), FilmCanTheme.contrast(.white, accent))
+            XCTAssertGreaterThanOrEqual(best, 4.5, hex)
+        }
+        XCTAssertEqual(FilmCanTheme.contrast(.black, Color(hexString: "#015CA5")), 3.1, accuracy: 0.1)
+    }
+
+    // MARK: NOT-14
+
+    func test_NOT14_onlyARefusalIsCalledBlocked() {
+        XCTAssertTrue(NotificationService.isBlocked(.denied))
+        XCTAssertFalse(NotificationService.isBlocked(.authorized))
+        XCTAssertFalse(NotificationService.isBlocked(.notDetermined))
+    }
+
+    // MARK: QCK-17
+
+    func test_QCK17_theMoviesOwnChoiceBeatsTheGuess_aHandPickedOneBeatsBoth() {
+        var film = BackupConfiguration()
+        film.name = "Film"
+        let item = { (kind: SourceMediaKind) in QuickCopyFormModel.Item(path: "/v/ZOOM", isDirectory: true, kind: kind) }
+        var form = QuickCopyFormModel(items: [item(.sound)])
+        form.savedFilms = [film]
+        form.selectFilm(film.id, drives: ([item(.camera)], []))
+        XCTAssertEqual(form.items.map(\.kind), [.camera])
+        form.setKind(.sound, for: "/v/ZOOM")
+        form.selectFilm(film.id, drives: ([item(.camera)], []))
+        XCTAssertEqual(form.items.map(\.kind), [.sound])
     }
 
     // MARK: NOT-15

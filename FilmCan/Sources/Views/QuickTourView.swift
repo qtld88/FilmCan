@@ -171,7 +171,7 @@ struct QuickTourView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "hand.point.up.left.fill")
                         .font(.system(size: 11))
-                        .foregroundColor(FilmCanTheme.brandYellow)
+                        .foregroundColor(FilmCanTheme.accentText)
                     Text("Complete the highlighted action to continue.")
                         .font(FCType.meta)
                         .foregroundColor(FilmCanTheme.textSecondary)
@@ -207,16 +207,12 @@ struct QuickTourView: View {
                 .disabled(currentIndex == 0)
 
                 if currentIndex < steps.count - 1 {
-                    Button("Next") {
-                        onNext()
-                    }
+                    Button { onNext() } label: { Text("Next").foregroundColor(FilmCanTheme.onAccent) }
                     .buttonStyle(.borderedProminent)
                     .tint(FilmCanTheme.brandYellow)
                     .disabled(step.requirement != .none && !canAdvance)
                 } else {
-                    Button("Done") {
-                        onDone()
-                    }
+                    Button { onDone() } label: { Text("Done").foregroundColor(FilmCanTheme.onAccent) }
                     .buttonStyle(.borderedProminent)
                     .tint(FilmCanTheme.brandYellow)
                 }

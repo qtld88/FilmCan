@@ -317,6 +317,7 @@ struct NotificationsSettingsView: View {
     /// What the keychain refused, by account.
     let secretProblems: [String: String]
 
+    @State private var bannersBlocked = false
     @State private var ntfyTesting = false
     @State private var ntfyTestResult: NtfyOutcome?
     @State private var webhookTesting = false
@@ -405,6 +406,11 @@ struct NotificationsSettingsView: View {
                         title: "FilmCan Test",
                         body: "If you can read this, banners are working."
                     )
+                    refreshBannersBlocked()
+                }
+                if bannersBlocked {
+                    warning("macOS blocks FilmCan's banners. Allow them in System Settings › Notifications › FilmCan.")
+                    Button("Open System Settings") { NSWorkspace.shared.open(NotificationService.systemSettingsURL) }
                 }
             } header: {
                 Text("This Mac")
@@ -576,10 +582,18 @@ struct NotificationsSettingsView: View {
                 footnote("Used by the phone and by the webhook. Drag a tag into a field to insert it.")
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshBannersBlocked()
+        }
         .onAppear {
+            refreshBannersBlocked()
             useCustomServer = PhonePush.mode() == .custom
             advancedOpen = useCustomServer
         }
+    }
+
+    private func refreshBannersBlocked() {
+        Task { bannersBlocked = await NotificationService.shared.isBlockedByMacOS() }
     }
 
     @ViewBuilder

@@ -111,7 +111,7 @@ private struct FolderTreeRow: View {
                 }
             }
         }
-        .foregroundColor(line.isNew ? FilmCanTheme.brandYellow : FilmCanTheme.textSecondary)
+        .foregroundColor(line.isNew ? FilmCanTheme.accentText : FilmCanTheme.textSecondary)
         .onAppear { if needsName && (editing?.autoEdit ?? false) { startEditing() } }
     }
 
@@ -121,7 +121,7 @@ private struct FolderTreeRow: View {
         if FolderTreeLine.showsNewBadge(line) {
             Text("new")
                 .font(.system(size: 9, weight: .semibold))
-                .foregroundColor(.black)
+                .foregroundColor(FilmCanTheme.onAccent)
                 .padding(.horizontal, 5)
                 .background(Capsule().fill(FilmCanTheme.brandYellow))
                 .accessibilityLabel("will be created")

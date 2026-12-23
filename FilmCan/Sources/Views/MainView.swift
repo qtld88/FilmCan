@@ -356,7 +356,7 @@ struct MainView: View {
             
             Image(systemName: appState.storage.configurations.isEmpty ? "externaldrive.badge.questionmark" : "externaldrive.badge.plus")
                 .font(.system(size: 80))
-                .foregroundColor(FilmCanTheme.brandYellow.opacity(0.7))
+                .foregroundColor(FilmCanTheme.accentText.opacity(0.7))
             
             VStack(spacing: 8) {
                 Text(appState.storage.configurations.isEmpty ? "No Movies Yet" : "No Movie Selected")
@@ -372,7 +372,7 @@ struct MainView: View {
             HoverButton(action: { showNewMovieChoice = true }) {
                 Label(appState.storage.configurations.isEmpty ? "Create First Movie" : "Create New Movie", systemImage: "plus.circle.fill")
                     .font(FCType.cardTitle)
-                    .foregroundColor(.black)
+                    .foregroundColor(FilmCanTheme.onAccent)
             }
             .buttonStyle(.borderedProminent)
             .tint(FilmCanTheme.brandYellow)

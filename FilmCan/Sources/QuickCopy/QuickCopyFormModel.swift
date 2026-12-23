@@ -47,6 +47,8 @@ struct QuickCopyFormModel {
     /// What the movie offered at the last look, kept or not. A drive is added only when
     /// it is new here, so one the user removed stays out until it is plugged in again.
     private(set) var filmOfferedPaths: Set<String> = []
+    /// Camera/Sound picked in this window: nothing replaces it.
+    private(set) var handPickedKinds: Set<String> = []
     var verification: VerifyMode = .fast
     var duplicatePolicy: OrganizationPreset.DuplicatePolicy = .skip
     var copyFolderContents = false
@@ -80,6 +82,12 @@ struct QuickCopyFormModel {
             return Item(path: path, isDirectory: isDir.boolValue,
                         kind: MediaKindGuesser.guess(path: path, fileManager: fileManager))
         }
+    }
+
+    mutating func setKind(_ kind: SourceMediaKind, for path: String) {
+        guard let index = items.firstIndex(where: { $0.path == path }) else { return }
+        items[index].kind = kind
+        handPickedKinds.insert(path)
     }
 
     // MARK: Generic card names (Untitled, DJI ...)
@@ -186,6 +194,12 @@ struct QuickCopyFormModel {
             return
         }
         filmOfferedPaths = []
+        // The choice saved in the movie for a card this window was opened with.
+        for index in items.indices where !handPickedKinds.contains(items[index].path) {
+            if let saved = drives.sources.first(where: { $0.path == items[index].path })?.kind {
+                items[index].kind = saved
+            }
+        }
         addNewlyOffered(drives)
         project = film.episode
         day = film.day

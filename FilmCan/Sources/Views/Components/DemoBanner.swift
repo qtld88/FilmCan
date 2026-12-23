@@ -8,7 +8,7 @@ struct DemoBanner: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "sparkles")
-                .foregroundColor(FilmCanTheme.brandYellow)
+                .foregroundColor(FilmCanTheme.accentText)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Demo: made-up cards and drives")
                     .font(FCType.bodyStrong)

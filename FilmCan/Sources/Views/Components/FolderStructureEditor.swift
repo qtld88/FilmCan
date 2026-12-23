@@ -117,7 +117,7 @@ struct FolderStructureEditor: View {
     private func landingBadge(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 10, weight: .semibold))
-            .foregroundColor(.black)
+            .foregroundColor(FilmCanTheme.onAccent)
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
             .background(Capsule().fill(FilmCanTheme.brandYellow))

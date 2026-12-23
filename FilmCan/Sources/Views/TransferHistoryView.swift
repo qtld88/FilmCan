@@ -254,7 +254,7 @@ struct TransferHistoryView: View {
             if let presetLabel = presetLabel(for: entry) {
                 Text(presetLabel)
                     .font(FCType.metaStrong)
-                    .foregroundColor(.black)
+                    .foregroundColor(FilmCanTheme.onAccent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 1)
                     .background(FilmCanTheme.brandYellow)
@@ -521,7 +521,7 @@ struct TransferHistoryView: View {
             if let presetLabel = presetLabel(for: item.entry) {
                 Text(presetLabel)
                     .font(FCType.metaStrong)
-                    .foregroundColor(.black)
+                    .foregroundColor(FilmCanTheme.onAccent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 1)
                     .background(FilmCanTheme.brandYellow)

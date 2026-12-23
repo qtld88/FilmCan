@@ -66,6 +66,35 @@ enum FilmCanTheme {
         }
         return color(for: "appearanceAccentHex", defaultHex: AppearanceDefaults.accentHex)
     }
+    /// Text on the accent: black on a light accent, white on a dark one (ARRI blue).
+    static var onAccent: Color {
+        contrast(.black, brandYellow) >= contrast(.white, brandYellow) ? .black : .white
+    }
+    /// The accent used as text on a card, lightened only when it is too dark to read.
+    static var accentText: Color { readable(brandYellow, on: panel) }
+
+    /// `color` mixed with white until it reaches 4.5:1 on `background` (WCAG AA).
+    static func readable(_ color: Color, on background: Color) -> Color {
+        for step in 0...20 {
+            guard let base = NSColor(color).usingColorSpace(.sRGB),
+                  let mixed = base.blended(withFraction: CGFloat(step) / 20, of: .white) else { return color }
+            if contrast(Color(nsColor: mixed), background) >= 4.5 { return step == 0 ? color : Color(nsColor: mixed) }
+        }
+        return textPrimary
+    }
+
+    static func contrast(_ a: Color, _ b: Color) -> Double {
+        func luminance(_ color: Color) -> Double {
+            guard let c = NSColor(color).usingColorSpace(.sRGB) else { return 0 }
+            func linear(_ v: CGFloat) -> Double {
+                let v = Double(v)
+                return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(c.redComponent) + 0.7152 * linear(c.greenComponent) + 0.0722 * linear(c.blueComponent)
+        }
+        let pair = [luminance(a), luminance(b)].sorted()
+        return (pair[1] + 0.05) / (pair[0] + 0.05)
+    }
     static var brandOrange: Color {
         Color(hex: 0xF28C28)
     }
@@ -174,7 +203,7 @@ struct FCPrimaryButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(FilmCanFont.label(13))
-                .foregroundColor(isEnabled ? .black : FilmCanTheme.textTertiary)
+                .foregroundColor(isEnabled ? FilmCanTheme.onAccent : FilmCanTheme.textTertiary)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
                 .background(

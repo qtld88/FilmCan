@@ -245,7 +245,7 @@ struct QuickCopySetupView: View {
                 HStack(alignment: .top, spacing: 10) {
                     Text("\(index + 1)")
                         .font(FCType.metaStrong)
-                        .foregroundColor(.black)
+                        .foregroundColor(FilmCanTheme.onAccent)
                         .frame(width: 20, height: 20)
                         .background(Circle().fill(FilmCanTheme.brandYellow))
                     VStack(alignment: .leading, spacing: 3) {
@@ -267,7 +267,7 @@ struct QuickCopySetupView: View {
                                 .help(item.path)
                             Spacer(minLength: 4)
                             if session.form.showsMediaKind {
-                                CameraSoundSwitch(kind: item.kind) { session.form.items[index].kind = $0 }
+                                CameraSoundSwitch(kind: item.kind) { session.form.setKind($0, for: item.path) }
                             }
                             EjectButton(path: item.path, warnIfUnsealed: true,
                                         onEjected: { session.removeEjectedVolume(containing: item.path) },
@@ -288,7 +288,7 @@ struct QuickCopySetupView: View {
             Button { session.addSourceViaPanel() } label: {
                 Label("Add source", systemImage: "plus")
             }
-            .buttonStyle(.plain).foregroundColor(FilmCanTheme.brandYellow)
+            .buttonStyle(.plain).foregroundColor(FilmCanTheme.accentText)
             .help("Or drop files and folders on this card")
         }
         .qcFileDrop { session.addSources($0) }
@@ -350,7 +350,7 @@ struct QuickCopySetupView: View {
             Button { session.addDestinationViaPanel() } label: {
                 Label("Add destination", systemImage: "plus")
             }
-            .buttonStyle(.plain).foregroundColor(FilmCanTheme.brandYellow)
+            .buttonStyle(.plain).foregroundColor(FilmCanTheme.accentText)
             .help("Or drop folders or drives on this card")
             if sharedTree, let first = session.form.connectedDestinations.first {
                 Divider().padding(.vertical, 2)

@@ -134,7 +134,7 @@ struct BackupListView: View {
                 .font(.system(size: 11, weight: .bold))
         }
         .buttonStyle(.borderless)
-        .foregroundColor(.black)
+        .foregroundColor(FilmCanTheme.onAccent)
         .padding(4)
         .background(FilmCanTheme.brandYellow)
         .clipShape(Circle())
@@ -284,7 +284,7 @@ private struct MovieTabButton: View {
     }
 
     private var iconColor: Color {
-        isSelected ? FilmCanTheme.brandYellow : FilmCanTheme.textSecondary
+        isSelected ? FilmCanTheme.accentText : FilmCanTheme.textSecondary
     }
 
     private var textColor: Color {
