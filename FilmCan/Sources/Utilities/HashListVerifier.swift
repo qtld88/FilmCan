@@ -2,9 +2,13 @@ import Foundation
 
 enum HashListVerifier {
     struct Report {
+        /// Files compared or missing.
         let total: Int
         let missing: Int
         let mismatched: Int
+        /// Files present whose checksum is of a type FilmCan does not compute (md5, xxh64…,
+        /// kept from another tool's list): not compared, and not in `total`.
+        var otherAlgorithm = 0
     }
 
     /// The directory the manifest's relPaths are relative to.
@@ -93,25 +97,27 @@ enum HashListVerifier {
     /// Verify entries whose paths are relative to `base`. Nil when there are none.
     static func verify(entries: [MHLEntry], base: String) -> Report? {
         guard !entries.isEmpty else { return nil }
-        var missing = 0, mismatched = 0
+        var missing = 0, mismatched = 0, otherAlgorithm = 0
         for e in entries {
             let filePath = e.relPath.hasPrefix("/")
                 ? e.relPath
                 : (base as NSString).appendingPathComponent(e.relPath)
             guard FileManager.default.fileExists(atPath: filePath) else { missing += 1; continue }
+            guard e.algorithm == MHLEntry.xxh128 else { otherAlgorithm += 1; continue }
             guard let actual = Hashing.hash(for: URL(fileURLWithPath: filePath), algorithm: .xxh128) else {
                 mismatched += 1; continue
             }
             if actual.lowercased() != e.hash.lowercased() { mismatched += 1 }
         }
-        return Report(total: entries.count, missing: missing, mismatched: mismatched)
+        return Report(total: entries.count - otherAlgorithm, missing: missing,
+                      mismatched: mismatched, otherAlgorithm: otherAlgorithm)
     }
 
     /// ASC MHL first (the default style); fall back to the simple hidden format.
     static func readEntries(url: URL) -> [MHLEntry]? {
         if let asc = try? ASCMHLReader.read(url: url), !asc.isEmpty {
-            return asc.map { MHLEntry(relPath: $0.relPath, size: $0.size ?? 0,
-                                      hash: $0.hash, mtime: $0.mtime) }
+            return asc.map { MHLEntry(relPath: $0.relPath, size: $0.size ?? 0, hash: $0.hash, mtime: $0.mtime,
+                                      algorithm: $0.algorithm ?? MHLEntry.xxh128) }
         }
         if let simple = try? SimpleMHLReader.read(url: url), !simple.isEmpty {
             return simple
@@ -128,6 +134,8 @@ struct HistoryDataCheck: Equatable {
     var total = 0
     var missing = 0
     var mismatched = 0
+    /// Files listed with a checksum type of another tool only (see `HashListVerifier.Report`).
+    var otherAlgorithm = 0
     /// Cards whose list could not be read.
     var unreadable: [String] = []
     /// The one card checked, when an older entry kept a single list for several cards.
@@ -155,6 +163,7 @@ struct HistoryDataCheck: Equatable {
             check.total += report.total
             check.missing += report.missing
             check.mismatched += report.mismatched
+            check.otherAlgorithm += report.otherAlgorithm
         }
         if result.hashListPaths.isEmpty, entry.sources.count > 1, let path = lists.first {
             check.onlyCard = cardName(ofList: path)
@@ -178,6 +187,9 @@ struct HistoryDataCheck: Equatable {
             out.append(missing == 0 && mismatched == 0
                 ? "\(files) checked, all match their checksum."
                 : "\(files) checked: \(missing) missing, \(mismatched) different.")
+        }
+        if otherAlgorithm > 0 {
+            out.append("\(UIStrings.files(otherAlgorithm)) not checked: another tool listed \(otherAlgorithm == 1 ? "it" : "them") with a checksum type FilmCan does not compute.")
         }
         if !unreadable.isEmpty {
             out.append("The checksum list of \(unreadable.joined(separator: ", ")) could not be read: nothing was checked there.")

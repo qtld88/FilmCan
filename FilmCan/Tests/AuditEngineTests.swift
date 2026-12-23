@@ -1418,4 +1418,45 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertEqual(r.first?.verifiedSourcePaths.count, 1)
         XCTAssertEqual(try Data(contentsOf: there), foreign)
     }
+
+    // MARK: VER-12
+
+    func test_VER12_otherToolsChecksums_areNotCheckedAndNeverFalse() throws {
+        try write("A001/a.mov"); try write("A001/b.mov"); try write("A001/c.mov")
+        let hash = try XCTUnwrap(Hashing.hash(for: tmp.appendingPathComponent("A001/a.mov"), algorithm: .xxh128))
+        let list = try dir("A001/ascmhl").appendingPathComponent("0001_A001_2026-01-01_000000Z.mhl")
+        func save(_ hashes: String) throws {
+            try Data("<hashlist version=\"2.0\"><hashes>\(hashes)</hashes></hashlist>".utf8).write(to: list)
+        }
+        let own = "<hash><path size=\"8192\">a.mov</path><xxh128>\(hash)</xxh128></hash>"
+        let others = "<hash><path size=\"8192\">b.mov</path><md5>00</md5></hash>"
+            + "<hash><path size=\"8192\">c.mov</path><xxh64>00</xxh64></hash>"
+            + "<hash><path size=\"8192\">gone.mov</path><md5>00</md5></hash>"
+        try save(own + others)
+        let report = try XCTUnwrap(HashListVerifier.verify(hashListPath: list.path))
+        XCTAssertEqual([report.total, report.missing, report.mismatched, report.otherAlgorithm], [2, 1, 0, 2])
+
+        func check() -> HistoryDataCheck {
+            var record = TransferResultRecord(from: TransferResult(
+                configurationName: "M", destination: tmp.path, startTime: Date(), endTime: Date(), success: true))
+            record.hashListPaths = [list.path]
+            return HistoryDataCheck.run(entry: TransferHistoryEntry(
+                configId: UUID(), configName: "M", startedAt: Date(), endedAt: Date(), success: true,
+                sources: [], destinations: [tmp.path], results: [record],
+                options: TransferOptionsSnapshot(config: BackupConfiguration(), presetName: nil),
+                hashListPath: list.path, hashRoots: [], runContext: nil), result: record)
+        }
+        try save(own + "<hash><path size=\"8192\">b.mov</path><md5>00</md5></hash>")
+        XCTAssertTrue(check().isConfirmed)
+        XCTAssertTrue(check().lines.contains { $0.contains("1 file not checked") }, "\(check().lines)")
+
+        // Nothing FilmCan can check: never a clean bill of health.
+        try save("<hash><path size=\"8192\">b.mov</path><md5>00</md5></hash>")
+        XCTAssertFalse(check().isConfirmed)
+        XCTAssertEqual(check().total, 0)
+        XCTAssertTrue(check().lines.contains { $0.contains("1 file not checked") }, "\(check().lines)")
+        // Damage is still found beside them.
+        try save("<hash><path size=\"8192\">a.mov</path><xxh128>00</xxh128></hash>" + others)
+        XCTAssertEqual(HashListVerifier.verify(hashListPath: list.path)?.mismatched, 1)
+    }
 }
