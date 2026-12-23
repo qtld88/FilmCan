@@ -46,14 +46,26 @@ enum RepairCoordinator {
 
     /// The roll's entries: the given manifest when it is on disk and readable, else the
     /// newest readable generation of the same `ascmhl/` folder (a run that copied nothing
-    /// new to a roll writes no generation). Nil when nothing readable lists the roll.
+    /// new to a roll writes no generation). A simple hidden list is read as it is. Nil when
+    /// nothing readable lists the roll.
     static func rollEntries(manifestPath: String) -> [ASCMHLReader.Entry]? {
         let url = URL(fileURLWithPath: manifestPath)
+        if isSimpleList(url) {
+            let entries = (try? SimpleMHLReader.read(url: url)) ?? []
+            return entries.isEmpty ? nil : entries.map {
+                ASCMHLReader.Entry(relPath: $0.relPath, size: nil, hash: $0.hash, mtime: $0.mtime,
+                                   algorithm: $0.algorithm)
+            }
+        }
         if let entries = try? ASCMHLReader.read(url: url), !entries.isEmpty { return entries }
         for candidate in ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: url.deletingLastPathComponent()) {
             if let entries = try? ASCMHLReader.read(url: candidate), !entries.isEmpty { return entries }
         }
         return nil
+    }
+
+    private static func isSimpleList(_ url: URL) -> Bool {
+        url.deletingLastPathComponent().lastPathComponent == "hashlists"
     }
 
     private static func repairRoll(
@@ -67,7 +79,10 @@ enum RepairCoordinator {
         // path rather than joining relPath onto the bare dest root.
         let siblingRoot = sibling.destinationPath
         let failedRoot = failed.destinationPath
-        let siblingRoll = mhlURL.deletingLastPathComponent().deletingLastPathComponent().path
+        let isSimple = isSimpleList(mhlURL)
+        let siblingRoll = HashListVerifier.rollFolder(
+            forManifestPath: manifestPath,
+            rootsFallback: Array(Set(sibling.plannedRollFolders.values).union(sibling.rollFolders.values)).sorted())
         let relRoll = siblingRoll.hasPrefix(siblingRoot)
             ? String(siblingRoll.dropFirst(siblingRoot.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             : ""
@@ -135,7 +150,21 @@ enum RepairCoordinator {
         // Chain of custody: seal a fresh ASC MHL generation for the repaired roll so
         // it isn't left certified-but-manifestless. Only when EVERY file of the roll
         // landed and hash-verified — a partial repair must never seal a manifest.
-        if !copied.isEmpty, perFile.allSatisfy({ $0.success }) {
+        if isSimple, !copied.isEmpty, perFile.allSatisfy({ $0.success }) {
+            // Same style as the sibling. The list is one file: keep what it already names.
+            let rollName = mhlURL.deletingPathExtension().lastPathComponent
+            let earlier = FanOutCopier.loadManifestEntries(
+                destPath: failedRoot, rootName: rollName, rollFolder: failedRoll)
+                .filter { FileManager.default.fileExists(
+                    atPath: (failedRoll as NSString).appendingPathComponent($0.relPath)) }
+            if let writer = try? SimpleMHLWriter(destRoot: failedRoot, rollFolder: failedRoll, rollName: rollName) {
+                await writer.seed(earlier)
+                for e in copied {
+                    try? await writer.append(relPath: e.relPath, size: e.size, hash: e.hash, mtime: e.mtime)
+                }
+                try? await writer.seal()
+            }
+        } else if !copied.isEmpty, perFile.allSatisfy({ $0.success }) {
             let ascDir = URL(fileURLWithPath: failedRoll).appendingPathComponent("ascmhl")
             let rollName = isFlatFolder
                 ? (flatRoots.sorted().first.map { ($0 as NSString).lastPathComponent } ?? "roll")

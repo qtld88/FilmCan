@@ -1212,4 +1212,64 @@ final class AuditEngineTests: XCTestCase {
         let after = try XCTUnwrap(HashListVerifier.verify(hashListPath: try XCTUnwrap(r.first?.mhlPaths.first)))
         XCTAssertEqual([after.total, after.missing, after.mismatched], [3, 1, 0])
     }
+
+    // MARK: ENG-10
+
+    func test_ENG10_repairFromSibling_worksWithSimpleLists() async throws {
+        for preset in [nil, dayPreset()] {
+            for flat in [false, true] {
+                let base = "\(preset == nil ? "plain" : "days")\(flat)"
+                let a1 = try write("\(base)/c/A001/DCIM/a1.mov"); let a2 = try write("\(base)/c/A001/a2.mov")
+                let b1 = try write("\(base)/c/B001/b1.mov")
+                _ = try dir("\(base)/d1"); let d2 = try dir("\(base)/d2")
+                func cfg(_ dests: [String]) -> FanOutCopier.Configuration {
+                    var c = config(["\(base)/c/A001", "\(base)/c/B001"], dests.map { "\(base)/\($0)" })
+                    c.hashListStyle = .simpleHidden
+                    c.organizationPreset = preset
+                    c.copyFolderContents = flat
+                    c.runDate = Date(timeIntervalSince1970: 1_700_000_000)
+                    return c
+                }
+                let ran = try await FanOutCopier(config: cfg(["d1"])).run()
+                let sibling = try XCTUnwrap(ran.first)
+                let failed = DestResult(
+                    destinationPath: d2.path, displayName: "d2", success: false, filesTransferred: 0,
+                    filesSkipped: 0, filesFailedAfterCopy: 1, bytesTransferred: 0,
+                    failureReason: .ioError("simulated"), mhlPath: nil, durationSec: 0, verifyMode: .fast)
+                let outcome = await RepairCoordinator.repairFromSibling(failed: failed, sibling: sibling)
+                XCTAssertTrue(outcome.allOK, "\(base) \(outcome.perFile)")
+                XCTAssertEqual(outcome.fileCount, 3)
+
+                let copied = Dictionary(uniqueKeysWithValues: visible("\(base)/d2").map {
+                    (($0 as NSString).lastPathComponent, read("\(base)/d2/\($0)"))
+                })
+                XCTAssertEqual(copied, ["a1.mov": a1, "a2.mov": a2, "b1.mov": b1])
+                XCTAssertEqual(visible("\(base)/d1"), visible("\(base)/d2"), "same folders as the good drive")
+                // The repaired drive has its own lists: the next run copies nothing.
+                let again = try await FanOutCopier(config: cfg(["d1", "d2"])).run()
+                XCTAssertEqual(again.map(\.success), [true, true])
+                XCTAssertEqual(again.map(\.filesTransferred), [0, 0], base)
+            }
+        }
+    }
+
+    /// The repaired drive keeps what its own simple list already recorded.
+    func test_ENG10_repair_keepsTheRepairedDrivesEarlierEntries() async throws {
+        try write("c/A001/old.mov"); _ = try dir("d1"); let d2 = try dir("d2")
+        func cfg(_ d: [String]) -> FanOutCopier.Configuration {
+            var c = config(["c/A001"], d); c.hashListStyle = .simpleHidden; return c
+        }
+        _ = try await FanOutCopier(config: cfg(["d2"])).run()
+        try fm.removeItem(at: tmp.appendingPathComponent("c/A001/old.mov"))
+        try write("c/A001/new.mov")
+        let ran = try await FanOutCopier(config: cfg(["d1"])).run()
+        let failed = DestResult(
+            destinationPath: d2.path, displayName: "d2", success: false, filesTransferred: 0,
+            filesSkipped: 0, filesFailedAfterCopy: 1, bytesTransferred: 0,
+            failureReason: .ioError("simulated"), mhlPath: nil, durationSec: 0, verifyMode: .fast)
+        let outcome = await RepairCoordinator.repairFromSibling(failed: failed, sibling: try XCTUnwrap(ran.first))
+        XCTAssertTrue(outcome.allOK)
+        let list = tmp.appendingPathComponent("d2/.filmcan/hashlists/A001.mhl")
+        XCTAssertEqual(try SimpleMHLReader.read(url: list).map(\.relPath).sorted(), ["new.mov", "old.mov"])
+    }
 }
