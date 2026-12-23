@@ -67,12 +67,30 @@ enum CardFingerprint {
             guard let p = split(key), let times = recordedTimes[p.nameSize] else { continue }
             var shifts = Set<Int64>()
             for t in times {
-                let shift = t - p.time
-                if shift % 3600 == 0, abs(shift) <= maxClockShiftHours * 3600 { shifts.insert(shift) }
+                if let shift = clockShift(from: p.time, to: t) { shifts.insert(shift) }
             }
             for shift in shifts { countByShift[shift, default: 0] += 1 }
         }
         return countByShift.values.max() ?? 0
+    }
+
+    /// The gap between two dates when a time-zone or clock change can explain it: a whole
+    /// number of hours, at most `maxClockShiftHours`. Zero when they are equal.
+    static func clockShift(from old: Int64, to new: Int64) -> Int64? {
+        let shift = new - old
+        return shift % 3600 == 0 && abs(shift) <= maxClockShiftHours * 3600 ? shift : nil
+    }
+
+    /// The one shift that explains most of a card's dates (recorded, now). A tie keeps
+    /// the smaller shift, so a card mostly unchanged reads as not shifted.
+    static func cardClockShift(_ dates: [(recorded: Int64, now: Int64)]) -> Int64 {
+        var countByShift: [Int64: Int] = [:]
+        for d in dates {
+            if let shift = clockShift(from: d.recorded, to: d.now) { countByShift[shift, default: 0] += 1 }
+        }
+        return countByShift.max { a, b in
+            a.value != b.value ? a.value < b.value : (abs(a.key), a.key) > (abs(b.key), b.key)
+        }?.key ?? 0
     }
 
     /// "name|size" and the date of a clip key. The name may itself contain "|".

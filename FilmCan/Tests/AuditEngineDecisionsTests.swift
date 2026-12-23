@@ -201,4 +201,93 @@ final class AuditEngineDecisionsTests: XCTestCase {
             try fm.removeItem(at: url("d1"))
         }
     }
+
+    // MARK: VER-01 — same name, same size, other date
+
+    /// Files whose bytes were read on the card or on the drive, through the engine's read seam.
+    private func countingReads(_ cfg: inout FanOutCopier.Configuration, _ log: Log) {
+        cfg._testSourceReadAttempt = { path, _, _ in log.add(path) }
+    }
+
+    func test_VER01_sameSizeOtherContent_isAConflict_neverSealed() async throws {
+        let day = Date(timeIntervalSince1970: 1_760_000_000)
+        for loose in [false, true] {
+            let old = try write("cards/A001/clip.wav", date: day)
+            try write("cards/A001/other.wav", date: day)
+            try dir("d1")
+            let sources = loose ? ["cards/A001/clip.wav", "cards/A001/other.wav"] : ["cards/A001"]
+            let copy = loose ? "d1/clip.wav" : "d1/A001/clip.wav"
+            let before = try await run(config(sources, ["d1"]))
+            XCTAssertTrue(before.first.success)
+
+            let new = try write("cards/A001/clip.wav", date: day.addingTimeInterval(90))
+            var skip = config(sources, ["d1"])
+            skip.duplicatePolicy = .skip
+            let o = try await run(skip)
+            XCTAssertFalse(o.first.success, "loose=\(loose)")
+            XCTAssertFalse(o.first.verifiedSourcePaths.contains { $0.hasSuffix("clip.wav") })
+            XCTAssertFalse(o.seals)
+            XCTAssertEqual(read(copy), old, "the backed-up file is never overwritten silently")
+
+            var over = config(sources, ["d1"])
+            over.duplicatePolicy = .overwrite
+            let done = try await run(over)
+            XCTAssertTrue(done.first.success)
+            XCTAssertEqual(done.first.filesTransferred, 1)
+            XCTAssertEqual(read(copy), new)
+            XCTAssertTrue(done.seals)
+            try fm.removeItem(at: url("d1")); try fm.removeItem(at: url("cards"))
+        }
+    }
+
+    func test_VER01_sameContentOtherDate_isReadOnTheCard_thenSkipped() async throws {
+        let day = Date(timeIntervalSince1970: 1_760_000_000)
+        for n in ["a", "b", "c"] { try write("cards/A001/\(n).wav", date: day) }
+        try dir("d1")
+        _ = try await run(config(["cards/A001"], ["d1"]))
+
+        // Untouched card: nothing is read again.
+        let reads = Log()
+        var same = config(["cards/A001"], ["d1"])
+        countingReads(&same, reads)
+        let idle = try await run(same)
+        XCTAssertEqual(idle.first.filesSkipped, 3)
+        XCTAssertEqual(reads.all, [])
+
+        try setDate("cards/A001/b.wav", day.addingTimeInterval(420))
+        let o = try await run(same)
+        XCTAssertEqual(o.first.filesTransferred, 0)
+        XCTAssertEqual(o.first.filesSkipped, 3)
+        XCTAssertTrue(o.seals)
+        XCTAssertGreaterThan(reads.count("b.wav"), 0)
+        XCTAssertEqual(reads.count("a.wav") + reads.count("c.wav"), 0, "only the file with another date costs time")
+    }
+
+    /// FAT/exFAT after a time-zone or clock change: every date moves by the same hours.
+    func test_VER01_wholeCardShiftedByWholeHours_isNotReadAgain_exceptTheOddFile() async throws {
+        let day = Date(timeIntervalSince1970: 1_760_000_000)
+        for n in ["a", "b", "c"] { try write("cards/A001/\(n).wav", date: day) }
+        try dir("d1")
+        _ = try await run(config(["cards/A001"], ["d1"]))
+        let reads = Log()
+        var cfg = config(["cards/A001"], ["d1"])
+        countingReads(&cfg, reads)
+
+        for n in ["a", "b", "c"] { try setDate("cards/A001/\(n).wav", day.addingTimeInterval(-7200)) }
+        let shifted = try await run(cfg)
+        XCTAssertEqual(shifted.first.filesSkipped, 3)
+        XCTAssertTrue(shifted.seals)
+        XCTAssertEqual(reads.all, [])
+
+        try setDate("cards/A001/a.wav", day.addingTimeInterval(3600))
+        let odd = try await run(cfg)
+        XCTAssertEqual(odd.first.filesSkipped, 3)
+        XCTAssertGreaterThan(reads.count("a.wav"), 0, "another shift than the rest of the card")
+        XCTAssertEqual(reads.count("b.wav"), 0)
+
+        for n in ["a", "b", "c"] { try setDate("cards/A001/\(n).wav", day.addingTimeInterval(15 * 3600)) }
+        reads.clear()
+        _ = try await run(cfg)
+        XCTAssertGreaterThan(reads.count("b.wav"), 0, "no time zone is 15 hours away")
+    }
 }

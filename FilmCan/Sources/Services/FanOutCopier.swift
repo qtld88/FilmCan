@@ -294,7 +294,7 @@ actor FanOutCopier {
         var shouldCancel: (@Sendable () -> Bool)?
         /// When true, resume re-hashes the current source and compares to the recorded
         /// manifest hash before skipping — cryptographic certainty at the cost of a full
-        /// re-read. When false (default), resume trusts a size+mtime match.
+        /// re-read. When false (default), resume trusts a size and date match.
         var reVerifyExistingOnResume: Bool = false
         var duplicatePolicy: OrganizationPreset.DuplicatePolicy = .overwrite
         var duplicateCounterTemplate: String = "_001"
@@ -1427,8 +1427,10 @@ actor FanOutCopier {
         // destination is skipped FOR THAT DESTINATION only; it is still copied to any
         // destination missing it. `forceRecopy` needs everything everywhere.
         // A skip needs: the manifest entry; the destination file present with the
-        // source's byte count; the recorded size matching the source (so a source
-        // modified in place is seen as changed). `reVerifyExistingOnResume` adds a full
+        // source's byte count; the recorded size and date matching the source. A file with
+        // another date is hashed on the card: same hash → skip, other
+        // hash → conflict. One same whole-hour shift for the whole card is not another date
+        // (`CardFingerprint.cardClockShift`). `reVerifyExistingOnResume` adds a full
         // re-hash of the source. A file a Verification-Off run wrote is listed in the
         // unverified ledger: a verified run re-hashes it at the destination against the
         // manifest and recopies it on a mismatch, so a skip never rests on a hash nobody
@@ -1472,6 +1474,24 @@ actor FanOutCopier {
                 throw CancellationError()
             } catch {
                 return nil
+            }
+        }
+        var clockShiftByDestRoot: [String: [String: Int64]] = [:]
+        if !config.forceRecopy {
+            let filesByRoot = Dictionary(grouping: allPlannedFiles, by: \.rootPath)
+            for dest in config.destinations {
+                for (root, files) in filesByRoot {
+                    let recorded = Dictionary(
+                        (existingMHLByDest[dest.destPath]?[files[0].rootName] ?? []).map { ($0.fileName, $0) },
+                        uniquingKeysWith: { a, _ in a })
+                    clockShiftByDestRoot[dest.destPath, default: [:]][root] = CardFingerprint.cardClockShift(
+                        files.compactMap { f in
+                            guard let e = recorded[plannedSourceName(f)], let then = e.mtime,
+                                  let now = sourceMtimeByPath[f.absPath],
+                                  e.size == 0 || e.size == f.logicalSize || e.size == f.size else { return nil }
+                            return (then, now)
+                        })
+                }
             }
         }
         func destsNeeding(_ f: PlannedFile) async throws -> [DestWriter.Config] {
@@ -1549,7 +1569,16 @@ actor FanOutCopier {
                         }
                         return .copyAgain
                     }
-                    if config.reVerifyExistingOnResume,
+                    let sameDate: Bool = {
+                        // Lists written before 1.3.1 record no date: nothing to compare.
+                        guard let then = recorded.mtime, let now = sourceMtimeByPath[f.absPath] else { return true }
+                        return now == then || now - then == clockShiftByDestRoot[dest.destPath]?[f.rootPath]
+                    }()
+                    if !checkDate, !sameDate, sourceHashForReverify == nil {
+                        sourceHashForReverify = try await resumeHash(
+                            f.absPath, "resume other date", sourceRoot: f.rootPath)
+                    }
+                    if config.reVerifyExistingOnResume || (!checkDate && !sameDate),
                        sourceHashForReverify?.lowercased() != recorded.hash.lowercased() {
                         // The source no longer hashes to what was backed up.
                         return sourceHashForReverify != nil ? .otherContent : .copyAgain
