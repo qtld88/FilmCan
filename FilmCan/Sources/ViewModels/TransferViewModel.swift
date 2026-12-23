@@ -728,6 +728,13 @@ class TransferViewModel: ObservableObject {
         }
     }
 
+    /// Destinations that hold a selection of this size. A selection larger than the run
+    /// that proved them (clips added to the card since) is not all there.
+    func destinationsHolding(_ requiredBytes: Int64, for configId: UUID) -> Set<String> {
+        if let proven = verifiedJobBytesByConfig[configId], requiredBytes > proven { return [] }
+        return verifiedDestinationsByConfig[configId] ?? []
+    }
+
     /// Bytes of this movie's job each destination already holds: the whole job where
     /// it was verified, the verified part where a run stopped or failed there.
     func heldBytes(for configId: UUID) -> [String: Int64] {

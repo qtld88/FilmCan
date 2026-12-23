@@ -466,7 +466,7 @@ extension BackupEditorView {
     }
 
     private func fulfilledDestinationsForCurrentConfig() -> Set<String> {
-        var fulfilled = transferViewModel.verifiedDestinationsByConfig[viewModel.config.id] ?? []
+        var fulfilled = transferViewModel.destinationsHolding(previewInfo.totalBytes, for: viewModel.config.id)
         guard transferViewModel.isTransferActive(for: viewModel.config.id) else { return fulfilled }
         for result in run.results where result.success {
             fulfilled.insert(result.destination)

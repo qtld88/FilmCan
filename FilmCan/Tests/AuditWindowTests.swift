@@ -54,6 +54,16 @@ final class AuditWindowTests: XCTestCase {
         XCTAssertEqual(PreviewCalculator.calculateTotalsAndSizes(for: [card]).1, 2)
     }
 
+    /// Save To kept saying "180 MB already there" after three clips were added to a copied card.
+    @MainActor func test_WIN09_driveNoLongerHoldsACardThatGrew() {
+        let vm = TransferViewModel()
+        let movie = UUID()
+        vm.setVerifiedDestinations(["/Volumes/BK1"], for: movie, jobBytes: 120)
+        XCTAssertEqual(vm.destinationsHolding(120, for: movie), ["/Volumes/BK1"])
+        XCTAssertEqual(vm.destinationsHolding(0, for: movie), ["/Volumes/BK1"], "card ejected")
+        XCTAssertEqual(vm.destinationsHolding(180, for: movie), [], "60 bytes are nowhere yet")
+    }
+
     // MARK: VER-13
 
     func test_VER13_keptSealOfALockedCard_neverHidesTheSealOfAnotherCard() async throws {
