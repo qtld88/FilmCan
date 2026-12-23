@@ -8,13 +8,13 @@ Fenêtre seule, mode sombre, coins transparents, Retina 2×. Reprises le 2026-11
 |---------|---------|-----------------|
 | 01-backup-ready | Avant lancement, 3 cartes (dont la carte son) + 2 disques, arbre de dossiers Camera_Media / Sound_Media | étape « Add sources / destinations » |
 | 02-backup-copying-36 | Copie 36 %, barre jaune, 500 Mo/s | hero secondaire |
-| **03-backup-copying-60** | Copie 60 % : jaune + vert, 500 Mo/s, 12 s | **hero du site** (copié dans `screenshot-main.png`, base de `og-image.png`) |
+| **03-backup-copying-60** | Copie 60 % (jaune), vérifié 30 % (vert), 500 Mo/s, 12 s | **hero du site** (copié dans `screenshot-main.png`, base de `og-image.png`) |
 | 04-backup-verifying-77 | Copie à 100 %, vérif à 77 % (la pastille affiche 99 %) | tuile « vérifié » |
 | **05-backup-done** | 100 % ✓, cartes d'historique | **« Verified for you »**, annonce de version |
 | 06/07/08-options-* | Onglets Source / Destinations / Logs (page défilée en bas) | tuiles « options » |
 | 10 à 15-settings-* | Apparence, Notifications, Push, Historique, Disques, Raccourcis | tuile « personnalisable » |
 | **16-catalog-search** | Fenêtre Catalogue : clips ARRI trouvés par nom, 2 copies ✓ | tuile Catalogue |
-| **17-catalog-pane** | Fenêtre principale avec le Catalogue dans le volet droit, recherche `A003C00`, pastilles de disques cliquables | tuile Catalogue / nouveautés 1.4+ |
+| **17-catalog-pane** | Fenêtre principale en pleine copie, avec le Catalogue dans le volet droit : rolls du film et leurs disques | tuile Catalogue / nouveautés 1.4+ |
 | **20-quickcopy-setup** | Quick Copy : deux colonnes, puces de preset, un seul arbre de dossiers, bouton Run noir sur jaune | section Quick Copy |
 | 21 à 23-quickcopy-* | Copie 21 % / 48 % / vérif 88 % | Quick Copy en action |
 | **24-quickcopy-done** | « Copied and verified » ×2 | fin de séquence Quick Copy |

@@ -65,15 +65,26 @@ mkvol() { # name size
   hdiutil attach -quiet "$img"
 }
 
+# placeholder clip: its space is reserved, so the card reads as full (about 15 GB on this Mac until cleanup)
+clip() { # path bytes
+  python3 -I - "$1" "$2" <<'PY'
+import fcntl, struct, sys
+size = int(sys.argv[2])
+with open(sys.argv[1], 'wb') as f:
+    fcntl.fcntl(f, 42, struct.pack('IiqqQ', 4, 3, 0, size, 0))  # F_PREALLOCATE, all or nothing
+    f.truncate(size)
+PY
+}
+
 fill() { # dir prefix count bytes
   local dir="$1" i
   mkdir -p "$dir"
   find "$dir" -type f ! -name '.*' -delete
   for i in $(seq 1 "$3"); do
     case "$2" in
-      arri) truncate -s "$4" "$dir/A003C$(printf %03d "$i")_261104_R1KD.mov" ;;
-      dji)  truncate -s "$4" "$dir/DJI_$(printf %04d "$i").MP4" ;;
-      wav)  truncate -s "$4" "$dir/F8_$(printf %03d "$i").WAV" ;;
+      arri) clip "$dir/A003C$(printf %03d "$i")_261104_R1KD.mov" "$4" ;;
+      dji)  clip "$dir/DJI_$(printf %04d "$i").MP4" "$4" ;;
+      wav)  clip "$dir/F8_$(printf %03d "$i").WAV" "$4" ;;
     esac
   done
 }
@@ -82,7 +93,7 @@ setup_volumes() {
   mkdir -p "$VOL" "$SHOTS"
   mkvol A003R1KD 11g; mkvol DJI_RONIN 7g; mkvol ZOOM_F6 2g
   mkvol CK_backup_01 32g; mkvol CK_backup_02 32g
-  # sparse placeholders: ~9.8 GB (11 clips), ~4.9 GB (13 clips), ~0.3 GB (10 WAVs) = 14.99 GB
+  # placeholders: ~9.8 GB (11 clips), ~4.9 GB (13 clips), ~0.3 GB (10 WAVs) = 14.99 GB
   fill /Volumes/A003R1KD/A003R1KD arri 11 890000000
   fill /Volumes/DJI_RONIN/DCIM/100MEDIA dji 13 377000000
   fill /Volumes/ZOOM_F6/SOUND wav 10 30000000
@@ -258,7 +269,7 @@ OSA
 }
 
 shot_17() {
-  launch; fit_main
+  launch $(demo_env copying 0.60); fit_main
   menu_click Window "Catalog"
   set_search "" "$SEARCH_TERM" || echo "no search text (full-screen Space?): the pane shows the list of rolls" >&2
   capture 17-catalog-pane 1392 873

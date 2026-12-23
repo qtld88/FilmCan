@@ -50,7 +50,8 @@ struct DemoSettings: Equatable {
 
 struct DemoRunSnapshot: Equatable {
     static let defaultFilesTotal = 15
-    static let verifyLag = 0.85
+    /// Wide enough that a screenshot shows both bars: copied (yellow), verified (green).
+    static let verifyLag = 0.5
 
     let state: DemoSettings.State
     let totalBytes: Int64
