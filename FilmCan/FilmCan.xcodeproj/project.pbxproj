@@ -291,6 +291,7 @@
 		D4A34195B903A7F572296066 /* RepairCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3508A68EC6274A181D2B6E /* RepairCoordinator.swift */; };
 		D4D1CA5AB6031337836735E1 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75DFBCD664B68D864309A2C9 /* KeychainStore.swift */; };
 		D58BD5FB0C56E5B0B42490DF /* BackupReportExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC8F5C1419B963750681477E /* BackupReportExport.swift */; };
+		D6CF6304364CBCBA81853227 /* VolumeFlush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 531638F7AF120A09FD42DE1A /* VolumeFlush.swift */; };
 		D7A83C90CEDD75D5EA772503 /* FailedDestRetryPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CB447055BB58FF19A4C7992 /* FailedDestRetryPanel.swift */; };
 		D7A83CF121B3D61390AF5391 /* DestResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7BCF3596001402A6F510FC /* DestResult.swift */; };
 		D8F87EE9078D7D13575CD694 /* RollIdentityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A85B74290F6644A739120F6 /* RollIdentityTests.swift */; };
@@ -465,6 +466,7 @@
 		5025A2337A9B5DAFB048591C /* RunFluidityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunFluidityTests.swift; sourceTree = "<group>"; };
 		5123D5FEA662034277123374 /* InterruptedRunJournalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterruptedRunJournalTests.swift; sourceTree = "<group>"; };
 		51F3544361F9AB588C49995D /* FolderPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderPickerSheet.swift; sourceTree = "<group>"; };
+		531638F7AF120A09FD42DE1A /* VolumeFlush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeFlush.swift; sourceTree = "<group>"; };
 		55860E7C4F9D70930B4D91CC /* SettingsWording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWording.swift; sourceTree = "<group>"; };
 		5633209606F4327D6FE158AA /* BackupEditorView+Overview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BackupEditorView+Overview.swift"; sourceTree = "<group>"; };
 		57331C9C4A4740DC1F04F040 /* UnverifiedLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnverifiedLedger.swift; sourceTree = "<group>"; };
@@ -782,6 +784,7 @@
 				5A206C11337F2DF884AF7C3C /* StreamingHasher.swift */,
 				60AE19E589358DEA9EC5F9E5 /* TodayClock.swift */,
 				EB457DCE07BC5C884750E430 /* UIStrings.swift */,
+				531638F7AF120A09FD42DE1A /* VolumeFlush.swift */,
 				8E70EBB1F851F949C167AEFB /* VolumeRemounter.swift */,
 				DDD391A3B1642179C6D11BF6 /* VolumesInUse.swift */,
 				1C05BF20EEBC1E7CC7DB8795 /* XXHash.swift */,
@@ -1681,6 +1684,7 @@
 				5CAE66B0C6897A30E8C4B5FB /* UnverifiedLedger.swift in Sources */,
 				6E67359DE3EF3C1D07E0E7CB /* UpdaterService.swift in Sources */,
 				1E5E93C12E83641D2E9FA332 /* VerifyMode.swift in Sources */,
+				D6CF6304364CBCBA81853227 /* VolumeFlush.swift in Sources */,
 				213CCACA22742BDC35767136 /* VolumeRemounter.swift in Sources */,
 				E452A3247D2F9163E0C0ADFE /* VolumesInUse.swift in Sources */,
 				1777544B7D467D923D430A7F /* WebhookService.swift in Sources */,

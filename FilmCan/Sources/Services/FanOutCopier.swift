@@ -600,6 +600,11 @@ actor FanOutCopier {
         folderDates.applyFolderDates(simulateFailure: simulateDateFailure)
     }
 
+    /// After the run's very last write at the destinations, before "done" is said.
+    private func flushDestinations() async {
+        await VolumeFlush.flush(volumesOf: config.destinations.map(\.destPath))
+    }
+
     /// Records the folders of a written file that match a source folder. The roll
     /// folder itself counts only when it is a folder of its own (not a template
     /// folder the contents were poured into: `isFlat`). A folder already recorded is skipped.
@@ -1843,6 +1848,7 @@ actor FanOutCopier {
         guard !plannedFiles.isEmpty || !closingByDest.isEmpty else {
             persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
             persistNotRereadLedgers()
+            await flushDestinations()
             return config.destinations.compactMap { builders[$0.destPath]?.build(skipped: skippedByDest[$0.destPath] ?? 0) }
         }
 
@@ -2129,6 +2135,7 @@ actor FanOutCopier {
                 sharedMHLsByDest, states: listStates, keepOpen: rootsWithHistory, reason: "Run failed: \(copyError.localizedDescription)")
             persistNotRereadLedgers()
             applyRecordedFolderDates()
+            await flushDestinations()
             throw copyError
         }
         if let corrupt = outcomes.first(where: { $0.sourceCorrupted }) {
@@ -2136,6 +2143,7 @@ actor FanOutCopier {
                 sharedMHLsByDest, states: listStates, keepOpen: rootsWithHistory, reason: "Source corruption detected")
             persistNotRereadLedgers()
             applyRecordedFolderDates()
+            await flushDestinations()
             throw Error.sourceCorruption(corrupt.sourcePath)
         }
 
@@ -2292,6 +2300,7 @@ actor FanOutCopier {
         // Last write into the copied folders (manifests, ledgers, roll.json are done):
         // date them now or a later write would bump them back to today.
         applyRecordedFolderDates()
+        await flushDestinations()
         let results = config.destinations.compactMap { builders[$0.destPath]?.build(skipped: skippedByDest[$0.destPath] ?? 0) }
         if !wasCancelled {
             emitFinalComplete(results: results, bytesTotalByDest: bytesTotalByDest,

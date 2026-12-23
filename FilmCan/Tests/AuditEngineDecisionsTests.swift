@@ -602,4 +602,97 @@ final class AuditEngineDecisionsTests: XCTestCase {
         XCTAssertGreaterThan(copied.count, 10)
         XCTAssertEqual(listed("d1", "A001"), Set(copied))
     }
+
+    // MARK: EJC-10 — the final flush of each drive
+
+    func test_EJC10_oneFlushPerVolume_afterTheLastWrite_beforeDone() async throws {
+        let day = Date(timeIntervalSince1970: 1_700_000_000)
+        try write("cards/A001/CLIPS/a.mov"); try setDate("cards/A001/CLIPS", day)
+        try dir("d1"); try dir("d2")
+        let log = Log()
+        let d1 = url("d1").path, roll = url("d1/A001")
+        VolumeFlush._testFlush = { path in
+            let fm = FileManager.default
+            let chained = !ASCMHLChain.read(ascmhlDir: roll.appendingPathComponent("ascmhl")).isEmpty
+            let dated = (try? fm.attributesOfItem(atPath: roll.appendingPathComponent("CLIPS").path)[.modificationDate] as? Date) == day
+            log.add("flush \(path == d1) chain \(chained) dates \(dated)")
+            return EIO
+        }
+        defer { VolumeFlush._testFlush = nil }
+        var cfg = config(["cards/A001"], ["d1", "d2"])
+        cfg.progressHandler = { p in log.add("\(p.status)") }
+        let o = try await run(cfg)
+        XCTAssertTrue(o.results.allSatisfy(\.success), "a refused flush never fails the backup")
+        XCTAssertTrue(o.seals)
+        XCTAssertEqual(log.count("flush"), 1, "d1 and d2 are on one volume")
+        let at = try XCTUnwrap(log.all.firstIndex(of: "flush true chain true dates true"), "\(log.all)")
+        XCTAssertEqual(log.all[(at + 1)...].filter { $0 == "complete" }.count, 2, "done is said after the flush")
+
+        // Nothing to copy: still one, the ledgers and the chain may have been written.
+        log.clear()
+        _ = try await run(cfg)
+        XCTAssertEqual(log.count("flush"), 1)
+
+        // A run that throws leaves lists behind too.
+        try write("cards/A001/b.mov")
+        cfg.verifyMode = .paranoid
+        cfg._testCorruptSourceRereadFileNames = ["b.mov"]
+        log.clear()
+        do { _ = try await run(cfg); XCTFail("corruption") } catch FanOutCopier.Error.sourceCorruption {}
+        XCTAssertEqual(log.count("flush"), 1)
+    }
+
+    func test_EJC10_aDriveThatIsGoneOrStuck_isNotWaitedFor() async throws {
+        try dir("d1")
+        let release = DispatchSemaphore(value: 0)
+        VolumeFlush._testFlush = { _ in release.wait(); return 0 }
+        defer { VolumeFlush._testFlush = nil; release.signal() }
+        let start = ProcessInfo.processInfo.systemUptime
+        await VolumeFlush.flush(volumesOf: [url("d1").path, url("gone").path], timeout: 0.3)
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 5)
+    }
+
+    func test_EJC10_theRealFlush_works() async throws {
+        try write("d1/a.bin")
+        await VolumeFlush.flush(volumesOf: [url("d1").path])
+        XCTAssertEqual(VolumeFlush.fullSync(url("d1").path), 0)
+        XCTAssertEqual(VolumeFlush.fullSync(url("gone").path), ENOENT)
+    }
+
+    @MainActor
+    private func movie(_ card: String, _ dest: String, contentsOnly: Bool = false) -> BackupConfiguration {
+        var c = BackupConfiguration()
+        c.sourcePaths = [url(card).path]
+        c.destinationPaths = [url(dest).path]
+        c.copyFolderContents = contentsOnly
+        c.logEnabled = false
+        c.reportEnabled = false
+        return c
+    }
+
+    @MainActor
+    private func waitForEnd(_ main: TransferViewModel, _ config: BackupConfiguration) async throws {
+        for _ in 0..<1000 where main.isTransferActive(for: config.id) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(main.isTransferActive(for: config.id))
+    }
+
+    @MainActor
+    func test_EJC10_theCardIsFlushedOnceItsSealIsWritten() async throws {
+        try write("cards/A001/a.mov"); try dir("d1")
+        let log = Log(), card = url("cards/A001")
+        VolumeFlush._testFlush = { path in
+            log.add("\(path == card.path) \(FileManager.default.fileExists(atPath: CardSealService.markerURL(for: card).path))")
+            return 0
+        }
+        defer { VolumeFlush._testFlush = nil }
+        let main = TransferViewModel()
+        main.activeConfigId = UUID()
+        main.isTransferring = true
+        let config = movie("cards/A001", "d1")
+        await main.startTransfer(config: config)
+        try await waitForEnd(main, config)
+        XCTAssertEqual(log.all, ["false false", "true true"], "the destination, then the sealed card")
+    }
 }

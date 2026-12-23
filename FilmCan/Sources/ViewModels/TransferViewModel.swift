@@ -660,6 +660,7 @@ class TransferViewModel: ObservableObject {
         else { return }
         let verified = CardSealService.provenDestinations(results, plan: plan).sorted()
         let mhlRef = results.first(where: { $0.hashListPath != nil })?.hashListPath
+        var sealed: [String] = []
         for source in sources {
             let planned = plan.files(inRoot: source)
             // A loose file has no card to seal.
@@ -676,10 +677,12 @@ class TransferViewModel: ObservableObject {
                     destinationsVerified: verified,
                     mhlRef: mhlRef
                 )
+                sealed.append(source)
             } catch {
                 DebugLog.warn("Card seal failed for \(source): \(error)")
             }
         }
+        if !sealed.isEmpty { await VolumeFlush.flush(volumesOf: sealed) }
     }
 
     /// `jobBytes`: planned size of the run that proved them; nil (History › Verify)
