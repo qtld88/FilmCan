@@ -26,7 +26,11 @@ extension SecretStore {
 struct KeychainStore: SecretStore {
     let service: String
 
-    init(service: String = "com.filmcan.app") { self.service = service }
+    /// `com.filmcan.app` for the app itself. A test build with another bundle id gets its
+    /// own items, so it can neither read nor replace the user's saved token.
+    static let appService = Bundle.main.bundleIdentifier ?? "com.filmcan.app"
+
+    init(service: String = KeychainStore.appService) { self.service = service }
 
     @discardableResult
     func set(_ value: String, for account: String) -> Bool {
