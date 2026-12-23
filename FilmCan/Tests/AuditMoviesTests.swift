@@ -156,6 +156,22 @@ final class AuditMoviesTests: XCTestCase {
         XCTAssertEqual(vm.config.sourceMediaKinds[path], .camera, "saved as a choice, not as no choice")
     }
 
+    func test_MOV03_theRunFollowsTheScreen() throws {
+        let stage = try card("SOUNDSTAGE_A", ["A001C001.MOV"])
+        let sound = try card("SOUND", ["DAY1/T01.WAV"])
+        var film = BackupConfiguration()
+        film.soundAutoDetectEnabled = true
+        film.soundAutoDetectPatterns = ["SOUND"]
+        func kinds(_ film: BackupConfiguration, _ path: String) -> SourceMediaKind? {
+            FilmDriveDetector.runMediaKinds(film: film, sources: [path],
+                                            volumeOf: { _ in URL(fileURLWithPath: path) })[path]
+        }
+        XCTAssertNil(kinds(film, stage), "the rule names the drive SOUND, not every name that contains it")
+        XCTAssertEqual(kinds(film, sound), .sound)
+        film.sourceMediaKinds = [sound: .camera]
+        XCTAssertEqual(kinds(film, sound), .camera, "a choice made by hand wins")
+    }
+
     // MARK: MOV-12
 
     func test_MOV12_switchAgreesWithTheRecorderLabel() throws {

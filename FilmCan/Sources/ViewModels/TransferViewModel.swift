@@ -951,23 +951,11 @@ class TransferViewModel: ObservableObject {
     }
 
     /// Per-source Camera/Sound tags for the run: explicit tags from the config,
-    /// plus any source whose volume/folder name matches a Sound auto-detect pattern.
+    /// plus any source a Sound auto-detect rule picks.
     private func effectiveSourceMediaKinds(
         for config: BackupConfiguration, sources: [String]
     ) -> [String: SourceMediaKind] {
-        var kinds = config.sourceMediaKinds
-        guard config.soundAutoDetectEnabled else { return kinds }
-        let patterns = config.soundAutoDetectPatterns
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        guard !patterns.isEmpty else { return kinds }
-        for src in sources where kinds[src] == nil {
-            let names = [(src as NSString).lastPathComponent, volumeName(forPath: src)]
-            if patterns.contains(where: { p in names.contains { SourceFilterMatching.matchesPattern($0, pattern: p) } }) {
-                kinds[src] = .sound
-            }
-        }
-        return kinds
+        FilmDriveDetector.runMediaKinds(film: config, sources: sources)
     }
 
     private func volumeName(forPath path: String) -> String {

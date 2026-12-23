@@ -536,11 +536,7 @@ class BackupEditorViewModel: ObservableObject {
     }
 
     func setMediaKind(_ kind: SourceMediaKind, for path: String) {
-        if kind == .camera {
-            forgetMediaKinds(for: [path])   // camera is the default; keep the map small
-        } else {
-            tag(path, kind)
-        }
+        tag(path, kind)   // Camera too: a choice made by hand beats every automatic rule
         save()
     }
 
@@ -721,12 +717,12 @@ class BackupEditorViewModel: ObservableObject {
                                            volumePath: path, resolved: added)
             if updated != sources { sources = updated; changed = true }
             if role == .sound {
-                for day in added where kinds[day] != .sound { kinds[day] = .sound; changed = true }
+                for day in added where kinds[day] == nil { kinds[day] = .sound; changed = true }
             }
         }
         if changed {
             config.sourcePaths = sources
-            config.sourceMediaKinds = kinds
+            for (path, kind) in kinds where config.sourceMediaKinds[path] != kind { tag(path, kind) }
             save()
             refreshGenericCards()
         }
@@ -808,7 +804,7 @@ class BackupEditorViewModel: ObservableObject {
                 }
                 for resolved in resolvedMatches {
                     if !updated.contains(resolved) { updated.append(resolved); changed = true }
-                    if kinds[resolved] != .sound { kinds[resolved] = .sound; changed = true }
+                    if kinds[resolved] == nil { kinds[resolved] = .sound; changed = true }
                 }
                 let pruned = keepingOnlyToday(updated, volumePath: volumeURL.path, resolved: resolvedMatches)
                 if pruned != updated { updated = pruned; changed = true }
@@ -817,7 +813,7 @@ class BackupEditorViewModel: ObservableObject {
 
         if changed {
             config.sourcePaths = updated
-            config.sourceMediaKinds = kinds
+            for (path, kind) in kinds where config.sourceMediaKinds[path] != kind { tag(path, kind) }
             save()
             refreshGenericCards()
         }
