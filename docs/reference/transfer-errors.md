@@ -40,7 +40,7 @@ When destinations do not have enough space, you’ll see one of:
 
 The whole run stops:
 
-- `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: the drive is really too small.
+- `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: the drive is really too small. When the drives are copied at the same time, this one drive stops the whole run: uncheck it to copy to the others.
 - `Cannot write to "<name>". Check the drive is connected and not read-only.`: the drive is full, locked or read-only.
 - `Two or more files would be copied to the same place: <names>.` / `Two or more sources resolve to the same destination folder: <names>.`: two files or two cards would land in the same place.
 - `The source is already in this destination`: the source and the destination are the same files.
@@ -128,7 +128,7 @@ Quand les destinations n’ont pas assez d’espace, vous verrez l’un des mess
 
 Tout le run s'arrête :
 
-- `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: le disque est vraiment trop petit.
+- `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: le disque est vraiment trop petit. Quand les disques sont copiés en même temps, ce seul disque arrête tout le run : décochez-le pour copier sur les autres.
 - `Cannot write to "<name>". Check the drive is connected and not read-only.`: le disque est plein, verrouillé ou en lecture seule.
 - `Two or more files would be copied to the same place: <names>.` / `Two or more sources resolve to the same destination folder: <names>.`: deux fichiers ou deux cartes arriveraient au même endroit.
 - `The source is already in this destination`: la source et la destination sont les mêmes fichiers.
@@ -216,7 +216,7 @@ Wenn Ziele nicht genug Speicherplatz haben, sehen Sie einen der folgenden Meldun
 
 Der ganze Lauf stoppt:
 
-- `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: das Laufwerk ist wirklich zu klein.
+- `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: das Laufwerk ist wirklich zu klein. Werden die Laufwerke gleichzeitig kopiert, stoppt dieses eine den ganzen Lauf: Wählen Sie es ab, um auf die anderen zu kopieren.
 - `Cannot write to "<name>". Check the drive is connected and not read-only.`: das Laufwerk ist voll, gesperrt oder schreibgeschützt.
 - `Two or more files would be copied to the same place: <names>.` / `Two or more sources resolve to the same destination folder: <names>.`: zwei Dateien oder zwei Karten würden am selben Ort landen.
 - `The source is already in this destination`: Quelle und Ziel sind dieselben Dateien.
@@ -304,7 +304,7 @@ Cuando los destinos no tienen suficiente espacio, verá uno de:
 
 Todo el proceso se detiene:
 
-- `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: el disco es realmente demasiado pequeño.
+- `Not enough space on "<drive>": needs <bytes>, only <bytes> free. Nothing was copied.`: el disco es realmente demasiado pequeño. Cuando los discos se copian a la vez, este solo disco detiene toda la copia: desmárquelo para copiar en los demás.
 - `Cannot write to "<name>". Check the drive is connected and not read-only.`: el disco está lleno, bloqueado o es de solo lectura.
 - `Two or more files would be copied to the same place: <names>.` / `Two or more sources resolve to the same destination folder: <names>.`: dos archivos o dos tarjetas acabarían en el mismo sitio.
 - `The source is already in this destination`: el origen y el destino son los mismos archivos.

@@ -18,7 +18,7 @@ FilmCan validates setup before each backup to prevent avoidable failures.
 ## What You’ll See
 
 Warnings for:
-- Low disk space (you can still continue)
+- Low disk space. You can continue, but when the drives are copied at the same time, one drive that is really too small stops the whole run before anything is copied: uncheck it to copy to the others
 - Log file could not be created (FilmCan continues without a log)
 - Hash list could not be created (FilmCan continues without a hash list)
 
@@ -64,7 +64,7 @@ FilmCan valide la configuration avant chaque backup pour éviter les défaillanc
 ## Ce que vous verrez
 
 Avertissements pour:
-- Espace disque faible (vous pouvez toujours continuer)
+- Espace disque faible. Vous pouvez continuer, mais quand les disques sont copiés en même temps, un seul disque vraiment trop petit arrête tout le run avant la première copie : décochez-le pour copier sur les autres
 - Le fichier journal n’a pas pu être créé (FilmCan continue sans journal)
 - La liste de hash n’a pas pu être créée (FilmCan continue sans liste de hash)
 
@@ -110,7 +110,7 @@ FilmCan validiert die Einrichtung vor jedem Backup, um vermeidbare Ausfälle zu 
 ## Was Sie sehen werden
 
 Warnungen für:
-- Niedriger Festplattenspeicher (Sie können trotzdem fortfahren)
+- Niedriger Festplattenspeicher. Sie können fortfahren, aber wenn die Laufwerke gleichzeitig kopiert werden, stoppt ein einziges wirklich zu kleines Laufwerk den ganzen Lauf, bevor etwas kopiert wird: Wählen Sie es ab, um auf die anderen zu kopieren
 - Protokolldatei konnte nicht erstellt werden (FilmCan läuft ohne Protokoll weiter)
 - Hash-Liste konnte nicht erstellt werden (FilmCan läuft ohne Hash-Liste weiter)
 
@@ -156,7 +156,7 @@ FilmCan valida la configuración antes de cada backup para evitar fallos evitabl
 ## Lo que verá
 
 Advertencias para:
-- Espacio en disco bajo (aún puede continuar)
+- Espacio en disco bajo. Puede continuar, pero cuando los discos se copian a la vez, un solo disco realmente demasiado pequeño detiene toda la copia antes de empezar: desmárquelo para copiar en los demás
 - El archivo de registro no se pudo crear (FilmCan continúa sin registro)
 - No se pudo crear la lista de hash (FilmCan continúa sin lista de hash)
 
