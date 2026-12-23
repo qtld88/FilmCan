@@ -185,7 +185,7 @@ struct WebhookService {
     static func sendJSON(urlString: String, headers: [String: String], payload: [String: Any]) {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isAllowedURL(trimmed), let url = URL(string: trimmed) else {
-            DebugLog.warn("webhook URL rejected (must be https or localhost): \(trimmed)")
+            DebugLog.warn("webhook URL rejected (must be https or localhost): \(logSafe(url: trimmed))")
             return
         }
         var request = URLRequest(url: url)
