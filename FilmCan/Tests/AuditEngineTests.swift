@@ -949,4 +949,115 @@ final class AuditEngineTests: XCTestCase {
             }
         }
     }
+
+    // MARK: ENG-08
+
+    private func counterConfig(_ sources: [String], _ dests: [String], style: HashListStyle = .ascMHL,
+                               mode: VerifyMode = .fast) -> FanOutCopier.Configuration {
+        var cfg = config(sources, dests, mode: mode)
+        cfg.duplicatePolicy = .increment
+        cfg.hashListStyle = style
+        return cfg
+    }
+
+    func test_ENG08_numberedCopy_isRecognisedByTheNextRuns() async throws {
+        for style in [HashListStyle.ascMHL, .simpleHidden] {
+            for counter in ["_001", "-v1"] {
+                let base = "\(style)\(counter)"
+                let clip = try write("\(base)/c/A001/DCIM/C1.MOV")
+                let foreign = try write("\(base)/d/A001/DCIM/C1.MOV")
+                var cfg = counterConfig(["\(base)/c/A001"], ["\(base)/d"], style: style)
+                cfg.duplicateCounterTemplate = counter
+                let expected = ["C1.MOV": foreign, "C1\(counter).MOV": clip]
+                for run in 1...3 {
+                    let r = try await FanOutCopier(config: cfg).run()
+                    XCTAssertEqual(r.first?.success, true)
+                    XCTAssertEqual(r.first?.filesTransferred, run == 1 ? 1 : 0, "\(base) run \(run)")
+                    XCTAssertEqual(r.first?.filesSkipped, run == 1 ? 0 : 1, "\(base) run \(run)")
+                    XCTAssertEqual(r.first?.verifiedSourcePaths.count, 1, "still proven for the seal")
+                    XCTAssertEqual(files("\(base)/d/A001/DCIM"), expected)
+                }
+            }
+        }
+    }
+
+    /// A reused card that starts again at C0001: its names are in the list, for other clips.
+    func test_ENG08_reusedCard_isCopiedOnce_andANewClipStaysTheOnlyOneCopied() async throws {
+        let old = try write("c/A001/C1.MOV")
+        _ = try dir("d1"); _ = try dir("d2")
+        _ = try await FanOutCopier(config: counterConfig(["c/A001"], ["d1"])).run()
+        let new = try write("c/A001/C1.MOV", bytes: 9000)
+        _ = try await FanOutCopier(config: counterConfig(["c/A001"], ["d1"])).run()
+        let added = try write("c/A001/C2.MOV")
+        let r = try await FanOutCopier(config: counterConfig(["c/A001"], ["d1", "d2"])).run()
+        XCTAssertEqual(r.map(\.success), [true, true])
+        XCTAssertEqual(r.map(\.filesTransferred), [1, 2])
+        XCTAssertEqual(files("d1/A001"), ["C1.MOV": old, "C1_001.MOV": new, "C2.MOV": added])
+        XCTAssertEqual(files("d2/A001"), ["C1.MOV": new, "C2.MOV": added])
+        XCTAssertEqual(try chainedNames("d1/A001"), ["C1.MOV", "C1_001.MOV", "C2.MOV"])
+    }
+
+    /// A numbered file that is not this clip is never taken for it.
+    func test_ENG08_otherNumberedFiles_areNeverTakenForTheClip() async throws {
+        // The card's own C1_001.MOV, same size and same date as C1.MOV.
+        let when = Date(timeIntervalSince1970: 1_700_000_000)
+        func stamp(_ rel: String) throws {
+            try fm.setAttributes([.modificationDate: when], ofItemAtPath: tmp.appendingPathComponent(rel).path)
+        }
+        let own = try write("c/A001/C1_001.MOV"); try stamp("c/A001/C1_001.MOV")
+        _ = try dir("d")
+        _ = try await FanOutCopier(config: counterConfig(["c/A001"], ["d"])).run()
+        let c1 = try write("c/A001/C1.MOV"); try stamp("c/A001/C1.MOV")
+        let foreign = try write("d/A001/C1.MOV")
+        let r = try await FanOutCopier(config: counterConfig(["c/A001"], ["d"])).run()
+        XCTAssertEqual(r.first?.filesTransferred, 1)
+        XCTAssertEqual(files("d/A001"), ["C1.MOV": foreign, "C1_001.MOV": own, "C1_002.MOV": c1])
+
+        // Same size, other content, other date (the clip was replaced on the card).
+        let changed = try write("c/A001/C1.MOV")
+        _ = try await FanOutCopier(config: counterConfig(["c/A001"], ["d"])).run()
+        XCTAssertEqual(files("d/A001"),
+                       ["C1.MOV": foreign, "C1_001.MOV": own, "C1_002.MOV": c1, "C1_003.MOV": changed])
+    }
+
+    /// Same clip with another date (time-zone shift on a FAT card): its content decides.
+    func test_ENG08_otherDateSameContent_isRecognised() async throws {
+        try write("c/A001/C1.MOV"); try write("d/A001/C1.MOV")
+        _ = try await FanOutCopier(config: counterConfig(["c/A001"], ["d"])).run()
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_600_000_000)],
+                             ofItemAtPath: tmp.appendingPathComponent("c/A001/C1.MOV").path)
+        let r = try await FanOutCopier(config: counterConfig(["c/A001"], ["d"])).run()
+        XCTAssertEqual(r.first?.filesTransferred, 0)
+        XCTAssertEqual(files("d/A001").count, 2)
+    }
+
+    /// The numbered copy was damaged or removed: the clip is copied again, and a copy made
+    /// with Verification Off is checked before it counts.
+    func test_ENG08_numberedCopy_goesThroughTheSameChecksAsAnyOther() async throws {
+        let clip = try write("c/A001/C1.MOV"); let foreign = try write("d/A001/C1.MOV")
+        _ = try await FanOutCopier(config: counterConfig(["c/A001"], ["d"], mode: .off)).run()
+        let ok = try await FanOutCopier(config: counterConfig(["c/A001"], ["d"])).run()
+        XCTAssertEqual(ok.first?.filesTransferred, 0)
+        XCTAssertEqual(ok.first?.verifiedSourcePaths.count, 1)
+
+        _ = try write("d/A001/C1_001.MOV", bytes: 100)   // cut short
+        let r = try await FanOutCopier(config: counterConfig(["c/A001"], ["d"])).run()
+        XCTAssertEqual(r.first?.filesTransferred, 1)
+        XCTAssertEqual(files("d/A001")["C1.MOV"], foreign)
+        XCTAssertEqual(files("d/A001")["C1_002.MOV"], clip)
+    }
+
+    /// With Ask, a drive that already holds the numbered copy asks nothing while another
+    /// drive receives the clip.
+    func test_ENG08_ask_asksOnlyForTheDriveThatNeedsTheClip() async throws {
+        try write("c/A001/C1.MOV"); try write("d1/A001/C1.MOV"); _ = try dir("d2")
+        _ = try await FanOutCopier(config: counterConfig(["c/A001"], ["d1"])).run()
+        let asked = Flag()
+        var cfg = counterConfig(["c/A001"], ["d1", "d2"])
+        cfg.duplicateResolver = { _ in asked.set(); return [:] }
+        let r = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(r.map(\.success), [true, true])
+        XCTAssertEqual(r.map(\.filesTransferred), [0, 1])
+        XCTAssertFalse(asked.isSet)
+    }
 }

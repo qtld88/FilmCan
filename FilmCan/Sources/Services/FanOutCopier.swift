@@ -1416,6 +1416,10 @@ actor FanOutCopier {
                 copyFolderContents: config.copyFolderContents,
                 rollNameIsAssigned: isAssignedRoll(f.rootPath))
         }
+        // For clips copied beside another file under a counter name: the styles to look for,
+        // and the names that belong to a clip of this run (never a numbered copy).
+        let counterStyles = [config.duplicateCounterTemplate, "_001"]
+        let plannedNames = Set(allPlannedFiles.map { TakenNames.key(plannedSourceName($0)) })
         func destsNeeding(_ f: PlannedFile) async -> [DestWriter.Config] {
             let name = plannedSourceName(f)
             if config.forceRecopy {
@@ -1449,62 +1453,90 @@ actor FanOutCopier {
             var cardReread: String?? = nil
             var needed: [DestWriter.Config] = []
             for dest in config.destinations {
-                guard let recorded = existingMHLByDest[dest.destPath]?[f.rootName]?
-                    .first(where: { $0.fileName == name })
-                else { needed.append(dest); continue }  // not recorded → needs copy
-                let path = Self.resolveDestFilePath(
+                let entries = existingMHLByDest[dest.destPath]?[f.rootName] ?? []
+                let target = Self.resolveDestFilePath(
                     destRoot: dest.destPath, rootName: f.rootName, rootPath: f.rootPath,
                     relPath: f.relPath, preset: config.organizationPreset,
                     copyFolderContents: config.copyFolderContents, date: jobStartTime,
                     metadata: config.shootMetadata, mediaKind: mediaKind(forRoot: f.rootPath), rollNameIsAssigned: isAssignedRoll(f.rootPath))
-                // Missing → copy.
-                guard let destSize = Self.fileByteCount(atPath: path) else { needed.append(dest); continue }
-                // A manifest written before FilmCan recorded logical sizes holds the ALLOCATED
-                // size. Accept either so an upgrade does not trigger a full re-copy.
-                if recorded.size != 0, recorded.size != f.logicalSize, recorded.size != f.size {
-                    changedManifestedPaths.insert(path)
-                    needed.append(dest); continue
+
+                /// Is `path`, recorded as `recorded`, this source file's backup?
+                /// `checkDate`: the entry may be another clip's, so its name and size are
+                /// not enough (flat roll, numbered name).
+                func compare(_ recorded: (fileName: String, hash: String, size: Int64, mtime: Int64?),
+                             at path: String, checkDate: Bool) async -> RecordedCopy {
+                    // Missing → copy.
+                    guard let destSize = Self.fileByteCount(atPath: path) else { return .copyAgain }
+                    // A manifest written before FilmCan recorded logical sizes holds the ALLOCATED
+                    // size. Accept either so an upgrade does not trigger a full re-copy.
+                    if recorded.size != 0, recorded.size != f.logicalSize, recorded.size != f.size {
+                        return .otherContent
+                    }
+                    if checkDate, recorded.mtime == nil || recorded.mtime != sourceMtimeByPath[f.absPath] {
+                        // No hash to read for a numbered file that has another length.
+                        if destSize != f.logicalSize, path != target { return .copyAgain }
+                        if sourceHashForReverify == nil {
+                            sourceHashForReverify = try? await Self.rereadHashDetached(
+                                url: URL(fileURLWithPath: f.absPath), chunkSz: 8 * 1024 * 1024,
+                                perfKey: "flat roll identity check", sourceReads: sourceReads,
+                                sourceRoot: f.rootPath, shouldCancel: config.shouldCancel)
+                        }
+                        // Unreadable source → recopied.
+                        guard let sourceHash = sourceHashForReverify else { return .copyAgain }
+                        if sourceHash.lowercased() != recorded.hash.lowercased() { return .otherContent }
+                    }
+                    // The destination file must be as long as the source (also covers a
+                    // simple hash list, which records no size). A truncated or padded file
+                    // is recopied, not skipped on its name alone.
+                    if destSize != f.logicalSize {
+                        // No recorded size (simple hash list): hash the destination. If it
+                        // still matches the manifest it is the backed-up file and the source
+                        // changed — a conflict, not a damaged copy.
+                        if recorded.size == 0,
+                           let destHash = try? await Self.rereadHashDetached(
+                               url: URL(fileURLWithPath: path), chunkSz: 8 * 1024 * 1024,
+                               perfKey: "resume conflict check"),
+                           destHash.lowercased() == recorded.hash.lowercased() {
+                            return .otherContent
+                        }
+                        return .copyAgain
+                    }
+                    if config.reVerifyExistingOnResume,
+                       sourceHashForReverify?.lowercased() != recorded.hash.lowercased() {
+                        // The source no longer hashes to what was backed up.
+                        return sourceHashForReverify != nil ? .otherContent : .copyAgain
+                    }
+                    return .same
                 }
-                if isFlat(f), recorded.mtime == nil || recorded.mtime != sourceMtimeByPath[f.absPath] {
-                    if sourceHashForReverify == nil {
-                        sourceHashForReverify = try? await Self.rereadHashDetached(
-                            url: URL(fileURLWithPath: f.absPath), chunkSz: 8 * 1024 * 1024,
-                            perfKey: "flat roll identity check", sourceReads: sourceReads,
-                            sourceRoot: f.rootPath, shouldCancel: config.shouldCancel)
-                    }
-                    guard let sourceHash = sourceHashForReverify else {
-                        needed.append(dest); continue  // unreadable source → recopied
-                    }
-                    if sourceHash.lowercased() != recorded.hash.lowercased() {
-                        changedManifestedPaths.insert(path)
-                        needed.append(dest); continue
+
+                var found: (entry: (fileName: String, hash: String, size: Int64, mtime: Int64?), path: String)?
+                let own = entries.first { $0.fileName == name }
+                var verdict = RecordedCopy.otherContent   // not recorded under its own name
+                if let own {
+                    verdict = await compare(own, at: target, checkDate: isFlat(f))
+                    if verdict == .same { found = (own, target) }
+                }
+                // Another file holds the clip's name there: an earlier run may have put the
+                // clip beside it under a counter name ("C1_001.MOV").
+                if verdict == .otherContent, !entries.isEmpty, FileManager.default.fileExists(atPath: target) {
+                    let folder = (target as NSString).deletingLastPathComponent
+                    for entry in entries
+                    where DestWriter.isCounterName(entry.fileName, of: name, styles: counterStyles)
+                        && !plannedNames.contains(TakenNames.key(entry.fileName)) {
+                        let path = (folder as NSString).appendingPathComponent(
+                            (entry.fileName as NSString).lastPathComponent)
+                        if await compare(entry, at: path, checkDate: true) == .same {
+                            found = (entry, path); break
+                        }
                     }
                 }
-                // The destination file must be as long as the source (also covers a
-                // simple hash list, which records no size). A truncated or padded file
-                // is recopied, not skipped on its name alone.
-                if destSize != f.logicalSize {
-                    // No recorded size (simple hash list): hash the destination. If it
-                    // still matches the manifest it is the backed-up file and the source
-                    // changed — a conflict, not a damaged copy.
-                    if recorded.size == 0,
-                       let destHash = try? await Self.rereadHashDetached(
-                           url: URL(fileURLWithPath: path), chunkSz: 8 * 1024 * 1024,
-                           perfKey: "resume conflict check"),
-                       destHash.lowercased() == recorded.hash.lowercased() {
-                        changedManifestedPaths.insert(path)
-                    }
-                    needed.append(dest); continue
-                }
-                if config.reVerifyExistingOnResume,
-                   sourceHashForReverify?.lowercased() != recorded.hash.lowercased() {
-                    // The source no longer hashes to what was backed up.
-                    if sourceHashForReverify != nil { changedManifestedPaths.insert(path) }
+                guard let (recorded, path) = found else {
+                    if own != nil, verdict == .otherContent { changedManifestedPaths.insert(target) }
                     needed.append(dest); continue
                 }
                 if Self.isVerifying(dest, config) {
                     let rollFolder = rollFolderByDestRoot[dest.destPath]?[f.rootName] ?? ""
-                    if ledgerAtStart[rollFolder]?.contains(name) == true {
+                    if ledgerAtStart[rollFolder]?.contains(recorded.fileName) == true {
                         // Unreadable → no hash → recopied (resume semantics unchanged).
                         let destHash = try? await Self.rereadHashDetached(
                             url: URL(fileURLWithPath: path), chunkSz: 8 * 1024 * 1024,
@@ -1512,9 +1544,9 @@ actor FanOutCopier {
                         guard let destHash, destHash.lowercased() == recorded.hash.lowercased() else {
                             needed.append(dest); continue
                         }
-                        rehashedNamesByRollFolder[rollFolder, default: []].insert(name)
+                        rehashedNamesByRollFolder[rollFolder, default: []].insert(recorded.fileName)
                     }
-                    if notRereadAtStart[rollFolder]?.contains(name) == true {
+                    if notRereadAtStart[rollFolder]?.contains(recorded.fileName) == true {
                         if cardReread == nil {
                             if let sourceHashForReverify {
                                 cardReread = .some(sourceHashForReverify)
@@ -1528,7 +1560,7 @@ actor FanOutCopier {
                         let again = cardReread ?? nil
                         guard let again, again.lowercased() == recorded.hash.lowercased() else {
                             // Skipped (the copy matches its manifest), never proven.
-                            notRereadFailedByRollFolder[rollFolder, default: []].insert(name)
+                            notRereadFailedByRollFolder[rollFolder, default: []].insert(recorded.fileName)
                             if again == nil {
                                 if config.shouldCancel?() != true {
                                     builders[dest.destPath]?.sourceNotRereadFiles.append(name)
@@ -1540,7 +1572,7 @@ actor FanOutCopier {
                             }
                             continue
                         }
-                        notRereadClearedByRollFolder[rollFolder, default: []].insert(name)
+                        notRereadClearedByRollFolder[rollFolder, default: []].insert(recorded.fileName)
                     }
                     trustedSkipPathsByDest[dest.destPath, default: []].insert(proofKey)
                 }
@@ -1820,8 +1852,8 @@ actor FanOutCopier {
         // ConflictScanner: detect unmanifested destination files that would be silently
         // overwritten. Resolved once before copy starts; policy stored in actor state so
         // DestWriter can honor it per-file without a mid-copy prompt.
-        let plannedTargets: [ConflictScanner.Target] = plannedFiles.flatMap { f in
-            config.destinations.map { dest in
+        let plannedTargets: [ConflictScanner.Target] = zip(plannedFiles, neededDestsByPlan).flatMap { f, needed in
+            needed.map { dest in
                 let resolved = Self.resolveDestFilePath(
                     destRoot: dest.destPath, rootName: f.rootName, rootPath: f.rootPath,
                     relPath: f.relPath, preset: config.organizationPreset,
@@ -3372,6 +3404,15 @@ actor FanOutCopier {
     /// A verified copy makes an earlier quarantined copy of the same file stale.
     nonisolated static func removeStaleQuarantine(of path: String) {
         _ = unlink(path + quarantineSuffix)
+    }
+
+    /// A file listed at a destination, compared with the source file at planning.
+    enum RecordedCopy {
+        case same
+        /// Missing or damaged at the destination, or the source could not be read.
+        case copyAgain
+        /// The listed file is intact but is not this source file.
+        case otherContent
     }
 
     /// Outcome of one destination re-read in the verify lane.

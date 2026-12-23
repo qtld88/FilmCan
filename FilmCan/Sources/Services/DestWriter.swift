@@ -17,7 +17,7 @@ final class TakenNames: @unchecked Sendable {
         return keys.insert(Self.key(path)).inserted
     }
 
-    private static func key(_ path: String) -> String {
+    static func key(_ path: String) -> String {
         path.precomposedStringWithCanonicalMapping.lowercased()
     }
 }
@@ -292,18 +292,35 @@ actor DestWriter {
         let dir = base.deletingLastPathComponent()
         let ext = base.pathExtension
         let stem = base.deletingPathExtension().lastPathComponent
-        let style = template.trimmingCharacters(in: .whitespaces).isEmpty ? "_001" : template
         for counter in 1...999 {
-            let number = String(format: "%03d", counter)
-            let suffix = style.contains("001")
-                ? style.replacingOccurrences(of: "001", with: number)
-                : (counter == 1 ? style : "\(style)_\(number)")
+            let suffix = counterSuffix(template: template, counter: counter)
             let candidate = dir.appendingPathComponent(ext.isEmpty ? stem + suffix : "\(stem)\(suffix).\(ext)")
             if !FileManager.default.fileExists(atPath: candidate.path), taken.claim(candidate.path) {
                 return candidate
             }
         }
         return nil
+    }
+
+    private static func counterSuffix(template: String, counter: Int) -> String {
+        let style = template.trimmingCharacters(in: .whitespaces).isEmpty ? "_001" : template
+        let number = String(format: "%03d", counter)
+        return style.contains("001")
+            ? style.replacingOccurrences(of: "001", with: number)
+            : (counter == 1 ? style : "\(style)_\(number)")
+    }
+
+    /// `name` is what `findUnusedPath` can make of `original` in one of `styles`.
+    static func isCounterName(_ name: String, of original: String, styles: [String]) -> Bool {
+        let a = name as NSString, b = original as NSString
+        let stem = (b.deletingPathExtension as NSString).lastPathComponent
+        let numbered = (a.deletingPathExtension as NSString).lastPathComponent
+        guard a.pathExtension == b.pathExtension, numbered.count > stem.count, numbered.hasPrefix(stem),
+              a.deletingLastPathComponent == b.deletingLastPathComponent else { return false }
+        let suffix = String(numbered.dropFirst(stem.count))
+        return styles.contains { style in
+            (1...999).contains { counterSuffix(template: style, counter: $0) == suffix }
+        }
     }
 
     deinit {
