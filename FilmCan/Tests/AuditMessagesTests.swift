@@ -206,4 +206,11 @@ final class AuditMessagesTests: XCTestCase {
                                                          result("/c", "list not written")]), ["list not written"])
         XCTAssertEqual(TransferViewModel.warningsToShow([result("/a", nil)]), [])
     }
+
+    // MARK: NOT-13
+
+    func test_NOT13_webhookFieldsHaveTheDocumentedKeys_andTheOldOnes() {
+        let sent = NotificationDispatcher.webhookFields(["{movie}": "Amélie", "{backupStatus}": "Done."])
+        XCTAssertEqual(sent, ["movie": "Amélie", "{movie}": "Amélie", "backupStatus": "Done.", "{backupStatus}": "Done."])
+    }
 }

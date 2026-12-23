@@ -25,7 +25,8 @@ enum NotificationDispatcher {
             }
             if settings.sendsWebhook {
                 let sent = settings.webhookIncludeFullPaths ? await summaryFor(result, true) : summary
-                sendWebhook(["title": sent.messageTitle, "message": sent.messageBody, "fields": sent.fields],
+                sendWebhook(["title": sent.messageTitle, "message": sent.messageBody,
+                             "fields": webhookFields(sent.fields)],
                             settings)
             }
         }
@@ -42,9 +43,15 @@ enum NotificationDispatcher {
         if settings.sendsNtfy { sendNtfy(title: title, message: message, settings) }
         if settings.sendsWebhook {
             sendWebhook(["title": title, "message": message,
-                         "fields": ["{movie}": movie, "{backupStatus}": "Waiting for an answer.",
-                                    "{backupDetails}": question]], settings)
+                         "fields": webhookFields(["{movie}": movie, "{backupStatus}": "Waiting for an answer.",
+                                                  "{backupDetails}": question])], settings)
         }
+    }
+
+    /// Each value under its plain key ("movie"), as documented, and under the older
+    /// "{movie}" that existing receivers may read.
+    static func webhookFields(_ fields: [String: String]) -> [String: String] {
+        fields.merging(fields.map { ($0.key.trimmingCharacters(in: CharacterSet(charactersIn: "{}")), $0.value) }) { a, _ in a }
     }
 
     /// v2: one aggregated event per backup-run covering ALL destinations.

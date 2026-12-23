@@ -49,7 +49,7 @@ Open **Own ntfy server** in Settings › Notifications and turn on **Use my own 
 
 ## Webhook
 
-Send a JSON payload to your own endpoint (Discord, Slack, custom server, etc.).
+Send a JSON payload to your own endpoint (an automation tool such as n8n, a custom server…). Slack and Discord expect a format of their own and refuse this one: put a tool that converts it in between.
 
 1. Enable **Webhook** in FilmCan **Settings**
 2. Paste your **Webhook URL**
@@ -71,7 +71,8 @@ Payload format:
     "files": "...",
     "duration": "...",
     "backupStatus": "...",
-    "backupDetails": "..."
+    "backupDetails": "...",
+    "cardHealth": "..."
   }
 }
 ```
@@ -86,10 +87,7 @@ When a card did not read cleanly, every notification says so, whatever your mess
 
 If a card's own ASC MHL history disagrees with what FilmCan read, the red alert text is always added to the ntfy and webhook message too.
 
-The webhook payload (format version 2) has two extra keys:
-
-- `sourceHealth`: `good`, `suspect`, `unreliable` or `disconnected`
-- `cardHealth`: the sentence above, empty when the card was good
+In the webhook, `fields.cardHealth` holds the sentence above, empty when the card was good.
 
 ---
 
@@ -180,7 +178,7 @@ Ouvrez **Own ntfy server** dans Settings › Notifications et activez **Use my o
 
 ## Webhook
 
-Envoyez une charge utile JSON à votre propre endpoint (Discord, Slack, serveur personnalisé, etc.).
+Envoyez une charge utile JSON à votre propre endpoint (un outil d'automatisation comme n8n, un serveur personnalisé…). Slack et Discord attendent leur propre format et refusent celui-ci : passez par un outil qui le convertit.
 
 1. Activez **Webhook** dans FilmCan **Settings**
 2. Collez votre **Webhook URL**
@@ -202,7 +200,8 @@ Format de charge utile :
     "files": "...",
     "duration": "...",
     "backupStatus": "...",
-    "backupDetails": "..."
+    "backupDetails": "...",
+    "cardHealth": "..."
   }
 }
 ```
@@ -217,10 +216,7 @@ Quand une carte n'a pas été lue proprement, chaque notification le dit, quel q
 
 Si l'historique ASC MHL propre à une carte diffère de ce que FilmCan a lu, le texte de l'alerte rouge est toujours ajouté aussi au message ntfy et webhook.
 
-La charge utile du webhook (format version 2) a deux clés en plus :
-
-- `sourceHealth` : `good`, `suspect`, `unreliable` ou `disconnected`
-- `cardHealth` : la phrase ci-dessus, vide quand la carte était bonne
+Dans le webhook, `fields.cardHealth` contient la phrase ci-dessus, vide quand la carte était bonne.
 
 ---
 
@@ -313,7 +309,7 @@ Ohne Konto und ohne etwas einzutippen.
 
 ## Webhook
 
-Senden Sie eine JSON-Nutzlast an Ihren eigenen Endpoint (Discord, Slack, benutzerdefinierter Server usw.).
+Senden Sie eine JSON-Nutzlast an Ihren eigenen Endpoint (ein Automatisierungswerkzeug wie n8n, ein eigener Server …). Slack und Discord erwarten ein eigenes Format und lehnen dieses ab: Schalten Sie ein Werkzeug dazwischen, das es umwandelt.
 
 1. Aktivieren Sie **Webhook** in FilmCan **Settings**
 2. Fügen Sie Ihre **Webhook URL** ein
@@ -335,7 +331,8 @@ Nutzlastformat:
     "files": "...",
     "duration": "...",
     "backupStatus": "...",
-    "backupDetails": "..."
+    "backupDetails": "...",
+    "cardHealth": "..."
   }
 }
 ```
@@ -350,10 +347,7 @@ Wurde eine Karte nicht sauber gelesen, sagt das jede Benachrichtigung, unabhäng
 
 Weicht die ASC-MHL-Historie einer Karte von dem ab, was FilmCan gelesen hat, wird der rote Alert-Text immer auch der ntfy- und Webhook-Nachricht hinzugefügt.
 
-Die Webhook-Nutzdaten (Format Version 2) haben zwei zusätzliche Schlüssel:
-
-- `sourceHealth`: `good`, `suspect`, `unreliable` oder `disconnected`
-- `cardHealth`: der obige Satz, leer wenn die Karte gut war
+Im Webhook enthält `fields.cardHealth` den obigen Satz, leer wenn die Karte gut war.
 
 ---
 
@@ -446,7 +440,7 @@ Abra **Own ntfy server** en Settings › Notifications y active **Use my own ntf
 
 ## Webhook
 
-Envíe una carga JSON a su propio endpoint (Discord, Slack, servidor personalizado, etc.).
+Envíe una carga JSON a su propio endpoint (una herramienta de automatización como n8n, un servidor propio…). Slack y Discord esperan su propio formato y rechazan este: use en medio una herramienta que lo convierta.
 
 1. Habilite **Webhook** en FilmCan **Settings**
 2. Pegue su **Webhook URL**
@@ -468,7 +462,8 @@ Formato de carga:
     "files": "...",
     "duration": "...",
     "backupStatus": "...",
-    "backupDetails": "..."
+    "backupDetails": "...",
+    "cardHealth": "..."
   }
 }
 ```
@@ -483,10 +478,7 @@ Cuando una tarjeta no se leyó limpiamente, cada notificación lo dice, sea cual
 
 Si el historial ASC MHL propio de una tarjeta no coincide con lo que FilmCan leyó, el texto de la alerta roja se añade siempre también al mensaje de ntfy y webhook.
 
-La carga del webhook (formato versión 2) tiene dos claves más:
-
-- `sourceHealth`: `good`, `suspect`, `unreliable` o `disconnected`
-- `cardHealth`: la frase anterior, vacía cuando la tarjeta era buena
+En el webhook, `fields.cardHealth` contiene la frase anterior, vacía cuando la tarjeta era buena.
 
 ---
 

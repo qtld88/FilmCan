@@ -34,7 +34,7 @@ FilmCan backs up camera cards, rushes, folders, or files to multiple destination
 - **Quick Copy** from the Finder: right-click files or folders, choose **Services → FilmCan Copy** (or drop them on the Dock icon), and copy with the same engine, no main window
 - PDF backup report per destination, also as CSV and JSON (with the checksum list's SHA-256 and Sony camera values); RAW stills only with the camera maker's free tools installed
 - Double-click a `.filmcan-movie` file to create a movie from it
-- Aggregated webhooks and ntfy push notifications
+- Webhook and ntfy push notifications
 
 ---
 
