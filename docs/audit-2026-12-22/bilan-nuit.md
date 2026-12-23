@@ -1,25 +1,27 @@
 # Audit FilmCan, 2026-12-22 : bilan de la nuit du 23 décembre
 
-Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné dans `main`. État au 23 décembre, 06:45, tenu à jour après chaque lot d'essais.
+Branche `qt1/audit-corrections-195dd8`. Rien n'est poussé, rien n'est fusionné dans `main`. État au 23 décembre, 06:50, tenu à jour après chaque lot d'essais.
 
 ## En bref
 
 | | |
 |---|---|
 | Constats corrigés | **172 sur 197**, dont 27 par les branches réunies. Les 25 autres attendent ta décision. |
-| Joués dans l'app de test | **77** : 71 passent, 5 passent en partie, 1 en échec |
+| Joués dans l'app de test | **80** : 73 passent, 7 passent en partie, 0 en échec |
 | Documentation relue (rien à jouer) | 22 |
-| Lignes graves ou bloquantes pas encore jouées | MHL-01, VER-02, EJC-01, EJC-02, EJC-03, HIS-07, HIS-09, HIS-11, MHL-09, MOV-11, NOT-01, NOT-06, PDF-06, QCK-01, QCK-02, QCK-03, QCK-04, QCK-05, WIN-06, WIN-08 |
+| Lignes graves ou bloquantes pas encore jouées | MHL-01, VER-02, EJC-02, HIS-09, HIS-11, MHL-09, MOV-11, NOT-01, PDF-06, QCK-01, QCK-02, QCK-03, QCK-04, QCK-05, WIN-06, WIN-08 |
 | Autres lignes pas jouées (gênes, cosmétiques) | 53, couvertes par les tests seulement |
-| Dernière suite complète | 1 322 tests, 0 échec, 5 sautés, à 06:05, dans la copie de travail du moteur. **Pas encore rejouée sur le dernier commit de la branche.** |
+| Dernière suite complète | **1 333 tests, 0 échec**, 5 sautés, à 06:49, sur `cf10930` (même code que `4041174`, le dernier commit de code). Vraies données et préférences intactes. |
 
-**Échecs vus dans l'app cette nuit.** Tous sont corrigés ; WIN-09 reste à revoir à l'écran.
+**Échecs vus dans l'app cette nuit.** Tous sont corrigés ; HIS-09 reste à revoir à l'écran.
 
-- WIN-09 (06:35) : après 3 clips ajoutés à une carte copiée, Save To disait encore « 180,2 MB already there ». Corrigé dans `4041174`.
+- WIN-09 (06:35) : après 3 clips ajoutés à une carte copiée, Save To disait encore « 180,2 MB already there ». Corrigé dans `4041174`, rejoué, passe.
 - VER-03 : un disque arraché donnait « I/O error » au lieu de « disconnected ». Corrigé, rejoué, passe.
 - HIS-12 : une copie refusée affichait « Estimating… » sans dire pourquoi. Corrigé, rejoué, passe.
 - PDF-01 : le journal texte disait « SUCCESS » sans nommer les éléments illisibles. Corrigé, rejoué, passe.
 - HIS-09 : après une réparation, le disque était listé deux fois dans le Catalog. Corrigé, pas encore rejoué.
+
+**Défaut nouveau, pas corrigé (gêne).** Une carte enregistrée sous « A077-2 », comme FilmCan le recommande, puis relancée : l'app demande si elle a déjà été copiée sous un autre nom. La question est inutile, aucun fichier n'est en danger.
 
 ## À décider ensemble
 
@@ -60,9 +62,9 @@ Médianes : 13,7 s contre 14,0 s, soit **+2 %**, à la limite du bruit de mesure
 | MHL-02 | bloquant | `f1c93e0` | **passe** |
 | MHL-04 | bloquant | `1ccfd06` | **passe** |
 | VER-02 | bloquant | `aa1ca84` | pas jouée |
-| EJC-01 | grave | `440b133` | pas jouée |
+| EJC-01 | grave | `440b133` | passe en partie (fenêtre principale) |
 | EJC-02 | grave | branches réunies | pas jouée |
-| EJC-03 | grave | `ea848bb` | pas jouée |
+| EJC-03 | grave | `ea848bb` | passe en partie (fenêtre principale) |
 | EJC-04 | grave | `ea848bb` | **passe** |
 | ENG-05 | grave | `89bd665` | **passe** |
 | ENG-06 | grave | `813bca1` | **passe** |
@@ -75,7 +77,7 @@ Médianes : 13,7 s contre 14,0 s, soit **+2 %**, à la limite du bruit de mesure
 | HIS-04 | grave | branches réunies | **passe** |
 | HIS-05 | grave | branches réunies | **passe** |
 | HIS-06 | grave | `58f986b` | **passe** |
-| HIS-07 | grave | branches réunies | pas jouée |
+| HIS-07 | grave | branches réunies | **passe** |
 | HIS-08 | grave | branches réunies | **passe** |
 | HIS-09 | grave | `58f986b` `ce3bd34` | pas jouée |
 | HIS-10 | grave | `58f986b` | **passe** |
@@ -95,7 +97,7 @@ Médianes : 13,7 s contre 14,0 s, soit **+2 %**, à la limite du bruit de mesure
 | NOT-02 | grave | `dbd19b0` `bda2c22` | **passe** |
 | NOT-03 | grave | `dbd19b0` | **passe** |
 | NOT-04 | grave | `95089f3` | **passe** |
-| NOT-06 | grave | `dbd19b0` | pas jouée |
+| NOT-06 | grave | `dbd19b0` | test seulement, comme prévu par la checklist |
 | PDF-01 | grave | `f02f5e1` `9ef56c4` | **passe** |
 | PDF-02 | grave | `26f3e19` `f02f5e1` `286767f` | **passe** |
 | PDF-03 | grave | `f02f5e1` | **passe** |
@@ -120,7 +122,7 @@ Médianes : 13,7 s contre 14,0 s, soit **+2 %**, à la limite du bruit de mesure
 | WIN-04 | grave | `ea848bb` | **passe** |
 | WIN-06 | grave | `a6259df` | pas jouée |
 | WIN-08 | grave | `1e6820a` | pas jouée |
-| WIN-09 | grave | `ea848bb` `4041174` | **échec** à 06:35, corrigé, à rejouer |
+| WIN-09 | grave | `ea848bb` `4041174` | **passe** |
 | DOC-02 | gêne | `4092208` | relu |
 | DOC-04 | gêne | `2750f9c` | relu |
 | DOC-06 | gêne | `2750f9c` | relu |
