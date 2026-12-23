@@ -21,7 +21,7 @@ enum RepairCoordinator {
 
     /// Sibling branch: for EVERY roll of the sibling (one manifest per roll), copy each
     /// listed file from the sibling into the failed dest, hash-checked while writing and
-    /// read back from disk. Seals a fresh ASC MHL generation for each roll that fully
+    /// read back from disk. A different file already there is kept, and that line fails. Seals a fresh ASC MHL generation for each roll that fully
     /// lands. The outcome is a success only when every roll was read and every file of
     /// every roll repaired.
     static func repairFromSibling(
@@ -86,8 +86,7 @@ enum RepairCoordinator {
             rollFolders: [URL(fileURLWithPath: failedRoll)], destRoots: [])
 
         // A flat roll ("Copy folder contents only") shares its folder and manifest with
-        // every card dumped there: repair only the files this run's cards hold, and never
-        // replace a different file already at the failed destination.
+        // every card dumped there: repair only the files this run's cards hold.
         let flatRoots = sibling.flatRollFiles.keys.filter { sibling.rollFolders[$0] == siblingRoll }
         let isFlatFolder = !flatRoots.isEmpty
         let flatAllowed = Set(flatRoots.flatMap { sibling.flatRollFiles[$0] ?? [] })
@@ -104,8 +103,11 @@ enum RepairCoordinator {
             }
             let siblingFilePath = (siblingRoll as NSString).appendingPathComponent(entry.relPath)
             let failedFilePath = (failedRoll as NSString).appendingPathComponent(entry.relPath)
-            if isFlatFolder, FileManager.default.fileExists(atPath: failedFilePath) {
-                let present = Hashing.hash(for: URL(fileURLWithPath: failedFilePath), algorithm: .xxh128)
+            // Never replace a different file already at the failed destination: the user may
+            // have chosen to keep it. An identical one is kept, read back from the disk.
+            if FileManager.default.fileExists(atPath: failedFilePath) {
+                let present = try? await FanOutCopier.rereadHashDetached(
+                    url: URL(fileURLWithPath: failedFilePath), chunkSz: 8 * 1024 * 1024, perfKey: "repair check")
                 let same = present?.lowercased() == entry.hash.lowercased()
                 perFile.append((label, same))
                 if same {

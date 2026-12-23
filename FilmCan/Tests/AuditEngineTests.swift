@@ -475,4 +475,56 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertEqual(failed.first?.plannedRollFolders, folders("d2"))
         XCTAssertEqual(failed.first?.transferredByRoot, [:])
     }
+
+    // MARK: HIS-03
+
+    /// d1 got the whole card; d2 holds another clip named a.mov and the user kept it.
+    private func cardWithAConflictOnD2() async throws -> (foreign: Data, clips: [Data], failed: DestResult, sibling: DestResult) {
+        let clips = [try write("c/A001/a.mov"), try write("c/A001/b.mov")]
+        let foreign = try write("d2/A001/a.mov")
+        _ = try dir("d1")
+        var cfg = config(["c/A001"], ["d1", "d2"])
+        cfg.duplicatePolicy = .skip
+        let r = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(r.map(\.success), [true, false])
+        XCTAssertEqual(r[1].failureReason, .conflict)
+        return (foreign, clips, r[1], r[0])
+    }
+
+    func test_HIS03_repairFromSibling_keepsADifferentFileAlreadyThere() async throws {
+        let s = try await cardWithAConflictOnD2()
+        try fm.removeItem(at: tmp.appendingPathComponent("d2/A001/b.mov"))
+        let outcome = await RepairCoordinator.repairFromSibling(failed: s.failed, sibling: s.sibling)
+        XCTAssertFalse(outcome.allOK)
+        XCTAssertEqual(outcome.perFile.filter { !$0.success }.map(\.fileName), ["A001/a.mov"], "the line names the file")
+        XCTAssertEqual(files("d2/A001"), ["a.mov": s.foreign, "b.mov": s.clips[1]], "the missing clip is repaired")
+        XCTAssertEqual(chain("d2/A001").count, 0, "an incomplete repair never closes the list")
+    }
+
+    /// Files already there with the right content count as repaired, read from the disk.
+    func test_HIS03_repairFromSibling_keepsIdenticalFiles_andClosesTheRoll() async throws {
+        let s = try await cardWithAConflictOnD2()
+        try s.clips[0].write(to: tmp.appendingPathComponent("d2/A001/a.mov"))
+        let inode = try fm.attributesOfItem(atPath: tmp.appendingPathComponent("d2/A001/b.mov").path)[.systemFileNumber] as? Int
+        let outcome = await RepairCoordinator.repairFromSibling(failed: s.failed, sibling: s.sibling)
+        XCTAssertTrue(outcome.allOK)
+        XCTAssertEqual(files("d2/A001"), ["a.mov": s.clips[0], "b.mov": s.clips[1]])
+        XCTAssertEqual(try fm.attributesOfItem(atPath: tmp.appendingPathComponent("d2/A001/b.mov").path)[.systemFileNumber] as? Int,
+                       inode, "an identical file is not rewritten")
+        XCTAssertEqual(chain("d2/A001").count, 1)
+        XCTAssertEqual(try chainedNames("d2/A001"), ["a.mov", "b.mov"])
+    }
+
+    @MainActor
+    func test_HIS03_repairFromTheCard_skipOrAsk_keepsADifferentFileAlreadyThere() async throws {
+        let s = try await cardWithAConflictOnD2()
+        for policy in [OrganizationPreset.DuplicatePolicy.skip, .ask] {
+            let outcome = await RepairCoordinator.repairFromSource(
+                failed: s.failed, sources: [tmp.appendingPathComponent("c/A001").path],
+                organizationPreset: nil, copyFolderContents: false, duplicatePolicy: policy,
+                sourceMediaKinds: [:], hashListStyle: .ascMHL)
+            XCTAssertFalse(outcome.allOK)
+            XCTAssertEqual(read("d2/A001/a.mov"), s.foreign)
+        }
+    }
 }
