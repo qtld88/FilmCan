@@ -68,11 +68,13 @@ enum BackupLogWriter {
         config: BackupConfiguration,
         sources: [String],
         results: [TransferResult],
-        preset: OrganizationPreset?
+        preset: OrganizationPreset?,
+        notCopied: [String] = []
     ) async -> [TransferResult] {
         await Task.detached(priority: .utility) {
             var written = results
-            BackupLogWriter.writeFanOutLogs(config: config, sources: sources, results: &written, preset: preset)
+            BackupLogWriter.writeFanOutLogs(config: config, sources: sources, results: &written, preset: preset,
+                                            notCopied: notCopied)
             return written
         }.value
     }
@@ -81,7 +83,8 @@ enum BackupLogWriter {
         config: BackupConfiguration,
         sources: [String],
         results: inout [TransferResult],
-        preset: OrganizationPreset?
+        preset: OrganizationPreset?,
+        notCopied: [String] = []
     ) {
         guard config.logEnabled else { return }
         let customDate = preset?.useCustomDate == true ? preset?.customDate : nil
@@ -122,7 +125,8 @@ enum BackupLogWriter {
                 result: results[index],
                 logFile: logFile,
                 sources: sources,
-                destination: destination
+                destination: destination,
+                notCopied: notCopied
             ) {
                 results[index].logFilePath = nil
                 results[index].warningMessage = Self.mergeWarning(results[index].warningMessage, writeWarning)
@@ -210,16 +214,19 @@ enum BackupLogWriter {
         return formatter.string(from: date)
     }
 
+    /// `notCopied`: unreadable items the user chose to go on without.
     static func writeCustomLog(
         result: TransferResult,
         logFile: String,
         sources: [String],
-        destination: String
+        destination: String,
+        notCopied: [String] = []
     ) -> String? {
         let start = result.startTime
         let end = result.endTime ?? Date()
         let duration = FilmCanFormatters.durationCompact(end.timeIntervalSince(start))
-        let status = result.success ? "SUCCESS" : "FAILED"
+        let leftOut = notCopied.isEmpty ? "" : ", but \(notCopied.count) unreadable item\(notCopied.count == 1 ? "" : "s") left out"
+        let status = (result.success ? "SUCCESS" : "FAILED") + leftOut
         let bytes = FilmCanFormatters.bytes(result.bytesTransferred, style: .file)
         let totalBytes = FilmCanFormatters.bytes(result.totalBytes, style: .file)
         let filesTransferred = result.filesTransferred
@@ -251,6 +258,11 @@ enum BackupLogWriter {
         lines.append("Bytes: \(bytes) of \(totalBytes)")
         lines.append("Files: \(filesTransferred) transferred, \(filesSkipped) skipped")
         lines.append("")
+        if !notCopied.isEmpty {
+            lines.append("Not copied, could not be read:")
+            lines.append(notCopied.sorted().map { "  \($0)" }.joined(separator: "\n"))
+            lines.append("")
+        }
         lines.append("Transferred items:")
         lines.append(transferredList)
         lines.append("")

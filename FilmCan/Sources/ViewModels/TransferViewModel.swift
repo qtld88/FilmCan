@@ -435,7 +435,8 @@ class TransferViewModel: ObservableObject {
                     config: activeConfig,
                     sources: sources,
                     results: perDestResults,
-                    preset: organizationPreset
+                    preset: organizationPreset,
+                    notCopied: runPlan?.ignoredUnreadable ?? []
                 )
                 let recordConfig = Self.recordConfig(activeConfig, recordAs: recordAs)
                 lastRun = LastRun(config: recordConfig, sources: sources, destinations: destinations,

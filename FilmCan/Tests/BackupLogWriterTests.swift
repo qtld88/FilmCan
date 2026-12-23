@@ -40,4 +40,18 @@ final class BackupLogWriterTests: XCTestCase {
         XCTAssertTrue(BackupLogWriter.ensureWritableLogPath(path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("logs").path))
     }
+
+    /// The user went on without unreadable items: the log never reads as a plain success (PDF-01).
+    func test_PDF01_writeCustomLog_listsWhatWasNotCopied() throws {
+        let log = NSTemporaryDirectory() + "log-\(UUID().uuidString).log"
+        defer { try? FileManager.default.removeItem(atPath: log) }
+        let result = TransferResult(configurationName: "M", destination: "/d", startTime: Date(), endTime: Date(), success: true)
+        XCTAssertNil(BackupLogWriter.writeCustomLog(result: result, logFile: log, sources: ["/c/A001"],
+                                                    destination: "/d", notCopied: ["/c/A001/LOCKED"]))
+        let text = try String(contentsOfFile: log)
+        XCTAssertTrue(text.contains("Status: SUCCESS, but 1 unreadable item left out\n"), text)
+        XCTAssertTrue(text.contains("Not copied, could not be read:\n  /c/A001/LOCKED\n"), text)
+        XCTAssertNil(BackupLogWriter.writeCustomLog(result: result, logFile: log, sources: [], destination: "/d"))
+        XCTAssertTrue(try String(contentsOfFile: log).contains("Status: SUCCESS\n"))
+    }
 }
