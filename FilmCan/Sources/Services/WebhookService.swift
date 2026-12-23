@@ -68,9 +68,24 @@ enum NtfyOutcome: Equatable {
             return "HTTP \(status) — the server rejected the push."
         }
     }
+
+    /// The same results in the words of the webhook settings.
+    var webhookMessage: String {
+        switch self {
+        case .sent(let status): return "Message delivered (HTTP \(status))."
+        case .rejectedURL: return WebhookService.addressRule
+        case .transportFailure(let reason): return "Could not reach the server: \(reason)"
+        case .httpFailure(let status, _) where status == 401 || status == 403:
+            return "HTTP \(status): the server refused the message. Check the custom headers."
+        case .httpFailure(404, _): return "HTTP 404: nothing answers at that address."
+        case .httpFailure(let status, _): return "HTTP \(status): the server rejected the message."
+        }
+    }
 }
 
 struct WebhookService {
+    static let addressRule = "The address must start with https:// (http:// only for a server on this Mac). Nothing is sent to this one."
+
     /// A well-formed ntfy access token: `tk_` plus alphanumerics, no whitespace.
     /// Used only to warn the user; it never blocks a send, because self-hosted setups
     /// may legitimately use another credential form.
@@ -144,7 +159,7 @@ struct WebhookService {
     /// It is called on a background queue; hop to the main actor before touching UI.
     static func sendNtfy(
         urlString: String, bearerToken: String?, title: String, message: String,
-        fields: [String: String], completion: ((NtfyOutcome) -> Void)? = nil
+        fields: [String: String], retries: Bool = true, completion: ((NtfyOutcome) -> Void)? = nil
     ) {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isAllowedURL(trimmed), let url = URL(string: trimmed) else {
@@ -165,27 +180,63 @@ struct WebhookService {
         let details = fields.map { "\($0.key): \($0.value)" }.joined(separator: "\n")
         let body = details.isEmpty ? message : "\(message)\n\n\(details)"
         request.httpBody = body.data(using: .utf8)
-        WebhookHTTP.session.dataTask(with: request) { _, response, error in
-            let outcome: NtfyOutcome
-            if let error {
-                DebugLog.warn("ntfy send failed: \(error.localizedDescription)")
-                outcome = .transportFailure(error.localizedDescription)
-            } else if let code = (response as? HTTPURLResponse)?.statusCode, code >= 400 {
-                // Logged with the token-presence bit, because HTTP 403 means
-                // "no credentials offered" or "credentials lack rights" depending on it.
-                DebugLog.warn("ntfy send HTTP \(code) (token sent: \(tokenWasSent))")
-                outcome = .httpFailure(status: code, tokenWasSent: tokenWasSent)
-            } else {
-                outcome = .sent(status: (response as? HTTPURLResponse)?.statusCode ?? 200)
+        deliver(request, retries: retries) { completion?(outcome($0, tokenWasSent: tokenWasSent)) }
+    }
+
+    /// Waits before the second and third try. A drive bay's Wi-Fi drops for a few seconds
+    /// more often than for good. A test makes them short.
+    static var retryDelays: [TimeInterval] = [5, 15]
+
+    enum Attempt: Equatable {
+        case answered(status: Int)
+        case failed(String)
+
+        /// A refused token or a wrong address will be refused again.
+        var isWorthRetrying: Bool {
+            switch self {
+            case .failed: return true
+            case .answered(let status): return status == 429 || status >= 500
             }
-            completion?(outcome)
+        }
+    }
+
+    private static func outcome(_ attempt: Attempt, tokenWasSent: Bool) -> NtfyOutcome {
+        switch attempt {
+        case .failed(let reason): return .transportFailure(reason)
+        case .answered(let status):
+            return status >= 400 ? .httpFailure(status: status, tokenWasSent: tokenWasSent) : .sent(status: status)
+        }
+    }
+
+    private static func deliver(_ request: URLRequest, retries: Bool,
+                                completion: @escaping (Attempt) -> Void) {
+        attempt(request, delays: retries ? retryDelays : [], completion: completion)
+    }
+
+    private static func attempt(_ request: URLRequest, delays: [TimeInterval],
+                                completion: @escaping (Attempt) -> Void) {
+        WebhookHTTP.session.dataTask(with: request) { _, response, error in
+            let result: Attempt
+            if let error { result = .failed(error.localizedDescription) }
+            else { result = .answered(status: (response as? HTTPURLResponse)?.statusCode ?? 200) }
+            if result.isWorthRetrying, let wait = delays.first {
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + wait) {
+                    attempt(request, delays: Array(delays.dropFirst()), completion: completion)
+                }
+                return
+            }
+            completion(result)
         }.resume()
     }
 
-    static func sendJSON(urlString: String, headers: [String: String], payload: [String: Any]) {
+    static func sendJSON(
+        urlString: String, headers: [String: String], payload: [String: Any],
+        retries: Bool = true, completion: ((NtfyOutcome) -> Void)? = nil
+    ) {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isAllowedURL(trimmed), let url = URL(string: trimmed) else {
             DebugLog.warn("webhook URL rejected (must be https or localhost): \(logSafe(url: trimmed))")
+            completion?(.rejectedURL)
             return
         }
         var request = URLRequest(url: url)
@@ -197,14 +248,28 @@ struct WebhookService {
         }
         guard JSONSerialization.isValidJSONObject(payload),
               let body = try? JSONSerialization.data(withJSONObject: payload, options: []) else {
+            completion?(.transportFailure("the message could not be written as JSON."))
             return
         }
         request.httpBody = body
-        WebhookHTTP.session.dataTask(with: request) { _, response, error in
-            if let error { DebugLog.warn("webhook send failed: \(error.localizedDescription)") }
-            else if let code = (response as? HTTPURLResponse)?.statusCode, code >= 400 {
-                DebugLog.warn("webhook send HTTP \(code)")
-            }
-        }.resume()
+        let tokenWasSent = headers.keys.contains { $0.caseInsensitiveCompare("Authorization") == .orderedSame }
+        deliver(request, retries: retries) { completion?(outcome($0, tokenWasSent: tokenWasSent)) }
+    }
+}
+
+/// The last backup message that did not arrive, one per channel, shown under its switch
+/// in Settings. A message that arrives clears it.
+enum DeliveryLog {
+    enum Channel: String { case ntfy, webhook }
+
+    static func key(_ channel: Channel) -> String { "lastDeliveryFailure.\(channel.rawValue)" }
+
+    static func record(_ outcome: NtfyOutcome, on channel: Channel, now: Date = Date(),
+                       defaults: UserDefaults = .standard) {
+        guard !outcome.isSuccess else { defaults.removeObject(forKey: key(channel)); return }
+        let reason = channel == .webhook ? outcome.webhookMessage : outcome.userMessage
+        DebugLog.warn("\(channel.rawValue) message not delivered: \(reason)")
+        let when = DateFormatter.localizedString(from: now, dateStyle: .medium, timeStyle: .short)
+        defaults.set("The last backup message did not arrive (\(when)). \(reason)", forKey: key(channel))
     }
 }

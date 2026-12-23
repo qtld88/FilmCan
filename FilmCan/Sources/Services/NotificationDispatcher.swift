@@ -79,7 +79,8 @@ enum NotificationDispatcher {
                     "AllSucceeded": allSuccess ? "true" : "false",
                     "TotalBytes": bytesText,
                     "DestinationCount": "\(results.count)"
-                ]
+                ],
+                completion: { DeliveryLog.record($0, on: .ntfy) }
             )
         }
         if settings.webhookEnabled, !settings.webhookURL.isEmpty {
@@ -111,7 +112,8 @@ enum NotificationDispatcher {
                             "verifyMode": r.destinationResults.first?.verifyMode.rawValue ?? ""
                         ] as [String: Any]
                     }
-                ]
+                ],
+                completion: { DeliveryLog.record($0, on: .webhook) }
             )
         }
     }
@@ -176,7 +178,8 @@ enum NotificationDispatcher {
             bearerToken: ntfyToken,
             title: summary.messageTitle,
             message: summary.messageBody,
-            fields: [:]
+            fields: [:],
+            completion: { DeliveryLog.record($0, on: .ntfy) }
         )
     }
 
@@ -192,7 +195,8 @@ enum NotificationDispatcher {
                 "title": summary.messageTitle,
                 "message": summary.messageBody,
                 "fields": summary.fields
-            ]
+            ],
+            completion: { DeliveryLog.record($0, on: .webhook) }
         )
     }
 }

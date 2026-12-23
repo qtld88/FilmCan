@@ -317,6 +317,7 @@ struct NotificationsSettingsView: View {
 
     @State private var ntfyTesting = false
     @State private var ntfyTestResult: NtfyOutcome?
+    @AppStorage(DeliveryLog.key(.ntfy)) private var ntfyFailure: String = ""
     @AppStorage(PhonePush.DefaultsKey.topic) private var phoneTopic: String = ""
     /// Own server / own topic instead of the QR code. Loaded in `onAppear` because an
     /// absent preference has a meaning (`PhonePush.mode`).
@@ -350,7 +351,8 @@ struct NotificationsSettingsView: View {
             bearerToken: target.sendsToken ? ntfyBearerToken : nil,
             title: "FilmCan test",
             message: "If you can read this, FilmCan can reach your phone.",
-            fields: [:]
+            fields: [:],
+            retries: false
         ) { outcome in
             DispatchQueue.main.async {
                 ntfyTesting = false
@@ -410,6 +412,7 @@ struct NotificationsSettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                if ntfyEnabled, !ntfyFailure.isEmpty { warning(ntfyFailure) }
                 Text(useCustomServer
                      ? "FilmCan sends a message to your own ntfy address (see Own ntfy server) when a backup finishes or fails."
                      : "FilmCan sends a message to your phone when a backup finishes or fails. No account needed: it uses the free ntfy app and a private channel name that only this Mac and your phone know.")
