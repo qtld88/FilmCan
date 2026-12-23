@@ -1272,4 +1272,72 @@ final class AuditEngineTests: XCTestCase {
         let list = tmp.appendingPathComponent("d2/.filmcan/hashlists/A001.mhl")
         XCTAssertEqual(try SimpleMHLReader.read(url: list).map(\.relPath).sorted(), ["new.mov", "old.mov"])
     }
+
+    // MARK: VER-08
+
+    /// The chain could not be written: the complete list stayed outside it. Running again
+    /// with nothing to copy closes it, as the warning says.
+    func test_VER08_completeListLeftOutOfTheChain_isClosedByTheNextRun() async throws {
+        try write("c/A001/a.mov"); _ = try dir("d")
+        let cfg = config(["c/A001"], ["d"])
+        _ = try await FanOutCopier(config: cfg).run()
+        let index = ASCMHLChain.chainURL(ascmhlDir: ascDir("d/A001"))
+        try fm.setAttributes([.immutable: true], ofItemAtPath: index.path)
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: index.path) }
+        try write("c/A001/b.mov")
+        let second = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(second.first?.success, true)
+        XCTAssertNotNil(second.first?.manifestUnsealedReason)
+        XCTAssertEqual(unchained("d/A001").count, 1)
+
+        try fm.setAttributes([.immutable: false], ofItemAtPath: index.path)
+        for _ in 0..<2 {
+            let r = try await FanOutCopier(config: cfg).run()
+            XCTAssertEqual(r.first?.success, true)
+            XCTAssertEqual(r.first?.filesTransferred, 0)
+            XCTAssertNil(r.first?.manifestUnsealedReason)
+            XCTAssertEqual(chain("d/A001").map(\.seq), [1, 2], "no hole, and no new list once closed")
+            XCTAssertEqual(try chainedNames("d/A001"), ["a.mov", "b.mov"])
+            XCTAssertEqual(unchained("d/A001"), [])
+        }
+    }
+
+    /// Same after a chain that could not be read was set aside.
+    func test_VER08_unreadableChainSetAside_theNextRunStartsANewOne() async throws {
+        try write("c/A001/a.mov"); _ = try dir("d")
+        let cfg = config(["c/A001"], ["d"])
+        _ = try await FanOutCopier(config: cfg).run()
+        try Data("garbage".utf8).write(to: ASCMHLChain.chainURL(ascmhlDir: ascDir("d/A001")))
+        try write("c/A001/b.mov")
+        let second = try await FanOutCopier(config: cfg).run()
+        XCTAssertNotNil(second.first?.manifestUnsealedReason)
+        let listsBefore = Set(try fm.contentsOfDirectory(atPath: ascDir("d/A001").path))
+
+        for _ in 0..<2 {
+            let r = try await FanOutCopier(config: cfg).run()
+            XCTAssertNil(r.first?.manifestUnsealedReason)
+            XCTAssertEqual(try chainedNames("d/A001"), ["a.mov", "b.mov"])
+            XCTAssertEqual(chain("d/A001").map(\.seq), [3])
+        }
+        XCTAssertTrue(listsBefore.isSubset(of: try fm.contentsOfDirectory(atPath: ascDir("d/A001").path)),
+                      "the earlier lists and the set-aside chain are kept")
+    }
+
+    /// Another tool's list outside the chain is not ours to close or replace.
+    func test_VER08_anotherToolsUnchainedList_isLeftAlone() async throws {
+        try write("c/A001/a.mov"); _ = try dir("d")
+        let cfg = config(["c/A001"], ["d"])
+        _ = try await FanOutCopier(config: cfg).run()
+        let foreign = ascDir("d/A001").appendingPathComponent("0002_A001_2026-01-01_000000Z.mhl")
+        try Data("""
+            <hashlist version="2.0"><creatorinfo><tool>Other</tool></creatorinfo><hashes><hash>\
+            <path size="1">a.mov</path><md5>00</md5></hash></hashes></hashlist>
+            """.utf8).write(to: foreign)
+        _ = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(chain("d/A001").map(\.seq), [1])
+        try write("c/A001/b.mov")
+        _ = try await FanOutCopier(config: cfg).run()
+        XCTAssertTrue(fm.fileExists(atPath: foreign.path))
+        XCTAssertEqual(chain("d/A001").map(\.seq), [1, 3])
+    }
 }

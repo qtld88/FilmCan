@@ -1712,16 +1712,17 @@ actor FanOutCopier {
         }
 
         // Rolls already complete at a destination whose latest list was never closed: a
-        // stopped or failed run left it partial, outside the chain. Nothing is copied, so
-        // only this run can close it (it is sealed below, with the entries it carries).
+        // stopped or failed run, or a chain that could not be written, left it outside the
+        // chain. Nothing is copied, so only this run can close it (it is sealed below,
+        // with the entries it carries).
         var closingByDest: [String: Set<String>] = [:]
         if writesASCMHL {
             for dest in config.destinations {
                 var isOpenByFolder: [String: Bool] = [:]
                 for (rootName, rollFolder) in rollFolderByDestRoot[dest.destPath] ?? [:]
                 where (neededCountByDestRoot[dest.destPath]?[rootName] ?? 0) == 0 {
-                    let isOpen = isOpenByFolder[rollFolder] ?? !ASCMHLChain.planGeneration(
-                        ascmhlDir: Self.ascMHLDir(rollFolder: rollFolder)).superseded.isEmpty
+                    let isOpen = isOpenByFolder[rollFolder] ?? ASCMHLChain.hasOpenList(
+                        ascmhlDir: Self.ascMHLDir(rollFolder: rollFolder))
                     isOpenByFolder[rollFolder] = isOpen
                     if isOpen { closingByDest[dest.destPath, default: []].insert(rootName) }
                 }
