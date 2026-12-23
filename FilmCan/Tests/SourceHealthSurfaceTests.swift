@@ -430,14 +430,14 @@ final class SourceHealthSurfaceTests: XCTestCase {
         var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date(), endTime: Date())
         r.sourceHealth = health { $0.retriedReads = 1 }
         let s = NotificationSummaryBuilder.destinationSummary(
-            source: card, config: config, result: r, totalFiles: 1, totalBytes: 1, settings: settings)
+            sources: [card], config: config, result: r, totalFiles: 1, totalBytes: 1, settings: settings)
         XCTAssertTrue(s.body.contains("Worn card A001"), s.body)
         XCTAssertTrue(s.messageBody.contains("Worn card A001"), s.messageBody)
         XCTAssertTrue(s.fields["{cardHealth}"]?.contains("Worn card") == true)
 
         r.sourceHealth = [card: SourceHealth()]
         let clean = NotificationSummaryBuilder.destinationSummary(
-            source: card, config: config, result: r, totalFiles: 1, totalBytes: 1, settings: settings)
+            sources: [card], config: config, result: r, totalFiles: 1, totalBytes: 1, settings: settings)
         XCTAssertFalse(clean.body.contains("card A001"))
         XCTAssertEqual(clean.messageBody, "P done")
     }
@@ -447,12 +447,12 @@ final class SourceHealthSurfaceTests: XCTestCase {
         config.name = "P"
         var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date(), success: false)
         r.sourceHealth = health { $0.filesReadDifferently = 1 }
-        let msg = NotificationDispatcher.aggregatedMessage(source: card, config: config, results: [r])
+        let msg = NotificationDispatcher.aggregatedMessage(sources: [card], config: config, results: [r])
         XCTAssertTrue(msg.body.contains("Failing card A001"), msg.body)
         XCTAssertEqual(msg.verdict, "unreliable")
 
         r.sourceHealth = health { $0.disconnected = true }
-        let pulled = NotificationDispatcher.aggregatedMessage(source: card, config: config, results: [r])
+        let pulled = NotificationDispatcher.aggregatedMessage(sources: [card], config: config, results: [r])
         XCTAssertEqual(pulled.verdict, "disconnected", "a pulled card is never sent as good")
         XCTAssertEqual(SourceHealthNotice.label(for: [card: SourceHealth()]), "good")
     }
@@ -504,10 +504,10 @@ final class SourceHealthSurfaceTests: XCTestCase {
         var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date(), endTime: Date())
         r.alertMessage = disagreement
         let s = NotificationSummaryBuilder.destinationSummary(
-            source: card, config: config, result: r, totalFiles: 1, totalBytes: 1, settings: settings)
+            sources: [card], config: config, result: r, totalFiles: 1, totalBytes: 1, settings: settings)
         XCTAssertTrue(s.body.contains("C002.MOV"), s.body)
         XCTAssertTrue(s.messageBody.contains("C002.MOV"), s.messageBody)
-        let msg = NotificationDispatcher.aggregatedMessage(source: card, config: config, results: [r])
+        let msg = NotificationDispatcher.aggregatedMessage(sources: [card], config: config, results: [r])
         XCTAssertTrue(msg.body.contains("C002.MOV"), msg.body)
     }
 }

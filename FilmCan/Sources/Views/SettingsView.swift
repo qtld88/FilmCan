@@ -7,8 +7,8 @@ struct SettingsView: View {
     @AppStorage("notifyOnError") private var notifyOnError: Bool = true
     @AppStorage("ntfyEnabled") private var ntfyEnabled: Bool = false
     @AppStorage("ntfyURL") private var ntfyURL: String = ""
-    @AppStorage("ntfyTitleTemplate") private var ntfyTitleTemplate: String = "{source}'s backup to {destinations} for {movie} : {backupStatus}"
-    @AppStorage("ntfyMessageTemplate") private var ntfyMessageTemplate: String = "{bytes} ({files} files) from {source} has been {backupAction} to {destination} in {duration}.\n{backupDetails}"
+    @AppStorage("ntfyTitleTemplate") private var ntfyTitleTemplate: String = NotificationSettings.defaultTitleTemplate
+    @AppStorage("ntfyMessageTemplate") private var ntfyMessageTemplate: String = NotificationSettings.defaultMessageTemplate
     @AppStorage("webhookEnabled") private var webhookEnabled: Bool = false
     @AppStorage("webhookURL") private var webhookURL: String = ""
     @AppStorage("webhookIncludeFullPaths") private var webhookIncludeFullPaths: Bool = false
@@ -98,9 +98,11 @@ struct SettingsView: View {
         }
         .onChange(of: ntfyBearerToken) { newValue in
             secretProblems["ntfyBearerToken"] = SecretField.save(newValue, for: "ntfyBearerToken")
+            NotificationSecrets.shared.forget(NotificationSecrets.ntfyToken)
         }
         .onChange(of: webhookHeaders) { newValue in
             secretProblems["webhookHeaders"] = SecretField.save(newValue, for: "webhookHeaders")
+            NotificationSecrets.shared.forget(NotificationSecrets.webhookHeaders)
         }
     }
 
@@ -603,13 +605,13 @@ struct NotificationsSettingsView: View {
     private var tokenList: [(token: String, description: String)] {
         [
             ("{movie}", "Movie name."),
-            ("{source}", "First source name."),
-            ("{destination}", "First destination name."),
-            ("{sources}", "Quoted list of sources."),
-            ("{destinations}", "Quoted list of destinations."),
-            ("{backupAction}", "backed up / failed to back up / already in place."),
-            ("{bytes}", "Total bytes copied (formatted)."),
-            ("{files}", "Total file count."),
+            ("{source}", "Card names."),
+            ("{destination}", "The drive this message is about."),
+            ("{sources}", "Card names, in quotes."),
+            ("{destinations}", "The drive this message is about, in quotes."),
+            ("{backupAction}", "backed up / failed to back up / stopped / already in place."),
+            ("{bytes}", "Size of the backup."),
+            ("{files}", "Number of files in the backup."),
             ("{duration}", "Total backup time."),
             ("{backupStatus}", "Status line."),
             ("{backupDetails}", "Details line.")

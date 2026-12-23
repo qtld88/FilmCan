@@ -10,8 +10,8 @@ class TransferViewModel: ObservableObject {
     @AppStorage("notifyOnError") private var notifyOnError: Bool = true
     @AppStorage("ntfyEnabled") private var ntfyEnabled: Bool = false
     @AppStorage("ntfyURL") private var ntfyURL: String = ""
-    @AppStorage("ntfyTitleTemplate") private var ntfyTitleTemplate: String = "{source}'s backup to {destinations} for {movie} : {backupStatus}"
-    @AppStorage("ntfyMessageTemplate") private var ntfyMessageTemplate: String = "{bytes} ({files} files) from {source} has been {backupAction} to {destination} in {duration}.\n{backupDetails}"
+    @AppStorage("ntfyTitleTemplate") private var ntfyTitleTemplate: String = NotificationSettings.defaultTitleTemplate
+    @AppStorage("ntfyMessageTemplate") private var ntfyMessageTemplate: String = NotificationSettings.defaultMessageTemplate
     @AppStorage("webhookEnabled") private var webhookEnabled: Bool = false
     @AppStorage("webhookURL") private var webhookURL: String = ""
     @AppStorage("webhookIncludeFullPaths") private var webhookIncludeFullPaths: Bool = false
@@ -177,6 +177,7 @@ class TransferViewModel: ObservableObject {
         driveCapacitySnapshot = probe.capacity
         verifiedDestinationsByConfig.removeValue(forKey: activeConfig.id)
         transferStartTime = Date()
+        NotificationSecrets.shared.prepare(for: makeNotificationSettings(for: activeConfig.id))
         // Reset progress before starting new transfer
         progress.resetProgress()
         isTransferring = true
@@ -394,6 +395,7 @@ class TransferViewModel: ObservableObject {
                     mediaKinds: effectiveKinds,
                     copyFolderContents: activeConfig.copyFolderContents
                 )
+                await announce(perDestResults, sources: sources, config: activeConfig, plan: runPlan)
             } else {
                 // Log files are written off the main thread; the run waits for them
                 // (history and notifications read the log path) as before.
@@ -416,19 +418,7 @@ class TransferViewModel: ObservableObject {
                     config: recordConfig, sources: sources,
                     results: perDestResults, runDate: transferStartTime ?? Date(),
                     plan: runPlan, mediaKinds: effectiveKinds)
-                await NotificationDispatcher.sendSource(
-                    source: sources.first ?? "",
-                    config: activeConfig,
-                    results: perDestResults,
-                    settings: makeNotificationSettings(for: activeConfig.id),
-                    summaryFor: { [self] result in
-                        await self.destinationNotificationSummary(
-                            source: sources.first ?? "",
-                            config: activeConfig,
-                            result: result
-                        )
-                    }
-                )
+                await announce(perDestResults, sources: sources, config: activeConfig, plan: runPlan)
                 if activeConfig.reportEnabled {
                     let reportResults = perDestResults
                     let reportConfig = activeConfig
@@ -826,16 +816,40 @@ class TransferViewModel: ObservableObject {
     /// timed for the speed note.
     private var promptsAsked = 0
 
-    func resolveRollIdentity(prompt: RollIdentityPrompt) async -> Bool {
+    /// Someone at the Mac answers at once; a question still open after this many seconds
+    /// is announced on the active channels.
+    static var waitingAlertDelay: TimeInterval = 10
+    /// Replaced in tests.
+    var sendWaitingAlert: ((_ question: String) -> Void)?
+
+    private func whileWaiting<Answer>(on question: String, _ ask: () async -> Answer) async -> Answer {
         promptsAsked += 1
-        return await duplicates.resolveRollIdentity(prompt: prompt)
+        let alert = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.waitingAlertDelay * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            if let sendWaitingAlert { return sendWaitingAlert(question) }
+            guard let config else { return }
+            NSApp.requestUserAttention(.criticalRequest)
+            NotificationDispatcher.sendWaiting(movie: config.name, question: question,
+                                               settings: makeNotificationSettings(for: config.id))
+        }
+        defer { alert.cancel() }
+        return await ask()
+    }
+
+    func resolveRollIdentity(prompt: RollIdentityPrompt) async -> Bool {
+        await whileWaiting(on: "Another card named \"\(prompt.rollName)\" is already there.") {
+            await duplicates.resolveRollIdentity(prompt: prompt)
+        }
     }
 
     func resolveUnreadable(paths: [String]) async -> Bool {
         guard !paths.isEmpty else { return true }
-        promptsAsked += 1
-        return await withCheckedContinuation { continuation in
-            duplicates.setUnreadableContinuation(continuation, paths: paths)
+        let items = paths.count == 1 ? "1 item" : "\(paths.count) items"
+        return await whileWaiting(on: "\(items) on the card cannot be read.") {
+            await withCheckedContinuation { continuation in
+                duplicates.setUnreadableContinuation(continuation, paths: paths)
+            }
         }
     }
 
@@ -845,8 +859,10 @@ class TransferViewModel: ObservableObject {
     }
 
     func resolveDuplicate(prompt: DuplicatePrompt) async -> DuplicateResolution {
-        promptsAsked += 1
-        return await duplicates.resolveDuplicate(prompt: prompt)
+        let place = DestinationSpaceCheck.driveName(for: prompt.destinationPath)
+        return await whileWaiting(on: "\"\(prompt.destinationName)\" is already on \(place) and is different.") {
+            await duplicates.resolveDuplicate(prompt: prompt)
+        }
     }
 
     @MainActor
@@ -958,31 +974,31 @@ class TransferViewModel: ObservableObject {
         FilmDriveDetector.runMediaKinds(film: config, sources: sources)
     }
 
-    private func destinationNotificationSummary(
-        source: String,
-        config: BackupConfiguration,
-        result: TransferResult
-    ) async -> NotificationSummaryBuilder.DestinationNotificationSummary {
-        let transferred = result.visibleFilesTransferred ?? result.filesTransferred
-        let skipped = result.visibleFilesSkipped ?? result.filesSkipped
-        var totalFiles = max(transferred + skipped, 0)
-        if totalFiles == 0 {
-            totalFiles = await countVisibleFiles(sources: [source])
-        }
-        var totalBytes: Int64 = result.totalBytes > 0 ? result.totalBytes : result.bytesTransferred
-        if totalBytes == 0 {
-            totalBytes = await Task.detached(priority: .utility) {
-                PreviewCalculator.calculateTotalsAndSizes(for: [source]).0
-            }.value
-        }
-        return NotificationSummaryBuilder.destinationSummary(
-            source: source,
-            config: config,
-            result: result,
-            totalFiles: totalFiles,
-            totalBytes: totalBytes,
-            settings: makeNotificationSettings()
-        )
+    /// One message per destination, on every active channel.
+    private func announce(_ results: [TransferResult], sources: [String],
+                          config: BackupConfiguration, plan: RunPlan?) async {
+        let settings = makeNotificationSettings(for: config.id)
+        let totals = await messageTotals(plan: plan, sources: sources)
+        await NotificationDispatcher.sendSource(
+            sources: sources, config: config, results: results, settings: settings,
+            summaryFor: { result, fullPaths in
+                NotificationSummaryBuilder.destinationSummary(
+                    sources: sources, config: config, result: result,
+                    totalFiles: totals.files, totalBytes: totals.bytes,
+                    ignoredUnreadable: plan?.ignoredUnreadable.count ?? 0,
+                    settings: settings, fullPaths: fullPaths)
+            })
+    }
+
+    /// Files and bytes of the same set: what the run set out to back up, whatever part of
+    /// it was already there or failed. Without a plan the engine never listed the cards.
+    private func messageTotals(plan: RunPlan?, sources: [String]) async -> (files: Int, bytes: Int64) {
+        if let plan { return (plan.files.count, plan.files.reduce(0) { $0 + $1.size }) }
+        let files = await countVisibleFiles(sources: sources)
+        let bytes = await Task.detached(priority: .utility) {
+            PreviewCalculator.calculateTotalsAndSizes(for: sources).0
+        }.value
+        return (files, bytes)
     }
 
     /// The demo movie never sends a phone or webhook message.
