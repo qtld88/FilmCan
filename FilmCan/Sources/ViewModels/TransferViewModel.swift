@@ -1805,6 +1805,8 @@ class TransferViewModel: ObservableObject {
             repaired.filesTransferred = outcome.fileCount
             // Each file was read back against the sibling's checksum.
             repaired.verifiedSourcePaths.formUnion(sibling.verifiedSourcePaths)
+            // Same names as on the sibling, counter names included.
+            repaired.flatRollFiles.merge(sibling.flatRollFiles) { $1 }
         case .fromSource:
             guard !currentSources.isEmpty else { return nil }
             let context = lastRunContext

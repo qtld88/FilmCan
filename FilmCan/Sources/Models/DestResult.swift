@@ -39,7 +39,7 @@ struct DestResult: Equatable {
     /// Source root path → the card's own file paths (relative to its roll folder), for
     /// flat rolls only ("Copy folder contents only"). Their roll folder is shared with
     /// whatever else sits there, so the report and the catalog list these, never the
-    /// whole folder.
+    /// whole folder. Names as they are on this drive (counter names included).
     var flatRollFiles: [String: [String]] = [:]
     /// Absolute source paths whose bytes at this destination were compared by hash in
     /// this run: copied and checked (Fast/Paranoid), or already there and re-hashed

@@ -98,6 +98,13 @@ struct DestResultBuilder {
         if !historyErrors.contains(note) { historyErrors.append(note) }
     }
 
+    /// The flat roll's list names files as they are on this drive: a clip kept under a
+    /// counter name ("C1_001.MOV") replaces its planned name.
+    mutating func recordFlatName(_ held: String, insteadOf planned: String, root: String) {
+        guard held != planned, let i = flatRollFiles[root]?.firstIndex(of: planned) else { return }
+        flatRollFiles[root]?[i] = held
+    }
+
     mutating func incorporate(_ result: DestWriterResult) {
         if result.success, let root = result.rootPath, let folder = result.rollFolder {
             rollFolders[root] = folder
@@ -1383,10 +1390,12 @@ actor FanOutCopier {
         }
 
         var flatRollFiles: [String: [String]] = [:]
+        var flatPlanBySource: [String: (root: String, relPath: String)] = [:]
         for f in allPlannedFiles where !f.relPath.isEmpty && Self.isFlatRoll(
             rootName: f.rootName, rootPath: f.rootPath,
             copyFolderContents: config.copyFolderContents, rollNameIsAssigned: isAssignedRoll(f.rootPath)) {
             flatRollFiles[f.rootPath, default: []].append(f.relPath)
+            flatPlanBySource[f.absPath] = (f.rootPath, f.relPath)
         }
         let leftOutCards = enumResult.filteredOutSources.filter {
             var isDir: ObjCBool = false
@@ -1743,6 +1752,7 @@ actor FanOutCopier {
                     if own != nil, verdict == .otherContent { changedManifestedPaths.insert(target) }
                     needed.append(dest); continue
                 }
+                builders[dest.destPath]?.recordFlatName(recorded.fileName, insteadOf: f.relPath, root: f.rootPath)
                 if Self.isVerifying(dest, config) {
                     let rollFolder = rollFolderByDestRoot[dest.destPath]?[f.rootName] ?? ""
                     if ledgerAtStart[rollFolder]?.contains(recorded.fileName) == true {
@@ -2293,6 +2303,9 @@ actor FanOutCopier {
         for outcome in outcomes {
             for w in outcome.writerResults {
                 builders[w.destPath]?.incorporate(w)
+                if w.success, let held = w.transferredRelPath, let plan = flatPlanBySource[outcome.sourcePath] {
+                    builders[w.destPath]?.recordFlatName(held, insteadOf: plan.relPath, root: plan.root)
+                }
                 // Proof for the seal: this file was hash-compared at this destination
                 // in this run (copied, then checked — never a Verification-Off write).
                 if w.success, w.filesTransferred > 0,
