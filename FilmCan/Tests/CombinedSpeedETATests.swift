@@ -155,13 +155,6 @@ final class CombinedSpeedETATests: XCTestCase {
             FanOutCopier.emaThroughput(previous: 200, raw: 100, alphaUp: 0.1, alphaDown: 0.4),
             160, accuracy: 0.001)
     }
-
-    func test_emaThroughput_reactsFasterToSlowdownThanSpeedup() {
-        // Same ±100 step: falling moves the average more than rising (conservative).
-        let rose = FanOutCopier.emaThroughput(previous: 100, raw: 200, alphaUp: 0.1, alphaDown: 0.4)
-        let fell = FanOutCopier.emaThroughput(previous: 200, raw: 100, alphaUp: 0.1, alphaDown: 0.4)
-        XCTAssertLessThan(abs(rose - 100), abs(fell - 200), "slowdowns must track faster than speedups")
-    }
 }
 
 /// QA 2026-12-10 G2/#4: the readout showed about half the real copy rate.

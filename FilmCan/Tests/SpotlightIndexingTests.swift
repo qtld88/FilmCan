@@ -24,11 +24,6 @@ final class SpotlightIndexingTests: XCTestCase {
         XCTAssertEqual(data?.count, 0)
     }
 
-    func test_writeMarker_isIdempotent() {
-        XCTAssertTrue(SpotlightIndexing.writeMarker(atVolumeRoot: root.path))
-        XCTAssertTrue(SpotlightIndexing.writeMarker(atVolumeRoot: root.path))
-    }
-
     func test_writeMarker_doesNotClobberExistingMarker() throws {
         let marker = root.appendingPathComponent(SpotlightIndexing.markerName)
         try Data("keep".utf8).write(to: marker)

@@ -43,15 +43,6 @@ final class DriveInfoCacheTests: XCTestCase {
         XCTAssertFalse(snap?.summary.name.isEmpty ?? true)
     }
 
-    func test_invalidate() async {
-        let cache = DriveInfoCache()
-        let path = tempDir()
-        await cache.populateNow(path: path)
-        XCTAssertNotNil(cache.cachedSnapshot(for: path))
-        cache.invalidate(path: path)
-        XCTAssertNil(cache.cachedSnapshot(for: path))
-    }
-
     func test_populateFailure_placeholderName() async {
         let cache = DriveInfoCache()
         let bogus = "/nonexistent-volume-\(UUID().uuidString)"

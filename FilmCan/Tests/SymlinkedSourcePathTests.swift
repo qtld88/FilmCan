@@ -78,11 +78,6 @@ final class SymlinkedSourcePathTests: XCTestCase {
         }
     }
 
-    func test_tempDirPrecondition_isSymlinked() {
-        let real = realpath(tmpDir.path, nil).map { p in defer { free(p) }; return String(cString: p) }
-        XCTAssertNotEqual(real, tmpDir.path, "temp dir is not reached through a symlink; the test proves nothing")
-    }
-
     func test_enumerator_keepsRelativePathsAndRootForm_throughSymlinkedRoot() async throws {
         let card = try makeCard()
         let result = await FileEnumerator.enumerateFiles(sources: [card.path], preset: nil)

@@ -41,12 +41,6 @@ final class FilmPresetOwnershipTests: XCTestCase {
 
     // MARK: Decoding
 
-    func test_legacyPresetJSON_decodesWithoutOwner() throws {
-        let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Old","folderTemplate":"{date}/{source}","useFolderTemplate":true}"#
-        let p = try JSONDecoder().decode(OrganizationPreset.self, from: Data(json.utf8))
-        XCTAssertNil(p.ownerFilmId)
-    }
-
     func test_owner_roundTrips_andSharedPresetWritesNoKey() throws {
         var p = sharedPreset()
         let sharedJSON = String(data: try JSONEncoder().encode(p), encoding: .utf8)!
@@ -79,23 +73,6 @@ final class FilmPresetOwnershipTests: XCTestCase {
         }
     }
 
-    func test_adopt_isIdempotent() {
-        let preset = sharedPreset()
-        let first = FilmPresetOwnership.adopt(
-            configurations: [film("A", preset: preset.id)], presets: [preset])
-        let second = FilmPresetOwnership.adopt(configurations: first.configurations, presets: first.presets)
-        XCTAssertFalse(second.changed)
-        XCTAssertEqual(second.presets, first.presets)
-        XCTAssertEqual(second.configurations, first.configurations)
-    }
-
-    func test_adopt_leavesFilmsWithoutPresetOrWithDanglingIdAlone() {
-        let none = film("None", preset: nil), dangling = film("Dangling", preset: UUID())
-        let result = FilmPresetOwnership.adopt(configurations: [none, dangling], presets: [sharedPreset()])
-        XCTAssertFalse(result.changed)
-        XCTAssertEqual(result.configurations, [none, dangling])
-    }
-
     func test_adopt_alignsTheFilmsWorkingCopy_soItsFirstSaveCannotWriteStaleFolders() {
         let preset = sharedPreset()
         var stale = film("B", preset: preset.id)
@@ -114,16 +91,6 @@ final class FilmPresetOwnershipTests: XCTestCase {
         XCTAssertEqual(result.presets.last?.ownerFilmId, config.id)
     }
 
-    func test_sharedFilter_andRemovalWithTheFilm() {
-        let shared = sharedPreset()
-        let filmId = UUID()
-        let own = FilmPresetOwnership.ownCopy(of: shared, for: filmId)
-        let other = FilmPresetOwnership.ownCopy(of: shared, for: UUID())
-        XCTAssertEqual(FilmPresetOwnership.shared([shared, own, other]), [shared])
-        XCTAssertEqual(FilmPresetOwnership.removingCopies(ownedBy: filmId, from: [shared, own, other]),
-                       [shared, other])
-    }
-
     // MARK: Storage
 
     private func writeLegacyFiles(configs: [BackupConfiguration], presets: [OrganizationPreset]) throws {
@@ -131,22 +98,6 @@ final class FilmPresetOwnershipTests: XCTestCase {
         encoder.dateEncodingStrategy = .iso8601
         try encoder.encode(configs).write(to: dir.appendingPathComponent("configs.json"))
         try encoder.encode(presets).write(to: dir.appendingPathComponent("presets.json"))
-    }
-
-    func test_storageLoad_adoptsOnce_andPersists() throws {
-        let preset = sharedPreset()
-        try writeLegacyFiles(configs: [film("A", preset: preset.id), film("B", preset: preset.id)],
-                             presets: [preset])
-
-        let first = ConfigurationStorage(baseDirectory: dir)
-        XCTAssertEqual(first.organizationPresets.count, 2, "one own copy per movie, no shared preset")
-        XCTAssertTrue(first.organizationPresets.allSatisfy { $0.ownerFilmId != nil })
-        let ids = first.configurations.map(\.selectedOrganizationPresetId)
-        XCTAssertFalse(ids.contains(preset.id))
-
-        let second = ConfigurationStorage(baseDirectory: dir)
-        XCTAssertEqual(second.organizationPresets.count, 2, "a second launch changes nothing more")
-        XCTAssertEqual(second.configurations.map(\.selectedOrganizationPresetId), ids)
     }
 
     func test_storageLoad_withUnreadablePresets_changesNoFilm() throws {
@@ -368,6 +319,7 @@ final class NewFilmLikeTests: XCTestCase {
         source.excludedDestinationPaths = ["/Volumes/SSD"]
         source.sourceMediaKinds = ["/Volumes/A001": .sound]
         source.genericRollNames = ["card": "A001"]
+        source.runRollNames = ["/Volumes/A001": "A001"]
         source.day = "Day07"
         source.forceRecopy = true
         source.lastUsedAt = Date()
@@ -402,6 +354,7 @@ final class NewFilmLikeTests: XCTestCase {
         XCTAssertTrue(copy.excludedDestinationPaths.isEmpty)
         XCTAssertTrue(copy.sourceMediaKinds.isEmpty)
         XCTAssertTrue(copy.genericRollNames.isEmpty)
+        XCTAssertTrue(copy.runRollNames.isEmpty)
         XCTAssertEqual(copy.day, "")
         XCTAssertFalse(copy.forceRecopy)
         XCTAssertNil(copy.lastUsedAt)

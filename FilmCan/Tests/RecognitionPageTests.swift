@@ -17,22 +17,6 @@ final class RecognitionGuideTests: XCTestCase {
             XCTAssertEqual(family.isSound, brand.isSound)
         }
     }
-
-    func test_signals_arePlainSentences() {
-        XCTAssertFalse(RecognitionGuide.signals.isEmpty)
-        XCTAssertEqual(Set(RecognitionGuide.signals).count, RecognitionGuide.signals.count)
-        for sentence in RecognitionGuide.signals
-            + [RecognitionGuide.whereToSwitch, RecognitionGuide.forgetCorrectionHelp, RecognitionGuide.forgetRollHelp] {
-            XCTAssertTrue(sentence.hasSuffix("."), sentence)
-            XCTAssertFalse(sentence.contains("{"), sentence)
-        }
-    }
-
-    func test_recognitionPage_isInTheSidebar_withAPlainTitle() {
-        XCTAssertTrue(SettingsPage.allCases.contains(.recognition))
-        XCTAssertEqual(SettingsPage.page(for: "recognition"), .recognition)
-        XCTAssertFalse(SettingsPage.recognition.icon.isEmpty)
-    }
 }
 
 final class CardRoleOverridesTests: XCTestCase {

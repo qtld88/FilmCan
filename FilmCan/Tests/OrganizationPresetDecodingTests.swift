@@ -10,6 +10,7 @@ final class OrganizationPresetDecodingTests: XCTestCase {
         XCTAssertEqual(p.hashListStyle, .ascMHL)
         XCTAssertEqual(p.folderTemplate, "{date}/{source}")
         XCTAssertTrue(p.useFolderTemplate)
+        XCTAssertNil(p.ownerFilmId)
     }
 
     func test_literalJSONWithNewKeys_decodesStoredKeyNames() throws {

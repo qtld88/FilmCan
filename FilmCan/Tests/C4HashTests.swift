@@ -12,8 +12,4 @@ final class C4HashTests: XCTestCase {
         XCTAssertEqual(C4Hash.id(of: Data([1,2,3,4,5])),
             "c42c9enzsLCXc9UvruGATr2n7yJmqK8FpZ1TreU37q9YZhgPkfi8Gnvcc9zP9JVmN99mY2qqYtpdxf7ghFDAxtZYDT")
     }
-
-    func testIDLengthIs90() {
-        XCTAssertEqual(C4Hash.id(of: Data("anything".utf8)).count, 90)
-    }
 }

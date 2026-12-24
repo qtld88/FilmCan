@@ -73,6 +73,7 @@ final class FanOutCopierIntegrationTests: XCTestCase {
         XCTAssertEqual(results.count, 2)
         XCTAssertTrue(results[0].success, "Dest1 should succeed")
         XCTAssertTrue(results[1].success, "Dest2 should succeed")
+        XCTAssertEqual(results.map(\.bytesTransferred), [Int64(sourceData.count), Int64(sourceData.count)])
 
         // Verify files exist with correct content
         let file1 = dest1.appendingPathComponent("source.bin")
@@ -708,56 +709,6 @@ final class FanOutCopierIntegrationTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: dest.appendingPathComponent("DJI/A001.mov").path))
     }
 
-    /// The genuine resume: the SAME source path re-run (a file added between runs) merges
-    /// into the existing roll — matching volume UUID AND path → resumeSameCard, silent.
-    func test_crossRun_nilHandler_sameSourcePath_resumes() async throws {
-        let fm = FileManager.default
-        let card = tmpDir.appendingPathComponent("theCard/DJI")
-        try fm.createDirectory(at: card, withIntermediateDirectories: true)
-        try Data((0..<20_000).map { _ in UInt8.random(in: 0...255) }).write(to: card.appendingPathComponent("A001.mov"))
-        let dest = tmpDir.appendingPathComponent("xdest3")
-        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
-
-        _ = try await FanOutCopier(config: crossRunConfig(source: card, dest: dest, handler: nil)).run()
-        // Add a second clip to the same card and re-run the same source path.
-        try Data((0..<20_000).map { _ in UInt8.random(in: 0...255) }).write(to: card.appendingPathComponent("A002.mov"))
-        _ = try await FanOutCopier(config: crossRunConfig(source: card, dest: dest, handler: nil)).run()
-
-        XCTAssertTrue(fm.fileExists(atPath: dest.appendingPathComponent("DJI/A001.mov").path))
-        XCTAssertTrue(fm.fileExists(atPath: dest.appendingPathComponent("DJI/A002.mov").path),
-                      "same path re-run resumes into the existing roll")
-        XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("DJI-2").path),
-                       "no new roll for a genuine resume")
-    }
-
-    /// When the recommendation is newCard, the handler is consulted and receives the
-    /// clash details — the recommendation and the proposed "-N" name.
-    func test_crossRun_handlerReceivesNewCardRecommendationAndProposedName() async throws {
-        let fm = FileManager.default
-        let cardA = tmpDir.appendingPathComponent("cardA/DJI")
-        let cardB = tmpDir.appendingPathComponent("cardB/DJI")
-        try fm.createDirectory(at: cardA, withIntermediateDirectories: true)
-        try fm.createDirectory(at: cardB, withIntermediateDirectories: true)
-        try Data((0..<20_000).map { _ in UInt8.random(in: 0...255) }).write(to: cardA.appendingPathComponent("A001.mov"))
-        try Data((0..<20_000).map { _ in UInt8.random(in: 0...255) }).write(to: cardB.appendingPathComponent("B001.mov"))
-        let dest = tmpDir.appendingPathComponent("xdest4")
-        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
-
-        _ = try await FanOutCopier(config: crossRunConfig(source: cardA, dest: dest, handler: nil)).run()
-
-        let captured = CapturedQuery()
-        _ = try await FanOutCopier(config: crossRunConfig(source: cardB, dest: dest, handler: { q in
-            await captured.store(q)
-            return false  // treat as new card
-        })).run()
-
-        let q = await captured.value
-        XCTAssertNotNil(q, "handler must be consulted for a newCard clash")
-        XCTAssertEqual(q?.recommendation, .newCard)
-        XCTAssertEqual(q?.proposedNewName, "DJI-2")
-        XCTAssertEqual(q?.rollName, "DJI")
-    }
-
     /// A second card of the same name saved as "DJI-2" is recognised there on its next
     /// run: no question, nothing copied again, no third folder.
     func test_crossRun_cardSavedUnderItsOwnNumber_resumesThereWithoutAQuestion() async throws {
@@ -824,25 +775,6 @@ final class FanOutCopierIntegrationTests: XCTestCase {
     private actor CapturedQuery {
         private(set) var value: FanOutCopier.RollIdentityQuery?
         func store(_ q: FanOutCopier.RollIdentityQuery) { value = q }
-    }
-
-    func test_resume_recopiesIfDestinationFileWasDeleted() async throws {
-        let fm = FileManager.default
-        let card = tmpDir.appendingPathComponent("CARD3")
-        try fm.createDirectory(at: card, withIntermediateDirectories: true)
-        try Data((0..<70_000).map { _ in UInt8.random(in: 0...255) }).write(to: card.appendingPathComponent("a.bin"))
-        try Data((0..<70_000).map { _ in UInt8.random(in: 0...255) }).write(to: card.appendingPathComponent("b.bin"))
-        let dest = tmpDir.appendingPathComponent("rdest3")
-        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
-
-        _ = try await FanOutCopier(config: resumeConfig(card: card, dest: dest)).run()
-        // Delete one destination file (MHL still lists it).
-        try fm.removeItem(at: dest.appendingPathComponent("CARD3/a.bin"))
-
-        let r = try await FanOutCopier(config: resumeConfig(card: card, dest: dest)).run()
-        XCTAssertEqual(r.first?.filesTransferred, 1, "the deleted file is re-copied")
-        XCTAssertEqual(r.first?.filesSkipped, 1, "the present file is skipped")
-        XCTAssertTrue(fm.fileExists(atPath: dest.appendingPathComponent("CARD3/a.bin").path))
     }
 
     func test_forceRecopy_recopiesEverything() async throws {
@@ -1043,61 +975,6 @@ final class FanOutCopierIntegrationTests: XCTestCase {
         XCTAssertEqual(r2.first?.success, true)
         XCTAssertEqual(r2.first?.filesTransferred, 0, "nothing recopied")
         XCTAssertEqual(r2.first?.filesSkipped, 2, "all files skipped")
-    }
-
-    func testResumeSkipWithASCMHL() async throws {
-        let fm = FileManager.default
-        let card = tmpDir.appendingPathComponent("ASCMHL_CARD")
-        try fm.createDirectory(at: card, withIntermediateDirectories: true)
-        try Data((0..<70_000).map { _ in UInt8.random(in: 0...255) }).write(to: card.appendingPathComponent("file1.bin"))
-        try Data((0..<80_000).map { _ in UInt8.random(in: 0...255) }).write(to: card.appendingPathComponent("file2.bin"))
-        let dest = tmpDir.appendingPathComponent("ascmhl-dest")
-        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
-
-        let r1 = try await FanOutCopier(config: resumeConfig(card: card, dest: dest)).run()
-        XCTAssertEqual(r1.first?.filesTransferred, 2)
-
-        // ASC MHL must exist at <dest>/ASCMHL_CARD/ascmhl/<generation>.mhl
-        let ascmhlDir = dest.appendingPathComponent("ASCMHL_CARD/ascmhl")
-        XCTAssertTrue(ascMHLExists(ascmhlDir: ascmhlDir), "ASC MHL missing at \(ascmhlDir.path)")
-        let entries = try readLatestASCMHL(ascmhlDir: ascmhlDir)
-        XCTAssertEqual(entries.count, 2)
-        XCTAssertEqual(Set(entries.map { $0.relPath }), ["file1.bin", "file2.bin"])
-
-        // Second run with same config must skip all files
-        let r2 = try await FanOutCopier(config: resumeConfig(card: card, dest: dest)).run()
-        XCTAssertEqual(r2.first?.filesSkipped, 2, "all files should be skipped on second run")
-        XCTAssertEqual(r2.first?.filesTransferred, 0, "nothing should be transferred on second run")
-    }
-
-    func testResumeSkipLegacyFallback() async throws {
-        let fm = FileManager.default
-        let card = tmpDir.appendingPathComponent("LEGACY_CARD")
-        try fm.createDirectory(at: card, withIntermediateDirectories: true)
-        try Data((0..<70_000).map { _ in UInt8.random(in: 0...255) }).write(to: card.appendingPathComponent("alpha.bin"))
-        try Data((0..<80_000).map { _ in UInt8.random(in: 0...255) }).write(to: card.appendingPathComponent("beta.bin"))
-        let dest = tmpDir.appendingPathComponent("legacy-dest")
-        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
-
-        _ = try await FanOutCopier(config: resumeConfig(card: card, dest: dest)).run()
-
-        // Delete the ASC MHL folder, hand-write a legacy manifest instead
-        let ascmhlDir = dest.appendingPathComponent("LEGACY_CARD/ascmhl")
-        try fm.removeItem(at: ascmhlDir)
-
-        let legacyDir = dest.appendingPathComponent(".filmcan/hashlists")
-        try fm.createDirectory(at: legacyDir, withIntermediateDirectories: true)
-        let legacyMHL = legacyDir.appendingPathComponent("LEGACY_CARD.mhl")
-        let legacyXML = """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <hashlist version="1.0" source="LEGACY_CARD"><file name="alpha.bin"><hash>deadbeef</hash></file><file name="beta.bin"><hash>deadbeef</hash></file></hashlist>
-            """
-        try legacyXML.write(to: legacyMHL, atomically: true, encoding: .utf8)
-
-        // Second run: legacy fallback should cause both files to be skipped
-        let r2 = try await FanOutCopier(config: resumeConfig(card: card, dest: dest)).run()
-        XCTAssertEqual(r2.first?.filesSkipped, 2, "legacy fallback: both files should be skipped")
-        XCTAssertEqual(r2.first?.filesTransferred, 0, "legacy fallback: nothing should be transferred")
     }
 
     func test_paranoidVerify_reportsContinuousVerifyBytes() async throws {

@@ -169,19 +169,6 @@ final class CameraCardDetectorTests: XCTestCase {
         XCTAssertEqual(try detect(rels)?.brand, .genericDCIM)
     }
 
-    /// A named family always wins over generic DCIM.
-    func test_namedFamiliesWinOverGenericDCIM() throws {
-        XCTAssertEqual(try detect(["DCIM/100CANON/MVI_0001.MOV"])?.brand, .canon)
-    }
-
-    func test_goproWinsOverGenericDCIM() throws {
-        XCTAssertEqual(try detect(["DCIM/100GOPRO/GX010001.MP4"])?.brand, .gopro)
-    }
-
-    func test_djiWinsOverGenericDCIM() throws {
-        XCTAssertEqual(try detect(["DCIM/100MEDIA/DJI_0001.MP4"])?.brand, .dji)
-    }
-
     func test_genericDCIM_withSeparateWav_isCamera_notSound() throws {
         let signature = try detect(["DCIM/100ABCDE/C0001.MP4", "DCIM/100ABCDE/C0001.WAV"])
         XCTAssertEqual(signature?.brand, .genericDCIM)

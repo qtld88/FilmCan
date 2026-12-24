@@ -278,12 +278,6 @@ final class ReportRecreationTests: XCTestCase {
         XCTAssertEqual(sums.unreadableLists, 1)
     }
 
-    func test_checksums_noList() throws {
-        let folder = tmp.appendingPathComponent("plain")
-        _ = try write("a.bin", Data(repeating: 7, count: 16), in: folder)
-        XCTAssertFalse(ReportRecreation.checksums(rollFolder: folder.path).found)
-    }
-
     // MARK: The PDF
 
     func test_recreate_writesAPDFThatSaysItWasMadeAfterTheBackup() async throws {

@@ -107,6 +107,7 @@ final class AuditEngineDecisionsTests: XCTestCase {
             XCTAssertEqual(r.failureReason, .sourceUnavailable, "nothing was found different")
             XCTAssertEqual(r.keptUnverifiedFiles, ["clip.bin"])
             XCTAssertEqual(listed(d, "A001"), ["other.bin"])
+            XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("\(d)/A001").path).contains("clip.bin"))
             XCTAssertFalse(r.verifiedSourcePaths.contains { $0.hasSuffix("clip.bin") })
             let shown = await TransferViewModel.destinationWarning(r)
             let warning = try XCTUnwrap(shown)
@@ -122,30 +123,6 @@ final class AuditEngineDecisionsTests: XCTestCase {
         XCTAssertEqual(listed("d1", "A001"), ["clip.bin", "other.bin"])
         XCTAssertTrue(next.seals)
         XCTAssertFalse(UnverifiedLedger.load(rollFolder: url("d1/A001").path).contains("clip.bin"))
-    }
-
-    func test_ENG03_forceRecopyOverAVerifiedBackup_keepsTheFile_andTheOldListProvesNothing() async throws {
-        let a = try write("cards/A001/a.bin")
-        try dir("d1")
-        let backup = try await run(config(["cards/A001"], ["d1"], mode: .paranoid))
-        XCTAssertTrue(backup.seals)
-
-        var force = config(["cards/A001"], ["d1"], mode: .paranoid)
-        force.forceRecopy = true
-        force._testNilSourceRereadFileNames = ["a.bin"]
-        let failed = try await run(force)
-        XCTAssertFalse(failed.first.success)
-        XCTAssertEqual(read("d1/A001/a.bin"), a)
-        XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("d1/A001").path).contains("a.bin"))
-
-        // The copy nobody checked is damaged: the list of the first backup must not vouch for it.
-        let damaged = randomData(8192)
-        try write("d1/A001/a.bin", damaged)
-        let next = try await run(config(["cards/A001"], ["d1"], mode: .paranoid))
-        XCTAssertEqual(next.first.filesTransferred, 1)
-        XCTAssertEqual(read("d1/A001/a.bin"), a)
-        XCTAssertTrue(next.seals)
-        XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("d1/A001").path).isEmpty)
     }
 
     /// The message says "connect the card and run again to check": that run checks, it does
@@ -614,6 +591,8 @@ final class AuditEngineDecisionsTests: XCTestCase {
             force._testNilSourceRereadFileNames = ["a.mov"]
             let kept = try await run(force)
             XCTAssertFalse(kept.first.success, "\(policy)")
+            XCTAssertEqual(read("d1/A001/a.mov"), a, "\(policy): the copy is never deleted")
+            XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("d1/A001").path).contains("a.mov"), "\(policy)")
             try write("d1/A001/a.mov")
             let next = try await run(cfg)
             XCTAssertTrue(next.first.success, "\(policy): \(String(describing: next.first.failureReason))")
@@ -706,19 +685,6 @@ final class AuditEngineDecisionsTests: XCTestCase {
         clock.advance(2)
         try await w.append(relPath: "2.ari", size: 1, hash: "new2", mtime: 1)
         XCTAssertTrue(saved().contains("new1") && saved().contains("new2"))
-    }
-
-    func test_MHL10_aStoppedRun_leavesACompletePartialList() async throws {
-        for i in 1...30 { try write("cards/A001/\(String(format: "%02d", i)).ari") }
-        try dir("d1")
-        let started = Log()
-        var cfg = config(["cards/A001"], ["d1"])
-        cfg._testSourceReadAttempt = { path, _, _ in started.add(path) }
-        cfg.shouldCancel = { started.count("/20.ari") > 0 }
-        _ = try? await run(cfg)
-        let copied = try fm.contentsOfDirectory(atPath: url("d1/A001").path).filter { $0.hasSuffix(".ari") && !$0.hasPrefix(".") }
-        XCTAssertGreaterThan(copied.count, 10)
-        XCTAssertEqual(listed("d1", "A001"), Set(copied))
     }
 
     // MARK: EJC-10 — the final flush of each drive

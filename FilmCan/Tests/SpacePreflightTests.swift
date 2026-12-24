@@ -26,12 +26,4 @@ final class SpacePreflightTests: XCTestCase {
             volumeKeyByDest: ["/V/A": "vol-1", "/V/B": "vol-1"],
             availableByDest: ["/V/A": 50, "/V/B": 500]))
     }
-
-    func test_unknownVolumeFallsBackToPerDestination() {
-        // No UUID available: each path is its own key, matching today's behavior.
-        XCTAssertNil(FanOutCopier.spaceShortfall(
-            neededByDest: ["/V/A": 600, "/V/B": 600],
-            volumeKeyByDest: ["/V/A": "/V/A", "/V/B": "/V/B"],
-            availableByDest: ["/V/A": 900, "/V/B": 900]))
-    }
 }

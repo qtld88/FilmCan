@@ -394,17 +394,6 @@ final class AuditEngineTests: XCTestCase {
         }
     }
 
-    /// A style without a number keeps its plain first name, as the question shows it.
-    func test_ENG02_counterStyleWithout001_firstNameIsTheStyleItself() async throws {
-        let clip = try write("c/A001/clip.mov")
-        try write("d/A001/clip.mov")
-        var cfg = config(["c/A001"], ["d"])
-        cfg.duplicatePolicy = .increment
-        cfg.duplicateCounterTemplate = "-v1"
-        _ = try await FanOutCopier(config: cfg).run()
-        XCTAssertEqual(read("d/A001/clip-v1.mov"), clip)
-    }
-
     func test_ENG02_noFreeCounterName_isAConflict_nothingIsReplaced() async throws {
         try write("c/A001/clip.mov"); try write("c/A001/other.mov")
         try write("d/A001/clip.mov")
@@ -584,6 +573,7 @@ final class AuditEngineTests: XCTestCase {
                     XCTAssertTrue(r.allSatisfy(\.success), what)
                     XCTAssertEqual(queries.all.map(\.recommendation), asks ? [.newCard] : [], what)
                     XCTAssertEqual(queries.all.map(\.proposedNewName), asks ? ["A001-2"] : [], what)
+                    XCTAssertEqual(queries.all.map(\.rollName), asks ? ["A001"] : [], what)
                     XCTAssertEqual(files("d2/A001"), ["clip.mov": y], what)
                     XCTAssertEqual(read("d2/A001/.filmcan/roll.json"), roll, "\(what): still Y's roll")
                     XCTAssertEqual(chain("d2/A001").count, 1, what)

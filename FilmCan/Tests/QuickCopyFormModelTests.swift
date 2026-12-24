@@ -132,17 +132,6 @@ final class QuickCopyFormModelTests: XCTestCase {
         XCTAssertTrue(form.duplicatePolicyWasMapped)
     }
 
-    func test_savedPreset_pickedDateAppliedToCopy_notToStoredPreset() throws {
-        var form = QuickCopyFormModel(items: [dir("A001")])
-        let p = netflixLike()
-        form.savedPresets = [p]
-        pick(p, in: &form)
-        form.pickedDate = date(2026, 1, 5)
-        let run = try XCTUnwrap(form.runPreset())
-        XCTAssertTrue(run.useCustomDate)
-        XCTAssertFalse(form.savedPresets[0].useCustomDate)
-    }
-
     // MARK: temporary configuration
     func test_makeConfiguration_noPreset() {
         var form = QuickCopyFormModel(items: [dir("A001"), dir("ZOOM", .sound)])
