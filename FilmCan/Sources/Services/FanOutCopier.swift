@@ -75,6 +75,8 @@ struct DestResultBuilder {
     var rollFolders: [String: String] = [:]
     var plannedRollFolders: [String: String] = [:]
     var flatRollFiles: [String: [String]] = [:]
+    /// See `DestResult.plannedRollFiles`.
+    var plannedRollFiles: [String: [String]] = [:]
     /// Source files whose bytes at this destination were compared by hash this run.
     var verifiedSourcePaths: Set<String> = []
     /// A source root's own ASC MHL history that was not continued here, and why.
@@ -98,11 +100,12 @@ struct DestResultBuilder {
         if !historyErrors.contains(note) { historyErrors.append(note) }
     }
 
-    /// The flat roll's list names files as they are on this drive: a clip kept under a
-    /// counter name ("C1_001.MOV") replaces its planned name.
-    mutating func recordFlatName(_ held: String, insteadOf planned: String, root: String) {
-        guard held != planned, let i = flatRollFiles[root]?.firstIndex(of: planned) else { return }
-        flatRollFiles[root]?[i] = held
+    /// The lists name files as they are on this drive: a clip kept under a counter name
+    /// ("C1_001.MOV") replaces its planned name.
+    mutating func recordHeldName(_ held: String, insteadOf planned: String, root: String) {
+        guard held != planned else { return }
+        if let i = plannedRollFiles[root]?.firstIndex(of: planned) { plannedRollFiles[root]?[i] = held }
+        if let i = flatRollFiles[root]?.firstIndex(of: planned) { flatRollFiles[root]?[i] = held }
     }
 
     mutating func incorporate(_ result: DestWriterResult) {
@@ -196,6 +199,7 @@ struct DestResultBuilder {
             plannedRollFolders: plannedRollFolders,
             transferredByRoot: transferredByRoot,
             flatRollFiles: flatRollFiles,
+            plannedRollFiles: plannedRollFiles,
             verifiedSourcePaths: verifiedSourcePaths,
             bytesPlanned: bytesPlanned,
             historyNotes: historyNotes,
@@ -457,6 +461,9 @@ actor FanOutCopier {
 
     /// The names "Add counter" must avoid. Filled only when a conflict was answered so.
     private var takenNames = TakenNames()
+    /// Copies already listed at a destination that this run copies again (damaged, or a
+    /// forced re-copy): there at the pre-flight, and not a conflict.
+    private var replaceableCopies: Set<String> = []
 
     /// What this run enumerated and which unreadable items the user chose to ignore.
     /// Read by the caller after `run()` — the card seal covers exactly this list.
@@ -601,8 +608,13 @@ actor FanOutCopier {
         finalizedBytesByDest[destPath] ?? 0
     }
 
-    func conflictDecision(path: String) -> (decision: ConflictDecision?, takenNames: TakenNames) {
-        (conflictDecisionByPath[path], takenNames)
+    /// A path the pre-flight did not settle may still hold a file by the time the copy is
+    /// ready: one that landed there since is not ours to replace without an Overwrite policy.
+    /// Only a listed copy that this run copies again is replaced as planned.
+    func conflictDecision(path: String) -> (decision: ConflictDecision, takenNames: TakenNames) {
+        let unsettled = ConflictDecision(
+            policy: replaceableCopies.contains(path) ? .overwrite : Self.effectivePolicy(config.duplicatePolicy))
+        return (conflictDecisionByPath[path] ?? unsettled, takenNames)
     }
 
     nonisolated var simulateDateFailure: Bool {
@@ -1390,12 +1402,17 @@ actor FanOutCopier {
         }
 
         var flatRollFiles: [String: [String]] = [:]
-        var flatPlanBySource: [String: (root: String, relPath: String)] = [:]
+        var plannedRollFiles: [String: [String]] = [:]
+        var planBySource: [String: (root: String, name: String)] = [:]
+        for f in allPlannedFiles {
+            let name = f.relPath.isEmpty ? (f.absPath as NSString).lastPathComponent : f.relPath
+            plannedRollFiles[f.rootPath, default: []].append(name)
+            planBySource[f.absPath] = (f.rootPath, name)
+        }
         for f in allPlannedFiles where !f.relPath.isEmpty && Self.isFlatRoll(
             rootName: f.rootName, rootPath: f.rootPath,
             copyFolderContents: config.copyFolderContents, rollNameIsAssigned: isAssignedRoll(f.rootPath)) {
             flatRollFiles[f.rootPath, default: []].append(f.relPath)
-            flatPlanBySource[f.absPath] = (f.rootPath, f.relPath)
         }
         let leftOutCards = enumResult.filteredOutSources.filter {
             var isDir: ObjCBool = false
@@ -1409,6 +1426,7 @@ actor FanOutCopier {
                 verifyMode: dest.verifyMode
             )
             builders[dest.destPath]?.flatRollFiles = flatRollFiles
+            builders[dest.destPath]?.plannedRollFiles = plannedRollFiles
             for card in leftOutCards {
                 builders[dest.destPath]?.addHistoryNote(
                     LF("Nothing of %@ was copied: the include and exclude patterns leave out all its files.", String(describing: card)))
@@ -1752,7 +1770,7 @@ actor FanOutCopier {
                     if own != nil, verdict == .otherContent { changedManifestedPaths.insert(target) }
                     needed.append(dest); continue
                 }
-                builders[dest.destPath]?.recordFlatName(recorded.fileName, insteadOf: f.relPath, root: f.rootPath)
+                builders[dest.destPath]?.recordHeldName(recorded.fileName, insteadOf: name, root: f.rootPath)
                 if Self.isVerifying(dest, config) {
                     let rollFolder = rollFolderByDestRoot[dest.destPath]?[f.rootName] ?? ""
                     if ledgerAtStart[rollFolder]?.contains(recorded.fileName) == true {
@@ -2125,6 +2143,13 @@ actor FanOutCopier {
             manifestedRelPathsByDestRoot: manifestedRelPathsByDestRoot,
             changedManifestedPaths: changedManifestedPaths)
         conflictDecisionByPath = [:]
+        let conflictPaths = Set(conflicts.map(\.resolvedPath))
+        replaceableCopies = Set(plannedTargets.filter {
+            manifestedRelPathsByDestRoot[ConflictScanner.key(destPath: $0.destPath, rootName: $0.rootName)]?
+                .contains($0.fileName) == true
+                && !conflictPaths.contains($0.resolvedPath)
+                && FileManager.default.fileExists(atPath: $0.resolvedPath)
+        }.map(\.resolvedPath))
         // A copy an earlier run kept without being able to check it: this run checks it
         // instead of asking. Same content as the card: kept, listed. Anything else: a question.
         if !config.forceRecopy, config.duplicatePolicy != .overwrite {
@@ -2163,7 +2188,8 @@ actor FanOutCopier {
         }
         // The scan above looked at the disk once: a counter name free now may be the name
         // of another clip of this run, which would then replace the numbered one.
-        takenNames = TakenNames(conflictDecisionByPath.values.contains { $0.policy == .increment }
+        takenNames = TakenNames(config.duplicatePolicy == .increment
+            || conflictDecisionByPath.values.contains { $0.policy == .increment }
             ? plannedTargets.map(\.resolvedPath) : [])
 
         // Concurrency: cap by number of distinct source drives so we don't oversubscribe a single bus.
@@ -2303,8 +2329,8 @@ actor FanOutCopier {
         for outcome in outcomes {
             for w in outcome.writerResults {
                 builders[w.destPath]?.incorporate(w)
-                if w.success, let held = w.transferredRelPath, let plan = flatPlanBySource[outcome.sourcePath] {
-                    builders[w.destPath]?.recordFlatName(held, insteadOf: plan.relPath, root: plan.root)
+                if w.success, let held = w.transferredRelPath, let plan = planBySource[outcome.sourcePath] {
+                    builders[w.destPath]?.recordHeldName(held, insteadOf: plan.name, root: plan.root)
                 }
                 // Proof for the seal: this file was hash-compared at this destination
                 // in this run (copied, then checked — never a Verification-Off write).
@@ -3018,14 +3044,14 @@ actor FanOutCopier {
                 let destHash = destHasher.finalize().hexString
                 // Conflict: check if this resolved path is a pre-flight conflict and apply policy.
                 let (decision, takenNames) = await self.conflictDecision(path: destFileURL.path)
-                let conflictPolicy: OrganizationPreset.DuplicatePolicy = decision?.policy ?? .overwrite
+                let conflictPolicy: OrganizationPreset.DuplicatePolicy = decision.policy
                 let actualWrittenPath: String
                 var adoptedExisting = false
                 do {
                     actualWrittenPath = try await writer.finalize(
                         fileHash: destHash, sourceSize: sourceLogicalSize,
                         conflictPolicy: conflictPolicy,
-                        counterTemplate: decision?.counterTemplate ?? config.duplicateCounterTemplate,
+                        counterTemplate: decision.counterTemplate ?? config.duplicateCounterTemplate,
                         takenNames: takenNames)
                     // MHL is appended in the verify lane AFTER paranoid re-read, not here.
                 } catch is DestWriter.SkippedDueToConflict {

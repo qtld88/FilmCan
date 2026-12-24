@@ -1288,12 +1288,15 @@ class TransferViewModel: ObservableObject {
             .compactMap { $0 }.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
+    static func unsealedWarning(_ dr: DestResult) -> String? {
+        HistoryRecorder.manifestUnsealedWarning(
+            dr.success ? dr.manifestUnsealedReason : nil, verified: dr.verifyMode != .off)
+    }
+
     /// Every warning of a destination that succeeded or not: an unsealed manifest, and
     /// a card history that was not continued.
     static func destinationWarning(_ dr: DestResult) -> String? {
-        let unsealed = HistoryRecorder.manifestUnsealedWarning(
-            dr.success ? dr.manifestUnsealedReason : nil, verified: dr.verifyMode != .off)
-        let parts = [unsealed, keptUnverifiedWarning(dr.keptUnverifiedFiles), notRereadWarning(dr.sourceNotRereadFiles)]
+        let parts = [unsealedWarning(dr), keptUnverifiedWarning(dr.keptUnverifiedFiles), notRereadWarning(dr.sourceNotRereadFiles)]
             .compactMap { $0 } + dr.historyNotes
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
@@ -1803,10 +1806,12 @@ class TransferViewModel: ObservableObject {
             let outcome = await RepairCoordinator.repairFromSibling(failed: failed, sibling: sibling)
             guard outcome.allOK else { return nil }
             repaired.filesTransferred = outcome.fileCount
+            repaired.manifestUnsealedReason = outcome.listProblem
             // Each file was read back against the sibling's checksum.
             repaired.verifiedSourcePaths.formUnion(sibling.verifiedSourcePaths)
             // Same names as on the sibling, counter names included.
             repaired.flatRollFiles.merge(sibling.flatRollFiles) { $1 }
+            repaired.plannedRollFiles.merge(sibling.plannedRollFiles) { $1 }
         case .fromSource:
             guard !currentSources.isEmpty else { return nil }
             let context = lastRunContext
@@ -1825,10 +1830,12 @@ class TransferViewModel: ObservableObject {
             )
             guard outcome.allOK, let done = outcome.recovered?.destinationResults.first else { return nil }
             repaired.filesTransferred = done.filesTransferred + done.filesSkipped
+            repaired.manifestUnsealedReason = done.manifestUnsealedReason
             repaired.verifiedSourcePaths.formUnion(done.verifiedSourcePaths)
             repaired.rollFolders.merge(done.rollFolders) { $1 }
             repaired.plannedRollFolders.merge(done.plannedRollFolders) { $1 }
             repaired.flatRollFiles.merge(done.flatRollFiles) { $1 }
+            repaired.plannedRollFiles.merge(done.plannedRollFiles) { $1 }
         }
         let folders = Set(repaired.plannedRollFolders.merging(repaired.rollFolders, uniquingKeysWith: { $1 }).values)
         let lists = folders.sorted().compactMap {
@@ -1849,7 +1856,7 @@ class TransferViewModel: ObservableObject {
         AppState.shared.storage.recordRepair(
             destination: repaired.destinationPath, startTime: result.startTime,
             filesHeld: repaired.filesTransferred, hashListPaths: repaired.mhlPaths,
-            verified: repaired.verifyMode != .off)
+            verified: repaired.verifyMode != .off, listWarning: Self.unsealedWarning(repaired))
         await MediaCatalogStore.shared.record(
             config: run.config, sources: run.sources, results: [result],
             runDate: run.startedAt, plan: run.plan, mediaKinds: run.mediaKinds)
@@ -1898,6 +1905,10 @@ class TransferViewModel: ObservableObject {
                 results[resultIndex].success = !stillFailing
                 if !stillFailing {
                     results[resultIndex].errorMessage = nil
+                }
+                if let warning = Self.unsealedWarning(repaired) {
+                    results[resultIndex].warningMessage = BackupLogWriter.mergeWarning(
+                        results[resultIndex].warningMessage, warning)
                 }
                 markRepaired(destPath: repaired.destinationPath, plannedBytes: repaired.bytesPlanned)
                 return

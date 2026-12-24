@@ -3,6 +3,8 @@ import Foundation
 /// Outcome of a sibling-repair run: per-file results + count for the patch call.
 struct SiblingRepairOutcome {
     let perFile: [(fileName: String, success: Bool)]
+    /// Every file landed, but a roll's checksum list could not be written, and why.
+    var listProblem: String? = nil
     var allOK: Bool { !perFile.isEmpty && perFile.allSatisfy { $0.success } }
     var fileCount: Int { perFile.count }
 }
@@ -37,23 +39,24 @@ enum RepairCoordinator {
             DriveSpeedClassifier.info(for: failed.destinationPath))
         let source = SiblingDestSource()
         var perFile: [(fileName: String, success: Bool)] = []
+        var listProblem: String?
         for manifest in manifests {
-            perFile += await repairRoll(manifestPath: manifest, failed: failed, sibling: sibling,
+            let roll = await repairRoll(manifestPath: manifest, failed: failed, sibling: sibling,
                                         source: source, requiresFullFsync: requiresFullFsync)
+            perFile += roll.perFile
+            listProblem = listProblem ?? roll.listProblem
         }
         let handled = Set(perFile.map(\.fileName))
-        perFile += flatFilesOfRolls(manifests, sibling: sibling)
-            .filter { !handled.contains($0) }.map { ($0, false) }
-        return SiblingRepairOutcome(perFile: perFile)
+        perFile += plannedFiles(of: sibling).filter { !handled.contains($0) }.map { ($0, false) }
+        return SiblingRepairOutcome(perFile: perFile, listProblem: listProblem)
     }
 
-    /// Every file this run's flat cards hold on the sibling, labelled as `repairRoll` does.
-    /// One the list does not name (damaged newest list…) cannot be repaired: a failed line,
-    /// never left out in silence.
-    private static func flatFilesOfRolls(_ manifests: [String], sibling: DestResult) -> [String] {
-        let folders = Set(manifests.map { siblingRollFolder(manifestPath: $0, sibling: sibling) })
-        return sibling.flatRollFiles.sorted { $0.key < $1.key }.flatMap { root, names -> [String] in
-            guard let folder = sibling.rollFolders[root], folders.contains(folder) else { return [] }
+    /// Every file of the run as the sibling holds it, labelled as `repairRoll` does. One that
+    /// no list names (damaged newest list…) cannot be repaired: a failed line, never left
+    /// out in silence.
+    private static func plannedFiles(of sibling: DestResult) -> [String] {
+        sibling.plannedRollFiles.sorted { $0.key < $1.key }.flatMap { root, names -> [String] in
+            guard let folder = sibling.rollFolders[root] ?? sibling.plannedRollFolders[root] else { return names }
             let relRoll = relativeRoll(folder, in: sibling.destinationPath)
             return names.map { relRoll.isEmpty ? $0 : "\(relRoll)/\($0)" }
         }
@@ -98,7 +101,7 @@ enum RepairCoordinator {
     private static func repairRoll(
         manifestPath: String, failed: DestResult, sibling: DestResult,
         source: SiblingDestSource, requiresFullFsync: Bool
-    ) async -> [(fileName: String, success: Bool)] {
+    ) async -> (perFile: [(fileName: String, success: Bool)], listProblem: String?) {
         let mhlURL = URL(fileURLWithPath: manifestPath)
         // The manifest lives at <rollFolder>/ascmhl/<name>.mhl and each entry's
         // relPath is relative to <rollFolder>, NOT the dest root. Derive both roll
@@ -114,7 +117,7 @@ enum RepairCoordinator {
 
         // A roll whose list cannot be read cannot be repaired: one failed line.
         guard let entries = rollEntries(manifestPath: manifestPath) else {
-            return [((relRoll.isEmpty ? mhlURL.lastPathComponent : relRoll), false)]
+            return ([((relRoll.isEmpty ? mhlURL.lastPathComponent : relRoll), false)], nil)
         }
 
         // The interrupted run left its temp files here; a run from source sweeps them
@@ -172,39 +175,32 @@ enum RepairCoordinator {
         // Chain of custody: seal a fresh ASC MHL generation for the repaired roll so
         // it isn't left certified-but-manifestless. Only when EVERY file of the roll
         // landed and hash-verified — a partial repair must never seal a manifest.
-        if isSimple, !copied.isEmpty, perFile.allSatisfy({ $0.success }) {
-            // Same style as the sibling. The list is one file: keep what it already names.
-            let rollName = mhlURL.deletingPathExtension().lastPathComponent
+        var listProblem: String?
+        if !copied.isEmpty, perFile.allSatisfy({ $0.success }) {
+            // Same style as the sibling. What the drive already lists there stays listed.
+            let rollName = isSimple
+                ? mhlURL.deletingPathExtension().lastPathComponent
+                : isFlatFolder
+                    ? (flatRoots.sorted().first.map { ($0 as NSString).lastPathComponent } ?? "roll")
+                    : (failedRoll as NSString).lastPathComponent
             let earlier = FanOutCopier.loadManifestEntries(
                 destPath: failedRoot, rootName: rollName, rollFolder: failedRoll)
                 .filter { FileManager.default.fileExists(
                     atPath: (failedRoll as NSString).appendingPathComponent($0.relPath)) }
-            if let writer = try? SimpleMHLWriter(destRoot: failedRoot, rollFolder: failedRoll, rollName: rollName) {
+            do {
+                let writer: any MHLWriting = isSimple
+                    ? try SimpleMHLWriter(destRoot: failedRoot, rollFolder: failedRoll, rollName: rollName)
+                    : try ASCMHLWriter(ascmhlDir: URL(fileURLWithPath: failedRoll).appendingPathComponent("ascmhl"),
+                                       rollName: rollName)
                 await writer.seed(earlier)
-                for e in copied {
-                    try? await writer.append(relPath: e.relPath, size: e.size, hash: e.hash, mtime: e.mtime)
-                }
-                try? await writer.seal()
-            }
-        } else if !copied.isEmpty, perFile.allSatisfy({ $0.success }) {
-            let ascDir = URL(fileURLWithPath: failedRoll).appendingPathComponent("ascmhl")
-            let rollName = isFlatFolder
-                ? (flatRoots.sorted().first.map { ($0 as NSString).lastPathComponent } ?? "roll")
-                : (failedRoll as NSString).lastPathComponent
-            if let writer = try? ASCMHLWriter(ascmhlDir: ascDir, rollName: rollName) {
-                if isFlatFolder {
-                    // The folder's other cards stay listed in the new generation.
-                    let earlier = FanOutCopier.loadManifestEntries(
-                        destPath: failedRoot, rootName: rollName, rollFolder: failedRoll)
-                        .filter { FileManager.default.fileExists(
-                            atPath: (failedRoll as NSString).appendingPathComponent($0.relPath)) }
-                    await writer.seed(earlier)
-                }
                 // Each file was hash-checked by this repair: fresh entries, not carried.
                 for e in copied {
-                    try? await writer.append(relPath: e.relPath, size: e.size, hash: e.hash, mtime: e.mtime)
+                    try await writer.append(relPath: e.relPath, size: e.size, hash: e.hash, mtime: e.mtime)
                 }
-                try? await writer.seal()
+                try await writer.seal()
+            } catch {
+                listProblem = error.localizedDescription
+                DebugLog.error("Repair: checksum list not written for \(failedRoll): \(error)")
             }
         }
         // Folder dates follow the sibling's, set after the manifest so it does not
@@ -216,7 +212,7 @@ enum RepairCoordinator {
                 relDir: (e.relPath as NSString).deletingLastPathComponent, includeTop: !relRoll.isEmpty && !isFlatFolder))
         }
         source.dates.applyFolderDates()
-        return perFile
+        return (perFile, listProblem)
     }
 
     /// Source branch: re-copy the original sources into the failed dest using the

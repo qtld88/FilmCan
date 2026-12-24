@@ -41,6 +41,9 @@ struct DestResult: Equatable {
     /// whatever else sits there, so the report and the catalog list these, never the
     /// whole folder. Names as they are on this drive (counter names included).
     var flatRollFiles: [String: [String]] = [:]
+    /// Source root path → every file of this run for that root, for all rolls. Names relative
+    /// to the roll folder and as they are on this drive. A repair must bring back each one.
+    var plannedRollFiles: [String: [String]] = [:]
     /// Absolute source paths whose bytes at this destination were compared by hash in
     /// this run: copied and checked (Fast/Paranoid), or already there and re-hashed
     /// (or recorded by an earlier checked run). The card seal and the catalog's
