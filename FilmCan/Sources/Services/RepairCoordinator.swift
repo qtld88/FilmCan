@@ -41,7 +41,34 @@ enum RepairCoordinator {
             perFile += await repairRoll(manifestPath: manifest, failed: failed, sibling: sibling,
                                         source: source, requiresFullFsync: requiresFullFsync)
         }
+        let handled = Set(perFile.map(\.fileName))
+        perFile += flatFilesOfRolls(manifests, sibling: sibling)
+            .filter { !handled.contains($0) }.map { ($0, false) }
         return SiblingRepairOutcome(perFile: perFile)
+    }
+
+    /// Every file this run's flat cards hold on the sibling, labelled as `repairRoll` does.
+    /// One the list does not name (damaged newest list…) cannot be repaired: a failed line,
+    /// never left out in silence.
+    private static func flatFilesOfRolls(_ manifests: [String], sibling: DestResult) -> [String] {
+        let folders = Set(manifests.map { siblingRollFolder(manifestPath: $0, sibling: sibling) })
+        return sibling.flatRollFiles.sorted { $0.key < $1.key }.flatMap { root, names -> [String] in
+            guard let folder = sibling.rollFolders[root], folders.contains(folder) else { return [] }
+            let relRoll = relativeRoll(folder, in: sibling.destinationPath)
+            return names.map { relRoll.isEmpty ? $0 : "\(relRoll)/\($0)" }
+        }
+    }
+
+    private static func siblingRollFolder(manifestPath: String, sibling: DestResult) -> String {
+        HashListVerifier.rollFolder(
+            forManifestPath: manifestPath,
+            rootsFallback: Array(Set(sibling.plannedRollFolders.values).union(sibling.rollFolders.values)).sorted())
+    }
+
+    private static func relativeRoll(_ folder: String, in root: String) -> String {
+        folder.hasPrefix(root)
+            ? String(folder.dropFirst(root.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            : ""
     }
 
     /// The roll's entries: the given manifest when it is on disk and readable, else the
@@ -77,15 +104,10 @@ enum RepairCoordinator {
         // relPath is relative to <rollFolder>, NOT the dest root. Derive both roll
         // folders so organized (Netflix) layouts repair into the correct nested
         // path rather than joining relPath onto the bare dest root.
-        let siblingRoot = sibling.destinationPath
         let failedRoot = failed.destinationPath
         let isSimple = isSimpleList(mhlURL)
-        let siblingRoll = HashListVerifier.rollFolder(
-            forManifestPath: manifestPath,
-            rootsFallback: Array(Set(sibling.plannedRollFolders.values).union(sibling.rollFolders.values)).sorted())
-        let relRoll = siblingRoll.hasPrefix(siblingRoot)
-            ? String(siblingRoll.dropFirst(siblingRoot.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            : ""
+        let siblingRoll = siblingRollFolder(manifestPath: manifestPath, sibling: sibling)
+        let relRoll = relativeRoll(siblingRoll, in: sibling.destinationPath)
         let failedRoll = relRoll.isEmpty
             ? failedRoot
             : (failedRoot as NSString).appendingPathComponent(relRoll)
