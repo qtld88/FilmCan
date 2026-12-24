@@ -743,4 +743,96 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
         XCTAssertTrue(results.allSatisfy(\.success))
         XCTAssertEqual(bytesRead(copier, card, "a.mov"), Int64(clipSize))
     }
+
+    // MARK: - Files already there, card that cannot be opened again, bad stream
+
+    /// Fast: the card reads differently the second time. The copy that was already on
+    /// the drive (Skip policy, identical content) is the user's: never deleted.
+    func test_fast_sourceReadsDifferently_keepsPreexistingAdoptedFile() async throws {
+        let card = try makeDir("A001")
+        let content = randomData(256 * 1024)
+        try content.write(to: card.appendingPathComponent("small.mov"))
+        let d1 = try makeDir("d1"), d2 = try makeDir("d2")
+        let existing = d1.appendingPathComponent("A001/small.mov")
+        try fm.createDirectory(at: existing.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try content.write(to: existing)
+
+        let copied = Counter()
+        var cfg = config(sources: [card.path], dests: [d1, d2], mutate: { path, offset, bytes in
+            guard (path as NSString).lastPathComponent == "small.mov", offset == 0 else { return }
+            if copied.value("finalized") > 0 { bytes[0] ^= 0xFF }
+        })
+        cfg.duplicatePolicy = .skip
+        // The writers are done once d2 holds the file: every later read is a second read.
+        let written = d2.appendingPathComponent("A001/small.mov").path
+        cfg._testSourceReadAttempt = { _, _, _ in
+            if FileManager.default.fileExists(atPath: written) { _ = copied.bump("finalized") }
+        }
+        let copier = FanOutCopier(config: cfg)
+        do {
+            _ = try await copier.run()
+            XCTFail("source corruption aborts the run")
+        } catch FanOutCopier.Error.sourceCorruption {}
+
+        XCTAssertEqual(copier.sourceHealth[card.path]?.filesReadDifferently, 1)
+        XCTAssertFalse(fm.fileExists(atPath: written), "the copy this run wrote is deleted")
+        XCTAssertEqual(try? Data(contentsOf: existing), content,
+                       "a file this run did not write is never deleted")
+    }
+
+    /// Fast: the clip cannot even be opened for the second read. The copy is kept on its
+    /// own re-read, but it carries the note and counts against the card.
+    func test_fast_cardFileCannotBeOpenedAgain_copyKeptWithNote_cardFailing() async throws {
+        let card = try makeCard()
+        let d1 = try makeDir("d1")
+        let copier = FanOutCopier(config: config(
+            sources: [card.path], dests: [d1],
+            mutate: { path, _, _ in
+                // The copy already holds its handle: only a new open is refused.
+                if (path as NSString).lastPathComponent == "small.mov" { chmod(path, 0) }
+            }))
+        let results = try await copier.run()
+
+        try assertKeptWithNote(results, [d1], file: "small.mov")
+        XCTAssertTrue(NotRereadLedger.load(rollFolder: d1.appendingPathComponent("A001").path).contains("small.mov"))
+        let h = try XCTUnwrap(copier.sourceHealth[card.path])
+        XCTAssertEqual(h.failedReads, 1)
+        XCTAssertEqual(h.verdict, .unreliable)
+    }
+
+    /// The bytes handed to one drive differ from the card although its file reads back
+    /// right: that drive fails the file, the other one keeps it.
+    func test_streamHashDiffersOnOneDrive_onlyThatDriveFails() async throws {
+        let card = try makeDir("A001")
+        let content = randomData(256 * 1024)
+        let source = card.appendingPathComponent("a.mov")
+        try content.write(to: source)
+        let good = try makeDir("good"), bad = try makeDir("bad")
+        for d in [good, bad] { try content.write(to: d.appendingPathComponent("a.mov")) }
+        let hash = try XCTUnwrap(SpotCheck.hash(content)?.hexString)
+
+        func written(_ d: URL, streamHash: String) -> DestWriterResult {
+            DestWriterResult(
+                destPath: d.path, displayName: d.lastPathComponent, success: true,
+                bytesTransferred: Int64(content.count), filesTransferred: 1, durationSec: 0, mhlPath: nil,
+                failureReason: nil, verifyMode: .fast, destHashFromStream: streamHash,
+                writtenFilePath: d.appendingPathComponent("a.mov").path)
+        }
+        let size = Int64(content.count)
+        let copy = CopyResult(
+            sourcePath: source.path, sourceURL: source, sourceName: "a.mov", chunkSz: 1 << 20,
+            writerResults: [written(good, streamHash: hash),
+                            written(bad, streamHash: String(repeating: "0", count: 32))],
+            verifiedSourceHash: hash, cumulativeBytesBeforeSource: 0, sourceSize: size, sourceLogicalSize: size,
+            sourceIndex: 0, totalSources: 1, totalBytesAllSources: size,
+            bytesTotalByDest: [:], filesTotalByDest: [:], skippedByDest: [:], clockStart: Date(),
+            rootName: "A001", rootPath: card.path, srcMtime: nil)
+        let outcome = await FanOutCopier(config: config(sources: [card.path], dests: [good, bad])).verifySource(copy)
+
+        XCTAssertEqual(outcome.verifyFailedDestPaths, [bad.path])
+        XCTAssertFalse(outcome.sourceCorrupted)
+        XCTAssertTrue(fm.fileExists(atPath: good.appendingPathComponent("a.mov").path))
+        XCTAssertFalse(fm.fileExists(atPath: bad.appendingPathComponent("a.mov").path),
+                       "a doubtful copy leaves its real name")
+    }
 }
