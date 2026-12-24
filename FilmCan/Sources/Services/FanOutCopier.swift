@@ -3319,7 +3319,7 @@ actor FanOutCopier {
                                               destPath: destPath, exists: exists) ?? .verify
     }
 
-    nonisolated private func verifySource(_ c: CopyResult) async -> PerSourceOutcome {
+    nonisolated func verifySource(_ c: CopyResult) async -> PerSourceOutcome {
         let fm = FileManager.default
 
         // Emit a terminal failed(.userCancel) for each in-progress destination so

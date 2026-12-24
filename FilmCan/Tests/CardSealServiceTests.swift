@@ -191,6 +191,17 @@ final class CardSealServiceTests: XCTestCase {
                                                   plan: plan([srcA])))
     }
 
+    /// A failed destination inside a run reported as successful proves nothing.
+    func test_shouldSeal_failedDestinationInsideASuccessfulResult_doesNotSeal() {
+        var r = makeResult(dest: "/Volumes/A", proven: [srcA])
+        XCTAssertTrue(CardSealService.shouldSeal(plannedDestinations: ["/Volumes/A"], results: [r],
+                                                 plan: plan([srcA])))
+        r.destinationResults[0].success = false
+        XCTAssertTrue(r.success)
+        XCTAssertFalse(CardSealService.shouldSeal(plannedDestinations: ["/Volumes/A"], results: [r],
+                                                  plan: plan([srcA])))
+    }
+
     func test_shouldSeal_ignoredUnreadableItemsNeverSeal() {
         let all = [makeResult(dest: "/Volumes/A", proven: [srcA])]
         XCTAssertFalse(CardSealService.shouldSeal(plannedDestinations: ["/Volumes/A"], results: all,
