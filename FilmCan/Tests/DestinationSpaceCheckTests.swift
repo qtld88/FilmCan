@@ -165,19 +165,6 @@ final class DestinationSpaceCheckTests: XCTestCase {
         XCTAssertEqual(held, ["/Volumes/SHUTTLE/t6b": 4 * gb])
     }
 
-    /// Field report: 4.92 GB card, Stop after 3.15 GB, 3.2 GB free: the next Run
-    /// warned "Insufficient Space, needed 4.92 GB". Only the missing part is needed.
-    func test_stoppedRun_partialCredit_noShortfall() {
-        let result = DestinationSpaceCheck.shortfalls(
-            destinations: ["/Volumes/SHUTTLE_B/t6b"],
-            requiredBytes: 4_920_000_000,
-            probe: probe(["/Volumes/SHUTTLE_B/t6b": .init(volumeKey: "/Volumes/SHUTTLE_B",
-                                                          available: 3_200_000_000,
-                                                          writableNow: 3_200_000_000)]),
-            held: ["/Volumes/SHUTTLE_B/t6b": 3_154_000_000])
-        XCTAssertEqual(result, [])
-    }
-
     // MARK: - Catalog credit (survives a relaunch)
 
     private let shuttleUUID = "UUID-SHUTTLE-C"

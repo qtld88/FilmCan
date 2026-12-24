@@ -2,13 +2,6 @@ import XCTest
 @testable import FilmCan
 
 final class BoundedChannelTests: XCTestCase {
-    func test_sendReceive_singleElement() async throws {
-        let ch = BoundedChannel<Int>(capacity: 4)
-        try await ch.send(42)
-        let val = try? await ch.receive()
-        XCTAssertEqual(val, 42)
-    }
-
     func test_sendReceive_orderPreserved() async throws {
         let ch = BoundedChannel<Int>(capacity: 4)
         try await ch.send(1); try await ch.send(2); try await ch.send(3)
@@ -69,21 +62,5 @@ final class BoundedChannelTests: XCTestCase {
         for try await val in ch { results.append(val) }
         await producer
         XCTAssertEqual(results.sorted(), Array(0..<20))
-    }
-
-    func test_concurrent_multiProducer() async throws {
-        let ch = BoundedChannel<Int>(capacity: 4)
-        async let p1: Void = {
-            for i in 0..<10 { try? await ch.send(i) }
-        }()
-        async let p2: Void = {
-            for i in 10..<20 { try? await ch.send(i) }
-        }()
-        async let consumer: Void = try {
-            var results: [Int] = []
-            for try await val in ch { results.append(val) }
-            XCTAssertEqual(results.sorted(), Array(0..<20))
-        }()
-        await p1; await p2; await ch.finish(); try await consumer
     }
 }

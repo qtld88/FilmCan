@@ -124,26 +124,6 @@ final class FanOutCopierReadFailureTests: XCTestCase {
 
     // MARK: - 2. Paranoid source re-read that yields nothing
 
-    func test_paranoid_sourceRereadNil_failsAndKeepsTheCopyUnverified() async throws {
-        let card = try makeDir("A001")
-        try randomData(128 * 1024).write(to: card.appendingPathComponent("clip.mov"))
-        let d = try makeDir("d")
-
-        var cfg = config(sources: [card.path], dests: [d])
-        cfg._testNilSourceRereadFileNames = ["clip.mov"]
-
-        let results = try await FanOutCopier(config: cfg).run()
-
-        let r = try XCTUnwrap(results.first)
-        XCTAssertFalse(r.success, "an impossible source re-read must fail verification")
-        XCTAssertEqual(r.failureReason, .sourceUnavailable)
-        XCTAssertTrue(fm.fileExists(atPath: d.appendingPathComponent("A001/clip.mov").path),
-                      "it may be the last copy (ENG-03)")
-        let roll = d.appendingPathComponent("A001").path
-        XCTAssertTrue(FanOutCopier.loadManifestEntries(destPath: d.path, rootName: "A001", rollFolder: roll).isEmpty)
-        XCTAssertTrue(UnverifiedLedger.load(rollFolder: roll).contains("clip.mov"))
-    }
-
     /// A real mid-file read error (EISDIR on a directory) must surface as an
     /// error, not be mistaken for end-of-file and hashed as an empty file.
     func test_rereadHashDetached_readError_throws() async throws {

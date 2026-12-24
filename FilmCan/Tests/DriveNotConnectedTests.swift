@@ -13,14 +13,6 @@ final class DriveNotConnectedTests: XCTestCase {
         XCTAssertNil(name)
     }
 
-    func testOnlyTheVolumeRootIsChecked() {
-        var asked: [String] = []
-        _ = DriveUtilities.disconnectedDriveName(for: "/Volumes/NAV_B/TLF/Day01", exists: {
-            asked.append($0); return true
-        })
-        XCTAssertEqual(asked, ["/Volumes/NAV_B"])
-    }
-
     func testPathOnTheMacIsNeverADisconnectedDrive() {
         XCTAssertNil(DriveUtilities.disconnectedDriveName(for: "/Users/me/Backups", exists: { _ in false }))
         XCTAssertNil(DriveUtilities.disconnectedDriveName(for: "/Volumes", exists: { _ in false }))

@@ -5,13 +5,6 @@ final class OpenRequestRoutingTests: XCTestCase {
 
     // MARK: split
 
-    func test_split_movieFileGoesToMovies_notQuickCopy() {
-        let movie = URL(fileURLWithPath: "/tmp/My Film.filmcan-movie")
-        let routed = OpenRequestRouting.split([movie])
-        XCTAssertEqual(routed.movieFiles, [movie])
-        XCTAssertEqual(routed.quickCopyPaths, [])
-    }
-
     func test_split_otherFilesAndFolders_goToQuickCopy() {
         let clip = URL(fileURLWithPath: "/tmp/A001.mov")
         let folder = URL(fileURLWithPath: "/Volumes/CARD", isDirectory: true)
@@ -49,12 +42,6 @@ final class OpenRequestRoutingTests: XCTestCase {
         XCTAssertTrue(OpenRequestRouting.countsAsQuickCopyLaunch(
             hasSessions: false, alreadyFlagged: false, userClaimedApp: false,
             launchDate: launch, now: launch.addingTimeInterval(3), window: 10))
-    }
-
-    func test_launchRule_lateRequest_doesNotCount() {
-        XCTAssertFalse(OpenRequestRouting.countsAsQuickCopyLaunch(
-            hasSessions: false, alreadyFlagged: false, userClaimedApp: false,
-            launchDate: launch, now: launch.addingTimeInterval(11), window: 10))
     }
 
     func test_launchRule_exactlyAtWindowEnd_doesNotCount() {

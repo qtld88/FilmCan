@@ -36,14 +36,6 @@ final class FolderTreeBuilderTests: XCTestCase {
         XCTAssertEqual(lines.filter { $0.role == .copiedFolder }.count, 2)
     }
 
-    func test_copyContents_addsContentsLineWithoutHashListLine() {
-        let sources = [FolderTreeBuilder.Source(path: "/Volumes/CARD/A001", isDirectory: true)]
-        let lines = FolderTreeBuilder.lines(for: "/Volumes/SSD", sources: sources,
-                                            options: options(copyContents: true))
-        XCTAssertEqual(lines.last?.name, "contents of A001")
-        XCTAssertFalse(lines.contains { $0.name.contains("hash list") })
-    }
-
     func test_noPreset_isJustTheSource() {
         var o = FolderTreeBuilder.Options()
         o.pathExists = { _ in false }

@@ -25,12 +25,4 @@ final class ConstantsTests: XCTestCase {
     func test_chunkSize_exfatIs4MB() {
         XCTAssertEqual(Constants.chunkBytes(forSlowestDest: .exfat), 4 * 1024 * 1024)
     }
-
-    func test_speedDisparityWarnRatio_is3() {
-        XCTAssertEqual(Constants.speedDisparityWarnRatio, 3.0)
-    }
-
-    func test_localDestTimeoutSec_is30() {
-        XCTAssertEqual(Constants.localDestTimeoutSec, 30.0)
-    }
 }

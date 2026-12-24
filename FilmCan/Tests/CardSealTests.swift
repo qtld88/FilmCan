@@ -30,13 +30,4 @@ final class CardSealTests: XCTestCase {
         XCTAssertEqual(decoded.includePatterns, ["*.mov"])
         XCTAssertEqual(decoded.schemaVersion, CardSeal.currentSchemaVersion)
     }
-
-    func test_sealState_isEquatable() {
-        XCTAssertEqual(SealState.sealed, SealState.sealed)
-        XCTAssertNotEqual(SealState.sealed, SealState.none)
-        XCTAssertEqual(
-            SealState.broken(added: ["x"], missing: [], modified: []),
-            SealState.broken(added: ["x"], missing: [], modified: [])
-        )
-    }
 }

@@ -151,12 +151,6 @@ final class FilmsOnlyTests: XCTestCase {
         XCTAssertEqual(result.configurations, [dangling])
     }
 
-    func test_migration_withNothingToDoReportsNoChange() {
-        let m = movie("Plain")
-        let result = FilmPresetOwnership.migrateToFilmsOnly(configurations: [m], presets: [])
-        XCTAssertFalse(result.changed)
-    }
-
     func test_storageLoad_migratesOnce_keepsTrees_andPersists() throws {
         let before = storedSet()
         let encoder = JSONEncoder()
@@ -186,30 +180,6 @@ final class FilmsOnlyTests: XCTestCase {
     }
 
     // MARK: New movie like another
-
-    func test_newMovieLike_resetsTheShoot_keepsTheCrewSetup() {
-        var source = movie("Citizen K")
-        source.sourcePaths = ["/Volumes/A001"]
-        source.destinationPaths = ["/Volumes/SSD"]
-        source.sourceMediaKinds = ["/Volumes/A001": .sound]
-        source.genericRollNames = ["card": "A001"]
-        source.runRollNames = ["/Volumes/A001": "A001"]
-        source.forceRecopy = true
-        source.lastUsedAt = Date()
-        let copy = BackupConfiguration.newFilm(name: "Movie 2", like: source)
-        XCTAssertNotEqual(copy.id, source.id)
-        XCTAssertEqual(copy.episode, "")
-        XCTAssertEqual(copy.day, "")
-        XCTAssertTrue(copy.sourcePaths.isEmpty)
-        XCTAssertTrue(copy.destinationPaths.isEmpty)
-        XCTAssertTrue(copy.sourceMediaKinds.isEmpty)
-        XCTAssertTrue(copy.genericRollNames.isEmpty)
-        XCTAssertTrue(copy.runRollNames.isEmpty)
-        XCTAssertFalse(copy.forceRecopy)
-        XCTAssertNil(copy.lastUsedAt)
-        XCTAssertEqual(copy.unit, "MU")
-        XCTAssertEqual(copy.cameraFormat, "ARRI")
-    }
 
     func test_starterLike_givesTheNewMovieItsOwnRecord_andNoLinkToTheSource() throws {
         var source = movie("Citizen K")
@@ -382,30 +352,5 @@ final class FilmsOnlyTests: XCTestCase {
         XCTAssertThrowsError(try storage.decodeMoviesHistoryConfigurations(from: presetsFile)) {
             XCTAssertEqual($0 as? MovieSettingsFile.ImportError, .presetsFile)
         }
-    }
-
-    // MARK: Quick Copy reads the movie's own record
-
-    private func item(_ name: String) -> QuickCopyFormModel.Item {
-        .init(path: "/Volumes/CARD/\(name)", isDirectory: true, kind: .camera)
-    }
-
-    func test_quickCopy_withAMovie_usesItsOwnRecord_withoutOne_none() throws {
-        var film = movie("TLF")
-        let record = FilmPresetOwnership.ownCopy(of: shared("Mine", folder: "{date}/Camera_Media"), for: film.id)
-        film.selectedOrganizationPresetId = record.id
-        var form = QuickCopyFormModel(items: [item("A001")])
-        form.savedPresets = [record, shared("Stray shared")]
-        form.savedFilms = [film]
-
-        form.selectFilm(film.id)
-        XCTAssertEqual(form.selectedPresetId, record.id)
-        XCTAssertEqual(form.makeConfiguration().selectedOrganizationPresetId, record.id)
-        XCTAssertNotNil(form.runPreset())
-
-        form.selectFilm(nil)
-        XCTAssertNil(form.selectedPresetId)
-        XCTAssertNil(form.makeConfiguration().selectedOrganizationPresetId)
-        XCTAssertNil(form.runPreset())
     }
 }

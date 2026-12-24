@@ -14,6 +14,8 @@ final class LegacyCleanupTests: XCTestCase {
 
     func test_engineOptions_roundTripsLiveFields() throws {
         var o = EngineOptions()
+        o.postVerify = false
+        o.allowResume = false
         o.parallelCopyEnabled = false
         o.customVerifyEnabled = false
         o.verificationMode = .paranoid

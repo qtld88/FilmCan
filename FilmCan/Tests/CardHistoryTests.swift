@@ -136,6 +136,7 @@ final class CardHistoryTests: XCTestCase {
         let r = try XCTUnwrap(results.first)
         XCTAssertTrue(r.success)
         XCTAssertEqual(r.historyNotes, [], "a trusted history needs no warning")
+        XCTAssertFalse(fm.fileExists(atPath: refusedCopy(dest.appendingPathComponent("CARD")).path))
         XCTAssertEqual(r.filesTransferred, 2, "only the media")
 
         let plan = await copier.runPlan
@@ -448,6 +449,8 @@ final class CardHistoryTests: XCTestCase {
         let r = try XCTUnwrap(rs.first)
         XCTAssertTrue(r.success)
         XCTAssertEqual(r.historyNotes.count, 2, "why it was refused, then where it was kept")
+        XCTAssertTrue(r.historyNotes.contains { $0.contains(".filmcan/\(CardHistory.refusedCopyFolderName)") },
+                      "\(r.historyNotes)")
         let asc = dest.appendingPathComponent("CARD/ascmhl")
         XCTAssertEqual(try refs(asc).map(\.seq), [1])
         XCTAssertFalse(fm.fileExists(atPath: asc.appendingPathComponent("0001_x.mhl").path))
@@ -469,24 +472,6 @@ final class CardHistoryTests: XCTestCase {
         }
     }
 
-    /// A history refused when it is read: copied as it is next to the roll, out of the
-    /// roll's hash list, and the note says where.
-    func test_refusedAtLoad_historyCopiedAsIs_outsideTheHashList() async throws {
-        let card = try dir("CARD")
-        try write(Data("hello".utf8), card.appendingPathComponent("A.mov"))
-        try writeHistory(card, generations: [("0001_x.mhl", oneGeneration)], chainPaths: ["../../x.mhl"])
-        let dest = try dir("dest")
-        let rs = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
-        let r = try XCTUnwrap(rs.first)
-        XCTAssertTrue(r.success)
-        let kept = refusedCopy(dest.appendingPathComponent("CARD"))
-        try assertSameFiles(card.appendingPathComponent("ascmhl"), kept)
-        XCTAssertTrue(r.historyNotes.contains { $0.contains(".filmcan/\(CardHistory.refusedCopyFolderName)") },
-                      "\(r.historyNotes)")
-        let asc = dest.appendingPathComponent("CARD/ascmhl")
-        XCTAssertEqual(try entries(asc, try refs(asc)[0].path).map(\.relPath), ["A.mov"], "never in the hash list")
-    }
-
     /// Refused at seal (the card's checksum disagrees): kept the same way.
     func test_refusedAtSeal_historyCopiedAsIs() async throws {
         let card = try await filmCanCard("A001", files: ["C001.MOV": randomData(4096)], generations: 1,
@@ -494,14 +479,6 @@ final class CardHistoryTests: XCTestCase {
         let dest = try dir("dest")
         _ = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
         try assertSameFiles(card.appendingPathComponent("ascmhl"), refusedCopy(dest.appendingPathComponent("A001")))
-    }
-
-    /// A continued history needs no copy.
-    func test_continuedHistory_noRefusedCopy() async throws {
-        let card = try referenceCard()
-        let dest = try dir("dest")
-        _ = try await FanOutCopier(config: config(sources: [card], dests: [dest])).run()
-        XCTAssertFalse(fm.fileExists(atPath: refusedCopy(dest.appendingPathComponent("CARD")).path))
     }
 
     /// The same refused history again: no second copy. Another folder of that name is
@@ -769,27 +746,6 @@ extension CardHistoryTests {
         XCTAssertFalse(fm.fileExists(atPath: asc.appendingPathComponent(ReferenceCardFixture.generationName).path),
                        "the card generation just written is removed")
         XCTAssertFalse(fm.fileExists(atPath: CardHistoryMarker.url(ascmhlDir: asc).path), "and so is the marker")
-    }
-
-    /// Our generation damaged and the card's ascmhl/ erased since: resume must still
-    /// not fall back to the card generation (another tool, numbered below ours), and
-    /// a report made after the fact must not take its checksums either.
-    func test_proof_floor_cardGenerationNotProofEvenWithoutSourceHistory() async throws {
-        let card = try referenceCard()
-        let dest = try dir("dest")
-        let cfg = config(sources: [card], dests: [dest])
-        _ = try await FanOutCopier(config: cfg).run()
-        let asc = dest.appendingPathComponent("CARD/ascmhl")
-        let chain = try refs(asc)
-        XCTAssertEqual(chain.map(\.seq), [1, 2])
-        try Data("not xml".utf8).write(to: asc.appendingPathComponent(chain[1].path))
-        try fm.removeItem(at: card.appendingPathComponent("ascmhl"))
-
-        XCTAssertEqual(ReportRecreation.checksums(rollFolder: dest.appendingPathComponent("CARD").path).byRelPath.count, 0,
-                       "the card's checksums are not FilmCan's proof")
-        let rs = try await FanOutCopier(config: cfg).run()
-        let r = try XCTUnwrap(rs.first)
-        XCTAssertEqual(r.filesSkipped, 0, "a card generation is no proof")
     }
 
     /// A shuttle drive that is an earlier FilmCan backup: its history says FilmCan too.

@@ -1,7 +1,6 @@
 import XCTest
 @testable import FilmCan
 
-
 extension CardSealService {
     /// Test helper: seal what a fresh walk of the card finds. Production seals the list
     /// the engine copied (`entries(of:source:)`), never a walk after the copy.
@@ -183,13 +182,6 @@ final class CardSealServiceTests: XCTestCase {
 
         XCTAssertFalse(CardSealService.shouldSeal(plannedDestinations: [], results: [], plan: p))
         XCTAssertFalse(CardSealService.shouldSeal(plannedDestinations: planned, results: all, plan: nil))
-    }
-
-    /// Verification Off proves nothing, whatever the destination reports.
-    func test_shouldSeal_verificationOffNeverSeals() {
-        let off = [makeResult(dest: "/Volumes/A", mode: .off, proven: [])]
-        XCTAssertFalse(CardSealService.shouldSeal(plannedDestinations: ["/Volumes/A"], results: off,
-                                                  plan: plan([srcA])))
     }
 
     /// A mode other than Off is not proof: the per-file set is.

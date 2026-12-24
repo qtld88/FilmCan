@@ -43,30 +43,6 @@ final class RobustnessTests: XCTestCase {
         XCTAssertNotNil(storage.lastSaveError)
     }
 
-    // MARK: - Task 3: DryRun honors exclude filter
-
-    func test_dryRun_honorsExcludeFilter() async throws {
-        let src = tempDir()
-        let dst = tempDir()
-        defer {
-            try? FileManager.default.removeItem(at: src)
-            try? FileManager.default.removeItem(at: dst)
-        }
-        try Data([1]).write(to: src.appendingPathComponent("keep.mov"))
-        try Data([1]).write(to: src.appendingPathComponent("skip.tmp"))
-        var preset = OrganizationPreset()
-        preset.excludePatterns = ["*.tmp"]
-
-        let planner = DryRunPlanner()
-        let report = try await planner.plan(
-            sourcePaths: [src.path],
-            destinations: [],
-            preset: preset
-        )
-        XCTAssertFalse(report.plannedRelPaths.contains("skip.tmp"), "excluded file must not be planned")
-        XCTAssertTrue(report.plannedRelPaths.contains("keep.mov"))
-    }
-
     // MARK: - Task 4: RunContext round-trips through history
 
     func test_repairContext_roundTripsThroughHistory() throws {

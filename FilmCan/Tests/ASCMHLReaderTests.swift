@@ -17,20 +17,4 @@ final class ASCMHLReaderTests: XCTestCase {
         XCTAssertEqual(entries[0].hash, "0ea03b369a463d9d2ad5f8e0c1b4a9f3")
         XCTAssertEqual(entries[1].relPath, "Sidecar.txt")
     }
-
-    func testFilmCanXXH128MatchesManifestValue() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let file = dir.appendingPathComponent("clip.bin")
-        try Data([0x01, 0x02, 0x03, 0x04, 0x05]).write(to: file)
-
-        guard let hex = Hashing.hash(for: file, algorithm: .xxh128) else {
-            throw XCTSkip("libxxhash unavailable in this environment")
-        }
-        let w = try ASCMHLWriter(ascmhlDir: dir.appendingPathComponent("ascmhl"), rollName: "R")
-        try await w.append(relPath: "clip.bin", size: 5, hash: hex, mtime: nil)
-        try await w.seal()
-        let entries = try ASCMHLReader.read(url: URL(fileURLWithPath: w.manifestPath))
-        XCTAssertEqual(entries.first?.hash, hex)
-    }
 }

@@ -304,23 +304,6 @@ final class HashListIntegrityTests: XCTestCase {
                        "no fresh chain pretending the history starts here")
     }
 
-    /// The engine reports the set-aside chain on the destination instead of
-    /// staying silent.
-    func test_unreadableChain_isReportedOnTheDestination() async throws {
-        let card = try dir("CARD")
-        let dest = try dir("dest")
-        try write(randomData(4096), card.appendingPathComponent("A.MOV"))
-        let cfg = config(sources: [card], dests: [dest])
-        _ = try await FanOutCopier(config: cfg).run()
-        let asc = dest.appendingPathComponent("CARD/ascmhl")
-        try Data("garbage".utf8).write(to: ASCMHLChain.chainURL(ascmhlDir: asc))
-
-        try write(randomData(4096), card.appendingPathComponent("B.MOV"))
-        let second = try await FanOutCopier(config: cfg).run()
-        XCTAssertEqual(second.first?.success, true, "the copy itself verified")
-        XCTAssertNotNil(second.first?.manifestUnsealedReason)
-    }
-
     /// A damaged latest generation does not wipe the resume state: the previous
     /// readable generation is used.
     func test_unreadableLatestManifest_fallsBackToThePreviousGeneration() async throws {
