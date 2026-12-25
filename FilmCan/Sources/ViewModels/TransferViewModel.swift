@@ -430,7 +430,8 @@ class TransferViewModel: ObservableObject {
                     rollFolders: Dictionary(perDestResults.compactMap { result in
                         result.destinationResults.first.map { (result.destination, $0.plannedRollFolders) }
                     }, uniquingKeysWith: { $1 }),
-                    warnings: Self.warningsToShow(perDestResults)
+                    warnings: Self.warningsToShow(perDestResults),
+                    configId: activeConfig.id
                 )
                 // Everything was there already: this run may be the first to prove it.
                 await MediaCatalogStore.shared.record(
@@ -1134,9 +1135,13 @@ class TransferViewModel: ObservableObject {
     /// Re-verify an already-backed-up config against its hash lists (the same
     /// check as "Check data" in History). Runs off the main thread.
     func verifyAlreadyBackedUp(_ info: AlreadyBackedUpInfo) async -> BackedUpCheck {
-        await DriveWork.shared.hold(info.destinations) {
+        let check = await DriveWork.shared.hold(info.destinations) {
             await Task.detached(priority: .utility) { Self.verifyBackedUp(info) }.value
         }
+        if let configId = info.configId {
+            for dest in check.failedDestinations { noteDataCheck(of: dest, confirmed: false, for: configId) }
+        }
+        return check
     }
 
     /// Reads every roll the run placed and checks the files against its newest readable
@@ -1151,7 +1156,16 @@ class TransferViewModel: ObservableObject {
         }
         let names = FanOutCopier.plannedRootNames(directorySources: dirSources, rollNames: info.rollNames)
         var check = BackedUpCheck()
-        func add(_ report: HashListVerifier.Report) {
+        var damagedByDest: [String: [MHLEntry]] = [:]
+        func add(_ report: HashListVerifier.Report, base: String, dest: String) {
+            check.mismatchedNames += HashListVerifier.displayNames(report.mismatchedEntries, base: base)
+            check.missingNames += HashListVerifier.displayNames(report.missingEntries, base: base)
+            if !HashListVerifier.noteDamaged(report, base: base) { check.notNoted = true }
+            let damaged = report.mismatchedEntries + report.missingEntries
+            if !damaged.isEmpty {
+                damagedByDest[dest, default: []] += damaged
+                check.failedDestinations.insert(dest)
+            }
             check.total += report.total
             check.missing += report.missing
             check.mismatched += report.mismatched
@@ -1209,16 +1223,23 @@ class TransferViewModel: ObservableObject {
                 if let list = HashListVerifier.newestList(rollFolder: rollFolder, destination: dest),
                    let entries = HashListVerifier.readEntries(url: list),
                    let report = HashListVerifier.verify(entries: entries, base: rollFolder) {
-                    add(report)
+                    add(report, base: rollFolder, dest: dest)
                 } else {
                     unread.append((rollFolder as NSString).lastPathComponent)
                 }
             }
             for (folder, entries) in flatEntriesByFolder {
-                if let report = HashListVerifier.verify(entries: Array(entries.values), base: folder) { add(report) }
+                if let report = HashListVerifier.verify(entries: Array(entries.values), base: folder) {
+                    add(report, base: folder, dest: dest)
+                }
             }
             let drive = (dest as NSString).lastPathComponent
             check.unchecked += unread.map { LF("%@ on %@", String(describing: $0), String(describing: drive)) }
+        }
+        for (dest, damaged) in damagedByDest {
+            for source in info.sources {
+                CardSealService.withdraw(source: URL(fileURLWithPath: source), holding: damaged, destination: dest)
+            }
         }
         return check
     }

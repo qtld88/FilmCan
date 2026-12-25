@@ -176,7 +176,15 @@ enum RepairCoordinator {
         // it isn't left certified-but-manifestless. Only when EVERY file of the roll
         // landed and hash-verified — a partial repair must never seal a manifest.
         var listProblem: String?
-        if !copied.isEmpty, perFile.allSatisfy({ $0.success }) {
+        // What the sibling holds on a single card read is no better proven here. Listed
+        // before any manifest says otherwise.
+        do {
+            try carryNotReread(copied.map(\.relPath), from: siblingRoll, to: failedRoll)
+        } catch {
+            listProblem = error.localizedDescription
+            DebugLog.error("Repair: unproven files not listed for \(failedRoll): \(error)")
+        }
+        if !copied.isEmpty, listProblem == nil, perFile.allSatisfy({ $0.success }) {
             // Same style as the sibling. What the drive already lists there stays listed.
             let rollName = isSimple
                 ? mhlURL.deletingPathExtension().lastPathComponent
@@ -213,6 +221,18 @@ enum RepairCoordinator {
         }
         source.dates.applyFolderDates()
         return (perFile, listProblem)
+    }
+
+    private static func carryNotReread(_ copied: [String], from siblingRoll: String,
+                                       to failedRoll: String) throws {
+        let sibling = NotRereadLedger.load(rollFolder: siblingRoll)
+        let unproven = Set(copied.filter(sibling.contains))
+        guard !unproven.isEmpty else { return }
+        var ledger = NotRereadLedger.load(rollFolder: failedRoll)
+        // An unreadable ledger already lists everything.
+        guard !ledger.all, !ledger.names.isSuperset(of: unproven) else { return }
+        ledger.names.formUnion(unproven)
+        try NotRereadLedger.save(ledger, rollFolder: failedRoll)
     }
 
     /// Source branch: re-copy the original sources into the failed dest using the

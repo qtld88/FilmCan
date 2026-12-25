@@ -12,15 +12,19 @@ import Foundation
 struct UnverifiedLedger: Equatable {
     var allUnverified = false
     var names: Set<String> = []
+    /// Copies a data check found different from their list: re-hashed by the next run
+    /// whatever its mode, so also with Verification Off.
+    var damaged: Set<String> = []
 
-    var isEmpty: Bool { !allUnverified && names.isEmpty }
+    var isEmpty: Bool { !allUnverified && names.isEmpty && damaged.isEmpty }
 
-    func contains(_ name: String) -> Bool { allUnverified || names.contains(name) }
+    func contains(_ name: String) -> Bool { allUnverified || names.contains(name) || damaged.contains(name) }
 
     private struct Stored: Codable {
         var schemaVersion: Int
         var allUnverified: Bool
         var names: [String]
+        var damaged: [String]?
     }
 
     static let schemaVersion = 1
@@ -39,7 +43,15 @@ struct UnverifiedLedger: Equatable {
               let stored = try? JSONDecoder().decode(Stored.self, from: data),
               stored.schemaVersion == schemaVersion
         else { return UnverifiedLedger(allUnverified: true, names: []) }
-        return UnverifiedLedger(allUnverified: stored.allUnverified, names: Set(stored.names))
+        return UnverifiedLedger(allUnverified: stored.allUnverified, names: Set(stored.names),
+                                damaged: Set(stored.damaged ?? []))
+    }
+
+    /// Blocking.
+    static func addDamaged(_ names: Set<String>, rollFolder: String) throws {
+        var ledger = load(rollFolder: rollFolder)
+        ledger.damaged.formUnion(names)
+        try save(ledger, rollFolder: rollFolder)
     }
 
     /// An empty ledger removes the file.
@@ -53,7 +65,8 @@ struct UnverifiedLedger: Equatable {
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let stored = Stored(schemaVersion: schemaVersion,
                             allUnverified: ledger.allUnverified,
-                            names: ledger.names.sorted())
+                            names: ledger.names.sorted(),
+                            damaged: ledger.damaged.isEmpty ? nil : ledger.damaged.sorted())
         try JSONEncoder().encode(stored).write(to: url, options: .atomic)
     }
 }

@@ -45,7 +45,9 @@ enum CardSealService {
             let data = try JSONEncoder().encode(seal)
             try data.write(to: marker, options: .atomic)
             unwritten.set(nil, for: source.path)
+            withdrawn.set(nil, for: source.path)
         } catch {
+            withdrawn.set(nil, for: source.path)
             unwritten.set(seal, for: source.path)
             throw error
         }
@@ -61,12 +63,61 @@ enum CardSealService {
     }
     private static let unwritten = Unwritten()
 
+    /// Dates of the withdrawn seals a locked or read-only card would not give up.
+    private final class Withdrawn: @unchecked Sendable {
+        private let lock = NSLock()
+        private var dates: [String: Date] = [:]
+        func get(_ path: String) -> Date? { lock.withLock { dates[path] } }
+        func set(_ date: Date?, for path: String) { lock.withLock { dates[path] = date } }
+    }
+    private static let withdrawn = Withdrawn()
+
+    /// Takes back the seal of `source` when a data check found `destination` missing or
+    /// holding other bytes for a file the seal covers. Removes FilmCan's own seal file
+    /// and nothing else. Blocking: call off the main thread.
+    static func withdraw(source: URL, holding entries: [MHLEntry], destination: String) {
+        func covers(_ seal: CardSeal) -> Bool {
+            guard seal.destinationsVerified.contains(destination) else { return false }
+            let sealed = Dictionary(seal.entries.map { ($0.relPath, $0) }, uniquingKeysWith: { a, _ in a })
+            return entries.contains { e in
+                guard let s = sealed[e.relPath], e.size <= 0 || e.size == s.size else { return false }
+                guard let then = e.mtime else { return true }
+                let apart = abs(then - s.modified)
+                return apart % 3600 == 0 && apart <= 14 * 3600
+            }
+        }
+        var changed = false
+        if let kept = unwritten.get(source.path), covers(kept) {
+            unwritten.set(nil, for: source.path)
+            changed = true
+        }
+        let marker = markerURL(for: source)
+        if let onCard = readSeal(at: marker), covers(onCard) {
+            changed = true
+            do {
+                try FileManager.default.removeItem(at: marker)
+            } catch {
+                withdrawn.set(onCard.sealDate, for: source.path)
+                DebugLog.warn("Seal not removed from \(source.path): \(error)")
+            }
+        }
+        if changed {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .filmCanCardSealChanged, object: nil)
+            }
+        }
+    }
+
+    private static func readSeal(at marker: URL) -> CardSeal? {
+        (try? Data(contentsOf: marker)).flatMap { try? JSONDecoder().decode(CardSeal.self, from: $0) }
+    }
+
     static func sealIsOnlyInMemory(source: URL) -> Bool { unwritten.get(source.path) != nil }
 
     /// Current seal status of a source. Never throws; unreadable → `.none`.
     static func evaluate(source: URL) async -> SealState {
-        let onCard = (try? Data(contentsOf: markerURL(for: source)))
-            .flatMap { try? JSONDecoder().decode(CardSeal.self, from: $0) }
+        var onCard = readSeal(at: markerURL(for: source))
+        if let seal = onCard, seal.sealDate == withdrawn.get(source.path) { onCard = nil }
         let state = await evaluate(onCard, source: source)
         guard state != .sealed, let kept = unwritten.get(source.path) else {
             // The seal on the card is the good one: the kept one belongs to an older state.

@@ -1351,7 +1351,7 @@
 "Verification stopped by the user." = "用户已停止校验。";
 "Cannot copy %@: %@" = "无法拷贝 %@：%@";
 "Nothing of %@ was copied: the include and exclude patterns leave out all its files." = "未拷贝 %@ 的任何内容：包含和排除模式排除了其所有文件。";
-"%@ reads differently on the card than the backed-up copy: the card is not sealed" = "%@ 在存储卡上的读取结果与备份拷贝不同：存储卡未封存";
+"%@ reads differently on the card than the backed-up copy: the card is not sealed. To copy it again, turn on “Force re-copy” and run the backup again." = "%@ 在存储卡上的读取结果与备份拷贝不同：存储卡未封存。若要重新拷贝，请开启“强制重新拷贝”并重新运行备份。";
 "%@ changed size on the source during the backup (%@ bytes at the start, %@ now). Copy it again once it is finished" = "%@ 的来源大小在备份过程中发生变化（开始时 %@ 字节，现在 %@ 字节）。请等文件写完后重新拷贝";
 "xxhash unavailable" = "xxhash 不可用";
 "xxhash unavailable for %@" = "xxhash 对 %@ 不可用";
@@ -1705,3 +1705,9 @@
 "could not be backed up to {destination} (failed after {duration})" = "无法备份到 {destination}（{duration} 后失败）";
 "was already in place at {destination}" = "已存在于 {destination}";
 "%@ %@: %@" = "%@ %@：%@";
+
+"%@ and %@ more" = "%@ 等另外 %@ 个";
+"Different: %@." = "内容不同：%@。";
+"Missing: %@." = "缺失：%@。";
+"Run the backup again to copy them again." = "请重新运行备份以再次拷贝这些文件。";
+"FilmCan could not note the different files on the drive: turn on “Force re-copy” before you run it again." = "FilmCan 无法在硬盘上记录内容不同的文件：请先开启“强制重新拷贝”，再重新运行备份。";
