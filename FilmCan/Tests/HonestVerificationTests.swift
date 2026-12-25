@@ -215,6 +215,23 @@ final class HonestVerificationTests: XCTestCase {
         XCTAssertEqual(lists("d/CARD/.filmcan/card-ascmhl-refused").count, 2, "it is kept aside")
     }
 
+    func test_aFailedClipRaisesAnAlert_whenTheHistoryCannotBeContinued() async throws {
+        for actions in [["failed"], ["original"]] {
+            try cardWithHistory(actions: actions)
+            var simple = try config(["CARD"]); simple.hashListStyle = .simpleHidden
+            var flat = try config(["CARD"]); flat.copyFolderContents = true
+            for cfg in [simple, flat] {
+                let r = try await FanOutCopier(config: cfg).run()
+                let errors = try XCTUnwrap(r.first).historyErrors
+                XCTAssertEqual(errors.count, actions == ["failed"] ? 1 : 0, "\(errors)")
+                XCTAssertTrue(errors.allSatisfy { $0.contains("C1.MOV") }, "\(errors)")
+                try fm.removeItem(at: url("d"))
+                try fm.createDirectory(at: url("d"), withIntermediateDirectories: true)
+            }
+            try fm.removeItem(at: url("CARD"))
+        }
+    }
+
     func test_aLaterListThatVerifiesTheClip_clearsTheFailedMark() async throws {
         try cardWithHistory(actions: ["failed", "verified"])
         let r = try await FanOutCopier(config: try config(["CARD"])).run()

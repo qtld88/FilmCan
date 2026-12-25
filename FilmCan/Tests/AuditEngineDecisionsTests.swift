@@ -984,6 +984,32 @@ final class AuditEngineDecisionsTests: XCTestCase {
         XCTAssertTrue(UnverifiedLedger.load(rollFolder: ledger).isEmpty)
     }
 
+    /// The files it never came to keep the proof they had: the next run does not read them
+    /// again from the card.
+    func test_forceRecopyStoppedEarly_leavesTheUntouchedFilesProven() async throws {
+        for i in 0..<30 { try write(String(format: "cards/A001/c%02d.bin", i)) }
+        try dir("d1")
+        _ = try await run(config(["cards/A001"], ["d1"]))
+        let roll = url("d1/A001").path, started = Log()
+        var force = config(["cards/A001"], ["d1"])
+        force.forceRecopy = true
+        force._testSourceReadAttempt = { _, _, _ in started.add("read") }
+        force.shouldCancel = { !started.all.isEmpty }
+        do { _ = try await run(force) } catch is CancellationError {}
+        let listed = UnverifiedLedger.load(rollFolder: roll).names
+        XCTAssertFalse(listed.contains("c29.bin"), "\(listed.sorted())")
+        XCTAssertLessThan(listed.count, 30)
+
+        let read = Log()
+        var next = config(["cards/A001"], ["d1"])
+        next._testSourceReadAttempt = { path, _, _ in read.add((path as NSString).lastPathComponent) }
+        let o = try await run(next)
+        XCTAssertTrue(o.seals)
+        XCTAssertFalse(read.all.contains("c29.bin"))
+        XCTAssertTrue(Set(read.all).isSuperset(of: listed), "a file that was started is read again")
+        XCTAssertTrue(UnverifiedLedger.load(rollFolder: roll).isEmpty)
+    }
+
     // MARK: Stop Now, then Run
 
     /// Run that gets Stop, then Stop Now, during the first destination re-read.

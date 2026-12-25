@@ -397,6 +397,14 @@ enum CardHistoryPlanner {
            (root as NSString).lastPathComponent, reason)
     }
 
+    /// For a history that is not continued: the seal, which says it otherwise, never reads it.
+    static func failedClipsAlarm(root: String, history: CardHistory) -> [String] {
+        guard !history.failedPaths.isEmpty else { return [] }
+        return [LF("%@: the card's own ASC MHL history says that %@ file(s) had already changed when the card was last checked: %@.",
+                   (root as NSString).lastPathComponent, String(describing: history.failedPaths.count),
+                   CardHistory.shortList(history.failedPaths.sorted()))]
+    }
+
     /// Whether one destination roll can continue a card's history, checked before any
     /// writer exists (so its generation number follows the card's): ASC MHL output, a
     /// roll folder that mirrors the card 1:1, every listed file planned and checkable,

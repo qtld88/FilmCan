@@ -1727,3 +1727,4 @@
 "Backed up on %@, not on %@" = "已备份到 %@，未备份到 %@";
 "%@ is backed up on %@, not on %@." = "%@ 已备份到 %@，未备份到 %@。";
 "Last backup: %@" = "上次备份：%@";
+"%@: the card's own ASC MHL history says that %@ file(s) had already changed when the card was last checked: %@." = "%@：该卡自带的 ASC MHL 历史记录显示，上次检查这张卡时已有 %@ 个文件发生了改变：%@。";

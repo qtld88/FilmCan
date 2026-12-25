@@ -515,6 +515,8 @@ actor FanOutCopier {
     private var ledgerAtStart: [String: UnverifiedLedger] = [:]
     /// Roll folders that got the Off-run wildcard marker at start (rewritten at the end).
     private var wildcardedRollFolders: Set<String> = []
+    /// "Force re-copy": names listed as unverified before the first byte, until their copy starts.
+    private var untouchedByRollFolder: [String: Set<String>] = [:]
     /// Manifest names written this run without a hash comparison (Verification Off).
     private var offNamesByRollFolder: [String: Set<String>] = [:]
     /// Manifest names written this run after a hash comparison.
@@ -1206,8 +1208,9 @@ actor FanOutCopier {
         cardHistoryByRoot: [String: CardHistory] = [:],
         plannedRelPathsByRoot: [String: Set<String>] = [:],
         closingByDest: [String: Set<String>] = [:]
-    ) throws -> (writers: [String: [String: any MHLWriting]], notes: [String: [String]]) {
+    ) throws -> (writers: [String: [String: any MHLWriting]], notes: [String: [String]], alarms: [String: [String]]) {
         var notes: [String: [String]] = [:]
+        var alarms: [String: [String]] = [:]
         // Netflix delivery always needs ASC MHL; otherwise honor the config style.
         let isNetflix = config.organizationPreset?.name == OrganizationPreset.netflixIngestName
         let style: HashListStyle = writesASCMHL ? .ascMHL : .simpleHidden
@@ -1256,6 +1259,7 @@ actor FanOutCopier {
                         case .success(let plan): cardImport = plan
                         case .failure(let refusal):
                             notes[destCfg.destPath, default: []].append(CardHistoryPlanner.note(root: src, reason: refusal.reason))
+                            alarms[destCfg.destPath, default: []] += CardHistoryPlanner.failedClipsAlarm(root: src, history: history)
                         }
                     }
                     if let shared = ascWriterByFolder[rollFolder] {
@@ -1267,9 +1271,10 @@ actor FanOutCopier {
                         ascWriterByFolder[rollFolder] = writer
                     }
                 case .simpleHidden:
-                    if directoryRoots.contains(rootName), cardHistoryByRoot[src] != nil {
+                    if directoryRoots.contains(rootName), let history = cardHistoryByRoot[src] {
                         notes[destCfg.destPath, default: []].append(CardHistoryPlanner.note(
                             root: src, reason: L("this backup writes the simple hidden hash list, not ASC MHL")))
+                        alarms[destCfg.destPath, default: []] += CardHistoryPlanner.failedClipsAlarm(root: src, history: history)
                     }
                     writer = try SimpleMHLWriter(destRoot: destCfg.destPath, rollFolder: rollFolder, rollName: rootName,
                                                  unverifiedReason: unverifiedReason)
@@ -1278,7 +1283,7 @@ actor FanOutCopier {
             }
             result[destCfg.destPath] = byRoot
         }
-        return (result, notes)
+        return (result, notes, alarms)
     }
 
     /// `cardHistoryImport` for one destination roll, with the layout computed: every
@@ -1389,6 +1394,7 @@ actor FanOutCopier {
         rollFolderByDestRoot.removeAll()
         ledgerAtStart.removeAll()
         wildcardedRollFolders.removeAll()
+        untouchedByRollFolder.removeAll()
         offNamesByRollFolder.removeAll()
         verifiedNamesByRollFolder.removeAll()
         rehashedNamesByRollFolder.removeAll()
@@ -2268,7 +2274,7 @@ actor FanOutCopier {
         }
         // Building the writers stamps each roll folder with its card's identity.
         try throwIfStopped(rollRoots: dirSourceRoots)
-        let (sharedMHLsByDest, planNotes) = try buildSharedMHLs(
+        let (sharedMHLsByDest, planNotes, planAlarms) = try buildSharedMHLs(
             forRootNames: uniqueRootNames,
             directoryRoots: directoryRoots,
             rootPaths: rootPathsByName,
@@ -2278,6 +2284,9 @@ actor FanOutCopier {
             closingByDest: closingByDest)
         for (destPath, notes) in planNotes {
             for note in notes { DebugLog.warn(note); builders[destPath]?.addHistoryNote(note) }
+        }
+        for (destPath, alarms) in planAlarms {
+            for alarm in alarms { DebugLog.error(alarm); builders[destPath]?.addHistoryError(alarm) }
         }
         // Seed each writer with the destination's prior entries so a resumed run
         // appends rather than truncating. Carry the real file size (not 0), and
@@ -2338,6 +2347,9 @@ actor FanOutCopier {
                     .filter(recorded.contains)
                 var ledger = ledgerAtStart[rollFolder] ?? UnverifiedLedger()
                 guard !ledger.allUnverified, !ledger.names.isSuperset(of: replaced) else { continue }
+                if config.forceRecopy {
+                    untouchedByRollFolder[rollFolder, default: []].formUnion(Set(replaced).subtracting(ledger.names))
+                }
                 ledger.names.formUnion(replaced)
                 ledgerAtStart[rollFolder] = ledger
                 do {
@@ -2473,7 +2485,10 @@ actor FanOutCopier {
                 func enqueueFile(index: Int, file: PlannedFile, absURL: URL,
                                  cumBefore: Int64, needed: [DestWriter.Config]) -> Bool {
                     group.addTask { [self] in
-                        try await copySource(
+                        await noteCopyStarted(
+                            file.relPath.isEmpty ? (file.absPath as NSString).lastPathComponent : file.relPath,
+                            rootName: file.rootName, at: needed)
+                        return try await copySource(
                             sourceURL: absURL,
                             sourceName: file.relPath.isEmpty ? (file.absPath as NSString).lastPathComponent : file.relPath,
                             sourceSize: file.size,
@@ -2550,6 +2565,7 @@ actor FanOutCopier {
         if let copyError {
             await finalizeManifestsOfAbortedRun(
                 sharedMHLsByDest, states: listStates, keepOpen: rootsWithHistory, reason: "Run failed: \(copyError.localizedDescription)")
+            unlistUntouchedCopies()
             persistNotRereadLedgers()
             applyRecordedFolderDates()
             await flushDestinations()
@@ -2558,6 +2574,7 @@ actor FanOutCopier {
         if let corrupt = outcomes.first(where: { $0.sourceCorrupted }) {
             await finalizeManifestsOfAbortedRun(
                 sharedMHLsByDest, states: listStates, keepOpen: rootsWithHistory, reason: "Source corruption detected")
+            unlistUntouchedCopies()
             persistNotRereadLedgers()
             applyRecordedFolderDates()
             await flushDestinations()
@@ -2719,6 +2736,7 @@ actor FanOutCopier {
                 return (writer as? ASCMHLWriter)?.newestManifestOnDisk() ?? writer.manifestPath
             }).sorted()
         }
+        unlistUntouchedCopies()
         persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
         persistNotRereadLedgers()
         // Last write into the copied folders (manifests, ledgers, roll.json are done):
@@ -3076,6 +3094,33 @@ actor FanOutCopier {
                 guard updated != old || wildcardedRollFolders.contains(rollFolder) else { continue }
                 do {
                     try UnverifiedLedger.save(updated, rollFolder: rollFolder)
+                } catch {
+                    DebugLog.warn("Unverified ledger not updated for \(rollFolder): \(error)")
+                }
+            }
+        }
+    }
+
+    private func noteCopyStarted(_ name: String, rootName: String, at dests: [DestWriter.Config]) {
+        for dest in dests {
+            guard let rollFolder = rollFolderByDestRoot[dest.destPath]?[rootName] else { continue }
+            untouchedByRollFolder[rollFolder]?.remove(name)
+        }
+    }
+
+    /// A "Force re-copy" that ended early: the copies it never came to are as they were, and
+    /// their list still proves them. Only for that option: any other listed copy that was
+    /// to be written again had been found damaged or different.
+    private func unlistUntouchedCopies() {
+        for dest in config.destinations where !driveWatch.isSilent(dest.destPath) {
+            for rollFolder in Set((rollFolderByDestRoot[dest.destPath] ?? [:]).values) {
+                guard let untouched = untouchedByRollFolder.removeValue(forKey: rollFolder), !untouched.isEmpty
+                else { continue }
+                ledgerAtStart[rollFolder]?.names.subtract(untouched)
+                var now = UnverifiedLedger.load(rollFolder: rollFolder)
+                now.names.subtract(untouched)
+                do {
+                    try UnverifiedLedger.save(now, rollFolder: rollFolder)
                 } catch {
                     DebugLog.warn("Unverified ledger not updated for \(rollFolder): \(error)")
                 }
