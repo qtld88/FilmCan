@@ -1931,8 +1931,24 @@ actor FanOutCopier {
         var plannedFiles: [PlannedFile] = []
         var neededDestsByPlan: [[DestWriter.Config]] = []
         var neededCountByDestRoot: [String: [String: Int]] = [:]
-        for f in allPlannedFiles {
-            let needed = try await destsNeeding(f)
+        for (index, f) in allPlannedFiles.enumerated() {
+            let needed: [DestWriter.Config]
+            do {
+                needed = try await destsNeeding(f)
+            } catch {
+                // Stopped here: the files not looked at yet are not cleared either, should
+                // the card turn out to be failing (`listUnprovenOfFailingCards`).
+                for dest in config.destinations where Self.isVerifying(dest, config) {
+                    let listed = (existingMHLByDest[dest.destPath] ?? [:]).mapValues { Set($0.map(\.fileName)) }
+                    for file in allPlannedFiles[index...] {
+                        let name = plannedSourceName(file)
+                        guard listed[file.rootName]?.contains(name) == true else { continue }
+                        acceptedOnOneReadByRoot[file.rootPath, default: []].append(AcceptedOnOneRead(
+                            destPath: dest.destPath, rootName: file.rootName, name: name))
+                    }
+                }
+                throw error
+            }
             let neededSet = Set(needed.map { $0.destPath })
             for dest in config.destinations {
                 if neededSet.contains(dest.destPath) {

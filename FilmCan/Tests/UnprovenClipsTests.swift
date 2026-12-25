@@ -307,6 +307,26 @@ final class UnprovenClipsTests: XCTestCase {
         }
     }
 
+    /// The other drive's pass never started: the good drive's report still says what the filters left out.
+    func test_sequentialCopy_aDriveThatFailsEarly_doesNotHideTheLeftOutFiles() async throws {
+        try write("A001/a.mov"); try write("A001/b.xyz")
+        var c = try movie(["d1", "d2"]); c.destinationCopyMode = .sequential; c.reportEnabled = true
+        chmod(url("d2").path, 0o555)
+        var preset = OrganizationPreset(); preset.excludePatterns = ["*.xyz"]
+        let vm = TransferViewModel(isBackgroundWorker: true)
+        await vm.startTransfer(config: c, organizationPresetOverride: preset)
+        XCTAssertEqual(vm.results.filter(\.success).count, 1, "scene")
+        var json: URL?
+        for _ in 0..<200 where json == nil {
+            json = fm.enumerator(at: url("d1"), includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }
+                .first { $0.pathExtension == "json" && !$0.path.contains("/.filmcan/") }
+            if json == nil { try await Task.sleep(nanoseconds: 50_000_000) }
+        }
+        let report = try JSONSerialization.jsonObject(with: Data(contentsOf: XCTUnwrap(json))) as? [String: Any]
+        XCTAssertEqual(report?["success"] as? Bool, true, "scene")
+        XCTAssertEqual(report?["verified"] as? Bool, false)
+    }
+
     func test_sequentialCopy_ofAHealthyCard_listsNothing() async throws {
         try write("A001/a.mov")
         var c = try movie(["d1", "d2"]); c.destinationCopyMode = .sequential
@@ -319,6 +339,7 @@ final class UnprovenClipsTests: XCTestCase {
     /// The card fails while the run still plans, then the run stops before any copy.
     func test_aRunStoppedWhilePlanning_stillListsTheClipsOfAFailingCard() async throws {
         try write("A001/a.mov"); try write("A001/m.mov"); try write("A001/n.mov")
+        try write("A001/z.mov")   // never looked at
         try await engine()
         for name in ["m.mov", "n.mov"] {   // another date: the card is read while planning
             try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: name == "m.mov" ? -500_000 : -900_001)],
@@ -335,7 +356,7 @@ final class UnprovenClipsTests: XCTestCase {
         let copier = FanOutCopier(config: cfg)
         do { _ = try await copier.run(); XCTFail("scene: the run must stop") } catch {}
         XCTAssertEqual(verdicts(copier), [.unreliable], "scene")
-        XCTAssertTrue(notReread("d/A001").names.contains("a.mov"))
+        XCTAssertTrue(notReread("d/A001").names.isSuperset(of: ["a.mov", "n.mov", "z.mov"]))
     }
 
     // MARK: A damaged copy under a counter name

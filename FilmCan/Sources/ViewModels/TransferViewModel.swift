@@ -462,6 +462,7 @@ class TransferViewModel: ObservableObject {
                     config: Self.recordConfig(activeConfig, recordAs: recordAs), sources: sources,
                     results: perDestResults, runDate: transferStartTime ?? Date(),
                     plan: runPlan, mediaKinds: effectiveKinds)
+                // `cardPlan`: a pass that failed early must not hide what was left out.
                 await announce(perDestResults, sources: sources, config: activeConfig, plan: runPlan)
             } else {
                 // Log files are written off the main thread; the run waits for them
@@ -496,7 +497,7 @@ class TransferViewModel: ObservableObject {
                     config: recordConfig, sources: sources,
                     results: perDestResults, runDate: transferStartTime ?? Date(),
                     plan: runPlan, mediaKinds: effectiveKinds)
-                await announce(perDestResults, sources: sources, config: activeConfig, plan: runPlan)
+                await announce(perDestResults, sources: sources, config: activeConfig, plan: cardPlan)
                 if activeConfig.reportEnabled {
                     let reportResults = perDestResults
                     let reportConfig = activeConfig
@@ -514,7 +515,7 @@ class TransferViewModel: ObservableObject {
                                   !(dest.rollFolders.isEmpty && dest.plannedRollFolders.isEmpty) else { continue }
                             let pdf = await BackupReportWriter.generate(
                                 result: result, config: reportConfig, preset: reportPreset,
-                                sources: reportSources, plan: runPlan, mediaKinds: effectiveKinds)
+                                sources: reportSources, plan: cardPlan, mediaKinds: effectiveKinds)
                             let problem = pdf == nil
                                 ? LF("The PDF report for %@ could not be written.", String(describing: dest.displayName))
                                 : ReportArchive.archive(pdfPath: pdf, result: result, config: reportConfig).problem
