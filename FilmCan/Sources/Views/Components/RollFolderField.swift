@@ -9,6 +9,7 @@ struct RollFolderField: View {
     @State private var draft: String = ""
     @State private var id = UUID()
     @State private var committed = 0
+    @State private var committedWhileTyping = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -23,11 +24,20 @@ struct RollFolderField: View {
                 .focused($focused)
                 .onSubmit { commitNow(evenUnchanged: true) }
                 .onChange(of: draft) { newDraft in
+                    if focused, RollNameDrafts.shouldClear(newDraft, committedWhileTyping: committedWhileTyping) {
+                        RollNameDrafts.cancel(id)
+                        committedWhileTyping = false
+                        onCommit("")
+                        return
+                    }
                     guard focused, RollNameDrafts.shouldCommit(newDraft, value: value) else {
                         RollNameDrafts.cancel(id)
                         return
                     }
-                    RollNameDrafts.schedule(id) { [onCommit] in onCommit(newDraft) }
+                    RollNameDrafts.schedule(id) {
+                        committedWhileTyping = true
+                        onCommit(newDraft)
+                    }
                 }
                 .onChange(of: focused) { isFocused in
                     if !isFocused { commitNow(evenUnchanged: false) }
@@ -47,6 +57,7 @@ struct RollFolderField: View {
     /// Return also confirms a name left as it is.
     private func commitNow(evenUnchanged: Bool) {
         RollNameDrafts.cancel(id)
+        committedWhileTyping = false
         if evenUnchanged || draft != value { onCommit(draft) }
         committed += 1
     }
@@ -58,6 +69,12 @@ struct RollFolderField: View {
 enum RollNameDrafts {
     private static var pending: [UUID: () -> Void] = [:]
     private static var timers: [UUID: Task<Void, Never>] = [:]
+
+    /// A pause in typing had committed part of a name that is now erased: back to the
+    /// card's own name, as an empty field and Return do.
+    nonisolated static func shouldClear(_ draft: String, committedWhileTyping: Bool) -> Bool {
+        committedWhileTyping && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     nonisolated static func shouldCommit(_ draft: String, value: String) -> Bool {
         let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)

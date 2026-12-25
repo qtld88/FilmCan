@@ -129,6 +129,36 @@ final class EarlierFolderContinuationTests: XCTestCase {
                       warnings(vm))
     }
 
+    func test_completeEarlierCopy_withNewClipsNextMorning_startsInTodaysFolder() async throws {
+        for (mode, card) in [(VerifyMode.fast, "A001"), (.off, "B001")] {
+            try write("cards/\(card)/A1.MOV")
+            var config = movie(["cards/\(card)"])
+            config.engineOptions.verificationMode = mode
+            _ = await run(config, at: evening)
+            try write("cards/\(card)/A2.MOV")
+            let vm = await run(config, at: evening.addingTimeInterval(10 * 3600))
+            let days = dayFolders.filter { fm.fileExists(atPath: url("d/\($0)/Camera/\(card)").path) }
+            XCTAssertEqual(days.count, 2, "\(mode) \(days)")
+            XCTAssertEqual(warnings(vm), "", "\(mode)")
+        }
+    }
+
+    func test_oneCardDoneAndTheOtherStopped_bothStayInTheirFolder() async throws {
+        try write("cards/A001/A1.MOV")
+        try write("cards/B002/B1.MOV")
+        try write("cards/B002/B2.MOV")
+        _ = await run(movie(["cards/A001"]), at: evening.addingTimeInterval(-60))
+        var both = movie(["cards/A001", "cards/B002"])
+        both.runInParallel = false
+        _ = await run(both, at: evening, stopAfterClips: 2)
+        let first = dayFolders
+        XCTAssertEqual(copiedClips.count, 2, "setup: \(copiedClips)")
+        let vm = await run(both, at: evening.addingTimeInterval(900))
+        XCTAssertEqual(dayFolders, first)
+        XCTAssertEqual(copiedClips.count, 3)
+        XCTAssertTrue(warnings(vm).contains("Continued in"), warnings(vm))
+    }
+
     func test_olderThanADay_startsInTodaysFolder() async throws {
         let config = try await stoppedInTheEvening()
         let vm = await run(config, at: evening.addingTimeInterval(25 * 3600))

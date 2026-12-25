@@ -1742,5 +1742,5 @@
 "Last backup finished with an alert" = "上次备份已完成，但有严重提醒";
 "Last backup finished with a warning" = "上次备份已完成，但有警告";
 "%@ was copied only in part in %@. This run starts again in %@." = "%@ 在 %@ 中只拷贝了一部分。本次拷贝将在 %@ 中重新开始。";
-"Continued in %@, where this card's copy had started." = "已在 %@ 中继续，该卡的拷贝最初即在此处开始。";
+"Continued in %@, where this backup had started." = "已在 %@ 中继续，本次备份最初即在此处开始。";
 "Some copies in the demo drives are not from the demo. They were kept." = "演示硬盘中有些拷贝并非来自演示。它们已被保留。";

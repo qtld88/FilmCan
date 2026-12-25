@@ -37,6 +37,12 @@ final class RollNameDraftTests: XCTestCase {
         XCTAssertFalse(RollNameDrafts.shouldCommit("   ", value: "Interview"))
     }
 
+    func test_aNameErasedAfterAPause_isNotLeftCutShort() {
+        XCTAssertTrue(RollNameDrafts.shouldClear("", committedWhileTyping: true))
+        XCTAssertFalse(RollNameDrafts.shouldClear("", committedWhileTyping: false), "the name it had stays")
+        XCTAssertFalse(RollNameDrafts.shouldClear("Un", committedWhileTyping: true))
+    }
+
     func test_runTakesTheNameStillBeingTyped() throws {
         let vm = try editor()
         let path = card

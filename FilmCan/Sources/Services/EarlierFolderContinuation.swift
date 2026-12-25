@@ -9,7 +9,8 @@ enum EarlierFolderContinuation {
     /// Folders are relative to their destination, and everything is keyed by destination.
     enum Outcome: Equatable {
         case none
-        /// The run places its folders as of this date.
+        /// The run places its folders as of this date: one card at least was left
+        /// unfinished there, and every other one is there in full.
         case continueAt(Date, folders: [String: [String]])
         /// Some cards only were left unfinished: the run keeps today's date and says so.
         case mention([String: [String]])
@@ -20,6 +21,15 @@ enum EarlierFolderContinuation {
         let destination: String
         let folder: String
         let date: Date
+        /// False: this card is there in full.
+        let unfinished: Bool
+    }
+
+    private struct Candidate {
+        let copy: CatalogCopy
+        let destination: String
+        let dates: [Date]
+        let keys: [String]
     }
 
     /// `placement`: where this run would put each source; its date is replaced by `now`.
@@ -34,14 +44,15 @@ enum EarlierFolderContinuation {
               !placement.copyFolderContents
         else { return .none }
 
-        let recent = rolls.compactMap { roll -> (keys: [String], copies: [(CatalogCopy, String, [Date])])? in
+        let recent = rolls.compactMap { roll -> (keys: [String], copies: [Candidate])? in
             guard let keys = roll.clipKeys, !keys.isEmpty else { return nil }
-            let copies = roll.copies.compactMap { copy -> (CatalogCopy, String, [Date])? in
+            let copies = roll.copies.compactMap { copy -> Candidate? in
                 guard now.timeIntervalSince(copy.date) < maxAge, copy.date <= now,
                       let destination = destinations.first(where: { copy.rollFolderPath.hasPrefix($0 + "/") })
                 else { return nil }
                 // A copy already continued once keeps the folder of the day it started.
-                return (copy, destination, [copy.date, roll.firstBackedUp])
+                return Candidate(copy: copy, destination: destination,
+                                 dates: [copy.date, roll.firstBackedUp], keys: keys)
             }
             return copies.isEmpty ? nil : (keys, copies)
         }
@@ -58,25 +69,29 @@ enum EarlierFolderContinuation {
             let cardRolls = recent.filter {
                 CardFingerprint.matchingClipCount($0.keys, cardKeys) == Set($0.keys).count
             }
-            let candidates = cardRolls.flatMap(\.copies).sorted { $0.0.date > $1.0.date }
+            let candidates = cardRolls.flatMap(\.copies).sorted { $0.copy.date > $1.copy.date }
             guard !candidates.isEmpty else { continue }
             let todays = Dictionary(uniqueKeysWithValues: Set(destinations).map {
                 ($0, folder(of: source, on: $0, among: destinations, sources: sources, placement: today))
             })
             guard !todays.values.contains(where: { FileManager.default.fileExists(atPath: $0) }) else { continue }
             var earlier = placement
-            for (copy, destination, date) in candidates.flatMap({ c in c.2.map { (c.0, c.1, $0) } }) {
+            for (candidate, date) in candidates.flatMap({ c in c.dates.map { (c, $0) } }) {
+                let destination = candidate.destination
                 earlier.date = date
                 let folder = folder(of: source, on: destination, among: destinations, sources: sources, placement: earlier)
-                guard standardized(folder) == standardized(copy.rollFolderPath),
-                      standardized(folder) != standardized(todays[destination] ?? ""),
-                      lacksAFile(of: source, in: folder, preset: preset)
+                guard standardized(folder) == standardized(candidate.copy.rollFolderPath),
+                      standardized(folder) != standardized(todays[destination] ?? "")
                 else { continue }
-                started.append(Started(source: source, destination: destination, folder: folder, date: date))
+                let lacks = lacksAFile(of: source, in: folder, preset: preset)
+                // Clips shot since a copy that was finished belong to the new day.
+                if lacks, candidate.copy.verified || holdsClips(candidate.keys, folder: folder) { continue }
+                started.append(Started(source: source, destination: destination, folder: folder, date: date,
+                                       unfinished: lacks))
                 break
             }
         }
-        guard let latest = started.map(\.date).max() else { return .none }
+        guard started.contains(where: \.unfinished), let latest = started.map(\.date).max() else { return .none }
 
         var continued = placement
         continued.date = latest
@@ -96,7 +111,7 @@ enum EarlierFolderContinuation {
             return .continueAt(latest, folders: folders)
         }
         var lines: [String: [String]] = [:]
-        for card in started {
+        for card in started where card.unfinished {
             let new = folder(of: card.source, on: card.destination, among: destinations, sources: sources, placement: today)
             lines[card.destination, default: []].append(LF(
                 "%@ was copied only in part in %@. This run starts again in %@.",
@@ -128,6 +143,12 @@ enum EarlierFolderContinuation {
             let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? Int64
             return size != file.logicalSize
         }
+    }
+
+    /// Whether every clip the card held at that copy is there, by name and size.
+    private static func holdsClips(_ keys: [String], folder: String) -> Bool {
+        func withoutDate(_ key: String) -> String { String(key[..<(key.lastIndex(of: "|") ?? key.endIndex)]) }
+        return Set(keys.map(withoutDate)).isSubset(of: CardFingerprint.keys(forSource: folder).map(withoutDate))
     }
 
     private static func standardized(_ path: String) -> String { (path as NSString).standardizingPath }

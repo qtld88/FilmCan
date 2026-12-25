@@ -1384,7 +1384,7 @@ class TransferViewModel: ObservableObject {
             return nil
         case .continueAt(_, let folders):
             guard let names = folders[destination] else { return nil }
-            return LF("Continued in %@, where this card's copy had started.",
+            return LF("Continued in %@, where this backup had started.",
                       names.joined(separator: listSeparator))
         case .mention(let lines):
             return lines[destination]?.joined(separator: "\n")

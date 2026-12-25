@@ -31,7 +31,7 @@ button (the same hash-list check as History's *Check data*).
 
 With a `{date}` folder template, a copy stopped before midnight goes on in the folder it was
 started in, for up to 24 hours, and the result says so. This needs every card of the backup to
-have been started that day. Otherwise the run uses today's folder, and tells you which card was
+have been started that day. Clips shot after a finished copy go in the new day's folder. Otherwise the run uses today's folder, and tells you which card was
 copied only in part in the earlier one.
 
 ---

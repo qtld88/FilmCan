@@ -84,12 +84,17 @@ extension BackupEditorView {
         // roll-name change could point at another folder.
         let sources = viewModel.includedSourcePaths
         let destinations = viewModel.includedDestinationPaths
-        let placement = runPlacement
+        let asOfNow = runPlacement
         let skipCredit = viewModel.config.forceRecopy
         isPreparingRun = true
         Task { @MainActor in
             // The space check needs what the cards hold now, grown files included.
             await refreshPreview(bypassCache: true).value
+            // A copy continued after midnight finds its files in the folder it started in.
+            var placement = asOfNow
+            if case .continueAt(let date, _) = await TransferViewModel.earlierFolder(
+                sources: sources, destinations: destinations, rolls: MediaCatalogStore.shared.rolls,
+                placement: asOfNow, now: asOfNow.date) { placement.date = date }
             let manifest = skipCredit ? [:] : await Task.detached(priority: .userInitiated) {
                 DestinationSpaceCheck.manifestHeld(
                     sources: sources, destinations: destinations, placement: placement)
