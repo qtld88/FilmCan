@@ -175,7 +175,7 @@ enum VolumeEjectFlow {
                             "The filters left %lld files of “%@” out of the backup.",
                             (card as NSString).lastPathComponent)
         }
-        func said(_ text: String) -> String { (filtered + [text]).joined(separator: sentenceSeparator) }
+        func said(_ text: String) -> String { (filtered + [text]).joined(separator: " ") }
         guard listed > 1 else {
             return (L("This card isn't backed up and verified"),
                     said(LF("FilmCan hasn't verified a complete backup of %@, or its contents changed since the last backup. Eject anyway?", String(describing: names))))

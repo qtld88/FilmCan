@@ -191,6 +191,7 @@ final class HonestBadgeTests: XCTestCase {
                                                            volumeRoot: { _ in "/card" })
         XCTAssertEqual(unsealed, [card.path])
         let text = VolumeEjectFlow.unsealedMessage(unsealed, listed: 1, leftOut: [card.path: 1]).text
+        XCTAssertFalse(text.contains(".."), text)
         let sentence = LFPlural(1, "The filters left %lld file of “%@” out of the backup.",
                                 "The filters left %lld files of “%@” out of the backup.", "A001")
         XCTAssertTrue(text.contains(sentence), text)
