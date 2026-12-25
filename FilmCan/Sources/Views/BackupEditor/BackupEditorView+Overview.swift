@@ -119,7 +119,8 @@ extension BackupEditorView {
                 setCardRole: { viewModel.setCardRole($1, for: $0) },
                 isIncluded: { viewModel.isSourceIncluded($0) },
                 setIncluded: { viewModel.setSourcesIncluded($0, $1) },
-                isSelectionLocked: transferViewModel.isTransferActive(for: viewModel.config.id)
+                isSelectionLocked: transferViewModel.isTransferActive(for: viewModel.config.id),
+                requiredDestinations: viewModel.includedDestinationPaths
             )
             .frame(maxWidth: .infinity)
             .tourAnchor("sourcePanel")
@@ -222,7 +223,8 @@ extension BackupEditorView {
                 setCardRole: { viewModel.setCardRole($1, for: $0) },
                 isIncluded: { viewModel.isSourceIncluded($0) },
                 setIncluded: { viewModel.setSourcesIncluded($0, $1) },
-                isSelectionLocked: transferViewModel.isTransferActive(for: viewModel.config.id)
+                isSelectionLocked: transferViewModel.isTransferActive(for: viewModel.config.id),
+                requiredDestinations: viewModel.includedDestinationPaths
             )
             .frame(maxWidth: .infinity)
             .tourAnchor("sourcePanel")

@@ -6,13 +6,15 @@ import Foundation
 final class CardSealBadgeModel: ObservableObject {
     @Published private(set) var state: SealState = .none
     @Published private(set) var onlyInMemory = false
+    @Published private(set) var elsewhereText: String?
 
     /// A walk never takes more than 1/20 of the time, however many files the card holds.
     private static let minimumDelay: TimeInterval = 5
     private static let delayPerSecondRead: Double = 20
 
     private let clock: () -> TimeInterval
-    private let evaluate: (URL) async -> SealState
+    private let evaluate: ((URL) async -> SealState)?
+    private var requiring: [String] = []
     private var source = ""
     private var isCopying = false
     private var isReading = false
@@ -23,15 +25,17 @@ final class CardSealBadgeModel: ObservableObject {
     private var lastDuration: TimeInterval = 0
 
     init(clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-         evaluate: @escaping (URL) async -> SealState = { await CardSealService.evaluate(source: $0) }) {
+         evaluate: ((URL) async -> SealState)? = nil) {
         self.clock = clock
         self.evaluate = evaluate
     }
 
-    func refresh(source: String, isCopying: Bool, forced: Bool) async {
+    func refresh(source: String, isCopying: Bool, forced: Bool, requiring: [String] = []) async {
         var forced = forced
-        if source != self.source {
+        // A state computed for another set of drives is never shown.
+        if source != self.source || requiring != self.requiring {
             self.source = source
+            self.requiring = requiring
             forget()
             forced = true
         }
@@ -60,12 +64,26 @@ final class CardSealBadgeModel: ObservableObject {
             readAgain = false
             let asked = generation
             let card = URL(fileURLWithPath: self.source)
+            let drives = self.requiring
             let start = clock()
-            let result = await evaluate(card)
+            let result: SealState
+            if let evaluate {
+                result = await evaluate(card)
+            } else {
+                result = await CardSealService.evaluate(source: card, requiring: drives)
+            }
             let end = clock()
             lastEnd = end
             lastDuration = end - start
+            var text: String?
+            if case .elsewhere(let on, let missing) = result {
+                text = await Task.detached {
+                    let drives = CardSealService.driveLists(on: on, missing: missing)
+                    return LF("Backed up on %@, not on %@", drives.on, drives.missing)
+                }.value
+            }
             guard asked == generation else { continue }
+            elsewhereText = text
             state = result
             onlyInMemory = CardSealService.sealIsOnlyInMemory(source: card)
         } while readAgain && !self.isCopying
@@ -76,5 +94,6 @@ final class CardSealBadgeModel: ObservableObject {
         lastEnd = nil
         state = .none
         onlyInMemory = false
+        elsewhereText = nil
     }
 }

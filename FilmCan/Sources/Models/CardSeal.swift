@@ -33,13 +33,15 @@ enum SealState: Equatable {
     case sealed
     /// Card matches the marker, but the seal's own filters leave `leftOut` of its files out.
     case partial(leftOut: Int)
+    /// Card matches the marker, but a drive asked for is not among the verified ones.
+    case elsewhere(on: [String], missing: [String])
     /// Card changed since the seal. Lists are relative paths.
     case broken(added: [String], missing: [String], modified: [String])
 
     /// The seal is about what the card holds now, whether it covers all of it or not.
     var describesCard: Bool {
         switch self {
-        case .sealed, .partial: return true
+        case .sealed, .partial, .elsewhere: return true
         case .none, .broken: return false
         }
     }

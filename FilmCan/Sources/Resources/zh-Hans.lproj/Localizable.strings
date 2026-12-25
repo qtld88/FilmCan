@@ -1724,3 +1724,6 @@
 "No file was found on %@: nothing of it was backed up. If it should hold clips, check the card before you format it." = "在 %@ 上未找到任何文件：该卡没有任何内容被备份。如果卡里本应有素材，请在格式化前检查这张卡。";
 "it says that %@ file(s) had already changed when the card was last checked: %@. FilmCan's copy matches the card as it is now" = "该记录显示，上次检查这张卡时已有 %@ 个文件发生了改变：%@。FilmCan 的副本与卡片当前内容一致";
 "The checksum list of %@ is now the one of a later backup: this backup can no longer be checked." = "%@ 的校验和清单现在属于之后的一次备份：无法再检查本次备份。";
+"Backed up on %@, not on %@" = "已备份到 %@，未备份到 %@";
+"%@ is backed up on %@, not on %@." = "%@ 已备份到 %@，未备份到 %@。";
+"Last backup: %@" = "上次备份：%@";

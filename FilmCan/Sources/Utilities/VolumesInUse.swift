@@ -149,25 +149,27 @@ enum VolumeEjectFlow {
     }
 
     /// The cards on `roots` that are not sealed as backed up, in the order given.
-    static func unsealedCards(among cards: [String], on roots: [String],
+    static func unsealedCards(among cards: [String], on roots: [String], requiring: [String] = [],
                               volumeRoot: (String) -> String? = { VolumesInUse.volumeRoot(for: $0) }) async -> [String] {
-        await unsealedStates(among: cards, on: roots, volumeRoot: volumeRoot).map(\.card)
+        await unsealedStates(among: cards, on: roots, requiring: requiring, volumeRoot: volumeRoot).map(\.card)
     }
 
     private static func unsealedStates(
-        among cards: [String], on roots: [String],
+        among cards: [String], on roots: [String], requiring: [String],
         volumeRoot: (String) -> String? = { VolumesInUse.volumeRoot(for: $0) }
     ) async -> [(card: String, state: SealState)] {
         var unsealed: [(card: String, state: SealState)] = []
         for card in cards where volumeRoot(card).map(roots.contains) ?? false {
-            let state = await CardSealService.evaluate(source: URL(fileURLWithPath: card))
+            let state = await CardSealService.evaluate(source: URL(fileURLWithPath: card),
+                                                       requiring: requiring)
             if state != .sealed { unsealed.append((card, state)) }
         }
         return unsealed
     }
 
     static func unsealedMessage(_ unsealed: [String], listed: Int,
-                                leftOut: [String: Int] = [:]) -> (title: String, text: String) {
+                                leftOut: [String: Int] = [:],
+                                elsewhere: [String: (on: String, missing: String)] = [:]) -> (title: String, text: String) {
         let names = unsealed.map { "“\(($0 as NSString).lastPathComponent)”" }.joined(separator: listSeparator)
         let filtered = unsealed.compactMap { card -> String? in
             guard let count = leftOut[card] else { return nil }
@@ -175,7 +177,12 @@ enum VolumeEjectFlow {
                             "The filters left %lld files of “%@” out of the backup.",
                             (card as NSString).lastPathComponent)
         }
-        func said(_ text: String) -> String { (filtered + [text]).joined(separator: " ") }
+        let apart = unsealed.compactMap { card -> String? in
+            guard let drives = elsewhere[card] else { return nil }
+            return LF("%@ is backed up on %@, not on %@.",
+                      (card as NSString).lastPathComponent, drives.on, drives.missing)
+        }
+        func said(_ text: String) -> String { (apart + filtered + [text]).joined(separator: " ") }
         guard listed > 1 else {
             return (L("This card isn't backed up and verified"),
                     said(LF("FilmCan hasn't verified a complete backup of %@, or its contents changed since the last backup. Eject anyway?", String(describing: names))))
@@ -200,7 +207,8 @@ enum VolumeEjectFlow {
 
     /// `cards`: every source listed next to this one. Ejecting takes the whole disk, so
     /// each of them on it must be backed up.
-    static func eject(path: String, cards: [String] = []) async -> Outcome {
+    static func eject(path: String, cards: [String] = [],
+                      requiring: [String] = []) async -> Outcome {
         guard let root = VolumesInUse.volumeRoot(for: path) else {
             return .failed(L("This isn't on an ejectable volume."))
         }
@@ -210,11 +218,20 @@ enum VolumeEjectFlow {
             return .failed(FinderEjectGuard.busyMessage)
         }
         let onDisk = cards.filter { VolumesInUse.volumeRoot(for: $0).map(roots.contains) ?? false }
-        let unsealed = await unsealedStates(among: onDisk, on: roots)
+        let unsealed = await unsealedStates(among: onDisk, on: roots, requiring: requiring)
         if !unsealed.isEmpty {
             var leftOut: [String: Int] = [:]
             for case let (card, .partial(count)) in unsealed { leftOut[card] = count }
-            let message = unsealedMessage(unsealed.map(\.card), listed: onDisk.count, leftOut: leftOut)
+            let states = unsealed
+            let elsewhere = await Task.detached {
+                var out: [String: (on: String, missing: String)] = [:]
+                for case let (card, .elsewhere(on, missing)) in states {
+                    out[card] = CardSealService.driveLists(on: on, missing: missing)
+                }
+                return out
+            }.value
+            let message = unsealedMessage(unsealed.map(\.card), listed: onDisk.count, leftOut: leftOut,
+                                          elsewhere: elsewhere)
             guard await confirm(message.title, message.text, button: L("Eject Anyway")) else { return .cancelled }
         }
         if !others.isEmpty {

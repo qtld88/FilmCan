@@ -91,6 +91,9 @@ extension BackupEditorView {
                 DestinationSpaceCheck.manifestHeld(
                     sources: sources, destinations: destinations, placement: placement)
             }.value
+            // The credit counts only for cards that are still in.
+            await transferViewModel.refreshCardWitnesses(
+                for: viewModel.config.id, selection: viewModel.includedSourcePaths)
             isPreparingRun = false
             let insufficientSpaceDestinations = checkSpaceBeforeTransfer(manifestHeld: manifest)
             if !insufficientSpaceDestinations.isEmpty {

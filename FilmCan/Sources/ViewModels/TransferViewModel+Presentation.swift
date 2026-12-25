@@ -45,7 +45,10 @@ extension TransferViewModel {
         let isActiveTransfer = configId.map { isTransferActive(for: $0) } ?? false
         let result = results.last { $0.destination == destination }
         let shouldShowInfo = isActiveTransfer && (isTransferring || result != nil)
-        let status = destinationStatus(for: destination, result: result, progress: progress)
+        // A finished run of another card is not this selection's "Complete".
+        let status = hidesFinishedRow(for: destination, configId: configId)
+            ? .pending
+            : destinationStatus(for: destination, result: result, progress: progress)
         let stats = destinationStats(for: destination, result: result, progress: progress)
         let failureMessage = failureStatus(for: result)
         let warningMessage = DestinationPresentation.warningText(for: result)

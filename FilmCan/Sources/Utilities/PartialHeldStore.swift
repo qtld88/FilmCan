@@ -11,6 +11,8 @@ struct PartialHeldStore {
         /// Volume UUID of the drive the bytes were verified on; a different drive
         /// mounted at the same path gets no credit.
         var volumeId: String?
+        /// The cards the bytes came from; an entry without them gives no credit.
+        var witness: CardWitness? = nil
     }
 
     static let key = "partialHeldBytesByConfig.v1"

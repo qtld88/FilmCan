@@ -42,6 +42,26 @@ class TransferViewModel: ObservableObject {
     /// Bytes of the job a destination holds verified after a run that did not finish
     /// there (Stop, lost drive). Credited by the space check and the capacity bar.
     @Published private(set) var partialHeldBytesByConfig: [UUID: [String: Int64]] = [:]
+    /// The cards behind the credit above and behind the last run's results.
+    private var verifiedWitnessByConfig: [UUID: CardWitness] = [:]
+    private var partialWitnessByConfig: [UUID: [String: CardWitness]] = [:]
+    private var runWitnessByConfig: [UUID: CardWitness] = [:]
+    private struct Holding {
+        /// The witness's cards are selected and hold their files.
+        let there: Bool
+        /// `there`, and nothing else is selected.
+        let exact: Bool
+        /// Another card, or other files, are selected.
+        let contradicted: Bool
+    }
+    /// What the last read of the cards found. No entry: not read yet, so no credit.
+    @Published private var holdingByConfig: [UUID: [CardWitness: Holding]] = [:]
+    private var witnessSelections: [UUID: [String]] = [:]
+    private var witnessGenerations: [UUID: Int] = [:]
+    /// Volume UUID of each drive the last run finished on, and those replaced since.
+    private var runVolumeIds: [String: String] = [:]
+    @Published private var destinationsOnOtherDrives: Set<String> = []
+    private var witnessObservers = Set<AnyCancellable>()
     @Published var destinationProgress: [String: Double] = [:]
     @Published var pathProgress: [String: Double] = [:]
     @Published var destinationLiveProgress: [String: DestinationLiveProgress] = [:]
@@ -139,6 +159,52 @@ class TransferViewModel: ObservableObject {
             .publisher(for: NSWorkspace.didMountNotification)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.pruneVerifiedDestinationsOnOtherDrives() }
+        observeCards()
+    }
+
+    /// Reads the witnesses again when a movie's ticked sources change (also at launch)
+    /// and when a volume comes or goes.
+    private func observeCards() {
+        AppState.shared.storage.$configurations
+            .map { Dictionary($0.map { ($0.id, $0.includedSourcePaths) }, uniquingKeysWith: { a, _ in a }) }
+            .removeDuplicates()
+            .sink { [weak self] selections in self?.sourcesDidChange(selections) }
+            .store(in: &witnessObservers)
+        let workspace = NSWorkspace.shared.notificationCenter
+        Publishers.Merge3(workspace.publisher(for: NSWorkspace.didMountNotification),
+                          workspace.publisher(for: NSWorkspace.didUnmountNotification),
+                          workspace.publisher(for: NSWorkspace.didRenameVolumeNotification))
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                for configId in self.witnessedConfigs { self.scheduleWitnessRefresh(configId) }
+            }
+            .store(in: &witnessObservers)
+    }
+
+    private var witnessedConfigs: Set<UUID> {
+        Set(verifiedWitnessByConfig.keys).union(partialWitnessByConfig.keys).union(runWitnessByConfig.keys)
+    }
+
+    private func sourcesDidChange(_ selections: [UUID: [String]]) {
+        for configId in witnessedConfigs {
+            guard let selection = selections[configId], selection != witnessSelections[configId] else { continue }
+            witnessSelections[configId] = selection
+            // No credit until the cards are read again. A card taken out does not make the
+            // finished rows blink.
+            holdingByConfig[configId] = holdingByConfig[configId]?.reduce(into: [:]) { kept, item in
+                guard item.key.knows(selection) else { return }
+                kept[item.key] = Holding(there: false, exact: false, contradicted: item.value.contradicted)
+            }
+            scheduleWitnessRefresh(configId)
+        }
+    }
+
+    private func scheduleWitnessRefresh(_ configId: UUID) {
+        Task { [weak self] in
+            guard let self, let selection = self.witnessSelections[configId] else { return }
+            await self.refreshCardWitnesses(for: configId, selection: selection)
+        }
     }
     
     /// `organizationPresetOverride`: a fully-built preset for this run (Quick Copy).
@@ -206,6 +272,10 @@ class TransferViewModel: ObservableObject {
         }
         driveCapacitySnapshot = probe.capacity
         verifiedDestinationsByConfig.removeValue(forKey: activeConfig.id)
+        verifiedWitnessByConfig[activeConfig.id] = nil
+        runWitnessByConfig[activeConfig.id] = nil
+        runVolumeIds = [:]
+        destinationsOnOtherDrives = []
         transferStartTime = Date()
         ignoredUnreadable = []
         NotificationSecrets.shared.prepare(for: makeNotificationSettings(for: activeConfig.id))
@@ -414,6 +484,7 @@ class TransferViewModel: ObservableObject {
 
             // Destinations a run did not finish keep what it verified there; a finished
             // destination is credited in full just below.
+            runWitnessByConfig[activeConfig.id] = cardPlan.map { CardWitness.from(plan: $0, sources: sources) }
             if let runPlan {
                 recordPartialHeld(perDestResults.flatMap(\.destinationResults),
                                   plan: runPlan, for: activeConfig.id)
@@ -426,7 +497,8 @@ class TransferViewModel: ObservableObject {
                 setVerifiedDestinations(
                     heldBackup.union(verifiedDestinationsByConfig[activeConfig.id] ?? []),
                     for: activeConfig.id,
-                    jobBytes: perDestResults.filter(\.success).map(\.totalBytes).max())
+                    jobBytes: perDestResults.filter(\.success).map(\.totalBytes).max(),
+                    witness: runWitnessByConfig[activeConfig.id])
             }
 
             // Re-run of an already-complete backup: every destination skipped
@@ -529,6 +601,19 @@ class TransferViewModel: ObservableObject {
                 }
             }
         }
+
+        // Read before the run reads as over, so its credit and "Complete" show at once.
+        // A drive that went silent is never asked: the run would wait for it.
+        let finished = results.filter(\.success).map(\.destination)
+        runVolumeIds = await Task.detached(priority: .userInitiated) {
+            var out: [String: String] = [:]
+            for path in finished { out[path] = DriveUtilities.volumeUUID(for: path) }
+            return out
+        }.value
+        await refreshCardWitnesses(
+            for: activeConfig.id,
+            selection: AppState.shared.storage.configurations
+                .first(where: { $0.id == activeConfig.id })?.includedSourcePaths ?? activeConfig.sourcePaths)
 
         isTransferring = false
         driveCapacitySnapshot.removeAll()
@@ -637,7 +722,10 @@ class TransferViewModel: ObservableObject {
         worker.lastRunConfigId = configId
         worker.partialHeldBytesByConfig[configId] = partialHeldBytesByConfig[configId]
         worker.verifiedVolumeIds = verifiedVolumeIds
+        worker.partialWitnessByConfig[configId] = partialWitnessByConfig[configId]
         verifiedDestinationsByConfig.removeValue(forKey: configId)
+        verifiedWitnessByConfig[configId] = nil
+        runWitnessByConfig[configId] = nil
         registerConcurrentWorker(worker, configId: configId)
 
         Task { [weak self, worker] in
@@ -683,8 +771,13 @@ class TransferViewModel: ObservableObject {
     private func takeOverHeldCopies(of worker: TransferViewModel, for configId: UUID) {
         verifiedVolumeIds.merge(worker.verifiedVolumeIds) { $1 }
         partialHeldBytesByConfig[configId] = worker.partialHeldBytesByConfig[configId]
+        partialWitnessByConfig[configId] = worker.partialWitnessByConfig[configId]
+        holdingByConfig[configId] = worker.holdingByConfig[configId]
+        witnessSelections[configId] = worker.witnessSelections[configId]
         if let held = worker.verifiedDestinationsByConfig[configId] {
-            setVerifiedDestinations(held, for: configId, jobBytes: worker.verifiedJobBytesByConfig[configId])
+            setVerifiedDestinations(held, for: configId, jobBytes: worker.verifiedJobBytesByConfig[configId],
+                                    witness: worker.verifiedWitnessByConfig[configId]
+                                        ?? worker.runWitnessByConfig[configId])
         }
     }
 
@@ -696,6 +789,13 @@ class TransferViewModel: ObservableObject {
                                      results: [TransferResult],
                                      plan: RunPlan?,
                                      preset: OrganizationPreset?) async {
+        // Before any other rule: a run that failed seals nothing, and must still unmark.
+        for source in sources where CardSealService.isFailing(source: source, results: results) {
+            let entries = plan.map { CardSealService.entries(of: $0, source: source) } ?? []
+            await Task.detached {
+                CardSealService.withdrawFailing(source: URL(fileURLWithPath: source), entries: entries)
+            }.value
+        }
         guard let plan,
               CardSealService.shouldSeal(plannedDestinations: plannedDestinations,
                                          results: results, plan: plan)
@@ -716,12 +816,15 @@ class TransferViewModel: ObservableObject {
                await CardSealService.evaluate(source: URL(fileURLWithPath: source)) == .sealed {
                 continue
             }
+            let entries = CardSealService.entries(of: plan, source: source)
+            let earlier = await CardSealService.earlierDestinations(
+                source: URL(fileURLWithPath: source), covering: entries)
             do {
                 try await CardSealService.seal(
                     source: URL(fileURLWithPath: source),
-                    entries: CardSealService.entries(of: plan, source: source),
+                    entries: entries,
                     preset: preset,
-                    destinationsVerified: verified,
+                    destinationsVerified: Set(verified).union(earlier).sorted(),
                     mhlRef: mhlRef
                 )
                 sealed.append(source)
@@ -734,7 +837,9 @@ class TransferViewModel: ObservableObject {
 
     /// `jobBytes`: planned size of the run that proved them; nil (History › Verify)
     /// gives no space credit, so the pre-run space check stays as strict as before.
-    func setVerifiedDestinations(_ destinations: Set<String>, for configId: UUID, jobBytes: Int64? = nil) {
+    func setVerifiedDestinations(_ destinations: Set<String>, for configId: UUID, jobBytes: Int64? = nil,
+                                 witness: CardWitness? = nil) {
+        if let witness { verifiedWitnessByConfig[configId] = witness }
         verifiedDestinationsByConfig[configId] = destinations
         verifiedJobBytesByConfig[configId] = jobBytes
         for dest in destinations where verifiedVolumeIds[dest] == nil {
@@ -778,9 +883,67 @@ class TransferViewModel: ObservableObject {
         }
     }
 
+    /// Reads the cards behind this movie's credit and last run, off the main thread.
+    /// `selection`: the movie's ticked sources.
+    func refreshCardWitnesses(for configId: UUID, selection: [String]) async {
+        witnessSelections[configId] = selection
+        let generation = (witnessGenerations[configId] ?? 0) + 1
+        witnessGenerations[configId] = generation
+        var witnesses = Set((partialWitnessByConfig[configId] ?? [:]).values)
+        if let w = verifiedWitnessByConfig[configId] { witnesses.insert(w) }
+        if let w = runWitnessByConfig[configId] { witnesses.insert(w) }
+        guard !witnesses.isEmpty else { return }
+        let recorded = runVolumeIds
+        let (holding, swapped) = await Task.detached(priority: .userInitiated) {
+            var holding: [CardWitness: Holding] = [:]
+            for witness in witnesses {
+                let there = witness.stillThere(selection: selection)
+                holding[witness] = Holding(there: there, exact: there && witness.selectsExactly(selection),
+                                           contradicted: witness.isContradicted(by: selection))
+            }
+            let swapped = recorded.filter { path, was in
+                DriveUtilities.volumeUUID(for: path).map { $0 != was } ?? false
+            }
+            return (holding, Set(swapped.keys))
+        }.value
+        guard witnessGenerations[configId] == generation else { return }
+        holdingByConfig[configId] = holding
+        destinationsOnOtherDrives = swapped
+    }
+
+    private func verifiedCardsAreSelected(_ configId: UUID) -> Bool {
+        guard let witness = verifiedWitnessByConfig[configId] ?? runWitnessByConfig[configId] else { return true }
+        return holdingByConfig[configId]?[witness]?.exact == true
+    }
+
+    private func lastRunIsCurrent(_ configId: UUID) -> Bool {
+        guard let witness = runWitnessByConfig[configId] else { return true }
+        return holdingByConfig[configId]?[witness]?.contradicted == false
+    }
+
+    /// A destination that succeeded for something else than what is selected now, or on
+    /// another drive than the one now there, is not shown as done.
+    func hidesFinishedRow(for destination: String, configId: UUID?) -> Bool {
+        guard let configId, !isTransferActive(for: configId) else { return false }
+        // An "already backed up" run keeps its rows but no result.
+        let succeeded = results.last { $0.destination == destination }?.success
+            ?? (progress.perDestProgress.sharedTimingRow(for: destination)?.status == .complete)
+        guard succeeded else { return false }
+        return !lastRunIsCurrent(configId) || destinationsOnOtherDrives.contains(destination)
+    }
+
+    /// Names the cards of a failed destination's run when they are not the selected ones.
+    func lastBackupCaption(for destination: String, configId: UUID?) -> String? {
+        guard let configId, !isTransferActive(for: configId),
+              results.last(where: { $0.destination == destination })?.success == false,
+              !lastRunIsCurrent(configId), let witness = runWitnessByConfig[configId] else { return nil }
+        return LF("Last backup: %@", witness.cardNames.joined(separator: listSeparator))
+    }
+
     /// Destinations that hold a selection of this size. A selection larger than the run
     /// that proved them (clips added to the card since) is not all there.
     func destinationsHolding(_ requiredBytes: Int64, for configId: UUID) -> Set<String> {
+        if !verifiedCardsAreSelected(configId) { return [] }
         if let proven = verifiedJobBytesByConfig[configId], requiredBytes > proven { return [] }
         return verifiedDestinationsByConfig[configId] ?? []
     }
@@ -790,7 +953,7 @@ class TransferViewModel: ObservableObject {
     func heldBytes(for configId: UUID) -> [String: Int64] {
         var held = partialHeldBytes(for: configId)
         let bytes = verifiedJobBytesByConfig[configId] ?? 0
-        guard bytes > 0 else { return held }
+        guard bytes > 0, verifiedCardsAreSelected(configId) else { return held }
         for dest in verifiedDestinationsByConfig[configId] ?? [] { held[dest] = bytes }
         return held
     }
@@ -798,6 +961,8 @@ class TransferViewModel: ObservableObject {
     /// Verified bytes left by runs that did not finish, on drives still the same ones.
     func partialHeldBytes(for configId: UUID) -> [String: Int64] {
         (partialHeldBytesByConfig[configId] ?? [:]).filter { dest, _ in
+            guard let witness = partialWitnessByConfig[configId]?[dest],
+                  holdingByConfig[configId]?[witness]?.there == true else { return false }
             guard let was = verifiedVolumeIds[dest], let now = DriveUtilities.volumeUUID(for: dest) else { return true }
             return was == now
         }
@@ -808,19 +973,29 @@ class TransferViewModel: ObservableObject {
     /// it now holds (the resumed files count, they are in `verifiedSourcePaths`).
     private func recordPartialHeld(_ destResults: [DestResult], plan: RunPlan, for configId: UUID) {
         var map = partialHeldBytesByConfig[configId] ?? [:]
-        for dr in destResults { map.removeValue(forKey: dr.destinationPath) }
+        var witnesses = partialWitnessByConfig[configId] ?? [:]
+        for dr in destResults {
+            map.removeValue(forKey: dr.destinationPath)
+            witnesses.removeValue(forKey: dr.destinationPath)
+        }
+        let witness = CardWitness.from(plan: plan)
         for (dest, bytes) in DestinationSpaceCheck.partialHeld(destResults, plan: plan) {
             map[dest] = bytes
+            witnesses[dest] = witness
             if verifiedVolumeIds[dest] == nil { verifiedVolumeIds[dest] = DriveUtilities.volumeUUID(for: dest) }
         }
         partialHeldBytesByConfig[configId] = map.isEmpty ? nil : map
+        partialWitnessByConfig[configId] = witnesses.isEmpty ? nil : witnesses
         savePartialHeld(for: configId)
     }
 
     /// Credit left by stopped runs before this launch, with the drive it was on.
     private func restorePartialHeld() {
-        for (configId, entries) in partialHeldStore.load() {
+        for (configId, stored) in partialHeldStore.load() {
+            let entries = stored.filter { $0.value.witness != nil }
+            guard !entries.isEmpty else { continue }
             partialHeldBytesByConfig[configId] = entries.mapValues(\.bytes)
+            partialWitnessByConfig[configId] = entries.compactMapValues(\.witness)
             for (dest, entry) in entries where verifiedVolumeIds[dest] == nil {
                 if let id = entry.volumeId { verifiedVolumeIds[dest] = id }
             }
@@ -829,7 +1004,8 @@ class TransferViewModel: ObservableObject {
 
     private func savePartialHeld(for configId: UUID) {
         let map = partialHeldBytesByConfig[configId]?.reduce(into: [String: PartialHeldStore.Entry]()) {
-            $0[$1.key] = .init(bytes: $1.value, volumeId: verifiedVolumeIds[$1.key])
+            $0[$1.key] = .init(bytes: $1.value, volumeId: verifiedVolumeIds[$1.key],
+                               witness: partialWitnessByConfig[configId]?[$1.key])
         }
         partialHeldStore.save(map, for: configId)
     }
@@ -838,6 +1014,8 @@ class TransferViewModel: ObservableObject {
         verifiedDestinationsByConfig.removeValue(forKey: configId)
         verifiedJobBytesByConfig.removeValue(forKey: configId)
         partialHeldBytesByConfig.removeValue(forKey: configId)
+        verifiedWitnessByConfig.removeValue(forKey: configId)
+        partialWitnessByConfig.removeValue(forKey: configId)
         partialHeldStore.save(nil, for: configId)
     }
 

@@ -7,6 +7,8 @@ struct EjectButton: View {
     /// Every listed source: FilmCan warns before ejecting one it hasn't sealed as backed
     /// up. Empty for a destination.
     var cards: [String] = []
+    /// Drives each of those cards should be backed up on.
+    var requiring: [String] = []
     var onEjected: () -> Void = {}
     var onError: (String) -> Void
 
@@ -19,7 +21,7 @@ struct EjectButton: View {
             Button {
                 isEjecting = true
                 Task { @MainActor in
-                    let outcome = await VolumeEjectFlow.eject(path: path, cards: cards)
+                    let outcome = await VolumeEjectFlow.eject(path: path, cards: cards, requiring: requiring)
                     isEjecting = false
                     switch outcome {
                     case .ejected: onEjected()
