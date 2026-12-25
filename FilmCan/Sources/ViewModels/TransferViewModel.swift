@@ -106,6 +106,10 @@ class TransferViewModel: ObservableObject {
     @Published private(set) var ignoredUnreadable: Set<String> = []
     /// Per-destination results of the last fan-out pass that threw before copying.
     private var lastFailedRunResults: [TransferResult] = []
+    #if DEBUG
+    /// Test seam: adjusts the engine configuration of every pass.
+    var _testAdjustConfig: ((inout FanOutCopier.Configuration) -> Void)?
+    #endif
     private var isPausingAll: Bool = false
     private var activeServices: [TransferService] = []
     private var duplicatePromptCancelled: Bool = false
@@ -291,6 +295,7 @@ class TransferViewModel: ObservableObject {
 
             var perDestResults: [TransferResult] = []
             var groupPlans: [RunPlan?] = []
+            var sharedCards = SequentialCardHealth()
             for group in destinationGroups {
                 // Sequential: a destination stopped while it was still waiting (its own
                 // Stop, or Stop Backups) is not copied but still ends cancelled, on its
@@ -324,6 +329,13 @@ class TransferViewModel: ObservableObject {
                     probe: probe
                 )
                 groupPlans.append(fanOutResult.runPlan)
+                if copySequentially, let service = currentService as? CustomCopierService {
+                    let unproven = sharedCards.afterPass(
+                        health: service.lastSourceHealth, accepted: service.lastAcceptedOnOneRead)
+                    if !unproven.isEmpty {
+                        await Task.detached { SequentialCardHealth.list(unproven) }.value
+                    }
+                }
                 relabelLostDrives(fanOutResult.destinationResults)
                 let exploded = explodeFanOutResult(fanOutResult, configName: activeConfig.name)
                 // If exploded is empty the fan-out threw before producing per-dest
@@ -1456,6 +1468,9 @@ class TransferViewModel: ObservableObject {
         let service = CustomCopierService()
         currentService = service
         activeServices = [service]
+        #if DEBUG
+        service._testAdjustConfig = _testAdjustConfig
+        #endif
         defer { activeServices = [] }
 
         let verifyMode = config.engineOptions.verificationMode

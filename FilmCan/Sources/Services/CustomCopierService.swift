@@ -24,6 +24,8 @@ class CustomCopierService: ObservableObject, TransferService {
     private var creationDateCache: [String: Date] = [:]
     /// How each source read during the last fan-out run, kept also when the run threw.
     private(set) var lastSourceHealth: [String: SourceHealth] = [:]
+    /// See `FanOutCopier.acceptedOnOneRead`. Kept also when the run threw.
+    private(set) var lastAcceptedOnOneRead: [String: [String: Set<String>]] = [:]
     #if DEBUG
     /// Test seam: adjusts the engine configuration before the run.
     var _testAdjustConfig: ((inout FanOutCopier.Configuration) -> Void)?
@@ -131,7 +133,15 @@ class CustomCopierService: ObservableObject, TransferService {
         let copier = FanOutCopier(config: fanOutConfig)
         lastSourceHealth = [:]
         defer { lastSourceHealth = copier.sourceHealth }
-        let destResults = try await copier.run()
+        lastAcceptedOnOneRead = [:]
+        let destResults: [DestResult]
+        do {
+            destResults = try await copier.run()
+        } catch {
+            lastAcceptedOnOneRead = await copier.acceptedOnOneRead
+            throw error
+        }
+        lastAcceptedOnOneRead = await copier.acceptedOnOneRead
 
         let totalBytes = destResults.reduce(0) { $0 + $1.bytesTransferred }
         let totalFiles = destResults.reduce(0) { $0 + $1.filesTransferred }

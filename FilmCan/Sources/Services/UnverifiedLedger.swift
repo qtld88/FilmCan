@@ -111,6 +111,14 @@ struct NotRereadLedger: Equatable {
         return NotRereadLedger(all: false, names: Set(stored.names))
     }
 
+    /// Blocking.
+    static func add(_ names: Set<String>, rollFolder: String) throws {
+        var ledger = load(rollFolder: rollFolder)
+        guard !ledger.all, !ledger.names.isSuperset(of: names) else { return }
+        ledger.names.formUnion(names)
+        try save(ledger, rollFolder: rollFolder)
+    }
+
     /// An empty ledger removes the file. `all` is never written back: the caller
     /// resolves it into names first.
     static func save(_ ledger: NotRereadLedger, rollFolder: String) throws {

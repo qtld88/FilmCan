@@ -278,6 +278,92 @@ final class UnprovenClipsTests: XCTestCase {
         XCTAssertFalse(hasNotRereadFile())
     }
 
+    /// One drive after the other: whichever pass sees the card fail, no drive keeps
+    /// clips accepted on one read without listing them.
+    func test_sequentialCopy_aCardFailingInOnePass_listsTheClipsOfEveryPass() async throws {
+        for failingPass in [1, 2] {
+            try write("A001/a.mov"); try write("A001/z.mov")
+            var c = try movie(["d1", "d2"]); c.destinationCopyMode = .sequential
+            let vm = TransferViewModel(isBackgroundWorker: true)
+            let passes = Tally()
+            vm._testAdjustConfig = { cfg in
+                passes.count("pass")
+                XCTAssertEqual(cfg.destinations.count, 1, "scene: sequential")
+                guard passes.value("pass") == failingPass else { return }
+                let reads = Tally()
+                cfg._testSourceReadMutate = { path, offset, bytes in
+                    guard path.hasSuffix("z.mov"), offset == 0, reads.count("z") == 2 else { return }
+                    bytes[10] ^= 0xFF
+                }
+            }
+            await vm.startTransfer(config: c)
+            XCTAssertEqual(passes.value("pass"), 2, "scene")
+            for d in ["d1", "d2"] {
+                XCTAssertTrue(notReread("\(d)/A001").names.contains("a.mov"), "pass \(failingPass), \(d)")
+            }
+            _ = await run(try movie(["d1"]))
+            XCTAssertFalse(notReread("d1/A001").names.contains("a.mov"), "read again by the next run")
+            for d in ["A001", "d1", "d2"] { try fm.removeItem(at: url(d)) }
+        }
+    }
+
+    func test_sequentialCopy_ofAHealthyCard_listsNothing() async throws {
+        try write("A001/a.mov")
+        var c = try movie(["d1", "d2"]); c.destinationCopyMode = .sequential
+        _ = await run(c)
+        XCTAssertFalse(hasNotRereadFile("d1/A001") || hasNotRereadFile("d2/A001"))
+        let state = await seal()
+        XCTAssertEqual(state, .sealed)
+    }
+
+    /// The card fails while the run still plans, then the run stops before any copy.
+    func test_aRunStoppedWhilePlanning_stillListsTheClipsOfAFailingCard() async throws {
+        try write("A001/a.mov"); try write("A001/m.mov"); try write("A001/n.mov")
+        try await engine()
+        for name in ["m.mov", "n.mov"] {   // another date: the card is read while planning
+            try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: name == "m.mov" ? -500_000 : -900_001)],
+                                 ofItemAtPath: url("A001/\(name)").path)
+        }
+        var cfg = try config(["d"])
+        let stop = Flag()
+        cfg.sourceReadPolicy = SourceReadPolicy(pauses: [0, 0, 0, 0], slowReadSeconds: 60)
+        cfg._testSourceReadAttempt = { path, _, _ in
+            if path.hasSuffix("m.mov") { throw POSIXError(.EIO) }
+            if path.hasSuffix("n.mov") { stop.set() }
+        }
+        cfg.shouldCancel = { stop.isSet }
+        let copier = FanOutCopier(config: cfg)
+        do { _ = try await copier.run(); XCTFail("scene: the run must stop") } catch {}
+        XCTAssertEqual(verdicts(copier), [.unreliable], "scene")
+        XCTAssertTrue(notReread("d/A001").names.contains("a.mov"))
+    }
+
+    // MARK: A damaged copy under a counter name
+
+    func test_aDamagedNumberedCopy_neverSendsItsClipOverTheOtherCardsClip() async throws {
+        let first = try write("one/C1.MOV"), second = try write("two/C1.MOV")
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -90_061)], ofItemAtPath: url("one/C1.MOV").path)
+        func flat(_ card: String, _ mode: VerifyMode) throws -> FanOutCopier.Configuration {
+            var c = try config(["d"], mode, card: card)
+            c.copyFolderContents = true; c.duplicatePolicy = .increment; return c
+        }
+        for mode in [VerifyMode.fast, .off] {
+            _ = try await FanOutCopier(config: try flat("one", .fast)).run()
+            _ = try await FanOutCopier(config: try flat("two", .fast)).run()
+            let numbered = try XCTUnwrap(try fm.contentsOfDirectory(atPath: url("d").path)
+                .first { $0.hasPrefix("C1") && $0 != "C1.MOV" }, "scene")
+            XCTAssertEqual(try Data(contentsOf: url("d/\(numbered)")), second, "scene")
+            try damage("d/\(numbered)")
+            try UnverifiedLedger.addDamaged([numbered], rollFolder: url("d").path)
+            for _ in 1...2 { _ = try await FanOutCopier(config: try flat("two", mode)).run() }
+            XCTAssertEqual(try Data(contentsOf: url("d/C1.MOV")), first, "\(mode): the other card's clip is gone")
+            let copies = try fm.contentsOfDirectory(atPath: url("d").path).filter { $0.hasPrefix("C1") }
+            XCTAssertEqual(try copies.filter { try Data(contentsOf: url("d/\($0)")) == second }.count, 1,
+                           "\(mode): copied again once: \(copies)")
+            try fm.removeItem(at: url("d"))
+        }
+    }
+
     // MARK: Repair
 
     func test_repairedDrive_healthyCard_readsThatClipOnlyThenSeals() async throws {

@@ -241,6 +241,37 @@ final class EarlierCopyKeptTests: XCTestCase {
         XCTAssertEqual(asides("d"), [])
     }
 
+    /// The copy on the drive is damaged, the new one is good, the card fails its second read:
+    /// the damaged copy must not take the clip's name back.
+    func test_cardNotReadAgain_aDamagedEarlierCopy_neverReplacesTheGoodNewOne() async throws {
+        for mode in [VerifyMode.fast, .paranoid] {
+            for truncated in [true, false] {
+                let clip = try write("CARD/a.mov", 1 << 20)
+                _ = try await run(try config("CARD", ["d"], mode))
+                var bad = clip; bad[600_000] ^= 0xFF
+                let h = try FileHandle(forWritingTo: url("d/CARD/a.mov"))
+                if truncated { try h.truncate(atOffset: 500_000) } else { try h.write(contentsOf: bad) }
+                try h.close()
+                var cfg = try config("CARD", ["d"], mode); cfg.forceRecopy = !truncated
+                cfg.sourceReadPolicy = SourceReadPolicy(pauses: [0, 0, 0, 0], slowReadSeconds: 60)
+                let reads = Once()
+                cfg._testSourceReadAttempt = { path, offset, _ in
+                    guard path.hasSuffix("a.mov"), offset == 0 else { return }
+                    if reads.count("zero") > 1 { throw POSIXError(.EIO) }
+                }
+                let r = try await run(cfg)
+                let label = "\(mode), truncated \(truncated)"
+                XCTAssertEqual(data("d/CARD/a.mov"), clip, label)
+                XCTAssertEqual(leftovers("d"), [], label)
+                XCTAssertEqual(r.first?.success, mode == .fast, label)
+                let next = try await run(try config("CARD", ["d"], mode))
+                XCTAssertEqual(next.first?.success, true, label)
+                XCTAssertEqual(data("d/CARD/a.mov"), clip, label)
+                try fm.removeItem(at: url("d"))
+            }
+        }
+    }
+
     // MARK: after a crash
 
     func test_orphanCleaner_putsTheEarlierCopyBack() async throws {
