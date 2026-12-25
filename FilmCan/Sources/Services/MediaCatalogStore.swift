@@ -119,14 +119,15 @@ final class MediaCatalogStore: ObservableObject {
             }
             for (sourcePath, rollFolder) in dr.rollFolders.merging(alreadyThere, uniquingKeysWith: { a, _ in a }) {
                 let info = Self.volumeInfo(for: rollFolder)
+                let proven = Self.isProven(dr, sourcePath: sourcePath, plan: ownPlan)
                 let copy = CatalogCopy(
                     destVolumeUUID: info.uuid,
                     destVolumeName: info.name ?? dr.displayName,
                     rollFolderPath: rollFolder,
-                    verified: result.success && dr.success
-                        && Self.isProven(dr, sourcePath: sourcePath, plan: ownPlan),
+                    verified: result.success && dr.success && proven,
                     date: runDate,
-                    flatRollFiles: dr.flatRollFiles[sourcePath]
+                    flatRollFiles: dr.flatRollFiles[sourcePath],
+                    finished: proven || (result.success && dr.success)
                 )
                 if copiesBySource[sourcePath] == nil { order.append(sourcePath) }
                 copiesBySource[sourcePath, default: []].append(copy)

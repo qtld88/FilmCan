@@ -159,6 +159,55 @@ final class EarlierFolderContinuationTests: XCTestCase {
         XCTAssertTrue(warnings(vm).contains("Continued in"), warnings(vm))
     }
 
+    /// What the Catalog holds of A001 (A1 and a small file) after an evening run, per drive.
+    private func decide(_ copies: [(drive: String, holds: [String], finished: Bool)],
+                        newClip: Bool = false) throws -> EarlierFolderContinuation.Outcome {
+        try write("cards/A001/A1.MOV", 1_200_000)
+        try write("cards/A001/A1.XML", 500)
+        let card = url("cards/A001")
+        var preset = OrganizationPreset()
+        preset.useFolderTemplate = true
+        preset.folderTemplate = "{date}/Camera"
+        let placement = DestinationSpaceCheck.RunPlacement(
+            preset: preset, copyFolderContents: false, date: evening, metadata: .empty, mediaKinds: [:], rollNames: [:])
+        var roll = CatalogRoll(projectName: "t", shootDay: "d", rollName: "A001", mediaKind: .camera,
+                               sourcePath: card.path, firstBackedUp: evening, files: [], copies: [])
+        roll.clipKeys = CardFingerprint.keys(forSource: card.path)
+        for copy in copies {
+            let folder = FanOutCopier.resolveRollFolder(
+                destRoot: url(copy.drive).path, rootName: "A001", rootPath: card.path, isDirectoryRoot: true,
+                preset: preset, copyFolderContents: false, date: evening, metadata: .empty,
+                mediaKind: .camera, rollNameIsAssigned: false)
+            try fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            for name in copy.holds {
+                try fm.copyItem(atPath: card.appendingPathComponent(name).path, toPath: folder + "/" + name)
+            }
+            roll.copies.append(.init(destVolumeUUID: copy.drive, destVolumeName: copy.drive, rollFolderPath: folder,
+                                     verified: false, date: evening, finished: copy.finished))
+        }
+        if newClip { try write("cards/A001/A2.MOV", 1_300_000) }
+        return EarlierFolderContinuation.decide(
+            sources: [card.path], destinations: copies.map { url($0.drive).path }, rolls: [roll],
+            placement: placement, now: evening.addingTimeInterval(900))
+    }
+    private func goesOn(_ outcome: EarlierFolderContinuation.Outcome) -> Bool {
+        if case .continueAt = outcome { return true }
+        return false
+    }
+
+    func test_oneDriveFinishedAndTheOtherStopped_goesOn() throws {
+        XCTAssertTrue(goesOn(try decide([("d", ["A1.MOV", "A1.XML"], true), ("e", [], false)])))
+    }
+    func test_onlyASmallFileMissing_goesOn() throws {
+        XCTAssertTrue(goesOn(try decide([("d", ["A1.MOV"], false)])))
+    }
+    func test_stoppedDuringTheVerification_goesOn() throws {
+        XCTAssertTrue(goesOn(try decide([("d", ["A1.MOV", "A1.XML"], false)])))
+    }
+    func test_finishedWithoutAFileTheFiltersLeftOut_newClipsStartToday() throws {
+        XCTAssertEqual(try decide([("d", ["A1.XML"], true)], newClip: true), .none)
+    }
+
     func test_olderThanADay_startsInTodaysFolder() async throws {
         let config = try await stoppedInTheEvening()
         let vm = await run(config, at: evening.addingTimeInterval(25 * 3600))

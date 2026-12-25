@@ -17,6 +17,9 @@ struct CatalogCopy: Codable, Equatable {
     /// Files of the roll (relPath) this drive does not hold: the card got new clips and a
     /// later run did not reach this drive. Nil when it holds them all.
     var missingFiles: [String]? = nil
+    /// The run ended there without a stop or a failure, whatever the verification. Nil:
+    /// recorded before this was kept.
+    var finished: Bool? = nil
 
     var isComplete: Bool { missingFiles?.isEmpty ?? true }
 
