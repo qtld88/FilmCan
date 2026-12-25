@@ -70,6 +70,20 @@ enum RepairCoordinator {
             rootsFallback: Array(Set(sibling.plannedRollFolders.values).union(sibling.rollFolders.values)).sorted())
     }
 
+    /// The folder the run planned on `failed` for the card whose roll is `siblingRoll`: a
+    /// folder template or a taken name can differ from one drive to the next.
+    private static func plannedFolder(on failed: DestResult, matching siblingRoll: String,
+                                      of sibling: DestResult) -> String? {
+        let roots = Set(sibling.rollFolders.keys).union(sibling.plannedRollFolders.keys).sorted()
+        guard let root = roots.first(where: {
+                  (sibling.rollFolders[$0] ?? sibling.plannedRollFolders[$0]) == siblingRoll
+              }),
+              let folder = failed.rollFolders[root] ?? failed.plannedRollFolders[root],
+              folder == failed.destinationPath || folder.hasPrefix(failed.destinationPath + "/")
+        else { return nil }
+        return folder
+    }
+
     private static func relativeRoll(_ folder: String, in root: String) -> String {
         folder.hasPrefix(root)
             ? String(folder.dropFirst(root.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -113,9 +127,9 @@ enum RepairCoordinator {
         let isSimple = isSimpleList(mhlURL)
         let siblingRoll = siblingRollFolder(manifestPath: manifestPath, sibling: sibling)
         let relRoll = relativeRoll(siblingRoll, in: sibling.destinationPath)
-        let failedRoll = relRoll.isEmpty
-            ? failedRoot
-            : (failedRoot as NSString).appendingPathComponent(relRoll)
+        let failedRoll = plannedFolder(on: failed, matching: siblingRoll, of: sibling)
+            ?? (relRoll.isEmpty ? failedRoot : (failedRoot as NSString).appendingPathComponent(relRoll))
+        let failedRelRoll = relativeRoll(failedRoll, in: failedRoot)
 
         // A roll whose list cannot be read cannot be repaired: one failed line.
         guard let entries = rollEntries(manifestPath: manifestPath) else {
@@ -188,8 +202,10 @@ enum RepairCoordinator {
         }
         if !copied.isEmpty, listProblem == nil, perFile.allSatisfy({ $0.success }) {
             // Same style as the sibling. What the drive already lists there stays listed.
+            let listName = mhlURL.deletingPathExtension().lastPathComponent
             let rollName = isSimple
-                ? mhlURL.deletingPathExtension().lastPathComponent
+                ? (listName == (siblingRoll as NSString).lastPathComponent
+                    ? (failedRoll as NSString).lastPathComponent : listName)
                 : isFlatFolder
                     ? (flatRoots.sorted().first.map { ($0 as NSString).lastPathComponent } ?? "roll")
                     : (failedRoll as NSString).lastPathComponent
@@ -219,7 +235,7 @@ enum RepairCoordinator {
         for e in copied {
             source.dates.record(FileDates.folderPairs(
                 sourceTop: siblingRoll, destTop: failedRoll,
-                relDir: (e.relPath as NSString).deletingLastPathComponent, includeTop: !relRoll.isEmpty && !isFlatFolder))
+                relDir: (e.relPath as NSString).deletingLastPathComponent, includeTop: !failedRelRoll.isEmpty && !isFlatFolder))
         }
         source.dates.applyFolderDates()
         return (perFile, listProblem)

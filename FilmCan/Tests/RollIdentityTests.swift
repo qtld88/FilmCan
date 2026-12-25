@@ -42,6 +42,24 @@ final class RollIdentityTests: XCTestCase {
         XCTAssertFalse(RollIdentityResolver.defaultDecisionIsResume(.newCard))
     }
 
+    private func recommend(recorded path: String, current: String) -> RollIdentityRecommendation {
+        let rec = RollIdentity(volumeUUID: "ABC", volumeName: "Untitled", sourcePath: path, lastSeen: Date())
+        return RollIdentityResolver.recommend(recorded: rec, currentUUID: "ABC", currentPath: current)
+    }
+
+    func test_recommend_sameCardUnderAnotherMountName_isResume() {
+        XCTAssertEqual(recommend(recorded: "/Volumes/Untitled", current: "/Volumes/Untitled 1"), .resumeSameCard)
+        XCTAssertEqual(recommend(recorded: "/Volumes/Untitled 1/DCIM", current: "/Volumes/Untitled/DCIM"), .resumeSameCard)
+        XCTAssertEqual(recommend(recorded: "/Volumes/Untitled/", current: "/Volumes/Untitled 1"), .resumeSameCard)
+    }
+
+    func test_recommend_otherFoldersOfOneDrive_stayDifferent() {
+        XCTAssertEqual(recommend(recorded: "/Volumes/Shuttle/DAY1", current: "/Volumes/Shuttle 1/DAY2"), .newCard)
+        XCTAssertEqual(recommend(recorded: "/Volumes/Shuttle", current: "/Volumes/Shuttle/DAY2"), .newCard)
+        XCTAssertEqual(recommend(recorded: "/Volumes/Shuttle/DAY2", current: "/Volumes/Shuttle"), .newCard)
+        XCTAssertEqual(recommend(recorded: "/Users/a/A001", current: "/Users/a/A002"), .newCard)
+    }
+
     func test_store_roundTrip() throws {
         let roll = FileManager.default.temporaryDirectory
             .appendingPathComponent("roll-\(UUID().uuidString)")

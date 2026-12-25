@@ -786,7 +786,8 @@ actor FanOutCopier {
     /// What each destination already holds under the roll name `name` (resolved for
     /// `src`). A destination without a prior backup of that name is left out.
     nonisolated static func existingRolls(name: String, src: String, currentUUID: String?, destinations: [String],
-                                          placement: DestinationSpaceCheck.RunPlacement) -> [ExistingRoll] {
+                                          placement: DestinationSpaceCheck.RunPlacement,
+                                          checkingClips: Bool = false) -> [ExistingRoll] {
         destinations.compactMap { dest in
             let rf = resolveRollFolder(
                 destRoot: dest, rootName: name, rootPath: src,
@@ -796,15 +797,44 @@ actor FanOutCopier {
                 rollNameIsAssigned: placement.rollNames[src] != nil)
             guard rollFolderHasPriorBackup(rf) else { return nil }
             let recorded = RollIdentityStore.read(rollFolder: rf)
-            return (RollIdentityResolver.recommend(recorded: recorded, currentUUID: currentUUID,
-                                                   currentPath: (src as NSString).standardizingPath), recorded)
+            var recommendation = RollIdentityResolver.recommend(
+                recorded: recorded, currentUUID: currentUUID, currentPath: (src as NSString).standardizingPath)
+            if checkingClips, recommendation == .resumeSameCard,
+               !isFlatRoll(rootName: name, rootPath: src, copyFolderContents: placement.copyFolderContents,
+                           rollNameIsAssigned: placement.rollNames[src] != nil),
+               cardWasEmptied(src: src, rollFolder: rf, destPath: dest, rootName: name) {
+                recommendation = .reusedCard
+            }
+            return (recommendation, recorded)
+        }
+    }
+
+    /// True when the roll lists clips and the card holds none of them. Reads the card itself,
+    /// never the run's file list: a changed filter must not look like an emptied card.
+    nonisolated static func cardWasEmptied(src: String, rollFolder: String,
+                                           destPath: String, rootName: String) -> Bool {
+        let entries = loadManifestEntries(destPath: destPath, rootName: rootName, rollFolder: rollFolder)
+        func atLeast(_ bytes: Int64) -> [MHLEntry] { entries.filter { $0.size >= bytes } }
+        let clips = [atLeast(CardFingerprint.minimumClipBytes), atLeast(CardFingerprint.shortTakeMinimumBytes),
+                     atLeast(1)].first { !$0.isEmpty } ?? entries
+        guard !clips.isEmpty else { return false }
+        return !clips.contains { clip in
+            var st = stat()
+            guard lstat((src as NSString).appendingPathComponent(clip.relPath), &st) == 0,
+                  st.st_mode & S_IFMT == S_IFREG else { return false }
+            // Older lists record the allocated size.
+            guard clip.size == 0 || clip.size == Int64(st.st_size) || clip.size == Int64(st.st_blocks) * 512
+            else { return false }
+            guard let then = clip.mtime else { return true }
+            return CardFingerprint.clockShift(from: then, to: Int64(st.st_mtimespec.tv_sec)) != nil
         }
     }
 
     /// The name is shared by every destination, so the least favourable one decides:
-    /// another card anywhere, else an unknown roll anywhere, else the same card everywhere.
+    /// another card anywhere, else an emptied card, else an unknown roll, else the same card everywhere.
     private nonisolated static func deciding(_ found: [ExistingRoll]) -> ExistingRoll? {
         found.first { $0.recommendation == .newCard }
+            ?? found.first { $0.recommendation == .reusedCard }
             ?? found.first { $0.recommendation == .unknown }
             ?? found.first
     }
@@ -815,10 +845,12 @@ actor FanOutCopier {
     /// under "base-N" would copy it there a second time).
     nonisolated static func ownNumberedName(base: String, candidate: String, src: String, avoiding: Set<String>,
                                             destinations: [String],
-                                            placement: DestinationSpaceCheck.RunPlacement) -> String? {
+                                            placement: DestinationSpaceCheck.RunPlacement,
+                                            checkingClips: Bool = false) -> String? {
         guard let uuid = sourceVolumeUUID(src) else { return nil }
         func found(_ name: String) -> [ExistingRoll] {
-            existingRolls(name: name, src: src, currentUUID: uuid, destinations: destinations, placement: placement)
+            existingRolls(name: name, src: src, currentUUID: uuid, destinations: destinations, placement: placement,
+                          checkingClips: checkingClips)
         }
         let under = found(candidate)
         guard !under.isEmpty, !under.contains(where: { $0.recommendation == .resumeSameCard }) else { return nil }
@@ -881,12 +913,15 @@ actor FanOutCopier {
                 takenInRun.insert(candidate)
                 continue
             }
+            // Every other choice keeps the earlier clips; Overwrite would replace them unasked.
+            let checkingClips = config.duplicatePolicy == .overwrite
             while let existing = Self.deciding(Self.existingRolls(
-                name: candidate, src: src, currentUUID: curUUID, destinations: destinations, placement: placement)) {
+                name: candidate, src: src, currentUUID: curUUID, destinations: destinations, placement: placement,
+                checkingClips: checkingClips)) {
                 let reco = existing.recommendation
                 if reco != .resumeSameCard, let own = Self.ownNumberedName(
                     base: base, candidate: candidate, src: src, avoiding: takenInRun,
-                    destinations: destinations, placement: placement) {
+                    destinations: destinations, placement: placement, checkingClips: checkingClips) {
                     candidate = own
                     break
                 }
@@ -1813,9 +1848,14 @@ actor FanOutCopier {
                     if destSize != f.logicalSize {
                         // A numbered copy is never written over: nothing to check.
                         guard path == target else { return .copyAgain }
-                        // Only the clip the list recorded replaces the listed file unasked.
-                        return try await isRecordedClip(recorded, at: path, dest: dest)
-                            ? .copyAgain : .otherContent
+                        // Only a cut-off copy of the clip the list recorded is replaced unasked:
+                        // any other content under that name was changed there.
+                        guard try await isRecordedClip(recorded, at: path, dest: dest),
+                              destSize < f.logicalSize,
+                              try await Self.isBeginning(of: f.absPath, copy: path, sourceReads: sourceReads,
+                                                         sourceRoot: f.rootPath, shouldCancel: isStopped)
+                        else { return .otherContent }
+                        return .copyAgain
                     }
                     let sameDate: Bool = {
                         // Lists written before 1.3.1 record no date: nothing to compare.
@@ -4529,6 +4569,51 @@ actor FanOutCopier {
         let remaining = combinedTotal - combinedDone
         let eta = remaining > 0 ? Double(remaining) / throughput : nil
         return (speed, eta)
+    }
+
+    /// Whether `copy` is byte for byte the start of `source` (an empty file is): a cut-off
+    /// copy. An unreadable copy counts as one, an unreadable source does not.
+    nonisolated static func isBeginning(
+        of source: String, copy: String, chunkSz: Int = 4 * 1024 * 1024,
+        sourceReads: SourceReads, sourceRoot: String,
+        shouldCancel: @escaping @Sendable () -> Bool
+    ) async throws -> Bool {
+        try await Task.detached(priority: .utility) { () async throws -> Bool in
+            let copyFD = open(copy, O_RDONLY)
+            guard copyFD >= 0 else { return true }
+            defer { close(copyFD) }
+            Hashing.readPastCache(copyFD)
+            let sourceFD = open(source, O_RDONLY)
+            guard sourceFD >= 0 else {
+                let error = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                if sourceReads.isDisconnected(error, root: sourceRoot) {
+                    sourceReads.record(root: sourceRoot) { $0.disconnected = true }
+                } else {
+                    let file = SourceHealth.relative(source, root: sourceRoot)
+                    sourceReads.record(root: sourceRoot) { $0.failedReads += 1; $0.note(file: file) }
+                }
+                return false
+            }
+            defer { close(sourceFD) }
+            _ = fcntl(sourceFD, F_NOCACHE, 1)
+            var buffer = [UInt8](repeating: 0, count: chunkSz)
+            var offset: Int64 = 0
+            while true {
+                if shouldCancel() { throw CancellationError() }
+                let n = buffer.withUnsafeMutableBytes { pread(copyFD, $0.baseAddress, chunkSz, off_t(offset)) }
+                guard n > 0 else { return true }
+                let data: Data?
+                do {
+                    data = try await sourceReads.readChunk(
+                        fd: sourceFD, path: source, root: sourceRoot, offset: offset, count: n)
+                } catch {
+                    if shouldCancel() { throw CancellationError() }
+                    return false
+                }
+                guard let data, data.count == n, data.elementsEqual(buffer[0..<n]) else { return false }
+                offset += Int64(n)
+            }
+        }.value
     }
 
     /// Re-reads `url` with caching disabled and returns its xxh128 hex hash.

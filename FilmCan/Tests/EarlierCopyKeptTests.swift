@@ -257,7 +257,8 @@ final class EarlierCopyKeptTests: XCTestCase {
                 let reads = Once()
                 cfg._testSourceReadAttempt = { path, offset, _ in
                     guard path.hasSuffix("a.mov"), offset == 0 else { return }
-                    if reads.count("zero") > 1 { throw POSIXError(.EIO) }
+                    // A cut-off copy is compared with the card before the copy.
+                    if reads.count("zero") > (truncated ? 2 : 1) { throw POSIXError(.EIO) }
                 }
                 let r = try await run(cfg)
                 let label = "\(mode), truncated \(truncated)"

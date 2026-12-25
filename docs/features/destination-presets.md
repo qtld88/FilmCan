@@ -91,6 +91,8 @@ Result:
 
 **Note:** A file FilmCan already copied and listed is not a duplicate: a re-run skips it without asking. See [Hash Lists](./hash-lists.md).
 
+A copy that was changed on the backup drive (a corrected file, for example) is treated as a duplicate and never replaced without your choice; only a cut-off copy is copied again without asking.
+
 ---
 
 ## Custom Date
@@ -196,6 +198,8 @@ Résultat:
 | **Ask each time** | Montre la liste avant la copie et demande fichier par fichier ; **Apply to all** répond pour le reste |
 
 **Note :** un fichier déjà copié et listé par FilmCan n'est pas un doublon : une relance le saute sans poser de question. Voir [Listes de hachage](./hash-lists.md).
+
+Une copie modifiée sur le disque de sauvegarde (un fichier corrigé, par exemple) est traitée comme un doublon et n’est jamais remplacée sans votre choix ; seule une copie tronquée est recopiée sans question.
 
 ---
 
@@ -303,6 +307,8 @@ Ergebnis:
 
 **Hinweis:** Eine Datei, die FilmCan bereits kopiert und gelistet hat, ist kein Duplikat: Ein neuer Lauf überspringt sie ohne Rückfrage. Siehe [Hash-Listen](./hash-lists.md).
 
+Eine Kopie, die auf dem Sicherungslaufwerk geändert wurde (zum Beispiel eine korrigierte Datei), gilt als Duplikat und wird nie ohne Ihre Wahl ersetzt; nur eine abgeschnittene Kopie wird ohne Rückfrage neu kopiert.
+
 ---
 
 ## Festes Datum
@@ -408,6 +414,8 @@ Resultado:
 | **Ask each time** | Muestra la lista antes de copiar y pregunta archivo por archivo; **Apply to all** responde al resto |
 
 **Nota:** Un archivo que FilmCan ya copió y anotó no es un duplicado: una nueva ejecución lo omite sin preguntar. Ver [Listas de hash](./hash-lists.md).
+
+Una copia modificada en el disco de respaldo (un archivo corregido, por ejemplo) se trata como duplicado y nunca se reemplaza sin que usted lo elija; solo una copia cortada se vuelve a copiar sin preguntar.
 
 ---
 

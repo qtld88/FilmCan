@@ -8,7 +8,9 @@ struct RollIdentitySheet: View {
     /// `true` to resume into the existing roll, `false` to save as a new roll.
     let onDecision: (_ isResume: Bool) -> Void
 
-    private var recommendIsResume: Bool { prompt.recommendation != .newCard }
+    private var recommendIsResume: Bool {
+        RollIdentityResolver.defaultDecisionIsResume(prompt.recommendation)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -39,6 +41,8 @@ struct RollIdentitySheet: View {
             return LF("This looks like the SAME card (matching volume “%@”). Recommended: Resume — only new or changed files are added to the existing roll.", String(describing: prompt.sourceVolumeName))
         case .newCard:
             return LF("This is a DIFFERENT card from the one already backed up under this name. Recommended: save it as “%@” so the two cards stay separate, each with its own checksums.", String(describing: prompt.proposedNewName))
+        case .reusedCard:
+            return LF("The clips saved in this roll are no longer on the card: it was emptied and used again. Recommended: save it as “%@” so that the earlier clips stay as they are.", String(describing: prompt.proposedNewName))
         case .unknown:
             return LF("We can't confirm whether this is the same card (no identity was recorded, or the card has no stable ID). Resume if it's the same card; otherwise save it as “%@” to keep them separate.", String(describing: prompt.proposedNewName))
         }

@@ -825,6 +825,7 @@ final class AuditEngineTests: XCTestCase {
 
     func test_ENG05_oneLockedFile_failsAlone_andIsNamed() async throws {
         for i in 1...6 { try write("A001/c\(i).mov") }
+        try write("A001/same.mov")   // still on the card: not a card emptied and used again
         _ = try dir("d1"); _ = try dir("d2")
         _ = try await FanOutCopier(config: config(["A001"], ["d1", "d2"])).run()
         var new: [String: Data] = [:]
@@ -1388,6 +1389,7 @@ final class AuditEngineTests: XCTestCase {
     /// A clip replaced after the change of style: the newer list is the one believed.
     func test_ENG14_clipReplacedAfterTheChange_newerListWins() async throws {
         try write("c/A001/C1.MOV"); _ = try dir("d")
+        try write("c/A001/SAME.MOV")   // still on the card: not a card emptied and used again
         var cfg = config(["c/A001"], ["d"])
         _ = try await FanOutCopier(config: cfg).run()
         cfg.hashListStyle = .simpleHidden

@@ -711,7 +711,6 @@
 "This option removes any files in the destination that are not present in the source. It can permanently delete files if the destination contains extra data or if the wrong folder is selected.\n\nAre you sure you want to continue?" = "此选项会删除目标位置中不出现在来源里的任何文件。如果目标位置含有额外数据，或选错了文件夹，这可能会永久删除文件。\n\n确定要继续吗？";
 "Duplicate found" = "发现重复文件";
 "Apply to all duplicates in this transfer" = "应用于此次传输中的所有重复文件";
-"Apply to this file only" = "仅应用于此文件";
 "Apply to this file and the %lld after it" = "应用于此文件及其后的 %lld 个文件";
 "%lld files are already at the destination — file %lld of %lld:" = "%lld 个文件已在目标位置 — 第 %lld 个，共 %lld 个：";
 "Verify using hash list" = "使用哈希清单校验";
@@ -1023,6 +1022,7 @@
 "This copy ran at %@%@, slower than these drives allow. A shared hub, a long cable or a busy Mac may have held it back." = "本次拷贝速度为 %@%@，低于这些硬盘应能达到的速度。共用集线器、过长的线缆或 Mac 正忙都可能拖慢速度。";
 "This copy ran at %@%@. The slowest link was ‘%@’ (%@)." = "本次拷贝速度为 %@%@。最慢的环节是“%@”（%@）。";
 "This is a DIFFERENT card from the one already backed up under this name. Recommended: save it as “%@” so the two cards stay separate, each with its own checksums." = "这与已以该名称备份的卡不同。建议：将其另存为“%@”，以保持两张卡独立，各自拥有自己的校验和。";
+"The clips saved in this roll are no longer on the card: it was emptied and used again. Recommended: save it as “%@” so that the earlier clips stay as they are." = "此卷中保存的素材已不在卡上：这张卡已被清空并重新使用。建议：将其另存为“%@”，让之前的素材保持原样。";
 "This is not a FilmCan movie settings file." = "这不是 FilmCan 项目设置文件。";
 "This isn't on an ejectable volume." = "此项目不在可推出的宗卷上。";
 "This looks like the SAME card (matching volume “%@”). Recommended: Resume — only new or changed files are added to the existing roll." = "这看起来是同一张存储卡（宗卷“%@”匹配）。建议：续传 — 只将新增或变更的文件添加到现有卷中。";
@@ -1417,7 +1417,6 @@
 "Only %@ was checked. This older entry does not say where the lists of the other cards are." = "仅校验了 %@。这条较早的记录未说明其他存储卡的清单位置。";
 "This backup did not finish on %@: it is incomplete, and the files that were never copied are not in the list. Run the backup again to complete it." = "此备份在 %@ 上未完成：备份不完整，从未拷贝的文件不在清单中。请重新运行备份以完成。";
 "%@ files" = "%@ 个文件";
-"Apply to all duplicates in this backup" = "应用于此次备份中的所有重复文件";
 "Add counter names it %@" = "“添加计数器”会将其命名为 %@";
 "FilmCan is copying to or from this drive. Stop the copy first." = "FilmCan 正在从此硬盘拷贝或向其拷贝。请先停止拷贝。";
 "This card isn't backed up and verified" = "此存储卡尚未备份并校验";
