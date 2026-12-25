@@ -86,6 +86,29 @@ final class SpotSampler {
     }
 }
 
+/// Which card or folder sits at a source path.
+struct SourceRootIdentity: Sendable, Equatable {
+    let device: Int64
+    /// Directory roots only, else 0.
+    let inode: UInt64
+    let volumeUUID: String?
+
+    static func of(root: String) -> SourceRootIdentity? {
+        var st = stat()
+        guard stat(root, &st) == 0 else { return nil }
+        return SourceRootIdentity(
+            device: Int64(st.st_dev),
+            inode: st.st_mode & S_IFMT == S_IFDIR ? UInt64(st.st_ino) : 0,
+            volumeUUID: FanOutCopier.sourceVolumeUUID(root))
+    }
+
+    func isReplaced(by now: SourceRootIdentity) -> Bool {
+        if let volumeUUID, let other = now.volumeUUID, volumeUUID != other { return true }
+        if inode != now.inode { return true }
+        return (volumeUUID == nil || now.volumeUUID == nil) && device != now.device
+    }
+}
+
 /// Size and modification time of a source file, to tell a file that changed while it
 /// was copied (not the card's fault) from a card that returns different data.
 struct SourceFileStamp: Sendable, Equatable {
@@ -96,6 +119,12 @@ struct SourceFileStamp: Sendable, Equatable {
         var st = stat()
         guard fstat(fd, &st) == 0 else { return nil }
         return SourceFileStamp(st)
+    }
+
+    /// Whole seconds, rounded down: the unit the checksum lists record.
+    var mtimeSeconds: Int64 {
+        let s = mtimeNanos / 1_000_000_000
+        return mtimeNanos < s * 1_000_000_000 ? s - 1 : s
     }
 
     static func of(path: String) -> SourceFileStamp? {

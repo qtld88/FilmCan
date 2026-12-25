@@ -259,4 +259,44 @@ final class RepairCardIdentityTests: XCTestCase {
         XCTAssertFalse(RunCard.covers(original: original,
                                       repair: RunPlan(files: Array(original.files.dropLast()))))
     }
+
+    /// The card stops answering a second read while the repair copies it: the card is not
+    /// marked as backed up, and the drive, the history and the card all say so.
+    func test_cardFailingDuringTheRepair_isNotMarked() async throws {
+        let n = 6
+        for i in 1...n { try write("cards/A001/a\(i).mov", 3 << 20) }
+        let s = try await oneDriveFailed()
+        let src = url("cards/A001").path, dst = url("bad/A001").path
+        let watcher = Thread {
+            var left = Set(1...n)
+            while !left.isEmpty && !Thread.current.isCancelled {
+                for i in left where access(dst + "/a\(i).mov", F_OK) == 0 {
+                    chmod(src + "/a\(i).mov", 0); left.remove(i)
+                }
+            }
+        }
+        watcher.start()
+        defer { watcher.cancel() }
+
+        let ok = await s.vm.repairFailedDest(failed: s.bad, sibling: s.good, choice: .fromSource)
+        for i in 1...n { chmod(src + "/a\(i).mov", 0o644) }
+
+        XCTAssertTrue(ok, "scene: the repair succeeds")
+        XCTAssertFalse(NotRereadLedger.load(rollFolder: dst).isEmpty, "scene: a second read failed")
+        let state = await CardSealService.evaluate(source: url("cards/A001"))
+        XCTAssertNotEqual(state, .sealed)
+        XCTAssertFalse(s.vm.results.isEmpty)
+        for result in s.vm.results {
+            XCTAssertEqual(result.sourceHealth.values.first?.verdict, .unreliable, result.destination)
+        }
+        let repaired = try XCTUnwrap(s.vm.results.first { $0.destination == s.bad.destinationPath })
+        XCTAssertFalse(repaired.destinationResults.first?.sourceNotRereadFiles.isEmpty ?? true)
+        XCTAssertTrue(repaired.warningMessage?.contains("could not be read a second time") ?? false,
+                      repaired.warningMessage ?? "nil")
+        let line = try XCTUnwrap(AppState.shared.storage.transferHistory.flatMap(\.results)
+            .first { $0.destination == s.bad.destinationPath && $0.repairedAt != nil })
+        XCTAssertEqual(line.sourceHealth.values.first?.verdict, .unreliable)
+        XCTAssertTrue(line.warningMessage?.contains("could not be read a second time") ?? false,
+                      line.warningMessage ?? "nil")
+    }
 }

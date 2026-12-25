@@ -268,7 +268,7 @@ final class MediaCatalogStore: ObservableObject {
                 }
                 continue
             }
-            if rel.hasSuffix(FanOutCopier.quarantineSuffix) || rel.hasSuffix(FanOutCopier.replacedSuffix) { continue }
+            if FanOutCopier.isSetAside(rel) { continue }
             let values = try? url.resourceValues(forKeys: Set(keys))
             if values?.isDirectory == true { continue }
             files.append(CatalogFile(relPath: rel, size: Int64(values?.fileSize ?? 0)))

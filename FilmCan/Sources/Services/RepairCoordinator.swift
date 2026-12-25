@@ -12,6 +12,8 @@ struct SiblingRepairOutcome {
 /// Outcome of a source-repair run.
 struct SourceRepairOutcome {
     let recovered: TransferResult?
+    /// How the source read during the repair, also when it failed.
+    var sourceHealth: [String: SourceHealth] = [:]
     var allOK: Bool { recovered?.destinationResults.allSatisfy { $0.success } ?? false }
     var filesTransferred: Int { recovered?.filesTransferred ?? 0 }
 }
@@ -287,9 +289,9 @@ enum RepairCoordinator {
                 unreadableHandler: { $0.allSatisfy(LeftOutItem.isLink) },
                 progressHandler: nil
             )
-            return SourceRepairOutcome(recovered: recovered)
+            return SourceRepairOutcome(recovered: recovered, sourceHealth: service.lastSourceHealth)
         } catch {
-            return SourceRepairOutcome(recovered: nil)
+            return SourceRepairOutcome(recovered: nil, sourceHealth: service.lastSourceHealth)
         }
     }
 }

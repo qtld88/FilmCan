@@ -98,7 +98,7 @@ final class DuplicatePromptCoordinator: ObservableObject {
     }
 
     /// Unblocks every suspended engine callback with a non-destructive answer
-    /// (skip duplicates, abort on unreadable files, resume the roll). A continuation
+    /// (skip duplicates, abort on unreadable files, the recommended roll answer). A continuation
     /// that is dropped instead of resumed hangs its run forever in "Preparing".
     func resolveAllPending() {
         let skip = DuplicateResolution(action: .skip, applyToAll: false, counterTemplate: nil)
@@ -111,7 +111,7 @@ final class DuplicatePromptCoordinator: ObservableObject {
         duplicateContinuations.forEach { $0.resume(returning: skip) }
 
         resolveUnreadable(proceed: false)
-        submitRollIdentity(isResume: true)
+        submitRollIdentity(isResume: activeRollIdentityPrompt.map { $0.recommendation != .newCard } ?? true)
     }
 
     /// Run cancelled: answer everything pending, and auto-answer any prompt the
@@ -147,7 +147,7 @@ final class DuplicatePromptCoordinator: ObservableObject {
     /// Suspend until the user resolves a roll-identity prompt; returns true to resume
     /// into the existing roll, false to save the source as a fresh "-N" roll.
     func resolveRollIdentity(prompt: RollIdentityPrompt) async -> Bool {
-        if isClosed { return true }
+        if isClosed { return prompt.recommendation != .newCard }
         return await withCheckedContinuation { continuation in
             rollIdentityContinuation = continuation
             activeRollIdentityPrompt = prompt

@@ -19,41 +19,55 @@ actor OrphanCleaner {
     /// avoids a full recursive walk of the whole destination volume — on an SSD that
     /// already holds prior backups that walk was the bulk of the "Preparing" delay.
     /// A copy a crashed run had set aside (`FanOutCopier.replacedSuffix`) is put back.
-    func cleanOrphans(rollFolders: [URL], destRoots: [URL]) async {
+    /// Returns true when a doubtful copy (`FanOutCopier.doubtfulSuffix`) was seen.
+    @discardableResult
+    func cleanOrphans(rollFolders: [URL], destRoots: [URL]) async -> Bool {
+        var found = Found()
         for dir in rollFolders {
-            await cleanRecursive(dir)
+            cleanRecursive(dir, &found)
         }
         for root in destRoots {
-            cleanShallow(root)
+            cleanShallow(root, &found)
         }
+        return found.doubtful
     }
 
-    private func cleanRecursive(_ dir: URL) async {
-        guard let enumerator = fm.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey]) else { return }
+    private struct Found {
         var asides: [URL] = []
-        while let fileURL = enumerator.nextObject() as? URL {
-            removeIfOrphan(fileURL, asides: &asides)
-        }
-        asides.forEach(restore)
+        var doubtful = false
     }
 
-    private func cleanShallow(_ dir: URL) {
+    private func cleanRecursive(_ dir: URL, _ found: inout Found) {
+        guard let enumerator = fm.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey]) else { return }
+        while let fileURL = enumerator.nextObject() as? URL {
+            removeIfOrphan(fileURL, &found)
+        }
+        restoreAll(&found)
+    }
+
+    private func cleanShallow(_ dir: URL, _ found: inout Found) {
         guard let items = try? fm.contentsOfDirectory(
             at: dir, includingPropertiesForKeys: nil, options: []) else { return }
-        var asides: [URL] = []
         for fileURL in items {
-            removeIfOrphan(fileURL, asides: &asides)
+            removeIfOrphan(fileURL, &found)
         }
-        asides.forEach(restore)
+        restoreAll(&found)
     }
 
-    private func removeIfOrphan(_ fileURL: URL, asides: inout [URL]) {
+    private func restoreAll(_ found: inout Found) {
+        found.asides.forEach(restore)
+        found.asides.removeAll()
+    }
+
+    private func removeIfOrphan(_ fileURL: URL, _ found: inout Found) {
         let name = fileURL.lastPathComponent
         guard activeTempNames[name] == nil else { return }
         if name.hasPrefix(".filmcan-") {
             try? fm.removeItem(at: fileURL)
         } else if name.hasSuffix(FanOutCopier.replacedSuffix) {
-            asides.append(fileURL)
+            found.asides.append(fileURL)
+        } else if name.hasSuffix(FanOutCopier.doubtfulSuffix) {
+            found.doubtful = true
         }
     }
 

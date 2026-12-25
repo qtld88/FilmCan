@@ -1915,12 +1915,15 @@ class TransferViewModel: ObservableObject {
                 shootMetadata: context?.shootMetadata ?? .empty,
                 runDate: lastRun?.startedAt
             )
+            // Whatever the outcome: a card that failed now is not to be trusted.
+            noteRepairHealth(outcome.sourceHealth)
             guard outcome.allOK, let done = outcome.recovered?.destinationResults.first else { return nil }
             // The card may have been swapped between the check and the copy.
             if let plan = run?.cardPlan,
                !RunCard.covers(original: plan, repair: outcome.recovered?.runPlan) { return nil }
             repaired.filesTransferred = done.filesTransferred + done.filesSkipped
             repaired.manifestUnsealedReason = done.manifestUnsealedReason
+            repaired.sourceNotRereadFiles = done.sourceNotRereadFiles
             repaired.verifiedSourcePaths.formUnion(done.verifiedSourcePaths)
             repaired.rollFolders.merge(done.rollFolders) { $1 }
             repaired.plannedRollFolders.merge(done.plannedRollFolders) { $1 }
@@ -1938,6 +1941,14 @@ class TransferViewModel: ObservableObject {
         return repaired
     }
 
+    private func noteRepairHealth(_ health: [String: SourceHealth]) {
+        for index in results.indices {
+            for (root, seen) in health {
+                results[index].sourceHealth[root, default: SourceHealth()].add(seen)
+            }
+        }
+    }
+
     /// Without this the drive stayed "FAILED" in History and missing in the Catalog, and
     /// the card was never sealed, although nothing was left to copy.
     private func recordRepair(of repaired: DestResult) async {
@@ -1947,7 +1958,9 @@ class TransferViewModel: ObservableObject {
             destination: repaired.destinationPath, startTime: result.startTime,
             filesHeld: repaired.filesTransferred, hashListPaths: repaired.mhlPaths,
             verified: repaired.verifyMode != .off,
+            sourceHealth: result.sourceHealth,
             listWarning: [Self.unsealedWarning(repaired),
+                          Self.notRereadWarning(repaired.sourceNotRereadFiles),
                           Self.leftOutWarning(run.cardPlan, sources: run.sources)]
                 .compactMap { $0 }.reduce(nil) { BackupLogWriter.mergeWarning($0, $1) })
         // The card may be gone or replaced: the catalog gets what the run knew of it.
@@ -2027,7 +2040,9 @@ class TransferViewModel: ObservableObject {
                     results[resultIndex].errorMessage = nil
                 }
                 let leftOut = Self.leftOutWarning(lastRun?.cardPlan, sources: lastRun?.sources ?? [])
-                for warning in [Self.unsealedWarning(repaired), leftOut].compactMap({ $0 }) {
+                for warning in [Self.unsealedWarning(repaired),
+                                Self.notRereadWarning(repaired.sourceNotRereadFiles),
+                                leftOut].compactMap({ $0 }) {
                     results[resultIndex].warningMessage = BackupLogWriter.mergeWarning(
                         results[resultIndex].warningMessage, warning)
                 }

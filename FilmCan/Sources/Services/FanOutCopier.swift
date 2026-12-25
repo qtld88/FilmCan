@@ -385,6 +385,10 @@ actor FanOutCopier {
     enum Error: Swift.Error, LocalizedError {
         case sourceNotFound(String)
         case sourceReadFailed(String)
+        /// The file was rewritten on the source while it was copied.
+        case sourceChanged(String)
+        /// Another card or folder now sits at this source root.
+        case sourceReplaced(String)
         /// The include and exclude patterns leave out every file of these sources.
         case filtersKeepNothing([String])
         case noDestinations
@@ -406,11 +410,15 @@ actor FanOutCopier {
             switch self {
             case .sourceNotFound(let s): return LF("Source not found: %@", String(describing: s))
             case .sourceReadFailed(let s): return LF("Failed to read source: %@", String(describing: s))
+            case .sourceChanged(let name):
+                return LF("%@ changed on the source while it was copied. Copy it again once it is finished", name)
+            case .sourceReplaced(let root):
+                return LF("%@ is no longer the same card: another one is mounted in its place", (root as NSString).lastPathComponent)
             case .filtersKeepNothing(let names):
                 return LF("The include and exclude patterns leave out every file of %@. Nothing was copied. Check the patterns in the movie settings.", names.joined(separator: listSeparator))
             case .noDestinations: return L("No destinations configured")
             case .sourceCorruption(let s):
-                return LF("Source corruption detected during copy — RAM or source drive issue. Retry recommended. (%@)", String(describing: s))
+                return LF("Source corruption detected during copy — RAM or source drive issue. Retry recommended. What was read first is kept beside the other clips, under a name ending in “.filmcan-doubtful”. (%@)", String(describing: s))
             case .insufficientSpace(let path, let available, let required):
                 // Name the drive: two destinations often share a folder name ("m16").
                 let drive = DriveUtilities.volumeRootPath(for: path)
@@ -456,7 +464,12 @@ actor FanOutCopier {
         let size: Int64
         /// Byte count — the value recorded in the manifest.
         let logicalSize: Int64
+        /// Source date in seconds, as enumerated.
+        let modified: Int64
     }
+
+    /// The pre-flight sweep saw a set-aside doubtful copy: a proven one removes it.
+    private var sawDoubtfulCopy = false
 
     /// Pre-flight conflicts and what to do with each, keyed by resolved destination
     /// path. A path absent from the map is not a conflict.
@@ -1246,6 +1259,12 @@ actor FanOutCopier {
         return nil
     }
 
+    /// A Stop during the preparation ends the run before it writes into a roll folder.
+    /// Loose files have none: they end as a stopped copy.
+    private func throwIfStopped(rollRoots: [String]) throws {
+        if stopRequested, !rollRoots.isEmpty { throw CancellationError() }
+    }
+
     /// Run the fan-out copy. Every source is expanded into one ordered list of
     /// files; the copy task group keeps up to one file in flight per distinct
     /// source drive (`distinctSourceDriveCount`), each file read once and
@@ -1271,6 +1290,7 @@ actor FanOutCopier {
         notRereadClearedByRollFolder.removeAll()
         notRereadFailedByRollFolder.removeAll()
         acceptedOnOneReadByRoot.removeAll()
+        sawDoubtfulCopy = false
         // Also when the run throws before the verify lane.
         defer { listUnprovenOfFailingCards() }
         inscribedByDestRoot.removeAll()
@@ -1375,6 +1395,7 @@ actor FanOutCopier {
         // source volume UUID, optionally confirmed by the rollIdentityHandler.
         let rollNameByRoot = await resolveCrossRunRollNames(
             inRunNames: inRunRollNames, dirSourceRoots: dirSourceRoots, jobStartTime: jobStartTime)
+        try throwIfStopped(rollRoots: dirSourceRoots)
         let allPlannedFiles: [PlannedFile] = entries.map { entry in
             let base = (entry.sourceRoot as NSString).lastPathComponent
             let rootName = entry.sourceIsDirectory ? (rollNameByRoot[entry.sourceRoot] ?? base) : base
@@ -1385,7 +1406,8 @@ actor FanOutCopier {
                 absPath: entry.sourcePath,
                 relPath: entry.sourceIsDirectory ? entry.relativePath : "",
                 size: entry.allocatedSize,
-                logicalSize: entry.logicalSize
+                logicalSize: entry.logicalSize,
+                modified: entry.modified
             )
         }
 
@@ -1558,7 +1580,7 @@ actor FanOutCopier {
         // this job's directory roll folders (recursive) + a shallow pass on each dest root
         // and flat-file parent — not a full-volume walk, which on a populated SSD
         // dominated the "Preparing" phase.
-        await OrphanCleaner.shared.cleanOrphans(
+        sawDoubtfulCopy = await OrphanCleaner.shared.cleanOrphans(
             rollFolders: recursiveRollFolders.map { URL(fileURLWithPath: $0) },
             destRoots: destURLs + shallowFolders.map { URL(fileURLWithPath: $0) })
         func plannedSourceName(_ f: PlannedFile) -> String {
@@ -2009,6 +2031,7 @@ actor FanOutCopier {
             config.progressHandler?(prog)
         }
 
+        try throwIfStopped(rollRoots: dirSourceRoots)
         // Rolls already complete at a destination whose latest list was never closed: a
         // stopped or failed run left it partial, or the chain could not be written. Nothing
         // is copied, so only this run can close it: a complete list joins the chain here, a
@@ -2102,6 +2125,8 @@ actor FanOutCopier {
         for f in allPlannedFiles where !f.relPath.isEmpty {
             plannedRelPathsByRoot[f.rootName, default: []].insert(f.relPath)
         }
+        // Building the writers stamps each roll folder with its card's identity.
+        try throwIfStopped(rollRoots: dirSourceRoots)
         let (sharedMHLsByDest, planNotes) = try buildSharedMHLs(
             forRootNames: uniqueRootNames,
             directoryRoots: directoryRoots,
@@ -2312,6 +2337,7 @@ actor FanOutCopier {
                             sourceName: file.relPath.isEmpty ? (file.absPath as NSString).lastPathComponent : file.relPath,
                             sourceSize: file.size,
                             sourceLogicalSize: file.logicalSize,
+                            sourceModified: file.modified,
                             cumulativeBytesBeforeSource: cumBefore,
                             totalBytesAllSources: totalBytesAllSources,
                             sourceIndex: index,
@@ -3037,6 +3063,7 @@ actor FanOutCopier {
         sourceName: String,
         sourceSize: Int64,
         sourceLogicalSize: Int64,
+        sourceModified: Int64,
         cumulativeBytesBeforeSource: Int64,
         totalBytesAllSources: Int64,
         sourceIndex: Int,
@@ -3414,6 +3441,12 @@ actor FanOutCopier {
             _ = fcntl(sourceHandle.fileDescriptor, F_NOCACHE, 1)
             defer { try? sourceHandle.close() }
             stampAtOpen = SourceFileStamp.of(fd: sourceHandle.fileDescriptor)
+            // A file that differs from the planned one may belong to another card.
+            if let opened = stampAtOpen,
+               opened.size != sourceLogicalSize || opened.mtimeSeconds != sourceModified,
+               sourceReads.rootWasReplaced(rootPath) {
+                throw Error.sourceReplaced(rootPath)
+            }
 
             guard let sourceHasher = XXH128StreamingHasher() else {
                 throw Error.sourceReadFailed(LF("xxhash unavailable for %@", String(describing: sourcePath)))
@@ -3469,6 +3502,12 @@ actor FanOutCopier {
                 }
                 if deadDests.count == channels.count { break }
             }
+            // Read to its planned length but rewritten meanwhile: what was read is a mix.
+            if !stopRequested, deadDests.count < channels.count, readOffset == sourceLogicalSize,
+               let opened = stampAtOpen, let now = SourceFileStamp.of(fd: sourceHandle.fileDescriptor),
+               now != opened {
+                throw Error.sourceChanged(sourceName)
+            }
             sourceHash = sourceHasher.finalize().hexString
         } catch {
             sourceError = error
@@ -3478,7 +3517,12 @@ actor FanOutCopier {
             }
             // Before finishing the channels: writers check this once their
             // channel ends and then discard instead of finalizing.
-            sourceFailure.set(LF("Source read failed for %@: %@", String(describing: sourceName), String(describing: error.localizedDescription)))
+            switch error {
+            case Error.sourceChanged, Error.sourceReplaced:
+                sourceFailure.set(error.localizedDescription)
+            default:
+                sourceFailure.set(LF("Source read failed for %@: %@", String(describing: sourceName), String(describing: error.localizedDescription)))
+            }
         }
 
         for channel in channels.values { await channel.finish() }
@@ -3494,8 +3538,10 @@ actor FanOutCopier {
         let readFailure = sourceFailure.value
         let verifiedSourceHash = sourceHash ?? ""
 
-        let srcMtime = ((try? FileManager.default.attributesOfItem(atPath: sourcePath))?[.modificationDate] as? Date)
-            .map { Int64($0.timeIntervalSince1970) }
+        // The date of what was read: a file rewritten since must not pass for this copy.
+        let srcMtime = stampAtOpen?.mtimeSeconds
+            ?? ((try? FileManager.default.attributesOfItem(atPath: sourcePath))?[.modificationDate] as? Date)
+                .map { Int64($0.timeIntervalSince1970) }
 
         return CopyResult(
             sourcePath: sourcePath,
@@ -3711,7 +3757,13 @@ actor FanOutCopier {
                 sourceHashFromDisk = String(repeating: "0", count: 32)
             }
             #endif
-            // Only files this run wrote are ours to delete: a pre-existing file kept
+            // Read from another card: that says nothing about these copies.
+            if let diskHash = sourceHashFromDisk, diskHash != c.verifiedSourceHash,
+               let now = SourceFileStamp.of(path: c.sourcePath), let opened = c.stampAtOpen, now != opened,
+               self.sourceReads.rootWasReplaced(c.rootPath) {
+                sourceHashFromDisk = nil
+            }
+            // Only files this run wrote are ours to move: a pre-existing file kept
             // by the Skip policy (conflict, or adopted because identical) is not.
             if sourceHashFromDisk == nil {
                 // The source could not be re-read: Paranoid cannot confirm this
@@ -3749,7 +3801,7 @@ actor FanOutCopier {
                     self.sourceReads.record(root: c.rootPath) { $0.filesReadDifferently += 1; $0.note(file: file) }
                 }
                 for r in c.writerResults where r.success && r.filesTransferred > 0 {
-                    if r.wroteFileThisRun { try? fm.removeItem(atPath: r.writtenFilePath) }
+                    if r.wroteFileThisRun { Self.setAsideDoubtful(r.writtenFilePath) }
                     verifyFailed.insert(r.destPath)
                     await self.clearVerifyInFlight(destPath: r.destPath)
                     // Flip the card to red now; the run also aborts with a corruption error.
@@ -3905,7 +3957,10 @@ actor FanOutCopier {
                         verifyFailed.insert(destPath)
                         if let wp = ownPathByDest[destPath] { Self.quarantine(wp) }
                     } else if let wp = writtenPathByDest[destPath] {
-                        Self.removeStaleQuarantine(of: wp)
+                        // The doubtful copy goes only when the card read the same twice.
+                        let cardProven = spotOutcome == .ok
+                        let sawDoubtful = await self.sawDoubtfulCopy
+                        Self.removeStaleQuarantine(of: wp, doubtfulToo: cardProven && sawDoubtful)
                     }
                     let verifyDestStatus: DestStatus
                     let newVerifiedBytes: Int64
@@ -3992,6 +4047,23 @@ actor FanOutCopier {
     /// it never starts a name with ".filmcan-", which `OrphanCleaner` deletes.
     static let replacedSuffix = ".filmcan-previous"
 
+    /// The copy as first read from a card that then read differently: it may be the good
+    /// one. Kept apart from `.filmcan-unverified`, whose content is known to be wrong or
+    /// unread on the drive.
+    static let doubtfulSuffix = ".filmcan-doubtful"
+
+    /// A copy kept beside the clips: never a clip, never listed.
+    static func isSetAside(_ name: String) -> Bool {
+        [quarantineSuffix, replacedSuffix, doubtfulSuffix].contains { name.hasSuffix($0) }
+    }
+
+    nonisolated static func setAsideDoubtful(_ path: String) {
+        let aside = path + doubtfulSuffix
+        // An earlier one stays: the first reading of a dying card.
+        if !FileManager.default.fileExists(atPath: aside), Darwin.rename(path, aside) == 0 { return }
+        try? FileManager.default.removeItem(atPath: path)
+    }
+
     /// Moves a file that failed its destination verification out of its real name.
     /// Best-effort: when the drive is gone or the longer name exceeds NAME_MAX the
     /// rename fails and the file simply stays; it is out of the manifest either way.
@@ -4000,8 +4072,9 @@ actor FanOutCopier {
     }
 
     /// A verified copy makes an earlier quarantined copy of the same file stale.
-    nonisolated static func removeStaleQuarantine(of path: String) {
+    nonisolated static func removeStaleQuarantine(of path: String, doubtfulToo: Bool) {
         _ = unlink(path + quarantineSuffix)
+        if doubtfulToo { _ = unlink(path + doubtfulSuffix) }
     }
 
     /// A file listed at a destination, compared with the source file at planning.
@@ -4059,12 +4132,17 @@ actor FanOutCopier {
             return now != opened
         }
         var mismatches = 0
+        // What a moved stamp means: the file changed, or the card is no longer there.
+        func movedOutcome() -> FastSourceCheck {
+            guard sourceReads.rootWasReplaced(c.rootPath) else { return .changedDuringCopy }
+            return mismatches > 0 ? .unreadable : .couldNotReread
+        }
         if !c.spotWindows.isEmpty {
             let handle: FileHandle
             do {
                 handle = try FileHandle(forReadingFrom: c.sourceURL)
             } catch {
-                if changedSinceOpen() { return .changedDuringCopy }
+                if changedSinceOpen() { return movedOutcome() }
                 let file = SourceHealth.relative(c.sourcePath, root: c.rootPath)
                 if sourceReads.isDisconnected(error, root: c.rootPath) {
                     sourceReads.record(root: c.rootPath) { $0.disconnected = true }
@@ -4085,14 +4163,14 @@ actor FanOutCopier {
                 } catch is CancellationError where abandonRequested {
                     return .cancelled
                 } catch {
-                    if changedSinceOpen() { return .changedDuringCopy }
+                    if changedSinceOpen() { return movedOutcome() }
                     if sourceReads.isDisconnected(error, root: c.rootPath) {
                         return mismatches > 0 ? .unreadable : .couldNotReread
                     }
                     break   // Counted as a failed read: the whole file is read again below.
                 }
                 guard let again, again.count == w.length, SpotCheck.hash(again)?.hexString == w.hash else {
-                    if changedSinceOpen() { return .changedDuringCopy }
+                    if changedSinceOpen() { return movedOutcome() }
                     mismatches += 1
                     continue
                 }
@@ -4121,7 +4199,7 @@ actor FanOutCopier {
             again = nil
         }
         if again == c.verifiedSourceHash { return .ok }
-        if changedSinceOpen() { return .changedDuringCopy }
+        if changedSinceOpen() { return movedOutcome() }
         guard again != nil else { return mismatches > 0 ? .unreadable : .couldNotReread }
         let file = SourceHealth.relative(c.sourcePath, root: c.rootPath)
         sourceReads.record(root: c.rootPath) { $0.filesReadDifferently += 1; $0.note(file: file) }
@@ -4129,13 +4207,13 @@ actor FanOutCopier {
         return .readDifferently
     }
 
-    /// Fails one source file on every destination that has it: deletes only the
+    /// Fails one source file on every destination that has it: sets aside only the
     /// copies this run wrote and flips each card red. Returns those destinations.
     nonisolated private func failSourceFile(_ c: CopyResult, pendingAfter: Int,
                                             message: String) async -> Set<String> {
         var failed: Set<String> = []
         for r in c.writerResults where r.success && r.filesTransferred > 0 {
-            if r.wroteFileThisRun { try? FileManager.default.removeItem(atPath: r.writtenFilePath) }
+            if r.wroteFileThisRun { Self.setAsideDoubtful(r.writtenFilePath) }
             failed.insert(r.destPath)
             await clearVerifyInFlight(destPath: r.destPath)
             let dTotal = c.bytesTotalByDest[r.destPath] ?? c.totalBytesAllSources

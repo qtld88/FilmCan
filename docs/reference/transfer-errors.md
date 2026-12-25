@@ -48,7 +48,7 @@ The whole run stops:
 - `Another backup is copying into the same folder right now: <folder>. Nothing was copied.`: wait for the other backup to end, then run this one again.
 - `The source is already in this destination`: the source and the destination are the same files.
 - `The destination "<name>" is inside the source "<name>".`: the destination sits inside the card.
-- `Source corruption detected during copy`: a file gave different data when read twice. Copy the card again, with another reader.
+- `Source corruption detected during copy`: a file gave different data when read twice. Copy the card again, with another reader. What was read first is kept beside the other clips, under a name ending in `.filmcan-doubtful`: it may be the good copy. A later verified copy of the clip removes it.
 
 One drive fails, the others go on:
 
@@ -58,6 +58,8 @@ One drive fails, the others go on:
 - `A different file with the same name is already there`: a file that is not from this card has that name; FilmCan left it alone.
 - `Source unavailable`: the card was pulled out.
 - `I/O error: <details>`: read or write error reported by macOS.
+- `I/O error: <file> changed on the source while it was copied.`: something was still writing the file. Nothing is kept under its name; copy it again once it is finished.
+- `I/O error: <card> is no longer the same card: another one is mounted in its place`: put the first card back and run again.
 - `I/O error: xxhash unavailable`: the app is damaged: download it again.
 - `Cancelled by user`: you pressed Stop.
 
@@ -142,7 +144,7 @@ Tout le run s'arrête :
 - `Another backup is copying into the same folder right now: <folder>. Nothing was copied.`: attendez la fin de l'autre sauvegarde, puis relancez celle-ci.
 - `The source is already in this destination`: la source et la destination sont les mêmes fichiers.
 - `The destination "<name>" is inside the source "<name>".`: la destination se trouve dans la carte.
-- `Source corruption detected during copy`: un fichier a donné des données différentes à deux lectures. Recopiez la carte, avec un autre lecteur.
+- `Source corruption detected during copy`: un fichier a donné des données différentes à deux lectures. Recopiez la carte, avec un autre lecteur. Ce qui a été lu en premier est gardé à côté des autres clips, sous un nom finissant par `.filmcan-doubtful` : c’est peut-être la bonne copie. Une copie vérifiée du clip, plus tard, le supprime.
 
 Un disque échoue, les autres continuent :
 
@@ -152,6 +154,8 @@ Un disque échoue, les autres continuent :
 - `A different file with the same name is already there`: un fichier étranger à cette carte porte ce nom ; FilmCan n'y a pas touché.
 - `Source unavailable`: la carte a été retirée.
 - `I/O error: <details>`: erreur de lecture ou d'écriture signalée par macOS.
+- `I/O error: <file> changed on the source while it was copied.` : le fichier était encore en cours d’écriture. Rien n’est gardé sous son nom ; recopiez-le une fois terminé.
+- `I/O error: <card> is no longer the same card: another one is mounted in its place` : remettez la première carte et relancez.
 - `I/O error: xxhash unavailable`: l'app est abîmée : téléchargez-la de nouveau.
 - `Cancelled by user`: vous avez cliqué sur Stop.
 
@@ -236,7 +240,7 @@ Der ganze Lauf stoppt:
 - `Another backup is copying into the same folder right now: <folder>. Nothing was copied.`: Warten Sie, bis das andere Backup fertig ist, und starten Sie dieses dann erneut.
 - `The source is already in this destination`: Quelle und Ziel sind dieselben Dateien.
 - `The destination "<name>" is inside the source "<name>".`: das Ziel liegt in der Karte.
-- `Source corruption detected during copy`: eine Datei lieferte beim zweiten Lesen andere Daten: Karte erneut kopieren, mit einem anderen Leser.
+- `Source corruption detected during copy`: eine Datei lieferte beim zweiten Lesen andere Daten: Karte erneut kopieren, mit einem anderen Leser. Was zuerst gelesen wurde, bleibt neben den anderen Clips unter einem Namen mit der Endung `.filmcan-doubtful`: Es kann die gute Kopie sein. Eine spätere geprüfte Kopie des Clips entfernt sie.
 
 Ein Laufwerk schlägt fehl, die anderen laufen weiter:
 
@@ -246,6 +250,8 @@ Ein Laufwerk schlägt fehl, die anderen laufen weiter:
 - `A different file with the same name is already there`: eine Datei, die nicht von dieser Karte stammt, trägt diesen Namen; FilmCan hat sie nicht angetastet.
 - `Source unavailable`: die Karte wurde abgezogen.
 - `I/O error: <details>`: von macOS gemeldeter Lese- oder Schreibfehler.
+- `I/O error: <file> changed on the source while it was copied.`: An der Datei wurde noch geschrieben. Unter ihrem Namen bleibt nichts; kopieren Sie sie erneut, wenn sie fertig ist.
+- `I/O error: <card> is no longer the same card: another one is mounted in its place`: Legen Sie die erste Karte wieder ein und starten Sie erneut.
 - `I/O error: xxhash unavailable`: die App ist beschädigt: neu herunterladen.
 - `Cancelled by user`: Sie haben Stop gedrückt.
 
@@ -330,7 +336,7 @@ Todo el proceso se detiene:
 - `Another backup is copying into the same folder right now: <folder>. Nothing was copied.`: espere a que termine la otra copia y vuelva a ejecutar esta.
 - `The source is already in this destination`: el origen y el destino son los mismos archivos.
 - `The destination "<name>" is inside the source "<name>".`: el destino está dentro de la tarjeta.
-- `Source corruption detected during copy`: un archivo dio datos distintos al leerse dos veces: copie la tarjeta de nuevo, con otro lector.
+- `Source corruption detected during copy`: un archivo dio datos distintos al leerse dos veces: copie la tarjeta de nuevo, con otro lector. Lo que se leyó primero se conserva junto a los demás clips, con un nombre terminado en `.filmcan-doubtful`: puede ser la copia buena. Una copia verificada posterior del clip lo elimina.
 
 Un disco falla, los demás continúan:
 
@@ -340,6 +346,8 @@ Un disco falla, los demás continúan:
 - `A different file with the same name is already there`: un archivo ajeno a esta tarjeta tiene ese nombre; FilmCan no lo ha tocado.
 - `Source unavailable`: se retiró la tarjeta.
 - `I/O error: <details>`: error de lectura o escritura comunicado por macOS.
+- `I/O error: <file> changed on the source while it was copied.`: algo seguía escribiendo el archivo. No se conserva nada con su nombre; cópielo de nuevo cuando esté terminado.
+- `I/O error: <card> is no longer the same card: another one is mounted in its place`: vuelva a poner la primera tarjeta y ejecute de nuevo.
 - `I/O error: xxhash unavailable`: la app está dañada: descárguela de nuevo.
 - `Cancelled by user`: pulsó Stop.
 

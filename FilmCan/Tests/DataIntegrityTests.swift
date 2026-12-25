@@ -203,7 +203,7 @@ final class DataIntegrityTests: XCTestCase {
     }
 
     /// Source corruption (Paranoid source re-read differs) is not a destination
-    /// fault: the file this run wrote is deleted, never quarantined.
+    /// fault: the file this run wrote leaves its name (kept as doubtful), never quarantined.
     func test_paranoid_sourceCorruption_leavesNeitherFinalNorQuarantine() async throws {
         let src = tempDir(); let dst = tempDir()
         defer {

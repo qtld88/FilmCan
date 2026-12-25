@@ -1003,7 +1003,9 @@
 "Some destinations may not have enough usable space right now: %@.\n\nFinder may show more free space than is immediately usable (local snapshots/caches). The backup may fail or be incomplete on these drives." = "部分目标位置目前可能没有足够的可用空间：%@。\n\n访达显示的空闲空间可能多于当前实际可用的空间（本地快照/缓存）。备份在这些硬盘上可能失败或不完整。";
 "Sound start: %@" = "录音起始值：%@";
 "Source and destination are the same: %@" = "来源与目标位置相同：%@";
-"Source corruption detected during copy — RAM or source drive issue. Retry recommended. (%@)" = "拷贝过程中检测到来源数据损坏 — 可能是内存或来源硬盘问题。建议重试。（%@）";
+"Source corruption detected during copy — RAM or source drive issue. Retry recommended. What was read first is kept beside the other clips, under a name ending in “.filmcan-doubtful”. (%@)" = "拷贝过程中检测到来源数据损坏 — 可能是内存或来源硬盘问题。建议重试。最先读到的内容保留在其他片段旁边，文件名以“.filmcan-doubtful”结尾。（%@）";
+"%@ changed on the source while it was copied. Copy it again once it is finished" = "%@ 在拷贝过程中于来源上发生了更改。请在它写入完成后重新拷贝";
+"%@ is no longer the same card: another one is mounted in its place" = "%@ 已不是原来那张卡：同一位置现在装载的是另一张";
 "Source does not exist: %@" = "来源不存在：%@";
 "Source not found: %@" = "未找到来源：%@";
 "Source unavailable. Repairing from sibling: %@." = "来源不可用。将从同级副本修复：%@。";
