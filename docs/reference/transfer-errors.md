@@ -57,6 +57,7 @@ One drive fails, the others go on:
 - `Verification mismatch`: the copy read back does not match: run again, only those files are copied.
 - `A different file with the same name is already there`: a file that is not from this card has that name; FilmCan left it alone.
 - `Source unavailable`: the card was pulled out.
+- `Destination stopped responding`: the drive answered nothing for 2 minutes (5 seconds after Stop), without an error: a network drive that lost the network, a stuck enclosure. The other drives go on without it. Reconnect it and run again.
 - `I/O error: <details>`: read or write error reported by macOS.
 - `I/O error: <file> changed on the source while it was copied.`: something was still writing the file. Nothing is kept under its name; copy it again once it is finished.
 - `I/O error: <card> is no longer the same card: another one is mounted in its place`: put the first card back and run again.
@@ -153,6 +154,7 @@ Un disque échoue, les autres continuent :
 - `Verification mismatch`: la copie relue ne correspond pas : relancez, seuls ces fichiers sont recopiés.
 - `A different file with the same name is already there`: un fichier étranger à cette carte porte ce nom ; FilmCan n'y a pas touché.
 - `Source unavailable`: la carte a été retirée.
+- `Destination stopped responding` : le disque n’a rien répondu pendant 2 minutes (5 secondes après Stop), sans erreur : un disque réseau qui a perdu le réseau, un boîtier bloqué. Les autres disques continuent sans lui. Reconnectez-le et relancez.
 - `I/O error: <details>`: erreur de lecture ou d'écriture signalée par macOS.
 - `I/O error: <file> changed on the source while it was copied.` : le fichier était encore en cours d’écriture. Rien n’est gardé sous son nom ; recopiez-le une fois terminé.
 - `I/O error: <card> is no longer the same card: another one is mounted in its place` : remettez la première carte et relancez.
@@ -249,6 +251,7 @@ Ein Laufwerk schlägt fehl, die anderen laufen weiter:
 - `Verification mismatch`: die zurückgelesene Kopie stimmt nicht: erneut starten, nur diese Dateien werden kopiert.
 - `A different file with the same name is already there`: eine Datei, die nicht von dieser Karte stammt, trägt diesen Namen; FilmCan hat sie nicht angetastet.
 - `Source unavailable`: die Karte wurde abgezogen.
+- `Destination stopped responding`: Das Laufwerk antwortete 2 Minuten lang nicht (5 Sekunden nach Stop), ohne Fehler: ein Netzlaufwerk ohne Netz, ein blockiertes Gehäuse. Die anderen Laufwerke machen ohne es weiter. Schließen Sie es neu an und starten Sie erneut.
 - `I/O error: <details>`: von macOS gemeldeter Lese- oder Schreibfehler.
 - `I/O error: <file> changed on the source while it was copied.`: An der Datei wurde noch geschrieben. Unter ihrem Namen bleibt nichts; kopieren Sie sie erneut, wenn sie fertig ist.
 - `I/O error: <card> is no longer the same card: another one is mounted in its place`: Legen Sie die erste Karte wieder ein und starten Sie erneut.
@@ -345,6 +348,7 @@ Un disco falla, los demás continúan:
 - `Verification mismatch`: la copia releída no coincide: vuelva a ejecutar, solo se copian esos archivos.
 - `A different file with the same name is already there`: un archivo ajeno a esta tarjeta tiene ese nombre; FilmCan no lo ha tocado.
 - `Source unavailable`: se retiró la tarjeta.
+- `Destination stopped responding`: el disco no respondió durante 2 minutos (5 segundos después de Stop), sin error: un disco de red que perdió la red, una caja bloqueada. Los demás discos siguen sin él. Vuelva a conectarlo y ejecute de nuevo.
 - `I/O error: <details>`: error de lectura o escritura comunicado por macOS.
 - `I/O error: <file> changed on the source while it was copied.`: algo seguía escribiendo el archivo. No se conserva nada con su nombre; cópielo de nuevo cuando esté terminado.
 - `I/O error: <card> is no longer the same card: another one is mounted in its place`: vuelva a poner la primera tarjeta y ejecute de nuevo.
