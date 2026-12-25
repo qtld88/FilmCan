@@ -31,8 +31,18 @@ enum SealState: Equatable {
     case none
     /// Card contents match the marker exactly.
     case sealed
+    /// Card matches the marker, but the seal's own filters leave `leftOut` of its files out.
+    case partial(leftOut: Int)
     /// Card changed since the seal. Lists are relative paths.
     case broken(added: [String], missing: [String], modified: [String])
+
+    /// The seal is about what the card holds now, whether it covers all of it or not.
+    var describesCard: Bool {
+        switch self {
+        case .sealed, .partial: return true
+        case .none, .broken: return false
+        }
+    }
 
     /// What the source card shows. The seal on the card is about an earlier backup: while
     /// a copy of this card runs, it would read as the result of that copy.

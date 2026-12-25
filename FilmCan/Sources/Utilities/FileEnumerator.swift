@@ -19,6 +19,8 @@ struct EnumerationResult {
     let unreadable: [String]
     /// Sources whose every file is left out by the movie's include and exclude patterns.
     var filteredOutSources: [String] = []
+    /// Per source root, the files the patterns leave out, system clutter not counted.
+    var leftOutByFilters: [String: Int] = [:]
 }
 
 enum FileEnumerator {
@@ -33,7 +35,8 @@ enum FileEnumerator {
     static func walk(sources: [String], preset: OrganizationPreset?) -> EnumerationResult {
         var entries: [SourceFileEntry] = []
         var unreadable: [String] = []
-        var leavesFilesOut = Set<String>()
+        var leftOut: [String: Int] = [:]
+        var looseLeftOut = Set<String>()
         let fm = FileManager.default
 
         let includePatterns = normalizedPatterns(preset?.includePatterns ?? [])
@@ -145,10 +148,8 @@ enum FileEnumerator {
                                     modified: Int64(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)
                                 )
                             )
-                        } else if !leavesFilesOut.contains(source),
-                                  !matchesAny(patterns: DefaultExcludes.patterns, relativePath: relative,
-                                              fileName: fileURL.lastPathComponent) {
-                            leavesFilesOut.insert(source)
+                        } else if !isSystemClutter(relative) {
+                            leftOut[source, default: 0] += 1
                         }
                     }
                 }
@@ -177,14 +178,24 @@ enum FileEnumerator {
                         )
                     )
                 } else {
-                    leavesFilesOut.insert(source)
+                    looseLeftOut.insert(source)
+                    if !isSystemClutter(relative) { leftOut[source, default: 0] += 1 }
                 }
             }
         }
 
         let kept = Set(entries.map(\.sourceRoot))
         return EnumerationResult(entries: entries, unreadable: unreadable,
-                                 filteredOutSources: sources.filter { leavesFilesOut.contains($0) && !kept.contains($0) })
+                                 filteredOutSources: sources.filter {
+                                     (leftOut[$0] != nil || looseLeftOut.contains($0)) && !kept.contains($0)
+                                 },
+                                 leftOutByFilters: leftOut)
+    }
+
+    /// A file nobody expects in a backup (`DefaultExcludes`): leaving it out is not said.
+    static func isSystemClutter(_ relativePath: String) -> Bool {
+        matchesAny(patterns: DefaultExcludes.patterns, relativePath: relativePath,
+                   fileName: (relativePath as NSString).lastPathComponent)
     }
 
     /// FilmCan leaves an empty `.metadata_never_index` at the root of a card: never media.

@@ -197,6 +197,7 @@ extension BackupEditorView {
                 viewModel.drivesDidChange()
             }
             driveRefreshCounter &+= 1
+            if force { forcedRefreshCounter &+= 1 }
             if includePreview {
                 transferViewModel.clearLastRun(for: viewModel.config.id)
             }

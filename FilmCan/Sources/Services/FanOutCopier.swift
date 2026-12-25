@@ -1351,7 +1351,8 @@ actor FanOutCopier {
                     size: $0.logicalSize, modified: $0.modified,
                     isDirectoryRoot: $0.sourceIsDirectory)
             },
-            ignoredUnreadable: enumResult.unreadable)
+            ignoredUnreadable: enumResult.unreadable,
+            leftOutByFilters: enumResult.leftOutByFilters)
 
         // Wall-clock start: speed and ETA.
         let clockStart = Date()

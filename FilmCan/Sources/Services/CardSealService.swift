@@ -127,7 +127,7 @@ enum CardSealService {
         // Another card of the same name may be mounted there now: its own seal answers
         // unless the kept one really describes what is on it.
         let keptState = await evaluate(kept, source: source)
-        return keptState == .sealed || onCard == nil ? keptState : state
+        return keptState.describesCard || onCard == nil ? keptState : state
     }
 
     private static func evaluate(_ seal: CardSeal?, source: URL) async -> SealState {
@@ -183,18 +183,23 @@ enum CardSealService {
                 added.append(rel)
             }
         }
+        var leftOut = found.leftOutByFilters[source.path] ?? 0
         for (rel, stamp) in sealByRel where currentByRel[rel] == nil {
             // Sealed when its folder pattern ("*/PROXIES/") still skipped nothing: the file
             // was backed up, and it counts as long as it is there unchanged.
             let url = source.appendingPathComponent(rel)
             if let v = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
                let size = v.fileSize, let date = v.contentModificationDate,
-               unchanged(stamp, Stamp(size: Int64(size), modified: Int64(date.timeIntervalSince1970))) { continue }
+               unchanged(stamp, Stamp(size: Int64(size), modified: Int64(date.timeIntervalSince1970))) {
+                // The walk counted it as left out, but the seal covers it.
+                if !FileEnumerator.isSystemClutter(rel) { leftOut -= 1 }
+                continue
+            }
             missing.append(rel)
         }
 
         if added.isEmpty, missing.isEmpty, modified.isEmpty {
-            return .sealed
+            return leftOut > 0 ? .partial(leftOut: leftOut) : .sealed
         }
         return .broken(added: added.sorted(), missing: missing.sorted(), modified: modified.sorted())
     }

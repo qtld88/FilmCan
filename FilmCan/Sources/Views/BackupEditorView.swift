@@ -48,6 +48,7 @@ struct BackupEditorView: View {
     @State var lastDriveRefresh: Date = .distantPast
     @State var driveScanGate = DriveScanGate()
     @State var driveRefreshCounter: Int = 0
+    @State var forcedRefreshCounter: Int = 0
     @ObservedObject private var driveCache = DriveInfoCache.shared
     let optionToggleWidth: CGFloat = 60
     let optionMenuWidth: CGFloat = 140

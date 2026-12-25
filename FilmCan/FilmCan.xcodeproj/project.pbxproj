@@ -123,6 +123,7 @@
 		58B0C02F251AA3212196E62C /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3536A61B485A79461038B1C /* Constants.swift */; };
 		5921ABB8E946BE8C5440E64E /* CatalogWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7C9168D22E70E704CCE3E90 /* CatalogWindowController.swift */; };
 		5A069207716694B04A3D9825 /* CardSealService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C2291CD94DD3226526CCBBD /* CardSealService.swift */; };
+		5BF55CA522D43ACC36AB3363 /* CardSealBadgeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5139E5ED5DB6FA972F2A695 /* CardSealBadgeModel.swift */; };
 		5CA4BADC29B525C3CE2A8BDC /* AuditEngineDecisionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 823E401D3CDD1E359CF0984F /* AuditEngineDecisionsTests.swift */; };
 		5CAE66B0C6897A30E8C4B5FB /* UnverifiedLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57331C9C4A4740DC1F04F040 /* UnverifiedLedger.swift */; };
 		5CBCDB9BFB736BCB2053774A /* JSONExportDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79AFACC8EA98350F380E4B20 /* JSONExportDocument.swift */; };
@@ -181,6 +182,7 @@
 		7F628CD5790C2B611BEA65BB /* FileChooserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F32A770E2EDB9345EFF1B1 /* FileChooserView.swift */; };
 		80465E2BF9D26F728D517D83 /* DayFolderResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AA5039ECB5C1CDC05BE6ED3 /* DayFolderResolver.swift */; };
 		80C2C6AD6FD5BDC9881CDFDA /* RollNumberer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E05E5FD114BB68B69929612A /* RollNumberer.swift */; };
+		817B0CD010FC0A932A4E2FA5 /* HonestBadgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8762608A3E5921E3EE43B7CF /* HonestBadgeTests.swift */; };
 		818A3B2F83A72582CF1CB60D /* FlowLinkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BD11CFCCF27B1DEB5D65053 /* FlowLinkView.swift */; };
 		81EE59B6D31B1EBE7E309659 /* BasicOptionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F725B4EA67B79A41B4614F3 /* BasicOptionsView.swift */; };
 		84D61FEBEB259D68C6ECED19 /* C4HashTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03CC9BE5FF7D4201A2C1E39C /* C4HashTests.swift */; };
@@ -564,6 +566,7 @@
 		862B6151F7718C1B0A37F10B /* NotificationSecrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSecrets.swift; sourceTree = "<group>"; };
 		867AFB25988C222B6A24039C /* PreviewInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewInfo.swift; sourceTree = "<group>"; };
 		86874FB4B41C8C4E64B2722C /* NotificationSummaryBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSummaryBuilderTests.swift; sourceTree = "<group>"; };
+		8762608A3E5921E3EE43B7CF /* HonestBadgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HonestBadgeTests.swift; sourceTree = "<group>"; };
 		8978606748B7E273D703E81B /* SourceMediaKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceMediaKind.swift; sourceTree = "<group>"; };
 		89FDEB6AA7B7994EA36ED0F4 /* SonyClipXMLTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SonyClipXMLTests.swift; sourceTree = "<group>"; };
 		8A05372D41EE697947F4D083 /* FolderTreePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderTreePreview.swift; sourceTree = "<group>"; };
@@ -690,6 +693,7 @@
 		E20682CE4E61437B9F727BCA /* GenericCardName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenericCardName.swift; sourceTree = "<group>"; };
 		E25E2599CEF3906032A4D5A9 /* AppIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = AppIcon.png; sourceTree = "<group>"; };
 		E47CF7DDB3A7E4B996579E0F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		E5139E5ED5DB6FA972F2A695 /* CardSealBadgeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardSealBadgeModel.swift; sourceTree = "<group>"; };
 		E6DDF717F8A2946E4981CD92 /* QRCodeImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRCodeImage.swift; sourceTree = "<group>"; };
 		E7D8F9C9A90E797C0E56D797 /* BackupEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupEditorView.swift; sourceTree = "<group>"; };
 		E92942B1079C0E1E3FE6545A /* OptionsShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OptionsShared.swift; sourceTree = "<group>"; };
@@ -987,6 +991,7 @@
 				35AF87D9E18429C2AF51291C /* GenericRollNamingTests.swift */,
 				A65E8B1C7E420FAE1D73B43A /* HashListIntegrityTests.swift */,
 				0475343A79E1885E65D2710F /* HashListVerifierTests.swift */,
+				8762608A3E5921E3EE43B7CF /* HonestBadgeTests.swift */,
 				3A4D801F79A7B8AB39794EDC /* HonestOutcomeTests.swift */,
 				E47CF7DDB3A7E4B996579E0F /* Info.plist */,
 				CC3C42C19C4FE670F99C797B /* InfoPlistUsageDescriptionTests.swift */,
@@ -1066,6 +1071,7 @@
 			children = (
 				A00BE60DE15265BA3F27886D /* AlreadyBackedUpSheet.swift */,
 				99EEF061FAA5D33F284585FD /* CameraSoundSwitch.swift */,
+				E5139E5ED5DB6FA972F2A695 /* CardSealBadgeModel.swift */,
 				7E5364C1CCBEA47F790397BF /* DemoBanner.swift */,
 				D773D04FCBCF041D69410417 /* DriveCapacityBar.swift */,
 				48C583503DA9F0D6D588B741 /* DriveFlushBanner.swift */,
@@ -1438,6 +1444,7 @@
 				D47E728059ADB04425CEED13 /* GenericRollNamingTests.swift in Sources */,
 				7BFAF0F4EF075DCCCA8D569C /* HashListIntegrityTests.swift in Sources */,
 				B8153C2B42E65FE1F04E86D9 /* HashListVerifierTests.swift in Sources */,
+				817B0CD010FC0A932A4E2FA5 /* HonestBadgeTests.swift in Sources */,
 				BCB247C082E079E146E242D7 /* HonestOutcomeTests.swift in Sources */,
 				ACC26B4EE93658AA4877B554 /* IOPerfProbeTests.swift in Sources */,
 				093F8DCEC77A8FD5A947CE98 /* InfoPlistUsageDescriptionTests.swift in Sources */,
@@ -1542,6 +1549,7 @@
 				27A9554B4C759C27ADD9BA4A /* CardFingerprint.swift in Sources */,
 				B492A666F68B909B7222E8F3 /* CardHistory.swift in Sources */,
 				C0D41E90912EE8216FC9D01F /* CardSeal.swift in Sources */,
+				5BF55CA522D43ACC36AB3363 /* CardSealBadgeModel.swift in Sources */,
 				5A069207716694B04A3D9825 /* CardSealService.swift in Sources */,
 				5F6BD7499AC618CA091A3591 /* CatalogView.swift in Sources */,
 				5921ABB8E946BE8C5440E64E /* CatalogWindowController.swift in Sources */,

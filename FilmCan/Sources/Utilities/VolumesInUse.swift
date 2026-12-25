@@ -149,22 +149,39 @@ enum VolumeEjectFlow {
     }
 
     /// The cards on `roots` that are not sealed as backed up, in the order given.
-    static func unsealedCards(among cards: [String], on roots: [String]) async -> [String] {
-        var unsealed: [String] = []
-        for card in cards where VolumesInUse.volumeRoot(for: card).map(roots.contains) ?? false {
-            if await CardSealService.evaluate(source: URL(fileURLWithPath: card)) != .sealed { unsealed.append(card) }
+    static func unsealedCards(among cards: [String], on roots: [String],
+                              volumeRoot: (String) -> String? = { VolumesInUse.volumeRoot(for: $0) }) async -> [String] {
+        await unsealedStates(among: cards, on: roots, volumeRoot: volumeRoot).map(\.card)
+    }
+
+    private static func unsealedStates(
+        among cards: [String], on roots: [String],
+        volumeRoot: (String) -> String? = { VolumesInUse.volumeRoot(for: $0) }
+    ) async -> [(card: String, state: SealState)] {
+        var unsealed: [(card: String, state: SealState)] = []
+        for card in cards where volumeRoot(card).map(roots.contains) ?? false {
+            let state = await CardSealService.evaluate(source: URL(fileURLWithPath: card))
+            if state != .sealed { unsealed.append((card, state)) }
         }
         return unsealed
     }
 
-    static func unsealedMessage(_ unsealed: [String], listed: Int) -> (title: String, text: String) {
+    static func unsealedMessage(_ unsealed: [String], listed: Int,
+                                leftOut: [String: Int] = [:]) -> (title: String, text: String) {
         let names = unsealed.map { "“\(($0 as NSString).lastPathComponent)”" }.joined(separator: listSeparator)
+        let filtered = unsealed.compactMap { card -> String? in
+            guard let count = leftOut[card] else { return nil }
+            return LFPlural(count, "The filters left %lld file of “%@” out of the backup.",
+                            "The filters left %lld files of “%@” out of the backup.",
+                            (card as NSString).lastPathComponent)
+        }
+        func said(_ text: String) -> String { (filtered + [text]).joined(separator: sentenceSeparator) }
         guard listed > 1 else {
             return (L("This card isn't backed up and verified"),
-                    LF("FilmCan hasn't verified a complete backup of %@, or its contents changed since the last backup. Eject anyway?", String(describing: names)))
+                    said(LF("FilmCan hasn't verified a complete backup of %@, or its contents changed since the last backup. Eject anyway?", String(describing: names))))
         }
         return (L("Not everything on this drive is backed up and verified"),
-                LF("FilmCan hasn't verified a complete backup of %@, or the contents changed since the last backup. Eject anyway?", String(describing: names)))
+                said(LF("FilmCan hasn't verified a complete backup of %@, or the contents changed since the last backup. Eject anyway?", String(describing: names))))
     }
 
     /// A sheet, not a modal loop: the copies that run meanwhile keep going.
@@ -193,9 +210,11 @@ enum VolumeEjectFlow {
             return .failed(FinderEjectGuard.busyMessage)
         }
         let onDisk = cards.filter { VolumesInUse.volumeRoot(for: $0).map(roots.contains) ?? false }
-        let unsealed = await unsealedCards(among: onDisk, on: roots)
+        let unsealed = await unsealedStates(among: onDisk, on: roots)
         if !unsealed.isEmpty {
-            let message = unsealedMessage(unsealed, listed: onDisk.count)
+            var leftOut: [String: Int] = [:]
+            for case let (card, .partial(count)) in unsealed { leftOut[card] = count }
+            let message = unsealedMessage(unsealed.map(\.card), listed: onDisk.count, leftOut: leftOut)
             guard await confirm(message.title, message.text, button: L("Eject Anyway")) else { return .cancelled }
         }
         if !others.isEmpty {

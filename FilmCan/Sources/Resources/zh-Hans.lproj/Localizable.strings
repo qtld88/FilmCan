@@ -1711,3 +1711,11 @@
 "Missing: %@." = "缺失：%@。";
 "Run the backup again to copy them again." = "请重新运行备份以再次拷贝这些文件。";
 "FilmCan could not note the different files on the drive: turn on “Force re-copy” before you run it again." = "FilmCan 无法在硬盘上记录内容不同的文件：请先开启“强制重新拷贝”，再重新运行备份。";
+
+"%lld file on %@ was left out by this movie's filters and has no copy from this backup." = "%2$@ 上有 %1$lld 个文件被此影片的过滤规则排除，本次备份中没有它们的副本。";
+"%lld files on %@ were left out by this movie's filters and have no copy from this backup." = "%2$@ 上有 %1$lld 个文件被此影片的过滤规则排除，本次备份中没有它们的副本。";
+"Copied in part: %lld file left out by the filters" = "仅部分拷贝：过滤规则排除了 %lld 个文件";
+"Copied in part: %lld files left out by the filters" = "仅部分拷贝：过滤规则排除了 %lld 个文件";
+"The filters left %lld file of “%@” out of the backup." = "过滤规则使“%2$@”中的 %1$lld 个文件未纳入备份。";
+"The filters left %lld files of “%@” out of the backup." = "过滤规则使“%2$@”中的 %1$lld 个文件未纳入备份。";
+"Not everything was copied: %@ left out by the filters" = "并非全部已拷贝：过滤规则排除了 %@";

@@ -347,6 +347,18 @@ class TransferViewModel: ObservableObject {
             let cardPlan: RunPlan? = passPlans.isEmpty ? nil : RunPlan.merged(passPlans)
             let effectiveKinds = effectiveSourceMediaKinds(for: activeConfig, sources: sources)
 
+            // Before history, log, notifications and report read the results. `cardPlan`:
+            // a pass that failed early must not hide it from the destinations that worked.
+            if let warning = Self.leftOutWarning(cardPlan, sources: sources) {
+                for i in perDestResults.indices where perDestResults[i].success {
+                    perDestResults[i].warningMessage = BackupLogWriter.mergeWarning(
+                        perDestResults[i].warningMessage, warning)
+                    if let j = results.firstIndex(where: { $0.id == perDestResults[i].id }) {
+                        results[j].warningMessage = perDestResults[i].warningMessage
+                    }
+                }
+            }
+
             if CardSealService.isSealable(configId: activeConfig.id) {
                 await sealVerifiedSources(
                     sources: sources,
@@ -684,6 +696,11 @@ class TransferViewModel: ObservableObject {
             guard let first = planned.first, first.isDirectoryRoot else { continue }
             if let refusal = CardSealService.healthRefusal(source: source, results: results) {
                 DebugLog.warn(refusal)
+                continue
+            }
+            // A filtered run never replaces the seal of an earlier complete backup.
+            if (plan.leftOutByFilters[source] ?? 0) > 0,
+               await CardSealService.evaluate(source: URL(fileURLWithPath: source)) == .sealed {
                 continue
             }
             do {
@@ -1321,6 +1338,18 @@ class TransferViewModel: ObservableObject {
             .compactMap { $0 }.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
+    /// One sentence per card the movie's filters left files of out.
+    static func leftOutWarning(_ plan: RunPlan?, sources: [String]) -> String? {
+        let sentences = sources.compactMap { source -> String? in
+            guard let count = plan?.leftOutByFilters[source], count > 0 else { return nil }
+            return LFPlural(count,
+                            "%lld file on %@ was left out by this movie's filters and has no copy from this backup.",
+                            "%lld files on %@ were left out by this movie's filters and have no copy from this backup.",
+                            (source as NSString).lastPathComponent)
+        }
+        return sentences.isEmpty ? nil : sentences.joined(separator: " ")
+    }
+
     static func unsealedWarning(_ dr: DestResult) -> String? {
         HistoryRecorder.manifestUnsealedWarning(
             dr.success ? dr.manifestUnsealedReason : nil, verified: dr.verifyMode != .off)
@@ -1901,7 +1930,10 @@ class TransferViewModel: ObservableObject {
         AppState.shared.storage.recordRepair(
             destination: repaired.destinationPath, startTime: result.startTime,
             filesHeld: repaired.filesTransferred, hashListPaths: repaired.mhlPaths,
-            verified: repaired.verifyMode != .off, listWarning: Self.unsealedWarning(repaired))
+            verified: repaired.verifyMode != .off,
+            listWarning: [Self.unsealedWarning(repaired),
+                          Self.leftOutWarning(run.cardPlan, sources: run.sources)]
+                .compactMap { $0 }.reduce(nil) { BackupLogWriter.mergeWarning($0, $1) })
         // The card may be gone or replaced: the catalog gets what the run knew of it.
         var cards: [String: MediaCatalogStore.CardIdentity] = [:]
         for source in run.sources {
@@ -1978,7 +2010,8 @@ class TransferViewModel: ObservableObject {
                 if !stillFailing {
                     results[resultIndex].errorMessage = nil
                 }
-                if let warning = Self.unsealedWarning(repaired) {
+                let leftOut = Self.leftOutWarning(lastRun?.cardPlan, sources: lastRun?.sources ?? [])
+                for warning in [Self.unsealedWarning(repaired), leftOut].compactMap({ $0 }) {
                     results[resultIndex].warningMessage = BackupLogWriter.mergeWarning(
                         results[resultIndex].warningMessage, warning)
                 }
