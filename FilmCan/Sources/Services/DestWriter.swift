@@ -191,13 +191,16 @@ actor DestWriter {
     ///   when every name is taken, throws `SkippedDueToConflict` too.
     /// - `keepReplaced`: a file this write replaces is renamed aside, not overwritten
     ///   (`replacedCopyPath`).
+    /// - `mayLand`: asked last, before the rename. False when the run gave this drive up
+    ///   while it was flushing: the temp is deleted.
     @discardableResult
     func finalize(
         fileHash: String, sourceSize: Int64,
         conflictPolicy: OrganizationPreset.DuplicatePolicy = .overwrite,
         counterTemplate: String = "_001",
         takenNames: TakenNames = TakenNames(),
-        keepReplaced: Bool = false
+        keepReplaced: Bool = false,
+        mayLand: @Sendable () -> Bool = { true }
     ) async throws -> String {
         guard !finalized, let tempURL = tempFileURL, let handle = writeHandle else { return destPath }
 
@@ -244,7 +247,7 @@ actor DestWriter {
         // behind: it is removed and unregistered before the error propagates.
         // `finalized` is set only once the file is under its final name.
         do {
-            try flushCloseAndRename(handle: handle, tempURL: tempURL, to: effectiveDestURL, aside: aside)
+            try flushCloseAndRename(handle: handle, tempURL: tempURL, to: effectiveDestURL, aside: aside, mayLand: mayLand)
         } catch {
             abandonTemp(tempURL)
             if let aside { await OrphanCleaner.shared.unregisterActive(aside.lastPathComponent) }
@@ -273,7 +276,7 @@ actor DestWriter {
     }
 
     private func flushCloseAndRename(handle: FileHandle, tempURL: URL, to effectiveDestURL: URL,
-                                     aside: URL?) throws {
+                                     aside: URL?, mayLand: () -> Bool) throws {
         try IOPerfProbe.shared.measure(.flush, key: displayName) {
             if requiresFullFsync {
                 let fd = handle.fileDescriptor
@@ -294,6 +297,7 @@ actor DestWriter {
 
         try handle.close()
         writeHandle = nil
+        guard mayLand() else { throw WriterError.finalizeFailed(errno: ETIMEDOUT) }
 
         // POSIX rename(2) — atomic within the same volume
         let failure: Int32? = IOPerfProbe.shared.measure(.rename, key: displayName) {

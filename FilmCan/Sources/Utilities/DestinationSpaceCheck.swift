@@ -69,7 +69,7 @@ enum DestinationSpaceCheck {
         var sizes: [String: Int64] = [:]
         for file in plan.files { sizes[file.sourcePath] = file.size }
         var held: [String: Int64] = [:]
-        for dr in destResults where !dr.success {
+        for dr in destResults where !dr.success && dr.failureReason != .timeout {
             let bytes = dr.verifiedSourcePaths.reduce(Int64(0)) { $0 + (sizes[$1] ?? 0) }
             if bytes > 0 { held[dr.destinationPath] = bytes }
         }

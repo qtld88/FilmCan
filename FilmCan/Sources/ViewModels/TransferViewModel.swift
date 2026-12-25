@@ -511,7 +511,7 @@ class TransferViewModel: ObservableObject {
                     Task.detached(priority: .utility) {
                         var problems: [String] = []
                         for result in reportResults {
-                            guard let dest = result.destinationResults.first,
+                            guard let dest = result.destinationResults.first, dest.failureReason != .timeout,
                                   !(dest.rollFolders.isEmpty && dest.plannedRollFolders.isEmpty) else { continue }
                             let pdf = await BackupReportWriter.generate(
                                 result: result, config: reportConfig, preset: reportPreset,
@@ -1398,8 +1398,13 @@ class TransferViewModel: ObservableObject {
     func explodeFanOutResult(_ fanOut: TransferResult, configName: String) -> [TransferResult] {
         fanOut.destinationResults.map { dr in
             var dr = dr
-            dr.mhlPath = Self.recordedHashListPath(dr.mhlPath, success: dr.success)
-            dr.mhlPaths = dr.mhlPaths.compactMap { Self.recordedHashListPath($0, success: dr.success) }
+            // A drive that stopped answering is not looked at: it would hold the window.
+            let silent = dr.failureReason == .timeout
+            func onDisk(_ path: String?) -> String? {
+                silent ? nil : Self.recordedHashListPath(path, success: dr.success)
+            }
+            dr.mhlPath = onDisk(dr.mhlPath)
+            dr.mhlPaths = dr.mhlPaths.compactMap(onDisk)
             var r = TransferResult(
                 configurationName: configName,
                 destination: dr.destinationPath,

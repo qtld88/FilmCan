@@ -1721,3 +1721,4 @@
 "The filters left %lld file of “%@” out of the backup." = "过滤规则使“%2$@”中的 %1$lld 个文件未纳入备份。";
 "The filters left %lld files of “%@” out of the backup." = "过滤规则使“%2$@”中的 %1$lld 个文件未纳入备份。";
 "Not everything was copied: %@ left out by the filters" = "并非全部已拷贝：过滤规则排除了 %@";
+"Waiting for the drive to answer…" = "正在等待硬盘响应…";

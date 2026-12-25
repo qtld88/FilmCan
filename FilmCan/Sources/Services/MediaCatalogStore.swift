@@ -109,7 +109,7 @@ final class MediaCatalogStore: ObservableObject {
         var order: [String] = []
 
         for result in results {
-            guard let dr = result.destinationResults.first else { continue }
+            guard let dr = result.destinationResults.first, dr.failureReason != .timeout else { continue }
             // A card already there in full wrote nothing, but this run proved it.
             let alreadyThere = dr.plannedRollFolders.filter {
                 dr.rollFolders[$0.key] == nil && Self.isProven(dr, sourcePath: $0.key, plan: plan)

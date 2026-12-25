@@ -13,7 +13,10 @@ enum Constants {
     static let speedDisparityWarnRatio: Double = 3.0
     static let freeSpaceHeadroomMultiplier: Double = 1.05
     static let localDestTimeoutSec: TimeInterval = 30.0
-    static let networkDestTimeoutSec: TimeInterval = 120.0
+    /// A destination that leaves one read or write waiting this long is given up.
+    static let silentDestTimeoutSec: TimeInterval = 120.0
+    /// The same for the flush that ends a file, or for closing a checksum list.
+    static let silentDestFlushTimeoutSec: TimeInterval = 600.0
     static let paranoidSourceSpeedThresholdMBps: Double = 100.0
     /// Each save rewrites the whole hash list: by time, so that its cost does not grow with
     /// the number of files. A crash costs at most this much of files to check again.

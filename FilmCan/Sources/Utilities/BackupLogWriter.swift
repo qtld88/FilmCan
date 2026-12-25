@@ -89,6 +89,7 @@ enum BackupLogWriter {
         guard config.logEnabled else { return }
         let customDate = preset?.useCustomDate == true ? preset?.customDate : nil
         for index in results.indices {
+            if results[index].destinationResults.first?.failureReason == .timeout { continue }
             let destination = results[index].destination
             // The Netflix preset must put the report in the shoot-day Reports/ folder
             // at THIS destination — a relative "Reports" custom path can't anchor there,
