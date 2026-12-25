@@ -26,8 +26,10 @@ final class CardSealPendingWithdrawalTests: XCTestCase {
 
     private func sealedCard(on destinations: [String] = ["/d"]) async throws -> [MHLEntry] {
         try fm.createDirectory(at: card, withIntermediateDirectories: true)
-        let file = card.appendingPathComponent("a.mov")
+        var file = card.appendingPathComponent("a.mov")
         try Data(repeating: 1, count: 100).write(to: file)
+        // A rewritten file would otherwise give its previous date.
+        file.removeAllCachedResourceValues()
         let date = try XCTUnwrap(file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
         let modified = Int64(date.timeIntervalSince1970)
         try await CardSealService.seal(source: card,
