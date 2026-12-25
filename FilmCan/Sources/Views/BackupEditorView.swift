@@ -299,6 +299,11 @@ struct BackupEditorView: View {
             guard MainWindowTarget.shouldHandle(in: hostWindow) else { return }
             refreshAllDriveData(force: true, includePreview: true)
         }
+        // Clips may have landed while another app was in front.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard MainWindowTarget.shouldHandle(in: hostWindow) else { return }
+            refreshPreview()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .filmCanVolumeMounted)) { note in
             guard let volume = note.object as? String,
                   viewModel.sourcePaths.contains(where: { $0 == volume || $0.hasPrefix(volume + "/") }) else { return }

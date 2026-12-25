@@ -18,6 +18,8 @@ struct MainView: View {
     @ObservedObject private var catalogStore = MediaCatalogStore.shared
     @State private var rightPane: RightPane = .history
     @State private var demoError: String?
+    /// What "Stop the demo" left on the demo drives because it is not from the demo.
+    @State private var keptDemoFiles: [URL] = []
     @State private var showNewMovieChoice = false
     @State private var catalogDragStartWidth: Double?
     @AppStorage("catalogPaneWidth") private var catalogPaneWidth: Double = 380
@@ -98,6 +100,16 @@ struct MainView: View {
             }
             .sheet(isPresented: $showNewMovieChoice) {
                 NewMovieChoice(appState: appState) { showNewMovieChoice = false }
+            }
+            // Here: the demo's banner is gone as soon as its movie is.
+            .alert("Some copies in the demo drives are not from the demo. They were kept.", isPresented: Binding(
+                get: { !keptDemoFiles.isEmpty }, set: { if !$0 { keptDemoFiles = [] } })
+            ) {
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(keptDemoFiles)
+                    keptDemoFiles = []
+                }
+                Button("OK", role: .cancel) { keptDemoFiles = [] }
             }
             .onReceive(NotificationCenter.default.publisher(for: .filmCanToggleMovieSettings)) { _ in
                 guard MainWindowTarget.shouldHandle(in: hostWindow), selectedConfig != nil else { return }
@@ -382,7 +394,7 @@ struct MainView: View {
                 VStack(spacing: 6) {
                     Button("Try with made-up cards", action: startDemo)
                         .controlSize(.large)
-                    Text("Creates a demo movie with two made-up cards and two made-up drives, as folders on this Mac. The copy is real. \u{201C}Stop the demo\u{201D} removes everything.")
+                    Text("Creates a demo movie with two made-up cards and two made-up drives, as folders on this Mac. The copy is real. \u{201C}Stop the demo\u{201D} removes everything it made.")
                         .font(FCType.meta)
                         .foregroundColor(FilmCanTheme.textSecondary)
                         .multilineTextAlignment(.center)
@@ -417,10 +429,11 @@ struct MainView: View {
 
     private func stopDemo() {
         let demoId = DemoSession.demoConfigId()
-        let stopped = DemoSession.stop(storage: appState.storage, catalog: MediaCatalogStore.shared,
-                                       rollStore: RollNumberingStore.shared,
-                                       isCopying: { transferViewModel.isTransferActive(for: $0) })
-        if stopped, appState.selectedConfigId == demoId {
+        let outcome = DemoSession.end(storage: appState.storage, catalog: MediaCatalogStore.shared,
+                                      rollStore: RollNumberingStore.shared,
+                                      isCopying: { transferViewModel.isTransferActive(for: $0) })
+        if case .keptFiles(let kept) = outcome { keptDemoFiles = kept }
+        if outcome != .copyRunning, appState.selectedConfigId == demoId {
             appState.selectedConfigId = appState.storage.configurations.first?.id
         }
     }

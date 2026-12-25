@@ -480,6 +480,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
 
     func run() {
         guard phase == .setup else { return }
+        RollNameDrafts.flush()
         cardFacts = [:]   // another card may be mounted at the same place since
         reloadFilms()
         guard runBlocker == nil else { return }

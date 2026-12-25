@@ -2,7 +2,7 @@
 
 "Drops a `.metadata_never_index` marker on each source card and destination drive at backup start, so macOS stops indexing them mid-copy. Only external/removable volumes are affected — your internal disk is never touched. The marker is left in place." = "备份开始时，在每个源存储卡和目标硬盘上放置一个 `.metadata_never_index` 标记，使 macOS 在拷贝过程中不再为它们建立索引。只有外置或可移除宗卷会受影响 — 本机内置磁盘绝不会被改动。该标记会保留在原处。";
 "After a backup that writes a PDF report, the PDF and the checksum lists are also copied here, sorted by movie, then day, then drive. You can read them with the drives unplugged. Nothing is sent anywhere." = "每次写出 PDF 报告的备份完成后，PDF 和校验和清单也会复制到这里，按项目、拍摄日、硬盘依次排序。即使硬盘已拔出也可查看。不会向任何地方发送数据。";
-"Creates a demo movie with two made-up cards and two made-up drives, as folders on this Mac. The copy is real. “Stop the demo” removes everything." = "在本机创建一组演示项目：两张虚构存储卡和两块虚构硬盘，均为本机上的文件夹。拷贝是真实执行的。点击“停止演示”会删除所有演示数据。";
+"Creates a demo movie with two made-up cards and two made-up drives, as folders on this Mac. The copy is real. “Stop the demo” removes everything it made." = "在本机创建一组演示项目：两张虚构存储卡和两块虚构硬盘，均为本机上的文件夹。拷贝是真实执行的。点击“停止演示”会删除所有演示数据。";
 "Copying the contents puts every card's files in the same folder. If you copy several cards, their files will mix (C0001.MP4 exists on each card)." = "拷贝文件夹内容会把每张卡的文件放入同一个文件夹。如果同时拷贝多张卡，文件会混在一起（每张卡上都有 C0001.MP4）。";
 "A movie loads its folder settings and files this copy under it in history and the catalog. A change made here is for this copy only." = "项目会加载其文件夹设置，并在历史记录和素材目录中将此次拷贝归入该项目。此处所做的更改仅对本次拷贝生效。";
 "On: this movie creates folders and names files from its own settings. Off: it copies as is; its settings are kept aside." = "开启：项目按自己的设置创建文件夹并命名文件。关闭：按原样拷贝；项目设置会另行保留。";
@@ -1741,3 +1741,6 @@
 "Backed up, with an alert" = "已备份，但有严重提醒";
 "Last backup finished with an alert" = "上次备份已完成，但有严重提醒";
 "Last backup finished with a warning" = "上次备份已完成，但有警告";
+"%@ was copied only in part in %@. This run starts again in %@." = "%@ 在 %@ 中只拷贝了一部分。本次拷贝将在 %@ 中重新开始。";
+"Continued in %@, where this card's copy had started." = "已在 %@ 中继续，该卡的拷贝最初即在此处开始。";
+"Some copies in the demo drives are not from the demo. They were kept." = "演示硬盘中有些拷贝并非来自演示。它们已被保留。";

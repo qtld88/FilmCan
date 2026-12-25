@@ -21,6 +21,7 @@ extension BackupEditorView {
                        skipEarlierCopyWarning: Bool = false) {
         // A pre-run check is still reading the cards: a second click must not start twice.
         guard !isPreparingRun else { return }
+        RollNameDrafts.flush()
         // A repair writes to the drives too, and a run cleans up the files it leaves behind.
         guard transferViewModel.repairsRunning == 0 else {
             viewModel.validationMessage = L("A repair is still running. Run the backup once it is done.")
@@ -87,6 +88,8 @@ extension BackupEditorView {
         let skipCredit = viewModel.config.forceRecopy
         isPreparingRun = true
         Task { @MainActor in
+            // The space check needs what the cards hold now, grown files included.
+            await refreshPreview(bypassCache: true).value
             let manifest = skipCredit ? [:] : await Task.detached(priority: .userInitiated) {
                 DestinationSpaceCheck.manifestHeld(
                     sources: sources, destinations: destinations, placement: placement)

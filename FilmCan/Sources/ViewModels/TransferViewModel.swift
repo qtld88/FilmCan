@@ -108,6 +108,8 @@ class TransferViewModel: ObservableObject {
     private let historyRecorder = HistoryRecorder()
     private var config: BackupConfiguration?
     private var transferStartTime: Date?
+    /// The clock a run is stamped with; a test passes its own.
+    var now: () -> Date = { Date() }
     private var lastRunContext: RunContext?
     /// What the last run set out to do, so a repair can complete its records.
     private struct LastRun {
@@ -125,6 +127,8 @@ class TransferViewModel: ObservableObject {
         let preset: OrganizationPreset?
         let mediaKinds: [String: SourceMediaKind]
         let startedAt: Date
+        /// The date the run's folders were named with.
+        let folderDate: Date
     }
     private var lastRun: LastRun?
     /// Items of the cards this run left out because they could not be read (the user agreed).
@@ -281,7 +285,7 @@ class TransferViewModel: ObservableObject {
         runWitnessByConfig[activeConfig.id] = nil
         runVolumeIds = [:]
         destinationsOnOtherDrives = []
-        transferStartTime = Date()
+        transferStartTime = now()
         ignoredUnreadable = []
         NotificationSecrets.shared.prepare(for: makeNotificationSettings(for: activeConfig.id))
         // Reset progress before starting new transfer
@@ -344,6 +348,17 @@ class TransferViewModel: ObservableObject {
             }
         }
 
+        // A copy started before midnight goes on in its folder: only the folder date moves.
+        let continuation = await Self.earlierFolder(
+            sources: sources, destinations: destinations, rolls: MediaCatalogStore.shared.rolls,
+            placement: .init(preset: organizationPreset, copyFolderContents: activeConfig.copyFolderContents,
+                             metadata: ShootMetadata(config: activeConfig),
+                             mediaKinds: effectiveSourceMediaKinds(for: activeConfig, sources: sources),
+                             rollNames: activeConfig.runRollNames),
+            now: transferStartTime ?? now())
+        var folderDate = transferStartTime ?? now()
+        if case .continueAt(let date, _) = continuation { folderDate = date }
+
         do {
             currentSources = sources
 
@@ -402,6 +417,7 @@ class TransferViewModel: ObservableObject {
                     sources: sources,
                     config: activeConfig,
                     organizationPreset: organizationPreset,
+                    folderDate: folderDate,
                     probe: probe
                 )
                 groupPlans.append(fanOutResult.runPlan)
@@ -445,6 +461,16 @@ class TransferViewModel: ObservableObject {
                     if let j = results.firstIndex(where: { $0.id == perDestResults[i].id }) {
                         results[j].warningMessage = perDestResults[i].warningMessage
                     }
+                }
+            }
+
+            for i in perDestResults.indices {
+                guard let note = Self.folderNote(continuation, destination: perDestResults[i].destination)
+                else { continue }
+                perDestResults[i].warningMessage = BackupLogWriter.mergeWarning(
+                    perDestResults[i].warningMessage, note)
+                if let j = results.firstIndex(where: { $0.id == perDestResults[i].id }) {
+                    results[j].warningMessage = perDestResults[i].warningMessage
                 }
             }
 
@@ -531,7 +557,7 @@ class TransferViewModel: ObservableObject {
                     sources: sources,
                     destinations: perDestResults.map { $0.destination },
                     fileCount: perDestResults.map { $0.filesSkipped }.max() ?? 0,
-                    date: transferStartTime ?? Date(),
+                    date: folderDate,
                     rollNames: activeConfig.runRollNames,
                     preset: organizationPreset,
                     metadata: ShootMetadata(config: activeConfig),
@@ -570,7 +596,7 @@ class TransferViewModel: ObservableObject {
                                   plan: runPlan ?? cardPlan, sealPlan: runPlan, cardPlan: cardPlan,
                                   volumeUUIDs: volumeUUIDs,
                                   preset: organizationPreset, mediaKinds: effectiveKinds,
-                                  startedAt: transferStartTime ?? Date())
+                                  startedAt: transferStartTime ?? Date(), folderDate: folderDate)
                 await recordHistory(
                     config: recordConfig,
                     sources: sources,
@@ -1347,6 +1373,20 @@ class TransferViewModel: ObservableObject {
         return (files, bytes)
     }
 
+    private static func folderNote(_ outcome: EarlierFolderContinuation.Outcome,
+                                   destination: String) -> String? {
+        switch outcome {
+        case .none:
+            return nil
+        case .continueAt(_, let folders):
+            guard let names = folders[destination] else { return nil }
+            return LF("Continued in %@, where this card's copy had started.",
+                      names.joined(separator: listSeparator))
+        case .mention(let lines):
+            return lines[destination]?.joined(separator: "\n")
+        }
+    }
+
     /// The demo movie never sends a phone or webhook message.
     private func makeNotificationSettings(for configId: UUID) -> NotificationSettings {
         let settings = makeNotificationSettings()
@@ -1696,6 +1736,7 @@ class TransferViewModel: ObservableObject {
         sources: [String],
         config: BackupConfiguration,
         organizationPreset: OrganizationPreset?,
+        folderDate: Date,
         probe: RunProbe
     ) async -> TransferResult {
         let service = CustomCopierService()
@@ -1750,7 +1791,7 @@ class TransferViewModel: ObservableObject {
                 rollNames: config.runRollNames,
                 hashListStyle: config.hashListStyle,
                 reVerifyExistingOnResume: config.reVerifyExistingOnResume,
-                runDate: transferStartTime,
+                runDate: folderDate,
                 unreadableHandler: { [weak self] paths async -> Bool in
                     guard let self else { return false }
                     return await self.resolveUnreadable(paths: paths)
@@ -2168,7 +2209,7 @@ class TransferViewModel: ObservableObject {
                 hashListStyle: context?.hashListStyle ?? .ascMHL,
                 rollNames: context?.rollNames ?? [:],
                 shootMetadata: context?.shootMetadata ?? .empty,
-                runDate: lastRun?.startedAt
+                runDate: lastRun?.folderDate
             )
             // Whatever the outcome: a card that failed now is not to be trusted.
             noteRepairHealth(outcome.sourceHealth)

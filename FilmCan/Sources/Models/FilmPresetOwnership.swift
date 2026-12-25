@@ -202,6 +202,7 @@ extension BackupConfiguration {
         config.destinationPaths = []
         config.excludedSourcePaths = []
         config.excludedDestinationPaths = []
+        config.handPickedDayFolders = []
         config.sourceMediaKinds = [:]
         config.sourceMediaKindCards = [:]
         config.organizationReuseByDestination = [:]

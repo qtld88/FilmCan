@@ -278,13 +278,14 @@ extension BackupEditorView {
     private var includedRequiredBytes: Int64 { previewInfo.totalBytes }
 
     /// Per-card sizes cover every listed source; the totals only the checked ones.
-    func refreshPreview(bypassCache: Bool = false) {
+    @discardableResult
+    func refreshPreview(bypassCache: Bool = false) -> Task<Void, Never> {
         let sources = viewModel.sourcePaths
         let included = viewModel.includedSourcePaths
         let preset = previewOrganizationPreset
         previewInfo.isLoading = true
 
-        Task.detached(priority: .utility) {
+        return Task.detached(priority: .utility) {
             var (bytes, files, folders, sizes, itemCounts) = PreviewCalculator.calculateTotalsAndSizes(for: sources, preset: preset, bypassCache: bypassCache)
             if included.count != sources.count {
                 (bytes, files, folders, _, _) = PreviewCalculator.calculateTotalsAndSizes(for: included, preset: preset)

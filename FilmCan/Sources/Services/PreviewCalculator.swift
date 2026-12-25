@@ -6,7 +6,8 @@ enum PreviewCalculator {
         let size: Int64
         let files: Int
         let folders: Int
-        let modified: Date?
+        /// Modification date of every folder walked (the source itself for a loose file).
+        let modified: [String: Date]
     }
 
     private struct CacheKey: Hashable {
@@ -21,8 +22,8 @@ enum PreviewCalculator {
         [preset?.includePatterns ?? [], preset?.copyOnlyPatterns ?? [], preset?.excludePatterns ?? []]
     }
 
-    /// The cache is keyed on the source's own mtime, which does not change when
-    /// files deeper in the tree are deleted — `bypassCache` forces a rescan.
+    /// A cached total holds while no folder of the source changed. A file that only
+    /// grows changes no folder — `bypassCache` forces a rescan.
     static func calculateTotalsAndSizes(
         for sources: [String],
         preset: OrganizationPreset? = nil,
@@ -37,11 +38,13 @@ enum PreviewCalculator {
 
         for path in sources where fm.fileExists(atPath: path) {
             let key = CacheKey(path: path, filters: filters(of: preset))
-            let modified = (try? fm.attributesOfItem(atPath: path)[.modificationDate]) as? Date
             let entry: CacheEntry
-            if !bypassCache, let cached = cacheLock.withLock({ cache[key] }), cached.modified == modified {
+            if !bypassCache, let cached = cacheLock.withLock({ cache[key] }),
+               cached.modified.allSatisfy({ modificationDate(of: $0.key) == $0.value }) {
                 entry = cached
             } else {
+                // Read before the files: what lands during the walk is seen next time.
+                let modified = folderDates(under: path)
                 let files = FileEnumerator.walk(sources: [path], preset: preset).entries
                 var folders: Set<String> = []
                 for file in files {
@@ -62,6 +65,36 @@ enum PreviewCalculator {
         }
 
         return (totalBytes, totalFiles, totalFolders, sizes, itemCounts)
+    }
+
+    private static func folderDates(under source: String) -> [String: Date] {
+        let root = FileEnumerator.canonicalPath(source) ?? source
+        var out: [String: Date] = [:]
+        out[root] = modificationDate(of: root)
+        let enumerator = FileManager.default.enumerator(
+            at: URL(fileURLWithPath: root), includingPropertiesForKeys: [.isDirectoryKey], options: [])
+        while let url = enumerator?.nextObject() as? URL {
+            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+            // What the run's walk does not enter, and macOS rewrites all the time.
+            if FilmCanPaths.isHidden(url.path) || systemFolders.contains(url.lastPathComponent) {
+                enumerator?.skipDescendants()
+                continue
+            }
+            out[url.path] = modificationDate(of: url.path)
+        }
+        return out
+    }
+
+    private static let systemFolders: Set<String> = [
+        ".Trashes", ".fseventsd", ".Spotlight-V100", ".DocumentRevisions-V100", ".TemporaryItems",
+    ]
+
+    /// `lstat`: never a cached URL value, and a link is not followed.
+    private static func modificationDate(of path: String) -> Date? {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        return Date(timeIntervalSince1970: Double(info.st_mtimespec.tv_sec)
+                    + Double(info.st_mtimespec.tv_nsec) / 1_000_000_000)
     }
 
     /// A card that comes back may hold new clips under an unchanged root date.

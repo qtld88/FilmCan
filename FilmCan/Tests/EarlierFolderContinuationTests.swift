@@ -1,0 +1,138 @@
+import XCTest
+@testable import FilmCan
+
+/// A copy stopped before midnight goes on in its own dated folder, and only then.
+@MainActor
+final class EarlierFolderContinuationTests: XCTestCase {
+    private var tmp: URL!
+    private let fm = FileManager.default
+    private let evening = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 23, minute: 50))!
+
+    override func setUp() async throws {
+        let base = realpath(fm.temporaryDirectory.path, nil).map { p in defer { free(p) }; return String(cString: p) }
+        tmp = URL(fileURLWithPath: base ?? fm.temporaryDirectory.path).appendingPathComponent("carryon-\(UUID().uuidString)")
+        try fm.createDirectory(at: url("d"), withIntermediateDirectories: true)
+    }
+    override func tearDown() async throws { try? fm.removeItem(at: tmp) }
+
+    private func url(_ rel: String) -> URL { tmp.appendingPathComponent(rel) }
+    private func write(_ rel: String, _ n: Int = 100_000) throws {
+        try fm.createDirectory(at: url(rel).deletingLastPathComponent(), withIntermediateDirectories: true)
+        var data = Data(count: n)
+        data.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, n) }
+        try data.write(to: url(rel))
+    }
+    private func movie(_ cards: [String]) -> BackupConfiguration {
+        var c = BackupConfiguration()
+        c.sourcePaths = cards.map { url($0).path }
+        c.destinationPaths = [url("d").path]
+        c.logEnabled = false
+        c.reportEnabled = false
+        c.offOrganizationUseFolderTemplate = true
+        c.offOrganizationFolderTemplate = "{date}/Camera"
+        return c
+    }
+    private func run(_ config: BackupConfiguration, at date: Date, stopAfterFirst: Bool = false,
+                     stopAfterClips: Int? = nil) async -> TransferViewModel {
+        let vm = TransferViewModel(isBackgroundWorker: true)
+        vm.now = { date }
+        if let limit = stopAfterClips ?? (stopAfterFirst ? 1 : nil) {
+            let root = url("d").path
+            vm._testAdjustConfig = { cfg in
+                cfg.shouldCancel = {
+                    (FileManager.default.enumerator(atPath: root)?.allObjects as? [String] ?? [])
+                        .filter { $0.hasSuffix(".MOV") && !$0.contains(".filmcan-") }.count >= limit
+                }
+            }
+        }
+        await vm.startTransfer(config: config)
+        return vm
+    }
+    private var dayFolders: [String] {
+        ((try? fm.contentsOfDirectory(atPath: url("d").path)) ?? []).filter { !$0.hasPrefix(".") }.sorted()
+    }
+    private var copiedClips: [String] {
+        (fm.enumerator(atPath: url("d").path)?.allObjects as? [String] ?? [])
+            .filter { $0.hasSuffix(".MOV") && !$0.contains(".filmcan") }.sorted()
+    }
+    private func warnings(_ vm: TransferViewModel) -> String {
+        vm.results.compactMap(\.warningMessage).joined(separator: " ")
+    }
+    /// One clip of two lands, then the run is stopped.
+    private func stoppedInTheEvening() async throws -> BackupConfiguration {
+        try write("cards/A001/A1.MOV")
+        try write("cards/A001/A2.MOV")
+        let config = movie(["cards/A001"])
+        _ = await run(config, at: evening, stopAfterFirst: true)
+        XCTAssertEqual(copiedClips.count, 1, "setup: \(copiedClips)")
+        XCTAssertEqual(dayFolders.count, 1, "setup: \(dayFolders)")
+        let recorded = MediaCatalogStore.shared.rolls.filter { $0.configId == config.id }
+        XCTAssertEqual(recorded.flatMap(\.copies).count, 1, "a stopped run is in the Catalog")
+        XCTAssertNotNil(recorded.first?.clipKeys)
+        return config
+    }
+
+    func test_stoppedBeforeMidnight_goesOnInItsFolder() async throws {
+        let config = try await stoppedInTheEvening()
+        let first = dayFolders
+        let vm = await run(config, at: evening.addingTimeInterval(900))
+        XCTAssertEqual(vm.results.first?.filesSkipped, 1, "\(dayFolders)")
+        XCTAssertEqual(dayFolders, first)
+        XCTAssertEqual(copiedClips.count, 2)
+        XCTAssertTrue(warnings(vm).contains("Continued in \(first[0])/Camera/A001"), warnings(vm))
+    }
+
+    func test_stoppedAgainAfterMidnight_stillGoesOnInTheFirstFolder() async throws {
+        try write("cards/A001/A1.MOV")
+        try write("cards/A001/A2.MOV")
+        try write("cards/A001/A3.MOV")
+        let config = movie(["cards/A001"])
+        _ = await run(config, at: evening, stopAfterFirst: true)
+        let first = dayFolders
+        try write("cards/A001/A4.MOV")
+        _ = await run(config, at: evening.addingTimeInterval(900), stopAfterClips: 2)
+        XCTAssertEqual(dayFolders, first, "setup")
+        XCTAssertEqual(copiedClips.count, 2, "setup: \(copiedClips)")
+        let vm = await run(config, at: evening.addingTimeInterval(1800))
+        XCTAssertEqual(dayFolders, first)
+        XCTAssertEqual(copiedClips.count, 4)
+        XCTAssertTrue(warnings(vm).contains("Continued in"), warnings(vm))
+    }
+
+    func test_completeEarlierCopy_startsInTodaysFolder() async throws {
+        try write("cards/A001/A1.MOV")
+        let config = movie(["cards/A001"])
+        _ = await run(config, at: evening)
+        let vm = await run(config, at: evening.addingTimeInterval(900))
+        XCTAssertEqual(dayFolders.count, 2, "\(dayFolders)")
+        XCTAssertFalse(warnings(vm).contains("Continued in"), warnings(vm))
+    }
+
+    func test_anotherCardOfTheSameName_startsInTodaysFolder() async throws {
+        let config = try await stoppedInTheEvening()
+        try fm.removeItem(at: url("cards/A001"))
+        try write("cards/A001/B1.MOV", 120_000)
+        let vm = await run(config, at: evening.addingTimeInterval(900))
+        XCTAssertEqual(dayFolders.count, 2, "\(dayFolders)")
+        XCTAssertFalse(warnings(vm).contains("Continued in"), warnings(vm))
+    }
+
+    func test_onlyOneOfTwoCardsWasStarted_isSaidAndStartsInTodaysFolder() async throws {
+        var config = try await stoppedInTheEvening()
+        let first = dayFolders[0]
+        try write("cards/B002/B1.MOV", 120_000)
+        config.sourcePaths.append(url("cards/B002").path)
+        let vm = await run(config, at: evening.addingTimeInterval(900))
+        XCTAssertEqual(dayFolders.count, 2, "\(dayFolders)")
+        let today = dayFolders.first { $0 != first } ?? "?"
+        XCTAssertTrue(warnings(vm).contains("A001 was copied only in part in \(first)/Camera/A001. This run starts again in \(today)/Camera/A001."),
+                      warnings(vm))
+    }
+
+    func test_olderThanADay_startsInTodaysFolder() async throws {
+        let config = try await stoppedInTheEvening()
+        let vm = await run(config, at: evening.addingTimeInterval(25 * 3600))
+        XCTAssertEqual(dayFolders.count, 2, "\(dayFolders)")
+        XCTAssertFalse(warnings(vm).contains("Continued in"), warnings(vm))
+    }
+}

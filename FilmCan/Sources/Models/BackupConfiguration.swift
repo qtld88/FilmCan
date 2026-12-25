@@ -57,6 +57,8 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
     var runRollNames: [String: String] = [:]
     /// Sources/destinations kept in the list but left out of the backup (unchecked).
     var excludedSourcePaths: Set<String> = []
+    /// Day folders the user added: auto-detection never swaps them for today's.
+    var handPickedDayFolders: Set<String> = []
     var excludedDestinationPaths: Set<String> = []
     var destinationAutoDetectEnabled: Bool = false
     var destinationAutoDetectPatterns: [String] = []
@@ -163,6 +165,7 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
         sourcePaths = try c.decodeIfPresent([String].self, forKey: .sourcePaths) ?? []
         excludedSourcePaths = try c.decodeIfPresent(Set<String>.self, forKey: .excludedSourcePaths) ?? []
+        handPickedDayFolders = try c.decodeIfPresent(Set<String>.self, forKey: .handPickedDayFolders) ?? []
         excludedDestinationPaths = try c.decodeIfPresent(Set<String>.self, forKey: .excludedDestinationPaths) ?? []
     }
     
@@ -206,6 +209,7 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
         try c.encode(dayAutoAdvance, forKey: .dayAutoAdvance)
         try c.encode(cardAutoDetectEnabled, forKey: .cardAutoDetectEnabled)
         try c.encode(excludedSourcePaths.sorted(), forKey: .excludedSourcePaths)
+        try c.encode(handPickedDayFolders.sorted(), forKey: .handPickedDayFolders)
         try c.encode(excludedDestinationPaths.sorted(), forKey: .excludedDestinationPaths)
         try c.encode(destinationAutoDetectEnabled, forKey: .destinationAutoDetectEnabled)
         try c.encode(destinationAutoDetectPatterns, forKey: .destinationAutoDetectPatterns)
@@ -247,7 +251,7 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
         case cameraFolderTemplate, soundFolderTemplate
         case rollNumbering, genericRollNames, dayAutoAdvance, cardAutoDetectEnabled
         case destinationAutoDetectEnabled, destinationAutoDetectPatterns
-        case excludedSourcePaths, excludedDestinationPaths
+        case excludedSourcePaths, excludedDestinationPaths, handPickedDayFolders
         case logFileNameTemplate, reportEnabled
         case selectedOrganizationPresetId, organizationReuseByDestination, copyFolderContents, forceRecopy
         case duplicatePolicy, duplicateCounterTemplate, reVerifyExistingOnResume
