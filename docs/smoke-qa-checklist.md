@@ -334,7 +334,7 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 | D4 | While it runs, look at "Stop the demo". | Greyed until the backup has finished or been stopped. | ☐ |
 | D5 | Open History and the Catalog. | The demo run and its two rolls are there, under "Demo". | ☐ |
 | D7 | With phone notifications configured, run the demo backup. | No message on the phone, no webhook call; the Mac's own notification may show. | ☐ |
-| D8 | Start the demo, quit FilmCan, relaunch. | The Demo movie and its band are still there; "Stop the demo" still removes everything. | ☐ |
+| D8 | Start the demo, quit FilmCan, relaunch. | The Demo movie and its band are still there; "Stop the demo" still removes everything it made; a file you added to a demo drive is kept and named. | ☐ |
 | D9 | Start the demo, close the Demo tab by hand (delete the movie), go to the empty screen. | "Try with made-up cards" is offered again; clicking it starts a clean demo. | ☐ |
 | D10 | Start a copy of another movie, then start the demo copy while it runs. | "Stop the demo" stays greyed while the demo copies, even after the other movie has finished. | ☐ |
 
