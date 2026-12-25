@@ -179,4 +179,61 @@ final class ReusedCardRollTests: XCTestCase {
         XCTAssertEqual(data("d/A001/C0001_001.MOV"), new)
         XCTAssertFalse(fm.fileExists(atPath: url("d/A001-2").path))
     }
+
+    func test_thirdReuse_asksOnce_withTheFirstFreeName() async throws {
+        try write("A001/C0001.MOV", 30_000, date: yesterday)
+        let c = try movie(["d"])
+        _ = await run(c)
+        _ = try reuseCard()
+        _ = await run(c)
+        try fm.removeItem(at: url("A001"))
+        let third = try write("A001/C0001.MOV", 60_000)
+        let asked = await run(c)
+        XCTAssertEqual(asked.map(\.proposedNewName), ["A001-3"])
+        XCTAssertEqual(data("d/A001-3/C0001.MOV"), third)
+    }
+
+    func test_emptiedCard_inARollWithoutAnIdentity_isSavedBesideTheEarlierClips() async throws {
+        let old = try write("A001/C0001.MOV", 30_000, date: yesterday)
+        let c = try movie(["d"])
+        _ = await run(c)
+        try fm.removeItem(at: RollIdentityStore.sidecarURL(rollFolder: url("d/A001").path))
+        let new = try reuseCard()
+        let asked = await run(c)
+        XCTAssertEqual(asked.map(\.recommendation), [.reusedCard])
+        XCTAssertEqual(data("d/A001/C0001.MOV"), old)
+        XCTAssertEqual(data("d/A001-2/C0001.MOV"), new)
+        let again = await run(c)
+        XCTAssertTrue(again.isEmpty)
+        XCTAssertFalse(fm.fileExists(atPath: url("d/A001-3").path))
+    }
+
+    /// The camera writes the same small index file on every card.
+    func test_simpleHashList_aSidecarLeftOnTheCard_isNotAnEarlierClip() async throws {
+        let old = try write("A001/C0001.MOV", 2 << 20, date: yesterday)
+        let index = try write("A001/INDEX.XML", 500, date: yesterday)
+        var cfg = try config("A001", ["d"]); cfg.hashListStyle = .simpleHidden
+        cfg.duplicatePolicy = .overwrite
+        _ = try await FanOutCopier(config: cfg).run()
+        let new = try reuseCard()
+        try index.write(to: url("A001/INDEX.XML"))
+        try fm.setAttributes([.modificationDate: yesterday], ofItemAtPath: url("A001/INDEX.XML").path)
+        _ = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(data("d/A001/C0001.MOV"), old)
+        XCTAssertEqual(data("d/A001-2/C0001.MOV"), new)
+    }
+
+    func test_preview_namesTheFolderTheReusedCardGoesOnIn() async throws {
+        try write("A001/C0001.MOV", 30_000, date: yesterday)
+        let c = try movie(["d"])
+        _ = await run(c)
+        _ = try reuseCard()
+        _ = await run(c)
+        func planned(_ checkingClips: Bool) -> [String: String] {
+            FanOutCopier.recognizedRollNames(sources: c.sourcePaths, destinations: c.destinationPaths,
+                                             placement: .init(), checkingClips: checkingClips)
+        }
+        XCTAssertEqual(planned(true), [url("A001").path: "A001-2"])
+        XCTAssertEqual(planned(false), [:])
+    }
 }

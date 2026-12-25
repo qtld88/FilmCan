@@ -781,6 +781,21 @@ actor FanOutCopier {
         return "\(base)-\(n)"
     }
 
+    /// The first "base-N" no destination holds for another card, or for this card before it
+    /// was emptied: the question then names the folder the clips really go to.
+    nonisolated static func nextRollName(base: String, src: String, currentUUID: String?, avoiding: Set<String>,
+                                         destinations: [String], placement: DestinationSpaceCheck.RunPlacement,
+                                         checkingClips: Bool) -> String {
+        var avoiding = avoiding
+        while true {
+            let name = nextFreeName(base: base, avoiding: avoiding)
+            let held = deciding(existingRolls(name: name, src: src, currentUUID: currentUUID, destinations: destinations,
+                                              placement: placement, checkingClips: checkingClips))?.recommendation
+            guard held == .newCard || held == .reusedCard else { return name }
+            avoiding.insert(name)
+        }
+    }
+
     typealias ExistingRoll = (recommendation: RollIdentityRecommendation, recorded: RollIdentity?)
 
     /// What each destination already holds under the roll name `name` (resolved for
@@ -799,7 +814,7 @@ actor FanOutCopier {
             let recorded = RollIdentityStore.read(rollFolder: rf)
             var recommendation = RollIdentityResolver.recommend(
                 recorded: recorded, currentUUID: currentUUID, currentPath: (src as NSString).standardizingPath)
-            if checkingClips, recommendation == .resumeSameCard,
+            if checkingClips, recommendation != .newCard,
                !isFlatRoll(rootName: name, rootPath: src, copyFolderContents: placement.copyFolderContents,
                            rollNameIsAssigned: placement.rollNames[src] != nil),
                cardWasEmptied(src: src, rollFolder: rf, destPath: dest, rootName: name) {
@@ -813,8 +828,14 @@ actor FanOutCopier {
     /// never the run's file list: a changed filter must not look like an emptied card.
     nonisolated static func cardWasEmptied(src: String, rollFolder: String,
                                            destPath: String, rootName: String) -> Bool {
-        let entries = loadManifestEntries(destPath: destPath, rootName: rootName, rollFolder: rollFolder)
-        func atLeast(_ bytes: Int64) -> [MHLEntry] { entries.filter { $0.size >= bytes } }
+        // A simple list records no size: the saved copy gives it.
+        let entries = loadManifestEntries(destPath: destPath, rootName: rootName, rollFolder: rollFolder).map { e in
+            (relPath: e.relPath, mtime: e.mtime, listed: e.size != 0, size: e.size != 0 ? e.size
+                : fileByteCount(atPath: (rollFolder as NSString).appendingPathComponent(e.relPath)) ?? 0)
+        }
+        func atLeast(_ bytes: Int64) -> [(relPath: String, mtime: Int64?, listed: Bool, size: Int64)] {
+            entries.filter { $0.size >= bytes }
+        }
         let clips = [atLeast(CardFingerprint.minimumClipBytes), atLeast(CardFingerprint.shortTakeMinimumBytes),
                      atLeast(1)].first { !$0.isEmpty } ?? entries
         guard !clips.isEmpty else { return false }
@@ -822,8 +843,9 @@ actor FanOutCopier {
             var st = stat()
             guard lstat((src as NSString).appendingPathComponent(clip.relPath), &st) == 0,
                   st.st_mode & S_IFMT == S_IFREG else { return false }
-            // Older lists record the allocated size.
-            guard clip.size == 0 || clip.size == Int64(st.st_size) || clip.size == Int64(st.st_blocks) * 512
+            // Older lists record the allocated size. A copy may be cut off: its own length
+            // counts only when the list gives no date either.
+            guard clip.size == 0 || (!clip.listed && clip.mtime != nil) || clip.size == Int64(st.st_size) || clip.size == Int64(st.st_blocks) * 512
             else { return false }
             guard let then = clip.mtime else { return true }
             return CardFingerprint.clockShift(from: then, to: Int64(st.st_mtimespec.tv_sec)) != nil
@@ -869,7 +891,8 @@ actor FanOutCopier {
     /// Cards the next run will put back in their own "base-N" folder (`ownNumberedName`),
     /// by source path. Reads the destinations: call off the main thread.
     nonisolated static func recognizedRollNames(sources: [String], destinations: [String],
-                                                placement: DestinationSpaceCheck.RunPlacement) -> [String: String] {
+                                                placement: DestinationSpaceCheck.RunPlacement,
+                                                checkingClips: Bool = false) -> [String: String] {
         let cards = sources.filter {
             var isDir: ObjCBool = false
             return FileManager.default.fileExists(atPath: $0, isDirectory: &isDir) && isDir.boolValue
@@ -880,7 +903,8 @@ actor FanOutCopier {
             guard let candidate = names[src] else { continue }
             own[src] = ownNumberedName(
                 base: placement.rollNames[src] ?? (src as NSString).lastPathComponent, candidate: candidate, src: src,
-                avoiding: Set(names.values).union(own.values), destinations: destinations, placement: placement)
+                avoiding: Set(names.values).union(own.values), destinations: destinations, placement: placement,
+                checkingClips: checkingClips)
         }
         return own
     }
@@ -925,7 +949,9 @@ actor FanOutCopier {
                     candidate = own
                     break
                 }
-                let proposed = Self.nextFreeName(base: base, avoiding: takenInRun)
+                let proposed = Self.nextRollName(
+                    base: base, src: src, currentUUID: curUUID, avoiding: takenInRun,
+                    destinations: destinations, placement: placement, checkingClips: checkingClips)
                 let isResume: Bool
                 // A confident same-card verdict resumes silently — the common cancel/finish
                 // and daily-incremental re-runs must not interrupt with a sheet. Only ask

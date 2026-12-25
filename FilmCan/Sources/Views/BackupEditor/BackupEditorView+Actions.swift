@@ -119,8 +119,10 @@ extension BackupEditorView {
         let keys = await CardFingerprint.keys(forSources: paths)
         let destinations = viewModel.includedDestinationPaths
         let placement = runPlacement
+        let checkingClips = viewModel.config.duplicatePolicy == .overwrite
         let own = await Task.detached(priority: .userInitiated) {
-            FanOutCopier.recognizedRollNames(sources: paths, destinations: destinations, placement: placement)
+            FanOutCopier.recognizedRollNames(sources: paths, destinations: destinations, placement: placement,
+                                             checkingClips: checkingClips)
         }.value
         let cards = planned.map { card in
             EarlierCopyWarning.Card(
