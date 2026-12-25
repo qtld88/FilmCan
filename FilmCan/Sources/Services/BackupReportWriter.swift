@@ -418,6 +418,7 @@ enum BackupReportWriter {
                  : L("Could not be read on the card, left out of this backup"), report.leftOut)
         fileList(L("Not on this drive"), report.missingFiles)
         fileList(L("In the checksum list, missing from the drive"), report.recreated?.missingFiles ?? [])
+        fileList(L("Never copied to this drive"), report.recreated?.lacking ?? [])
         // Which free tool would give stills of the RAW clips left without one.
         if !notes.isEmpty { y += 4 }
         for note in notes {

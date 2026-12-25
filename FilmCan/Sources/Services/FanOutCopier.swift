@@ -45,6 +45,9 @@ struct DestWriterResult: Sendable {
     /// destination still takes the other files.
     var destinationStillUsable: Bool = false
 
+    /// The planned file a `.conflict` refused: another one holds its name.
+    var conflictedFile: (root: String, relPath: String)? = nil
+
     /// True only for a file this run actually wrote to disk.
     var wroteFileThisRun: Bool { success && filesTransferred > 0 && !adoptedExisting }
 }
@@ -90,6 +93,8 @@ struct DestResultBuilder {
     var sourceNotRereadFiles: [String] = []
     /// See `DestResult.keptUnverifiedFiles`.
     var keptUnverifiedFiles: [String] = []
+    /// See `DestResult.conflictFiles`.
+    var conflictFiles: [String: [String]] = [:]
 
     mutating func replaceManifestPath(_ old: String, with new: String) {
         mhlPaths = mhlPaths.map { $0 == old ? new : $0 }
@@ -119,6 +124,9 @@ struct DestResultBuilder {
         totalFiles += result.filesTransferred
         if !result.success {
             success = false
+            if result.failureReason == .conflict, let file = result.conflictedFile {
+                conflictFiles[file.root, default: []].append(file.relPath)
+            }
             if let reason = result.failureReason {
                 // What stopped the destination is the cause to read, before any file
                 // that only failed itself.
@@ -215,7 +223,8 @@ struct DestResultBuilder {
             historyNotes: historyNotes,
             historyErrors: historyErrors,
             sourceNotRereadFiles: sourceNotRereadFiles.sorted(),
-            keptUnverifiedFiles: keptUnverifiedFiles.sorted()
+            keptUnverifiedFiles: keptUnverifiedFiles.sorted(),
+            conflictFiles: conflictFiles
         )
     }
 }
@@ -3558,7 +3567,8 @@ actor FanOutCopier {
                             durationSec: Date().timeIntervalSince(startTime),
                             mhlPath: nil, failureReason: .conflict,
                             verifyMode: destCfg.verifyMode, destHashFromStream: nil,
-                            writtenFilePath: destFileURL.path
+                            writtenFilePath: destFileURL.path,
+                            conflictedFile: (rootPath, relPath)
                         )
                     }
                     actualWrittenPath = destFileURL.path

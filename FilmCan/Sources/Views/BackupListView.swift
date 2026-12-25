@@ -296,9 +296,17 @@ private struct MovieTabButton: View {
             return ("arrow.down.circle.fill", FilmCanTheme.brandGreen, L("Copying"))
         }
         guard let lastEntry else { return nil }
-        return lastEntry.success
-            ? ("checkmark", FilmCanTheme.brandGreen.opacity(0.8), L("Last backup succeeded"))
-            : ("exclamationmark.triangle.fill", FilmCanTheme.brandRed, L("Last backup did not finish"))
+        guard lastEntry.success else {
+            return ("exclamationmark.triangle.fill", FilmCanTheme.brandRed, L("Last backup did not finish"))
+        }
+        switch lastEntry.reserve {
+        case .alert:
+            return ("exclamationmark.octagon.fill", FilmCanTheme.brandRed, L("Last backup finished with an alert"))
+        case .warning:
+            return ("exclamationmark.triangle.fill", FilmCanTheme.brandOrange, L("Last backup finished with a warning"))
+        case nil:
+            return ("checkmark", FilmCanTheme.brandGreen.opacity(0.8), L("Last backup succeeded"))
+        }
     }
 
     private var activeTransferProgress: Double {

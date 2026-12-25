@@ -159,15 +159,22 @@ struct BackupReport: Equatable {
         var recheck: Recheck?
         /// Checksum lists on the drive that could not be read.
         var unreadableLists: Int = 0
+        /// Written with Verification Off, and at best equal to what was written.
+        var neverChecked: Int = 0
+        /// The catalog knows them as part of the roll; this drive never received them.
+        var lacking: [String] = []
+        /// The backup this copy comes from did not finish or was not verified.
+        var originalUnproven: Bool = false
 
         var hasProblems: Bool {
-            !missingFiles.isEmpty || sizeChanged > 0 || (recheck?.mismatched ?? 0) > 0
+            !missingFiles.isEmpty || !lacking.isEmpty || sizeChanged > 0 || (recheck?.mismatched ?? 0) > 0
                 || (recheck?.unread ?? 0) > 0 || unreadableLists > 0
         }
 
         /// Every file on the drive was re-read and matches the list, and nothing is unaccounted for.
         var isFullyRechecked: Bool {
             hasChecksumList && recheck != nil && !hasProblems && notListed == 0
+                && neverChecked == 0 && !originalUnproven
         }
 
         /// The status line. Never says "verified": only a backup's own check does.
@@ -184,6 +191,13 @@ struct BackupReport: Equatable {
                 let note = LFPlural(unreadableLists, "%lld checksum list could not be read", "%lld checksum lists could not be read")
                 unread.append(note); notes.append(note)
             }
+            // Said with or without a checksum list.
+            var doubts: [String] = []
+            if neverChecked > 0 { doubts.append(LF("%@ written with Verification Off", String(describing: neverChecked))) }
+            if !lacking.isEmpty { doubts.append(LF("%@ never copied to this drive", String(describing: lacking.count))) }
+            if originalUnproven { doubts.append(L("the original backup did not finish or was not verified")) }
+            unread += doubts
+            notes += doubts
             guard hasChecksumList else {
                 return ([L("No ASC MHL checksum list on this drive: files listed without checksums, nothing re-read")]
                         + unread).joined(separator: sentenceSeparator)
@@ -201,6 +215,8 @@ struct BackupReport: Equatable {
     static let noteWrittenUnchecked = L("Written with Verification Off: never checked")
     /// Fast: the card failed its second read; the destination re-read matched.
     static let noteCardNotReread = L("The card could not be read a second time; the copy matches the checksum read during the copy")
+
+    static let noteNameTaken = L("Not this card's clip: an earlier file with the same name")
 
     static let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "mxf", "avi", "mts", "m2ts", "braw", "r3d", "crm", "ari", "arx", "insv", "lrv"]
     static let audioExtensions: Set<String> = ["wav", "bwf", "aif", "aiff", "mp3", "m4a"]
@@ -235,12 +251,20 @@ struct BackupReport: Equatable {
                 let name = ((flatFiles == nil ? folder : rootPath) as NSString).lastPathComponent
                 let copied = Set(byRoot.isEmpty ? dest?.transferredFileNames ?? [] : byRoot[rootPath] ?? [])
 
+                // A file of this name that is another clip is not this card's.
+                let conflicted = Set(dest?.conflictFiles[rootPath] ?? [])
+                let nameTaken = L("(another file with this name is already there)")
+
                 func isThere(_ file: PlannedSourceFile) -> Bool {
-                    fm.fileExists(atPath: (folder as NSString).appendingPathComponent(file.relPath))
+                    !conflicted.contains(file.relPath) && fm.fileExists(atPath: (folder as NSString).appendingPathComponent(file.relPath))
                 }
                 let done = planned.filter { checked ? proved.contains($0.sourcePath) : isThere($0) }.count
                 filesDone += done
-                if !result.success { missing += planned.filter { !isThere($0) }.map { "\(name)/\($0.relPath)" } }
+                if !result.success {
+                    missing += planned.filter { !isThere($0) }.map {
+                        "\(name)/\($0.relPath)" + (conflicted.contains($0.relPath) ? " " + nameTaken : "")
+                    }
+                }
                 var outcome: String?, outcomeText: String?
                 if !planned.isEmpty, !result.success, done < planned.count {
                     outcome = done == 0 ? "not copied" : "\(done) of \(planned.count) file\(planned.count == 1 ? "" : "s")"
@@ -259,11 +283,21 @@ struct BackupReport: Equatable {
                     for file in planned where proved.contains(file.sourcePath) { readBack[file.relPath] = file.size }
                     allReadBack = !planned.isEmpty && readBack.count == planned.count
                 }
+                let rows = clips(inRollFolder: folder, only: flatFiles, copiedThisRun: copied,
+                                 checked: checked, notReread: notReread,
+                                 readBack: readBack, copiesReadBack: allReadBack)
+                    .map { clip -> Clip in
+                        guard conflicted.contains(clip.relPath) else { return clip }
+                        var clip = clip
+                        clip.note = noteNameTaken
+                        clip.status = .noProof
+                        clip.checksum = nil
+                        clip.checksumAlgorithm = nil
+                        return clip
+                    }
                 return Roll(name: name, folderPath: folder,
                             mediaKind: (mediaKinds ?? config.sourceMediaKinds)[rootPath] ?? .camera,
-                            clips: clips(inRollFolder: folder, only: flatFiles, copiedThisRun: copied,
-                                         checked: checked, notReread: notReread,
-                                         readBack: readBack, copiesReadBack: allReadBack),
+                            clips: rows,
                             checksumList: ReportArchive.hashList(
                                 rollName: name, rollFolder: folder, destinationPath: destPath,
                                 style: config.hashListStyle).flatMap(ChecksumList.forReport),
@@ -273,12 +307,7 @@ struct BackupReport: Equatable {
         let everyFileProved = !allClips.isEmpty && allClips.allSatisfy {
             $0.status == .verifiedThisRun || $0.status == .fromEarlierBackup
         }
-        let leftOut = (plan?.ignoredUnreadable ?? []).map { path in
-            let root = rollFolders.keys.first { path == $0 || path.hasPrefix($0 + "/") }
-            guard let root else { return path }
-            return String(path.dropFirst((root as NSString).deletingLastPathComponent.count)
-                .drop { $0 == "/" })
-        }
+        let leftOut = leftOutNames(plan, roots: Array(rollFolders.keys))
 
         let filteredOut = plan?.leftOutByFilters.values.reduce(0, +) ?? 0
 
@@ -311,6 +340,16 @@ struct BackupReport: Equatable {
             failureReason: result.success ? nil : result.errorMessage,
             stopped: !result.success && dest?.failureReason == .userCancel,
             filteredOut: filteredOut)
+    }
+
+    /// Left-out items named from their card ("A001/LOCKED").
+    static func leftOutNames(_ plan: RunPlan?, roots: [String]) -> [String] {
+        (plan?.ignoredUnreadable ?? []).map { path in
+            let root = roots.first { path == $0 || path.hasPrefix($0 + "/") }
+            guard let root else { return path }
+            return String(path.dropFirst((root as NSString).deletingLastPathComponent.count)
+                .drop { $0 == "/" })
+        }
     }
 
     /// The Sony clip XML beside a video clip, read from the drive (never the card).

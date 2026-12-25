@@ -95,6 +95,53 @@ struct TransferResultRecord: Codable, Identifiable {
     var reportPath: String?
     /// Why the report, or its copy on this Mac, is missing.
     var reportProblem: String?
+    /// What the card held that was left out, named as the report names it: the first
+    /// `leftOutLimit`, and how many there were.
+    var leftOut: [String] = []
+    var leftOutCount: Int = 0
+    static let leftOutLimit = 50
+}
+
+extension TransferHistoryEntry {
+    /// What keeps a run that succeeded from being green.
+    enum Reserve: Equatable {
+        case alert(String)
+        case warning(String)
+
+        var text: String {
+            switch self {
+            case .alert(let text), .warning(let text): return text
+            }
+        }
+
+        static func of(_ results: [TransferResultRecord]) -> Reserve? {
+            func joined(_ parts: [String?]) -> String {
+                var seen = Set<String>()
+                return parts.compactMap { $0 }.filter { !$0.isEmpty && seen.insert($0).inserted }
+                    .joined(separator: " ")
+            }
+            let alerts = joined(results.map(\.alertMessage))
+            if !alerts.isEmpty { return .alert(alerts) }
+            let warnings = joined(results.flatMap { r -> [String?] in
+                [r.leftOutText, SourceHealthNotice.messageLine(for: r.sourceHealth), r.warningMessage]
+            })
+            return warnings.isEmpty ? nil : .warning(warnings)
+        }
+    }
+
+    /// Nil for a failed entry, which is already red.
+    var reserve: Reserve? { success ? Reserve.of(results) : nil }
+}
+
+extension TransferResultRecord {
+    var reserve: TransferHistoryEntry.Reserve? { success ? .of([self]) : nil }
+
+    fileprivate var leftOutText: String? {
+        guard leftOutCount > 0 else { return nil }
+        let more = leftOutCount - leftOut.count
+        return LF("Left out of this backup: %@", leftOut.joined(separator: listSeparator)
+                  + (more > 0 ? LF(", and %@ more", String(describing: more)) : ""))
+    }
 }
 
 struct TransferOptionsSnapshot: Codable, Equatable {
@@ -183,7 +230,7 @@ extension TransferResultRecord {
         case id, destination, success, errorMessage, warningMessage, alertMessage, filesTransferred, filesSkipped, bytesTransferred
         case totalBytes, startTime, endTime, logFilePath, hashListPath, hashRoots
         case visibleFilesTransferred, visibleFilesSkipped, wasPaused, wasVerified
-        case organizationPresetName, duplicatePolicy, duplicateHits, sourceHealth
+        case organizationPresetName, duplicatePolicy, duplicateHits, sourceHealth, leftOut, leftOutCount
     }
 
     init(from decoder: Decoder) throws {
@@ -216,6 +263,8 @@ extension TransferResultRecord {
         sourceHealth = try c.decodeIfPresent([String: SourceHealth].self, forKey: .sourceHealth) ?? [:]
         reportPath = try c.decodeIfPresent(String.self, forKey: .reportPath)
         reportProblem = try c.decodeIfPresent(String.self, forKey: .reportProblem)
+        leftOut = try c.decodeIfPresent([String].self, forKey: .leftOut) ?? []
+        leftOutCount = try c.decodeIfPresent(Int.self, forKey: .leftOutCount) ?? 0
     }
 
     func encode(to encoder: Encoder) throws {
@@ -248,6 +297,8 @@ extension TransferResultRecord {
         if !sourceHealth.isEmpty { try c.encode(sourceHealth, forKey: .sourceHealth) }
         try c.encodeIfPresent(reportPath, forKey: .reportPath)
         try c.encodeIfPresent(reportProblem, forKey: .reportProblem)
+        if !leftOut.isEmpty { try c.encode(leftOut, forKey: .leftOut) }
+        if leftOutCount > 0 { try c.encode(leftOutCount, forKey: .leftOutCount) }
     }
 
     init(from result: TransferResult) {

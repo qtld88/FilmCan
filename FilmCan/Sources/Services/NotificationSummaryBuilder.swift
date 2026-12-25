@@ -202,11 +202,30 @@ enum NotificationSummaryBuilder {
             fields["{destinations}"] = quotedNames(config.destinationPaths)
         }
 
+        var messageTitle = titleTemplate.isEmpty ? title : filled(titleTemplate)
+        var messageBody = template.isEmpty ? body : complete(filled(template))
+        // A custom text that says nothing of the outcome would announce a success.
+        if !allSuccess {
+            // With and without the time: a translation of one need not contain the other.
+            let wording = outcome.map { o in
+                [o.text, o.text + o.time].flatMap { [L($0), $0] }.map { applyTemplate($0, replacements: words) }
+            } ?? []
+            let told = ([backupStatus, backupDetails] + wording).filter { !$0.isEmpty }
+            // A phone shows the first line.
+            if !told.contains(where: messageBody.contains) {
+                messageBody = backupStatus + " " + backupDetails + "\n" + messageBody
+            }
+            if !told.contains(where: messageTitle.contains) {
+                messageTitle = backupStatus.trimmingCharacters(in: CharacterSet(charactersIn: ".。"))
+                    + labelSeparator + messageTitle
+            }
+        }
+
         return DestinationNotificationSummary(
             title: title,
             body: body,
-            messageTitle: titleTemplate.isEmpty ? title : filled(titleTemplate),
-            messageBody: template.isEmpty ? body : complete(filled(template)),
+            messageTitle: messageTitle,
+            messageBody: messageBody,
             fields: fields,
             allSuccess: allSuccess,
             wasPaused: wasPaused

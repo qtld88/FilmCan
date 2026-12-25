@@ -112,7 +112,10 @@ class TransferViewModel: ObservableObject {
         let config: BackupConfiguration
         let sources: [String]
         let destinations: [String]
+        /// What the cards held, for the records: `cardPlan` when a pass failed early.
         let plan: RunPlan?
+        /// Nil as soon as one pass never produced a plan: nothing is then sealed.
+        let sealPlan: RunPlan?
         /// The files of every pass that enumerated: what a repair recognises the card by.
         let cardPlan: RunPlan?
         /// Volume UUID per source path, read while the card was still the run's.
@@ -365,6 +368,7 @@ class TransferViewModel: ObservableObject {
 
             var perDestResults: [TransferResult] = []
             var groupPlans: [RunPlan?] = []
+            var unplannedDestinations = Set<String>()
             var sharedCards = SequentialCardHealth()
             for group in destinationGroups {
                 // Sequential: a destination stopped while it was still waiting (its own
@@ -399,6 +403,7 @@ class TransferViewModel: ObservableObject {
                     probe: probe
                 )
                 groupPlans.append(fanOutResult.runPlan)
+                if fanOutResult.runPlan == nil { unplannedDestinations.formUnion(group) }
                 if copySequentially, let service = currentService as? CustomCopierService {
                     let unproven = sharedCards.afterPass(
                         health: service.lastSourceHealth, accepted: service.lastAcceptedOnOneRead)
@@ -509,6 +514,9 @@ class TransferViewModel: ObservableObject {
                     $0.success && $0.filesTransferred == 0 && $0.filesSkipped > 0
                         // Files compared for the first time are work done: history, log and report.
                         && $0.destinationResults.allSatisfy(\.adoptedFileNames.isEmpty)
+                        // An alert or a card that read badly is kept in the records.
+                        && ($0.alertMessage ?? "").isEmpty
+                        && SourceHealthNotice.notices(for: $0.sourceHealth).isEmpty
                 }
             if nothingCopied {
                 let ids = Set(perDestResults.map { $0.id })
@@ -544,7 +552,7 @@ class TransferViewModel: ObservableObject {
                     sources: sources,
                     results: perDestResults,
                     preset: organizationPreset,
-                    notCopied: runPlan?.ignoredUnreadable ?? []
+                    notCopied: (runPlan ?? cardPlan)?.ignoredUnreadable ?? []
                 )
                 let recordConfig = Self.recordConfig(activeConfig, recordAs: recordAs)
                 let volumeUUIDs = await Task.detached(priority: .utility) { () -> [String: String] in
@@ -553,7 +561,8 @@ class TransferViewModel: ObservableObject {
                     return out
                 }.value
                 lastRun = LastRun(config: recordConfig, sources: sources, destinations: destinations,
-                                  plan: runPlan, cardPlan: cardPlan, volumeUUIDs: volumeUUIDs,
+                                  plan: runPlan ?? cardPlan, sealPlan: runPlan, cardPlan: cardPlan,
+                                  volumeUUIDs: volumeUUIDs,
                                   preset: organizationPreset, mediaKinds: effectiveKinds,
                                   startedAt: transferStartTime ?? Date())
                 await recordHistory(
@@ -563,12 +572,13 @@ class TransferViewModel: ObservableObject {
                     preset: organizationPreset,
                     mediaKinds: effectiveKinds,
                     // The run's own tokens: a Quick Copy filed under a film keeps its own.
-                    shootMetadata: ShootMetadata(config: activeConfig)
+                    shootMetadata: ShootMetadata(config: activeConfig),
+                    plan: cardPlan
                 )
                 await MediaCatalogStore.shared.record(
                     config: recordConfig, sources: sources,
                     results: perDestResults, runDate: transferStartTime ?? Date(),
-                    plan: runPlan, mediaKinds: effectiveKinds)
+                    plan: cardPlan, mediaKinds: effectiveKinds, unplanned: unplannedDestinations)
                 await announce(perDestResults, sources: sources, config: activeConfig, plan: cardPlan)
                 if activeConfig.reportEnabled {
                     let reportResults = perDestResults
@@ -1555,9 +1565,16 @@ class TransferViewModel: ObservableObject {
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
-    private static func firstNames(_ files: [String]) -> String {
-        files.prefix(5).joined(separator: listSeparator)
-            + (files.count > 5 ? LF(", and %@ more", String(describing: files.count - 5)) : "")
+    private static func firstNames(_ files: [String], _ limit: Int = 5) -> String {
+        files.prefix(limit).joined(separator: listSeparator)
+            + (files.count > limit ? LF(", and %@ more", String(describing: files.count - limit)) : "")
+    }
+
+    /// Why a destination failed; a name conflict says which clips are not there.
+    private static func failureText(_ dr: DestResult) -> String? {
+        let files = dr.conflictFiles.sorted { $0.key < $1.key }.flatMap { $0.value.sorted() }
+        guard dr.failureReason == .conflict, !files.isEmpty else { return dr.failureReason?.displayMessage }
+        return LF("A different file with the same name is already there: %@", firstNames(files, 3))
     }
 
     /// Paranoid kept these copies: the card could not be read again to check them.
@@ -1584,20 +1601,21 @@ class TransferViewModel: ObservableObject {
             }
             dr.mhlPath = onDisk(dr.mhlPath)
             dr.mhlPaths = dr.mhlPaths.compactMap(onDisk)
+            let failure = Self.failureText(dr)
             var r = TransferResult(
                 configurationName: configName,
                 destination: dr.destinationPath,
                 startTime: fanOut.startTime,
                 endTime: fanOut.endTime,
                 success: dr.success,
-                errorMessage: dr.success ? nil : dr.failureReason?.displayMessage,
+                errorMessage: dr.success ? nil : failure,
                 warningMessage: Self.destinationWarning(dr),
                 alertMessage: dr.historyErrors.isEmpty ? nil : dr.historyErrors.joined(separator: " "),
                 filesTransferred: dr.filesWritten,
                 bytesTransferred: dr.bytesTransferred,
                 totalBytes: max(dr.bytesPlanned, dr.bytesTransferred),
                 filesSkipped: dr.filesAlreadyThere,
-                errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? L("Failed")]
+                errors: dr.success ? [] : [failure ?? L("Failed")]
                     + dr.keptUnverifiedFiles.map { LF("Kept, not verified: %@", String(describing: $0)) },
                 hashListPath: dr.mhlPath,
                 // Fast and Paranoid both read every destination file back from disk.
@@ -1925,7 +1943,8 @@ class TransferViewModel: ObservableObject {
         results: [TransferResult],
         preset: OrganizationPreset?,
         mediaKinds: [String: SourceMediaKind],
-        shootMetadata: ShootMetadata? = nil
+        shootMetadata: ShootMetadata? = nil,
+        plan: RunPlan? = nil
     ) async {
         guard !results.isEmpty else { return }
         let ctx = await historyRecorder.record(
@@ -1936,7 +1955,8 @@ class TransferViewModel: ObservableObject {
             transferStartTime: transferStartTime,
             retentionLimit: historyRetentionLimit,
             shootMetadata: shootMetadata,
-            mediaKinds: mediaKinds
+            mediaKinds: mediaKinds,
+            plan: plan
         )
         lastRunContext = ctx
     }
@@ -2082,6 +2102,7 @@ class TransferViewModel: ObservableObject {
         repaired.success = true
         repaired.failureReason = nil
         repaired.filesFailedAfterCopy = 0
+        repaired.conflictFiles = [:]
         switch choice {
         case .fromSibling:
             let outcome = await RepairCoordinator.repairFromSibling(failed: failed, sibling: sibling)
@@ -2181,7 +2202,7 @@ class TransferViewModel: ObservableObject {
             config: run.config, sources: run.sources, results: [result],
             runDate: run.startedAt, plan: run.plan, mediaKinds: run.mediaKinds,
             repairedCards: cards)
-        if CardSealService.isSealable(configId: run.config.id), let plan = run.plan {
+        if CardSealService.isSealable(configId: run.config.id), let plan = run.sealPlan {
             let mounted = await Self.cardsMounted(plan, sources: run.sources)
             if !mounted.isEmpty {
                 await sealVerifiedSources(sources: mounted, plannedDestinations: run.destinations,

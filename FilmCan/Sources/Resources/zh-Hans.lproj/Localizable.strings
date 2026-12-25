@@ -1728,3 +1728,16 @@
 "%@ is backed up on %@, not on %@." = "%@ 已备份到 %@，未备份到 %@。";
 "Last backup: %@" = "上次备份：%@";
 "%@: the card's own ASC MHL history says that %@ file(s) had already changed when the card was last checked: %@." = "%@：该卡自带的 ASC MHL 历史记录显示，上次检查这张卡时已有 %@ 个文件发生了改变：%@。";
+"%@ written with Verification Off" = "%@ 个文件在校验关闭时写入";
+"%@ never copied to this drive" = "%@ 个文件从未拷贝到此硬盘";
+"the original backup did not finish or was not verified" = "原始备份未完成或未经校验";
+"Never copied to this drive" = "从未拷贝到此硬盘";
+"(another file with this name is already there)" = "（已存在同名的另一个文件）";
+"Not this card's clip: an earlier file with the same name" = "不是此卡的素材：同名的较早文件";
+"A different file with the same name is already there: %@" = "已存在同名但内容不同的文件：%@";
+"Left out of this backup: %@" = "未包含在本次备份中：%@";
+"Backed up" = "已备份";
+"Backed up, with a warning" = "已备份，但有警告";
+"Backed up, with an alert" = "已备份，但有严重提醒";
+"Last backup finished with an alert" = "上次备份已完成，但有严重提醒";
+"Last backup finished with a warning" = "上次备份已完成，但有警告";

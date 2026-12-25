@@ -111,6 +111,7 @@ enum ReportRecreation {
                       now: Date, appVersion: String) -> BackupReport {
         var clips: [BackupReport.Clip] = []
         var sizeChanged = 0, notListed = 0, checked = 0, mismatched = 0, unread = 0
+        var neverChecked = 0
         let onDisk = Set(filesOnDisk.map(\.relPath))
         // A Verification-Off write was never checked: its list entry proves nothing.
         let unverified = unverified ?? UnverifiedLedger.load(rollFolder: rollFolder)
@@ -123,27 +124,37 @@ enum ReportRecreation {
                 size: file.size, checksum: nil, checksumAlgorithm: nil,
                 isVideo: BackupReport.videoExtensions.contains(ext),
                 isAudio: BackupReport.audioExtensions.contains(ext))
-            if unverified.contains(file.relPath) {
-                clip.note = BackupReport.noteWrittenUnchecked
-            } else if let listed = checksums.byRelPath[file.relPath] {
+            // A file written with Verification Off is compared like the others, but a match
+            // only says it still equals what was written: it shows no checksum.
+            let writtenUnchecked = unverified.contains(file.relPath)
+            if let listed = checksums.byRelPath[file.relPath] {
                 if listed.size != file.size {
                     sizeChanged += 1
                     clip.note = noteSizeChanged
-                } else if let rechecked {
+                } else if let rechecked, !writtenUnchecked || rechecked.index(forKey: file.relPath) != nil {
                     checked += 1
                     let actual = rechecked[file.relPath] ?? nil
                     if actual == nil {
                         unread += 1
                         clip.note = noteUnread
-                    } else if actual?.lowercased() == listed.hash.lowercased() {
-                        clip.checksum = listed.hash
-                    } else {
+                    } else if actual?.lowercased() != listed.hash.lowercased() {
                         mismatched += 1
                         clip.note = noteMismatch
+                    } else if writtenUnchecked {
+                        neverChecked += 1
+                        clip.note = BackupReport.noteWrittenUnchecked
+                    } else {
+                        clip.checksum = listed.hash
                     }
+                } else if writtenUnchecked {
+                    neverChecked += 1
+                    clip.note = BackupReport.noteWrittenUnchecked
                 } else {
                     clip.checksum = listed.hash
                 }
+            } else if writtenUnchecked {
+                neverChecked += 1
+                clip.note = BackupReport.noteWrittenUnchecked
             } else if checksums.found {
                 notListed += 1
                 clip.note = noteNotListed
@@ -154,17 +165,21 @@ enum ReportRecreation {
 
         let missing = checksums.byRelPath.keys
             .filter { !onDisk.contains($0) && !existsOnDrive($0) }.sorted()
+        // Clips the card got later that no run brought to this drive: in no list of it.
+        let lacking = (copy.missingFiles ?? [])
+            .filter { !onDisk.contains($0) && !existsOnDrive($0) && !missing.contains($0) }.sorted()
         let recreated = BackupReport.Recreated(
             createdAt: now, hasChecksumList: checksums.found, missingFiles: missing,
             sizeChanged: sizeChanged, notListed: notListed,
             recheck: rechecked == nil ? nil : .init(checked: checked, mismatched: mismatched, unread: unread),
-            unreadableLists: checksums.unreadableLists)
+            unreadableLists: checksums.unreadableLists,
+            neverChecked: neverChecked, lacking: lacking, originalUnproven: !copy.verified)
 
         return BackupReport(
             projectName: roll.projectName, episode: "", day: roll.shootDay, unit: "",
             destinationPath: rollFolder, destinationVolumeName: copy.destVolumeName,
             startedAt: copy.date, endedAt: copy.date,
-            success: true,
+            success: !recreated.hasProblems,
             // Never "verified": this report was not produced by the backup's own check.
             verified: false,
             warning: nil,

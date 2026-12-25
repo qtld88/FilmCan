@@ -99,10 +99,12 @@ final class MediaCatalogStore: ObservableObject {
     /// `mediaKinds` are the run's effective Camera/Sound tags (including the Sound
     /// auto-detect); without them the config's explicit tags are used.
     /// `repairedCards` (by source path, repairs only): when given, no source is read.
+    /// `unplanned`: destinations whose own pass never listed the cards; `plan` proves nothing there.
     func record(config: BackupConfiguration, sources: [String],
                 results: [TransferResult], runDate: Date,
                 plan: RunPlan? = nil, mediaKinds: [String: SourceMediaKind]? = nil,
-                repairedCards: [String: CardIdentity]? = nil) async {
+                repairedCards: [String: CardIdentity]? = nil,
+                unplanned: Set<String> = []) async {
         // sourcePath -> (copies, first successful roll folder)
         var copiesBySource: [String: [CatalogCopy]] = [:]
         var firstFolderBySource: [String: String] = [:]
@@ -110,9 +112,10 @@ final class MediaCatalogStore: ObservableObject {
 
         for result in results {
             guard let dr = result.destinationResults.first, dr.failureReason != .timeout else { continue }
+            let ownPlan = unplanned.contains(result.destination) ? nil : plan
             // A card already there in full wrote nothing, but this run proved it.
             let alreadyThere = dr.plannedRollFolders.filter {
-                dr.rollFolders[$0.key] == nil && Self.isProven(dr, sourcePath: $0.key, plan: plan)
+                dr.rollFolders[$0.key] == nil && Self.isProven(dr, sourcePath: $0.key, plan: ownPlan)
             }
             for (sourcePath, rollFolder) in dr.rollFolders.merging(alreadyThere, uniquingKeysWith: { a, _ in a }) {
                 let info = Self.volumeInfo(for: rollFolder)
@@ -121,7 +124,7 @@ final class MediaCatalogStore: ObservableObject {
                     destVolumeName: info.name ?? dr.displayName,
                     rollFolderPath: rollFolder,
                     verified: result.success && dr.success
-                        && Self.isProven(dr, sourcePath: sourcePath, plan: plan),
+                        && Self.isProven(dr, sourcePath: sourcePath, plan: ownPlan),
                     date: runDate,
                     flatRollFiles: dr.flatRollFiles[sourcePath]
                 )

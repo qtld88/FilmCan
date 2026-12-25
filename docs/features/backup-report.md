@@ -81,11 +81,11 @@ File names come from cards: a CSV cell that a spreadsheet would run as a formula
 | `film`, `episode`, `day`, `unit` | The movie and its shoot fields (empty strings when not set). |
 | `startedAt`, `endedAt` | The run's start and end (a report created later: the backup's date, twice). |
 | `verifyMode` | `paranoid`, `fast`, `off`; `null` for a report created later. |
-| `success`, `verified` | The run succeeded; every file listed is proved, and nothing on the card was left out (never true for a report created later). |
+| `success`, `verified` | The run succeeded; every file listed is proved, and nothing on the card was left out (never true for a report created later). For a report created later, `success` is false when something on the drive is wrong or missing. |
 | `status` | The PDF's status line. |
 | `warning` | The run's warning, or `null`. |
 | `alert` | The card's own checksum history disagrees with what FilmCan read (shown in red), or `null`. |
-| `recreated` | `null` for a backup's own report; else `createdAt`, `hasChecksumList`, `missingFiles` (in the list, not on the drive), `rechecked` (files were re-read). |
+| `recreated` | `null` for a backup's own report; else `createdAt`, `hasChecksumList`, `missingFiles` (in the list, not on the drive), `rechecked` (files were re-read), `neverChecked` (files written with Verification Off), `lacking` (clips of the roll never copied to this drive), `originalUnproven` (the original backup did not finish or was not verified). |
 | `sources` | Source folders of the rolls (empty for a report created later). |
 | `destinations` | `[{ "path", "volumeName" }]`: this report's destination. |
 | `sourceHealth` | `null` when unknown (report created later, older run). Else `verdict` for the whole run (`good`, `suspect`, `unreliable`, or `disconnected` when a card was pulled and nothing else went wrong) and `cards`: one entry per source with `source`, `verdict` (`good`/`suspect`/`unreliable`), `retriedReads`, `slowReads`, `failedReads`, `spotMismatches`, `filesReadDifferently`, `disconnected`, `files` (at most 10) and `moreFiles`. |
@@ -208,11 +208,11 @@ Les noms de fichiers viennent des cartes : une cellule CSV qu'un tableur exécut
 | `film`, `episode`, `day`, `unit` | Le film et ses champs de tournage (chaînes vides si non renseignés). |
 | `startedAt`, `endedAt` | Début et fin de l'exécution (rapport créé plus tard : la date de la sauvegarde, deux fois). |
 | `verifyMode` | `paranoid`, `fast`, `off` ; `null` pour un rapport créé plus tard. |
-| `success`, `verified` | L'exécution a réussi ; chaque fichier listé est prouvé et rien sur la carte n'a été écarté (jamais vrai pour un rapport créé plus tard). |
+| `success`, `verified` | L'exécution a réussi ; chaque fichier listé est prouvé et rien sur la carte n'a été écarté (jamais vrai pour un rapport créé plus tard). Pour un rapport créé plus tard, `success` est faux quand quelque chose est faux ou manque sur le disque. |
 | `status` | La ligne de statut du PDF. |
 | `warning` | L'avertissement de l'exécution, ou `null`. |
 | `alert` | L'historique de sommes de contrôle de la carte elle-même diffère de ce que FilmCan a lu (affiché en rouge), ou `null`. |
-| `recreated` | `null` pour le rapport propre à une sauvegarde ; sinon `createdAt`, `hasChecksumList`, `missingFiles` (dans la liste, absents du disque), `rechecked` (les fichiers ont été relus). |
+| `recreated` | `null` pour le rapport propre à une sauvegarde ; sinon `createdAt`, `hasChecksumList`, `missingFiles` (dans la liste, absents du disque), `rechecked` (les fichiers ont été relus), `neverChecked` (fichiers écrits avec la vérification désactivée), `lacking` (clips du roll jamais copiés sur ce disque), `originalUnproven` (la sauvegarde d'origine n'est pas allée au bout ou n'a pas été vérifiée). |
 | `sources` | Dossiers source des rolls (vide pour un rapport créé plus tard). |
 | `destinations` | `[{ "path", "volumeName" }]` : la destination de ce rapport. |
 | `sourceHealth` | `null` quand inconnu (rapport créé plus tard, ancienne exécution). Sinon `verdict` pour toute l'exécution (`good`, `suspect`, `unreliable`, ou `disconnected` quand une carte a été retirée sans autre problème) et `cards` : une entrée par source avec `source`, `verdict` (`good`/`suspect`/`unreliable`), `retriedReads`, `slowReads`, `failedReads`, `spotMismatches`, `filesReadDifferently`, `disconnected`, `files` (10 au plus) et `moreFiles`. |
@@ -335,11 +335,11 @@ Dateinamen stammen von Karten: Eine CSV-Zelle, die eine Tabellenkalkulation als 
 | `film`, `episode`, `day`, `unit` | Der Film und seine Drehfelder (leere Strings, wenn nicht gesetzt). |
 | `startedAt`, `endedAt` | Start und Ende des Durchlaufs (später erstellter Bericht: das Datum des Backups, zweimal). |
 | `verifyMode` | `paranoid`, `fast`, `off`; `null` bei einem später erstellten Bericht. |
-| `success`, `verified` | Der Durchlauf war erfolgreich; jede aufgeführte Datei ist belegt, und nichts auf der Karte wurde ausgelassen (bei einem später erstellten Bericht nie wahr). |
+| `success`, `verified` | Der Durchlauf war erfolgreich; jede aufgeführte Datei ist belegt, und nichts auf der Karte wurde ausgelassen (bei einem später erstellten Bericht nie wahr). Bei einem später erstellten Bericht ist `success` falsch, wenn auf dem Laufwerk etwas nicht stimmt oder fehlt. |
 | `status` | Die Statuszeile des PDF. |
 | `warning` | Die Warnung des Durchlaufs oder `null`. |
 | `alert` | Die eigene Prüfsummen-Historie der Karte weicht von dem ab, was FilmCan gelesen hat (rot angezeigt), oder `null`. |
-| `recreated` | `null` für den eigenen Bericht eines Backups; sonst `createdAt`, `hasChecksumList`, `missingFiles` (in der Liste, nicht auf dem Laufwerk), `rechecked` (Dateien wurden erneut gelesen). |
+| `recreated` | `null` für den eigenen Bericht eines Backups; sonst `createdAt`, `hasChecksumList`, `missingFiles` (in der Liste, nicht auf dem Laufwerk), `rechecked` (Dateien wurden erneut gelesen), `neverChecked` (mit ausgeschalteter Prüfung geschriebene Dateien), `lacking` (Clips der Rolle, die nie auf dieses Laufwerk kopiert wurden), `originalUnproven` (das ursprüngliche Backup wurde nicht beendet oder nicht geprüft). |
 | `sources` | Quellordner der Rolls (leer bei einem später erstellten Bericht). |
 | `destinations` | `[{ "path", "volumeName" }]`: das Ziel dieses Berichts. |
 | `sourceHealth` | `null`, wenn unbekannt (später erstellter Bericht, älterer Durchlauf). Sonst `verdict` für den ganzen Durchlauf (`good`, `suspect`, `unreliable` oder `disconnected`, wenn eine Karte abgezogen wurde und sonst nichts schiefging) und `cards`: ein Eintrag pro Quelle mit `source`, `verdict` (`good`/`suspect`/`unreliable`), `retriedReads`, `slowReads`, `failedReads`, `spotMismatches`, `filesReadDifferently`, `disconnected`, `files` (höchstens 10) und `moreFiles`. |
@@ -462,11 +462,11 @@ Los nombres de archivo vienen de las tarjetas: una celda CSV que una hoja de cá
 | `film`, `episode`, `day`, `unit` | La película y sus campos de rodaje (cadenas vacías si no se definieron). |
 | `startedAt`, `endedAt` | Inicio y fin de la ejecución (informe creado más tarde: la fecha del respaldo, dos veces). |
 | `verifyMode` | `paranoid`, `fast`, `off`; `null` en un informe creado más tarde. |
-| `success`, `verified` | La ejecución tuvo éxito; cada archivo listado está probado y nada de la tarjeta quedó fuera (nunca verdadero en un informe creado más tarde). |
+| `success`, `verified` | La ejecución tuvo éxito; cada archivo listado está probado y nada de la tarjeta quedó fuera (nunca verdadero en un informe creado más tarde). En un informe creado más tarde, `success` es falso cuando algo está mal o falta en la unidad. |
 | `status` | La línea de estado del PDF. |
 | `warning` | La advertencia de la ejecución, o `null`. |
 | `alert` | El historial de sumas de comprobación de la propia tarjeta discrepa de lo que FilmCan leyó (se muestra en rojo), o `null`. |
-| `recreated` | `null` para el informe propio de un respaldo; si no, `createdAt`, `hasChecksumList`, `missingFiles` (en la lista, no en la unidad), `rechecked` (los archivos se releyeron). |
+| `recreated` | `null` para el informe propio de un respaldo; si no, `createdAt`, `hasChecksumList`, `missingFiles` (en la lista, no en la unidad), `rechecked` (los archivos se releyeron), `neverChecked` (archivos escritos con la verificación desactivada), `lacking` (clips del rollo que nunca se copiaron a esta unidad), `originalUnproven` (el respaldo original no terminó o no se verificó). |
 | `sources` | Carpetas de origen de los rolls (vacío en un informe creado más tarde). |
 | `destinations` | `[{ "path", "volumeName" }]`: el destino de este informe. |
 | `sourceHealth` | `null` cuando se desconoce (informe creado más tarde, ejecución antigua). Si no, `verdict` de toda la ejecución (`good`, `suspect`, `unreliable`, o `disconnected` cuando se retiró una tarjeta y nada más fue mal) y `cards`: una entrada por origen con `source`, `verdict` (`good`/`suspect`/`unreliable`), `retriedReads`, `slowReads`, `failedReads`, `spotMismatches`, `filesReadDifferently`, `disconnected`, `files` (10 como máximo) y `moreFiles`. |
