@@ -15,6 +15,8 @@ struct CardSeal: Codable {
     let excludePatterns: [String]
     let copyOnlyPatterns: [String]
     let destinationsVerified: [String]
+    /// Volume UUID of each verified destination, where it was known.
+    var destinationVolumes: [String: String]? = nil
     let mhlRef: String?
 
     struct Entry: Codable {

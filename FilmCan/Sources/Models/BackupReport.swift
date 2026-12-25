@@ -253,6 +253,8 @@ struct BackupReport: Equatable {
 
                 // A file of this name that is another clip is not this card's.
                 let conflicted = Set(dest?.conflictFiles[rootPath] ?? [])
+                // The older file may differ by its case only.
+                let takenNames = Set(conflicted.map { $0.lowercased() })
                 let nameTaken = L("(another file with this name is already there)")
 
                 func isThere(_ file: PlannedSourceFile) -> Bool {
@@ -287,7 +289,7 @@ struct BackupReport: Equatable {
                                  checked: checked, notReread: notReread,
                                  readBack: readBack, copiesReadBack: allReadBack)
                     .map { clip -> Clip in
-                        guard conflicted.contains(clip.relPath) else { return clip }
+                        guard takenNames.contains(clip.relPath.lowercased()) else { return clip }
                         var clip = clip
                         clip.note = noteNameTaken
                         clip.status = .noProof

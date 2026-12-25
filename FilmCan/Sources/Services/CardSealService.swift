@@ -24,6 +24,7 @@ enum CardSealService {
                      entries: [CardSeal.Entry],
                      preset: OrganizationPreset?,
                      destinationsVerified: [String],
+                     destinationVolumes: [String: String] = [:],
                      mhlRef: String?) async throws {
         let seal = CardSeal(
             schemaVersion: CardSeal.currentSchemaVersion,
@@ -35,6 +36,7 @@ enum CardSealService {
             excludePatterns: preset?.excludePatterns ?? [],
             copyOnlyPatterns: preset?.copyOnlyPatterns ?? [],
             destinationsVerified: destinationsVerified,
+            destinationVolumes: destinationVolumes.isEmpty ? nil : destinationVolumes,
             mhlRef: mhlRef
         )
         defer { NotificationCenter.default.post(name: .filmCanCardSealChanged, object: nil) }
@@ -80,22 +82,28 @@ enum CardSealService {
         let damaged = entries.map {
             PendingSealWithdrawals.Damaged(relPath: $0.relPath, size: $0.size, mtime: $0.mtime)
         }
-        remove(source: source) { covers($0, destination: destination, damaged: damaged) }
-        note(damaged, against: source, on: destination, defaults: defaults)
+        let removed = remove(source: source) { covers($0, destination: destination, damaged: damaged) }
+        if removed.isEmpty { note(damaged, against: source, on: destination, defaults: defaults) }
     }
 
     /// A card found failing keeps no mark from an earlier backup. Blocking.
     static func withdrawFailing(source: URL, entries: [CardSeal.Entry] = [],
                                 defaults: UserDefaults = .standard) {
-        remove(source: source) { _ in true }
-        note(entries.map { .init(relPath: $0.relPath, size: $0.size, mtime: $0.modified) },
-             against: source, on: nil, defaults: defaults)
+        let damaged = entries.map {
+            PendingSealWithdrawals.Damaged(relPath: $0.relPath, size: $0.size, mtime: $0.modified)
+        }
+        let removed = remove(source: source) { _ in true }
+        // The mark removed may be the one of another card, now at that path.
+        if !removed.contains(where: { covers($0, destination: nil, damaged: damaged) }) {
+            note(damaged, against: source, on: nil, defaults: defaults)
+        }
     }
 
-    /// The card is not plugged in: its mark is taken back when it is read again.
+    /// No mark of that card was there to remove (not plugged in, or another card at its
+    /// path): it is taken back when the card is read again.
     private static func note(_ damaged: [PendingSealWithdrawals.Damaged], against source: URL,
                              on destination: String?, defaults: UserDefaults) {
-        guard !damaged.isEmpty, !FileManager.default.fileExists(atPath: source.path) else { return }
+        guard !damaged.isEmpty else { return }
         PendingSealWithdrawals(defaults: defaults).add(
             .init(source: standardized(source.path), destination: destination,
                   date: Date(), damaged: damaged))
@@ -113,26 +121,33 @@ enum CardSealService {
         }
     }
 
-    /// Removes the seals of `source` that match, in memory and on the card.
-    private static func remove(source: URL, where matches: (CardSeal) -> Bool) {
+    /// Removes the seals of `source` that match, in memory and on the card. Returns those
+    /// that are gone: a locked card keeps its file.
+    private static func remove(source: URL, where matches: (CardSeal) -> Bool) -> [CardSeal] {
         var changed = false
+        var removed: [CardSeal] = []
         if let kept = unwritten.get(source.path), matches(kept) {
             unwritten.set(nil, for: source.path)
             changed = true
+            removed.append(kept)
         }
         let marker = markerURL(for: source)
         if let onCard = readSeal(at: marker), matches(onCard) {
             changed = true
-            removeMarker(marker, of: onCard, source: source)
+            if removeMarker(marker, of: onCard, source: source) {
+                removed.append(onCard)
+            } else {
+                removed.removeAll()
+            }
         }
         if changed {
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .filmCanCardSealChanged, object: nil)
             }
         }
+        return removed
     }
 
-    @discardableResult
     private static func removeMarker(_ marker: URL, of seal: CardSeal, source: URL) -> Bool {
         do {
             try FileManager.default.removeItem(at: marker)
@@ -157,8 +172,23 @@ enum CardSealService {
         let (state, seal) = await answering(source: source, defaults: defaults)
         guard state == .sealed, let seal else { return state }
         let verified = Set(seal.destinationsVerified.map(standardized))
-        let missing = requiring.filter { !verified.contains(standardized($0)) }
-        return missing.isEmpty ? state : .elsewhere(on: seal.destinationsVerified, missing: missing)
+        let onAnotherDrive = await Task.detached { namesakes(of: seal, among: requiring) }.value
+        let missing = requiring.filter {
+            !verified.contains(standardized($0)) || onAnotherDrive.contains(standardized($0))
+        }
+        guard !missing.isEmpty else { return state }
+        let on = seal.destinationsVerified.filter { !onAnotherDrive.contains(standardized($0)) }
+        return on.isEmpty ? .none : .elsewhere(on: on, missing: missing)
+    }
+
+    /// The paths where another drive than the sealed one is mounted now. Blocking.
+    private static func namesakes(of seal: CardSeal, among paths: [String]) -> Set<String> {
+        let sealed = Dictionary((seal.destinationVolumes ?? [:]).map { (standardized($0.key), $0.value) },
+                                uniquingKeysWith: { a, _ in a })
+        return Set(paths.map(standardized).filter { path in
+            guard let was = sealed[path], let now = DriveUtilities.volumeUUID(for: path) else { return false }
+            return was != now
+        })
     }
 
     /// The seal that speaks for this card, on it or kept in memory, and what it says.
@@ -206,14 +236,21 @@ enum CardSealService {
 
     /// Drives an earlier seal of these same files vouches for: sealing again keeps them.
     static func earlierDestinations(source: URL, covering entries: [CardSeal.Entry],
-                                    defaults: UserDefaults = .standard) async -> [String] {
+                                    defaults: UserDefaults = .standard) async -> EarlierDrives {
         let (state, seal) = await answering(source: source, defaults: defaults)
-        guard state == .sealed, let seal else { return [] }
+        guard state == .sealed, let seal else { return EarlierDrives() }
         let sealed = seal.entries.filter { !isRootHistory($0.relPath) && !isIndexingMarker($0) }
         let planned = entries.filter { !isIndexingMarker($0) }
         let sealedSizes = Dictionary(sealed.map { ($0.relPath, $0.size) }, uniquingKeysWith: { a, _ in a })
         let plannedSizes = Dictionary(planned.map { ($0.relPath, $0.size) }, uniquingKeysWith: { a, _ in a })
-        return sealedSizes == plannedSizes ? seal.destinationsVerified : []
+        guard sealedSizes == plannedSizes else { return EarlierDrives() }
+        return EarlierDrives(paths: seal.destinationsVerified, volumes: seal.destinationVolumes ?? [:])
+    }
+
+    struct EarlierDrives {
+        var paths: [String] = []
+        /// Volume UUID per path, where the seal knew it.
+        var volumes: [String: String] = [:]
     }
 
     /// Names of the drives these folders are on, for the badge and the eject question.

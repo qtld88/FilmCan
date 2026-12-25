@@ -145,6 +145,13 @@ enum BackupLogWriter {
         return existing.contains(new) ? existing : "\(existing)\n\(new)"
     }
 
+    /// `existing` without what a repair has settled since.
+    static func withoutWarning(_ answered: String?, in existing: String?) -> String? {
+        guard let answered, !answered.isEmpty, let existing else { return existing }
+        let left = existing.replacingOccurrences(of: answered, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return left.isEmpty ? nil : left
+    }
+
     /// Where this destination's log goes (or would go with the log on), WITHOUT
     /// creating anything: the Netflix `Reports/` folder, the custom log folder, or the
     /// destination. The PDF report sits next to it even when the log is off.

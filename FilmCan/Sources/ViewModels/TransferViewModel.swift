@@ -44,6 +44,8 @@ class TransferViewModel: ObservableObject {
     @Published private(set) var partialHeldBytesByConfig: [UUID: [String: Int64]] = [:]
     /// The cards behind the credit above and behind the last run's results.
     private var verifiedWitnessByConfig: [UUID: CardWitness] = [:]
+    /// Start of the run behind `verifiedWitnessByConfig`, as its history entry has it.
+    private var verifiedRunStartByConfig: [UUID: Date] = [:]
     private var partialWitnessByConfig: [UUID: [String: CardWitness]] = [:]
     private var runWitnessByConfig: [UUID: CardWitness] = [:]
     private struct Holding {
@@ -452,6 +454,7 @@ class TransferViewModel: ObservableObject {
                     plannedDestinations: destinations,
                     results: perDestResults,
                     plan: runPlan,
+                    cardPlan: cardPlan,
                     preset: organizationPreset
                 )
             }
@@ -489,7 +492,9 @@ class TransferViewModel: ObservableObject {
 
             // Destinations a run did not finish keep what it verified there; a finished
             // destination is credited in full just below.
-            runWitnessByConfig[activeConfig.id] = cardPlan.map { CardWitness.from(plan: $0, sources: sources) }
+            runWitnessByConfig[activeConfig.id] = cardPlan.map {
+                CardWitness.from(plan: $0, sources: sources, filter: .init(organizationPreset))
+            }
             if let runPlan {
                 recordPartialHeld(perDestResults.flatMap(\.destinationResults),
                                   plan: runPlan, for: activeConfig.id)
@@ -504,6 +509,7 @@ class TransferViewModel: ObservableObject {
                     for: activeConfig.id,
                     jobBytes: perDestResults.filter(\.success).map(\.totalBytes).max(),
                     witness: runWitnessByConfig[activeConfig.id])
+                verifiedRunStartByConfig[activeConfig.id] = perDestResults.map(\.startTime).min()
             }
 
             // Re-run of an already-complete backup: every destination skipped
@@ -785,6 +791,7 @@ class TransferViewModel: ObservableObject {
         holdingByConfig[configId] = worker.holdingByConfig[configId]
         witnessSelections[configId] = worker.witnessSelections[configId]
         if let held = worker.verifiedDestinationsByConfig[configId] {
+            verifiedRunStartByConfig[configId] = worker.verifiedRunStartByConfig[configId]
             setVerifiedDestinations(held, for: configId, jobBytes: worker.verifiedJobBytesByConfig[configId],
                                     witness: worker.verifiedWitnessByConfig[configId]
                                         ?? worker.runWitnessByConfig[configId])
@@ -798,10 +805,11 @@ class TransferViewModel: ObservableObject {
                                      plannedDestinations: [String],
                                      results: [TransferResult],
                                      plan: RunPlan?,
+                                     cardPlan: RunPlan?,
                                      preset: OrganizationPreset?) async {
         // Before any other rule: a run that failed seals nothing, and must still unmark.
         for source in sources where CardSealService.isFailing(source: source, results: results) {
-            let entries = plan.map { CardSealService.entries(of: $0, source: source) } ?? []
+            let entries = cardPlan.map { CardSealService.entries(of: $0, source: source) } ?? []
             await Task.detached {
                 CardSealService.withdrawFailing(source: URL(fileURLWithPath: source), entries: entries)
             }.value
@@ -811,6 +819,12 @@ class TransferViewModel: ObservableObject {
                                          results: results, plan: plan)
         else { return }
         let verified = CardSealService.provenDestinations(results, plan: plan).sorted()
+        // Only drives that have just answered: a silent one would hold the run.
+        let volumes = await Task.detached(priority: .utility) {
+            var out: [String: String] = [:]
+            for path in verified { out[path] = DriveUtilities.volumeUUID(for: path) }
+            return out
+        }.value
         let mhlRef = results.first(where: { $0.hashListPath != nil })?.hashListPath
         var sealed: [String] = []
         for source in sources {
@@ -834,7 +848,9 @@ class TransferViewModel: ObservableObject {
                     source: URL(fileURLWithPath: source),
                     entries: entries,
                     preset: preset,
-                    destinationsVerified: Set(verified).union(earlier).sorted(),
+                    destinationsVerified: Set(verified).union(earlier.paths).sorted(),
+                    destinationVolumes: earlier.volumes.filter { !verified.contains($0.key) }
+                        .merging(volumes) { $1 },
                     mhlRef: mhlRef
                 )
                 sealed.append(source)
@@ -867,6 +883,19 @@ class TransferViewModel: ObservableObject {
         partialHeldBytesByConfig[configId]?.removeValue(forKey: destination)
         savePartialHeld(for: configId)
         clearLastRun(for: configId)
+    }
+
+    /// The same from the history: a confirmed check gives its mark back only to the run
+    /// behind the current credit. An older one may be about another card, or other clips.
+    func noteDataCheck(of entry: TransferHistoryEntry, destination: String, confirmed: Bool) {
+        guard let configId = entry.configId else { return }
+        if confirmed {
+            // The history keeps whole seconds.
+            guard let witness = verifiedWitnessByConfig[configId], witness.selectsExactly(entry.sources),
+                  let start = verifiedRunStartByConfig[configId],
+                  abs(start.timeIntervalSince(entry.startedAt)) < 1 else { return }
+        }
+        noteDataCheck(of: destination, confirmed: confirmed, for: configId)
     }
 
     /// Volume UUID each verified destination path was on when it was recorded.
@@ -907,9 +936,10 @@ class TransferViewModel: ObservableObject {
         let (holding, swapped) = await Task.detached(priority: .userInitiated) {
             var holding: [CardWitness: Holding] = [:]
             for witness in witnesses {
-                let there = witness.stillThere(selection: selection)
-                holding[witness] = Holding(there: there, exact: there && witness.selectsExactly(selection),
-                                           contradicted: witness.isContradicted(by: selection))
+                let read = witness.reading(selection: selection)
+                holding[witness] = Holding(there: read.stillThere,
+                                           exact: read.stillThere && witness.selectsExactly(selection),
+                                           contradicted: read.contradicted)
             }
             let swapped = recorded.filter { path, was in
                 DriveUtilities.volumeUUID(for: path).map { $0 != was } ?? false
@@ -2090,8 +2120,9 @@ class TransferViewModel: ObservableObject {
         guard let repaired = await DriveWork.shared.hold(held, {
             await repair(failed: failed, sibling: sibling, choice: choice)
         }) else { return false }
-        patchDestResultToSuccess(repaired)
-        await recordRepair(of: repaired)
+        let answered = Self.keptUnverifiedWarning(failed.keptUnverifiedFiles)
+        patchDestResultToSuccess(repaired, answered: answered)
+        await recordRepair(of: repaired, answered: answered)
         return true
     }
 
@@ -2103,6 +2134,7 @@ class TransferViewModel: ObservableObject {
         repaired.failureReason = nil
         repaired.filesFailedAfterCopy = 0
         repaired.conflictFiles = [:]
+        repaired.keptUnverifiedFiles = []
         switch choice {
         case .fromSibling:
             let outcome = await RepairCoordinator.repairFromSibling(failed: failed, sibling: sibling)
@@ -2174,7 +2206,7 @@ class TransferViewModel: ObservableObject {
 
     /// Without this the drive stayed "FAILED" in History and missing in the Catalog, and
     /// the card was never sealed, although nothing was left to copy.
-    private func recordRepair(of repaired: DestResult) async {
+    private func recordRepair(of repaired: DestResult, answered: String?) async {
         guard let run = lastRun,
               let result = results.last(where: { $0.destination == repaired.destinationPath }) else { return }
         let lists = repaired.mhlPaths
@@ -2190,6 +2222,7 @@ class TransferViewModel: ObservableObject {
                           Self.notRereadWarning(repaired.sourceNotRereadFiles),
                           Self.leftOutWarning(run.cardPlan, sources: run.sources)]
                 .compactMap { $0 }.reduce(nil) { BackupLogWriter.mergeWarning($0, $1) },
+            answeredWarning: answered,
             hashListSamples: samples)
         // The card may be gone or replaced: the catalog gets what the run knew of it.
         var cards: [String: MediaCatalogStore.CardIdentity] = [:]
@@ -2206,7 +2239,8 @@ class TransferViewModel: ObservableObject {
             let mounted = await Self.cardsMounted(plan, sources: run.sources)
             if !mounted.isEmpty {
                 await sealVerifiedSources(sources: mounted, plannedDestinations: run.destinations,
-                                          results: results, plan: plan, preset: run.preset)
+                                          results: results, plan: plan, cardPlan: run.cardPlan,
+                                          preset: run.preset)
             }
         }
     }
@@ -2256,7 +2290,7 @@ class TransferViewModel: ObservableObject {
     /// Find the most recent TransferResult whose `destinationResults` contains the failed
     /// dest, and replace that entry with the repaired one. UI re-renders via
     /// @Published `results`.
-    private func patchDestResultToSuccess(_ repaired: DestResult) {
+    private func patchDestResultToSuccess(_ repaired: DestResult, answered: String?) {
         for resultIndex in results.indices.reversed() {
             if let destIdx = results[resultIndex].destinationResults
                 .firstIndex(where: { $0.destinationPath == repaired.destinationPath }) {
@@ -2267,6 +2301,8 @@ class TransferViewModel: ObservableObject {
                 if !stillFailing {
                     results[resultIndex].errorMessage = nil
                 }
+                results[resultIndex].warningMessage = BackupLogWriter.withoutWarning(
+                    answered, in: results[resultIndex].warningMessage)
                 let leftOut = Self.leftOutWarning(lastRun?.cardPlan, sources: lastRun?.sources ?? [])
                 for warning in [Self.unsealedWarning(repaired),
                                 Self.notRereadWarning(repaired.sourceNotRereadFiles),

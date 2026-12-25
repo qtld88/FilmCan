@@ -41,11 +41,12 @@ final class ReportHonestyTests: XCTestCase {
 
     // MARK: A report made after the fact
 
-    private func recreate(_ copy: CatalogCopy, ledger: [String], rechecked: [String: String?]) -> BackupReport {
+    private func recreate(_ copy: CatalogCopy, ledger: [String], rechecked: [String: String?],
+                          rollFiles: [CatalogFile] = []) -> BackupReport {
         var sums = ReportRecreation.Checksums()
         sums.byRelPath = ["A.MOV": .init(hash: "aa", size: 10), "B.MOV": .init(hash: "bb", size: 10)]
         let roll = CatalogRoll(configId: nil, projectName: "P", shootDay: "", rollName: "A001", mediaKind: .camera,
-                               sourceVolumeUUID: nil, sourcePath: "/x", firstBackedUp: Date(), files: [], copies: [])
+                               sourceVolumeUUID: nil, sourcePath: "/x", firstBackedUp: Date(), files: rollFiles, copies: [])
         return ReportRecreation.build(roll: roll, copy: copy, rollFolder: url("none").path,
             filesOnDisk: [CatalogFile(relPath: "A.MOV", size: 10), CatalogFile(relPath: "B.MOV", size: 10)],
             checksums: sums, rechecked: rechecked, unverified: UnverifiedLedger(names: Set(ledger)),
@@ -88,7 +89,34 @@ final class ReportHonestyTests: XCTestCase {
         XCTAssertTrue(json.contains("C.MOV"), json)
     }
 
+    func test_recreatedReport_overAnOlderTakeOfTheSameName_saysTheNewOneIsMissing() throws {
+        var copy = catalogCopy()
+        copy.missingFiles = ["B.MOV"]
+        let report = recreate(copy, ledger: [], rechecked: ["A.MOV": "aa", "B.MOV": "bb"],
+                              rollFiles: [CatalogFile(relPath: "A.MOV", size: 10), CatalogFile(relPath: "B.MOV", size: 99)])
+        XCTAssertEqual(report.recreated?.lacking, ["B.MOV"])
+        XCTAssertFalse(report.success)
+        let same = recreate(copy, ledger: [], rechecked: ["A.MOV": "aa", "B.MOV": "bb"],
+                            rollFiles: [CatalogFile(relPath: "B.MOV", size: 10)])
+        XCTAssertEqual(same.recreated?.lacking, [])
+    }
+
     // MARK: A clip refused because another one has its name
+
+    func test_aRefusedClipWhoseNameDiffersByItsCase_leavesTheOlderFileWithoutProof() throws {
+        try write("d/B001/c0001.mp4", 10)
+        let root = url("cards/B001").path
+        var dr = DestResult(destinationPath: url("d").path, displayName: "d", failureReason: .conflict, verifyMode: .fast)
+        dr.plannedRollFolders = [root: url("d/B001").path]
+        dr.rollFolders = [root: url("d/B001").path]
+        dr.conflictFiles = [root: ["C0001.MP4"]]
+        var result = TransferResult(configurationName: "", destination: url("d").path, startTime: Date(), success: false)
+        result.destinationResults = [dr]
+        let plan = RunPlan(files: [PlannedSourceFile(sourcePath: root + "/C0001.MP4", rootPath: root, relPath: "C0001.MP4",
+                                                     size: 20, modified: 0, isDirectoryRoot: true)])
+        let report = BackupReport.build(result: result, config: try movie(["d"], cards: ["cards/B001"]), plan: plan, appVersion: "1")
+        XCTAssertEqual(report.rolls.flatMap(\.clips).map(\.note), [BackupReport.noteNameTaken])
+    }
 
     func test_aClipRefusedForItsName_isNamedAsNotThere() async throws {
         try write("cards/A001/C0001.MP4", 10_000); try write("cards/B001/C0001.MP4", 20_000); try write("cards/B001/C0002.MP4", 20_000)

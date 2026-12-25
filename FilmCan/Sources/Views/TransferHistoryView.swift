@@ -498,9 +498,7 @@ struct TransferHistoryView: View {
             }
             checking.remove(key)
             verificationStatusByDestination[key] = check.isConfirmed ? .success : .failure
-            if let configId = entry.configId {
-                transferViewModel.noteDataCheck(of: check.destination, confirmed: check.isConfirmed, for: configId)
-            }
+            transferViewModel.noteDataCheck(of: entry, destination: check.destination, confirmed: check.isConfirmed)
             verificationSheet = VerificationAlert(
                 lines: check.lines, checked: check.destination,
                 notChecked: entry.results.map(\.destination).filter { $0 != check.destination },

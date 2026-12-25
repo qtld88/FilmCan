@@ -18,14 +18,40 @@ struct CardWitness: Codable, Hashable, Sendable {
         let files: [File]
         /// It gave none because the filters left all of them out.
         var leftOut = false
+        /// How many files the run found on it, system clutter not counted. Nil: files
+        /// added since are not looked for.
+        var count: Int?
+    }
+
+    /// The run's filters: a file they leave out is no new clip.
+    struct Filter: Codable, Hashable, Sendable {
+        let include: [String]
+        let exclude: [String]
+        let copyOnly: [String]
+
+        init(_ preset: OrganizationPreset?) {
+            include = preset?.includePatterns ?? []
+            exclude = preset?.excludePatterns ?? []
+            copyOnly = preset?.copyOnlyPatterns ?? []
+        }
+
+        var preset: OrganizationPreset {
+            var preset = OrganizationPreset()
+            preset.includePatterns = include
+            preset.excludePatterns = exclude
+            preset.copyOnlyPatterns = copyOnly
+            return preset
+        }
     }
 
     let cards: [Card]
+    var filter: Filter?
 
     static let filesPerCard = 20
 
     /// `sources`: every source of the run, so that one without a file is known too.
-    static func from(plan: RunPlan, sources: [String] = []) -> CardWitness {
+    /// `filter`: given, a card that got new files since is not the one the run copied.
+    static func from(plan: RunPlan, sources: [String] = [], filter: Filter? = nil) -> CardWitness {
         let copied = Set(plan.files.map { standardized($0.rootPath) })
         let without = sources.filter { !copied.contains(standardized($0)) }.map {
             Card(source: $0, isFolder: true, files: [], leftOut: (plan.leftOutByFilters[$0] ?? 0) > 0)
@@ -35,9 +61,11 @@ struct CardWitness: Codable, Hashable, Sendable {
             let count = min(sorted.count, filesPerCard)
             let picked = (0..<count).map { sorted[count == 1 ? 0 : $0 * (sorted.count - 1) / (count - 1)] }
             return Card(source: root, isFolder: sorted[0].isDirectoryRoot,
-                        files: picked.map { File(relPath: $0.relPath, size: $0.size, modified: $0.modified) })
+                        files: picked.map { File(relPath: $0.relPath, size: $0.size, modified: $0.modified) },
+                        count: filter == nil || !sorted[0].isDirectoryRoot ? nil
+                            : planned.filter { !FileEnumerator.isSystemClutter($0.relPath) }.count)
         }
-        return CardWitness(cards: (cards + without).sorted { $0.source < $1.source })
+        return CardWitness(cards: (cards + without).sorted { $0.source < $1.source }, filter: filter)
     }
 
     var cardNames: [String] {
@@ -45,11 +73,21 @@ struct CardWitness: Codable, Hashable, Sendable {
     }
 
     /// Every card of the run is selected and holds its files. Blocking: off the main thread.
-    func stillThere(selection: [String]) -> Bool {
+    func stillThere(selection: [String]) -> Bool { reading(selection: selection).stillThere }
+
+    /// `contradicted`: something else than what the run copied is selected. A card that was
+    /// taken out, or unticked, changes nothing to what the run did. One read of each card.
+    /// Blocking: off the main thread.
+    func reading(selection: [String]) -> (stillThere: Bool, contradicted: Bool) {
         let selected = Set(selection.map(Self.standardized))
-        return !cards.isEmpty && cards.allSatisfy {
-            selected.contains(Self.standardized($0.source)) && Self.isThere($0)
+        var stillThere = !cards.isEmpty, contradicted = !knows(selection)
+        for card in cards {
+            guard selected.contains(Self.standardized(card.source)) else { stillThere = false; continue }
+            guard !isThere(card) else { continue }
+            stillThere = false
+            if !card.leftOut, FileManager.default.fileExists(atPath: card.source) { contradicted = true }
         }
+        return (stillThere, contradicted)
     }
 
     /// `stillThere`, and nothing else is selected.
@@ -59,17 +97,6 @@ struct CardWitness: Codable, Hashable, Sendable {
 
     func selectsExactly(_ selection: [String]) -> Bool {
         Set(selection.map(Self.standardized)) == Set(cards.map { Self.standardized($0.source) })
-    }
-
-    /// Something else than what the run copied is selected. A card that was taken out, or
-    /// unticked, changes nothing to what the run did. Blocking: off the main thread.
-    func isContradicted(by selection: [String]) -> Bool {
-        guard knows(selection) else { return true }
-        let selected = Set(selection.map(Self.standardized))
-        return cards.contains { card in
-            selected.contains(Self.standardized(card.source)) && !card.leftOut
-                && FileManager.default.fileExists(atPath: card.source) && !Self.isThere(card)
-        }
     }
 
     /// Every selected source was in the run.
@@ -87,8 +114,8 @@ struct CardWitness: Codable, Hashable, Sendable {
         return true
     }
 
-    private static func isThere(_ card: Card) -> Bool {
-        if card.files.isEmpty { return !card.leftOut && holdsNoFile(card.source) }
+    private func isThere(_ card: Card) -> Bool {
+        if card.files.isEmpty { return !card.leftOut && Self.holdsNoFile(card.source) }
         var found: [(then: File, size: Int64, modified: Int64)] = []
         for file in card.files {
             let root = URL(fileURLWithPath: card.source)
@@ -104,7 +131,13 @@ struct CardWitness: Codable, Hashable, Sendable {
         })
         return found.allSatisfy { f in
             f.then.size == f.size && (f.modified == f.then.modified || f.modified - f.then.modified == shift)
-        }
+        } && !gotNewFiles(card)
+    }
+
+    private func gotNewFiles(_ card: Card) -> Bool {
+        guard let filter, let count = card.count else { return false }
+        let now = FileEnumerator.walk(sources: [card.source], preset: filter.preset, stopPast: count).entries
+        return now.filter { !FileEnumerator.isSystemClutter($0.relativePath) }.count > count
     }
 
     private static func standardized(_ path: String) -> String {

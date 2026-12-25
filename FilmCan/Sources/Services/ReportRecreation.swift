@@ -166,8 +166,14 @@ enum ReportRecreation {
         let missing = checksums.byRelPath.keys
             .filter { !onDisk.contains($0) && !existsOnDrive($0) }.sorted()
         // Clips the card got later that no run brought to this drive: in no list of it.
-        let lacking = (copy.missingFiles ?? [])
-            .filter { !onDisk.contains($0) && !existsOnDrive($0) && !missing.contains($0) }.sorted()
+        // One whose name an older take still holds here is missing all the same.
+        let sizesHere = Dictionary(filesOnDisk.map { ($0.relPath, $0.size) }, uniquingKeysWith: { a, _ in a })
+        let sizesOfRoll = Dictionary(roll.files.map { ($0.relPath, $0.size) }, uniquingKeysWith: { a, _ in a })
+        func isHere(_ rel: String) -> Bool {
+            guard let here = sizesHere[rel] else { return existsOnDrive(rel) }
+            return sizesOfRoll[rel].map { $0 == here } ?? true
+        }
+        let lacking = (copy.missingFiles ?? []).filter { !isHere($0) && !missing.contains($0) }.sorted()
         let recreated = BackupReport.Recreated(
             createdAt: now, hasChecksumList: checksums.found, missingFiles: missing,
             sizeChanged: sizeChanged, notListed: notListed,
