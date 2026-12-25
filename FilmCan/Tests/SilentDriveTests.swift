@@ -123,8 +123,8 @@ final class SilentDriveTests: XCTestCase {
         let scene = try await waitUntil(5) { stuck.isSet }
         XCTAssertTrue(scene, "scene")
         stop.set()
-        let done = try await waitUntil(10) { ended.isSet }
-        XCTAssertTrue(done, "the run ends within 10 s of Stop")
+        let done = try await waitUntil(20) { ended.isSet }
+        XCTAssertTrue(done, "the run ends within 20 s of Stop")
         close(pipe.reader); close(pipe.writer)
         let results = try await run.value
         XCTAssertTrue(results.allSatisfy { !$0.success })
@@ -169,5 +169,35 @@ final class SilentDriveTests: XCTestCase {
         } catch {}
         XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "earlier")
         XCTAssertEqual(files("CARD"), ["clip.mov"])
+    }
+
+    /// Another run's sweep stuck on a silent drive never holds up the writers.
+    func test_aSweepThatHangs_doesNotDelayTheWriters() async throws {
+        let cleaner = OrphanCleaner(), swept = Flag(), written = Flag()
+        for i in 0..<20_000 { fm.createFile(atPath: url("CARD/\(i).mov").path, contents: nil) }
+        let dir = url("CARD")
+        let sweep = Task {
+            for _ in 0..<3 { await cleaner.cleanOrphans(rollFolders: [dir], destRoots: []) }
+            swept.set()
+        }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        cleaner.registerActive("x"); written.set()
+        XCTAssertTrue(written.isSet && !swept.isSet, "registered while the sweep still runs")
+        _ = await sweep.value
+    }
+
+    func test_runThatThrows_marksTheSilentDrive_andWritesNoLogThere() throws {
+        struct Broken: Error {}
+        let a = url("a").path, b = url("b").path
+        for d in [a, b] { try fm.createDirectory(atPath: d, withIntermediateDirectories: true) }
+        var results = TransferViewModel.failedRunResults(error: Broken(), configName: "M", destinations: [a, b],
+                                                         startedAt: Date(), silent: [b])
+        XCTAssertEqual(results.last?.destinationResults.first?.failureReason, .timeout)
+        XCTAssertEqual(results.last?.errorMessage, DestFailureReason.timeout.displayMessage)
+        XCTAssertTrue(results.first?.destinationResults.isEmpty ?? false)
+        var config = BackupConfiguration(); config.logEnabled = true; config.logLocation = .sameAsDestination
+        BackupLogWriter.writeFanOutLogs(config: config, sources: [url("CARD").path], results: &results, preset: nil)
+        XCTAssertFalse(files("a").isEmpty, "scene")
+        XCTAssertEqual(files("b"), [])
     }
 }

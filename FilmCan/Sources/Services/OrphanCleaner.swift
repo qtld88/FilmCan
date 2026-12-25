@@ -5,13 +5,24 @@ actor OrphanCleaner {
     private let fm = FileManager.default
     /// Temp and set-aside names in use. Counted: every destination of a file sets the same
     /// name aside.
-    private var activeTempNames: [String: Int] = [:]
-
-    func registerActive(_ name: String) { activeTempNames[name, default: 0] += 1 }
-    func unregisterActive(_ name: String) {
-        guard let count = activeTempNames[name] else { return }
-        activeTempNames[name] = count > 1 ? count - 1 : nil
+    /// Behind its own lock: a writer never waits for a sweep, which can last long or hang on
+    /// a drive that no longer answers.
+    private final class ActiveNames: @unchecked Sendable {
+        private let lock = NSLock()
+        private var counts: [String: Int] = [:]
+        func add(_ name: String) { lock.withLock { counts[name, default: 0] += 1 } }
+        func remove(_ name: String) {
+            lock.withLock {
+                guard let count = counts[name] else { return }
+                counts[name] = count > 1 ? count - 1 : nil
+            }
+        }
+        func contains(_ name: String) -> Bool { lock.withLock { counts[name] != nil } }
     }
+    private nonisolated let active = ActiveNames()
+
+    nonisolated func registerActive(_ name: String) { active.add(name) }
+    nonisolated func unregisterActive(_ name: String) { active.remove(name) }
 
     /// Remove crash-leftover `.filmcan-*` temp files, scoped to the work this job
     /// touches: a recursive sweep of each roll folder (where copy writes its temps)
@@ -61,7 +72,7 @@ actor OrphanCleaner {
 
     private func removeIfOrphan(_ fileURL: URL, _ found: inout Found) {
         let name = fileURL.lastPathComponent
-        guard activeTempNames[name] == nil else { return }
+        guard !active.contains(name) else { return }
         if name.hasPrefix(".filmcan-") {
             try? fm.removeItem(at: fileURL)
         } else if name.hasSuffix(FanOutCopier.replacedSuffix) {
@@ -74,6 +85,8 @@ actor OrphanCleaner {
     /// The interrupted run never proved what it wrote under the real name: that file is
     /// moved aside as unverified, and the earlier copy takes its name back.
     private func restore(_ aside: URL) {
+        // Set aside by a writer that started during the sweep.
+        guard !active.contains(aside.lastPathComponent) else { return }
         let path = String(aside.path.dropLast(FanOutCopier.replacedSuffix.count))
         if fm.fileExists(atPath: path) { FanOutCopier.quarantine(path) }
         // `rename` would replace a file that could not be moved out of the way.

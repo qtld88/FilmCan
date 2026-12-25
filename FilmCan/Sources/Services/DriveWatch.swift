@@ -14,7 +14,7 @@ final class DriveWatch: @unchecked Sendable {
         /// The flush at the end of a file: the drive may still have a lot to put down.
         var flush = Constants.silentDestFlushTimeoutSec
         /// Once the user pressed Stop.
-        var callAfterStop: TimeInterval = 5
+        var callAfterStop: TimeInterval = 15
         var flushAfterStop: TimeInterval = 30
         /// The card then says that the drive is being waited for.
         var notice: TimeInterval = 10

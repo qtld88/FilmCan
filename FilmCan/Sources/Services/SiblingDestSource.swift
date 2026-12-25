@@ -55,15 +55,15 @@ actor SiblingDestSource {
         // Registered before the file exists, as in `DestWriter`: a run that starts on this
         // drive meanwhile sweeps the unregistered temps of its folders.
         let tempName = DestWriter.tempName(for: (destPath as NSString).lastPathComponent)
-        await OrphanCleaner.shared.registerActive(tempName)
+        OrphanCleaner.shared.registerActive(tempName)
         do {
             try copy(fileName: fileName, from: sourcePath, to: destPath, tempName: tempName,
                      expectedHash: expectedHash, requiresFullFsync: requiresFullFsync, chunkSize: chunkSize)
         } catch {
-            await OrphanCleaner.shared.unregisterActive(tempName)
+            OrphanCleaner.shared.unregisterActive(tempName)
             throw error
         }
-        await OrphanCleaner.shared.unregisterActive(tempName)
+        OrphanCleaner.shared.unregisterActive(tempName)
     }
 
     private func copy(fileName: String, from sourcePath: String, to destPath: String, tempName: String,

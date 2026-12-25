@@ -227,8 +227,10 @@ final class SourceDoubtTests: XCTestCase {
         XCTAssertFalse(exists("d/CARD/a.mov"))
         XCTAssertEqual(data("d/CARD/a.mov" + aside), first, "what was read first is kept")
 
-        try write("CARD/a.mov", 1 << 20, date: Date(timeIntervalSinceNow: -3600))
-        await expectCorruption(try readsDifferently(mode))
+        let second = try write("CARD/a.mov", 1 << 20, date: Date(timeIntervalSinceNow: -3600))
+        for _ in 0..<2 { await expectCorruption(try readsDifferently(mode)) }
+        XCTAssertEqual(data("d/CARD/a.mov.2" + aside), second, "each other reading is kept")
+        XCTAssertFalse(exists("d/CARD/a.mov.3" + aside), "the same reading is kept once")
         XCTAssertFalse(exists("d/CARD/a.mov"))
         XCTAssertEqual(data("d/CARD/a.mov" + aside), first, "the earlier one stays")
 
@@ -241,7 +243,8 @@ final class SourceDoubtTests: XCTestCase {
         let healthy = try await FanOutCopier(config: try config("CARD", ["d"], mode)).run()
         XCTAssertEqual(healthy.first?.success, true)
         XCTAssertEqual(data("d/CARD/a.mov"), data("CARD/a.mov"))
-        XCTAssertFalse(exists("d/CARD/a.mov" + aside), "a proven copy exists")
+        XCTAssertEqual(data("d/CARD/a.mov" + aside), first, "other content than the proven copy: kept")
+        XCTAssertFalse(exists("d/CARD/a.mov.2" + aside), "same content as the proven copy")
     }
 
     func test_cardReadsDifferently_fast_firstReadingKeptAside() async throws { try await firstReadingIsKept(.fast) }
@@ -259,5 +262,20 @@ final class SourceDoubtTests: XCTestCase {
         let results = try await FanOutCopier(config: cfg).run()
         XCTAssertFalse(results.first?.sourceNotRereadFiles.isEmpty ?? true, "scene")
         XCTAssertEqual(data("d/CARD/a.mov" + aside), earlier, "a copy checked against one reading proves nothing")
+    }
+
+    /// "Copy folder contents only": two cards share the folder and a clip name.
+    func test_sharedFolder_aClipOfAnotherCard_neverErasesTheDoubtfulCopy() async throws {
+        let first = try write("CARD/a.mov", 1 << 20, date: Date(timeIntervalSinceNow: -7200))
+        var cfg = try readsDifferently(.fast); cfg.copyFolderContents = true
+        await expectCorruption(cfg)
+        XCTAssertEqual(data("d/a.mov" + aside), first, "scene")
+
+        let other = try write("CARD2/a.mov", 1 << 20)
+        var next = try config("CARD2", ["d"]); next.copyFolderContents = true
+        let results = try await FanOutCopier(config: next).run()
+        XCTAssertEqual(results.first?.success, true)
+        XCTAssertEqual(data("d/a.mov"), other)
+        XCTAssertEqual(data("d/a.mov" + aside), first)
     }
 }

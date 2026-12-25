@@ -135,14 +135,14 @@ actor DestWriter {
         // Register the name BEFORE the file exists on disk, so a concurrent run's
         // OrphanCleaner can never see this temp un-registered and delete it
         // mid-write (TOCTOU). Unregister on the create-failure path.
-        await OrphanCleaner.shared.registerActive(tempName)
+        OrphanCleaner.shared.registerActive(tempName)
         let handle: FileHandle
         do {
             handle = try IOPerfProbe.shared.measure(.tempCreate, key: displayName) {
                 try Self.createFile(atPath: tempURL.path)
             }
         } catch {
-            await OrphanCleaner.shared.unregisterActive(tempName)
+            OrphanCleaner.shared.unregisterActive(tempName)
             throw error
         }
         tempFileURL = tempURL
@@ -179,7 +179,7 @@ actor DestWriter {
         writeHandle = nil
         try? fm.removeItem(at: tempURL)
         tempFileURL = nil
-        if let n = tempName { Task { await OrphanCleaner.shared.unregisterActive(n) } }
+        if let n = tempName { OrphanCleaner.shared.unregisterActive(n) }
     }
 
     /// Flush, fsync, close, then atomically rename temp → final destination.
@@ -218,7 +218,7 @@ actor DestWriter {
             writeHandle = nil
             try? fm.removeItem(at: tempURL)
             tempFileURL = nil
-            if let n = tempName { Task { await OrphanCleaner.shared.unregisterActive(n) } }
+            if let n = tempName { OrphanCleaner.shared.unregisterActive(n) }
             throw SkippedDueToConflict()
         }
 
@@ -239,7 +239,7 @@ actor DestWriter {
         if keepReplaced, conflictPolicy == .overwrite, Self.isNonDirectory(effectiveDestURL.path) {
             let url = URL(fileURLWithPath: effectiveDestURL.path + FanOutCopier.replacedSuffix)
             // Before the first rename: a run starting on this drive would "recover" it.
-            await OrphanCleaner.shared.registerActive(url.lastPathComponent)
+            OrphanCleaner.shared.registerActive(url.lastPathComponent)
             aside = url
         }
 
@@ -250,14 +250,14 @@ actor DestWriter {
             try flushCloseAndRename(handle: handle, tempURL: tempURL, to: effectiveDestURL, aside: aside, mayLand: mayLand)
         } catch {
             abandonTemp(tempURL)
-            if let aside { await OrphanCleaner.shared.unregisterActive(aside.lastPathComponent) }
+            if let aside { OrphanCleaner.shared.unregisterActive(aside.lastPathComponent) }
             throw error
         }
         replacedCopyPath = aside?.path
         finalized = true
         tempFileURL = nil
 
-        if let n = tempName { Task { await OrphanCleaner.shared.unregisterActive(n) } }
+        if let n = tempName { OrphanCleaner.shared.unregisterActive(n) }
         return effectiveDestURL.path
     }
 
@@ -267,7 +267,7 @@ actor DestWriter {
         writeHandle = nil
         try? fm.removeItem(at: tempURL)
         tempFileURL = nil
-        if let n = tempName { Task { await OrphanCleaner.shared.unregisterActive(n) } }
+        if let n = tempName { OrphanCleaner.shared.unregisterActive(n) }
     }
 
     private static func isNonDirectory(_ path: String) -> Bool {
@@ -370,7 +370,7 @@ actor DestWriter {
             try? fm.removeItem(at: tempURL)
         }
         if let n = tempName {
-            Task { await OrphanCleaner.shared.unregisterActive(n) }
+            OrphanCleaner.shared.unregisterActive(n)
         }
     }
 }

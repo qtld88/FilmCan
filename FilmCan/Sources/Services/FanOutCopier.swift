@@ -1282,6 +1282,9 @@ actor FanOutCopier {
 
     nonisolated let config: Configuration
     nonisolated let driveWatch: DriveWatch
+    nonisolated var silentDestinations: Set<String> {
+        Set(config.destinations.map(\.destPath).filter(driveWatch.isSilent))
+    }
 
     init(config: Configuration) {
         // A roll name becomes one path component: never "..", never a "/".
@@ -2810,7 +2813,7 @@ actor FanOutCopier {
                             let name = r.transferredRelPath ?? c.sourceName
                             let hash = r.destHashFromStream ?? c.verifiedSourceHash
                             try await driveWatch.race(r.destPath) { call in
-                                call.begin()
+                                call.begin(flush: true)
                                 try await writer.append(relPath: name, size: c.sourceLogicalSize,
                                                         hash: hash, mtime: c.srcMtime)
                             }
@@ -2878,7 +2881,7 @@ actor FanOutCopier {
             }
             // A silent drive keeps both copies as they are: the next run settles them.
             if driveWatch.isSilent(dest) {
-                await OrphanCleaner.shared.unregisterActive((aside as NSString).lastPathComponent)
+                OrphanCleaner.shared.unregisterActive((aside as NSString).lastPathComponent)
                 continue
             }
             var proven = r.success && !failed.contains(dest) && !cancelled.contains(dest)
@@ -2933,7 +2936,7 @@ actor FanOutCopier {
                 // The earlier copy is back: its manifest entry must not be forgotten.
                 keptUnverified.remove(dest)
             }
-            await OrphanCleaner.shared.unregisterActive((aside as NSString).lastPathComponent)
+            OrphanCleaner.shared.unregisterActive((aside as NSString).lastPathComponent)
         }
         return PerSourceOutcome(
             sourcePath: outcome.sourcePath, writerResults: outcome.writerResults,
@@ -3358,8 +3361,14 @@ actor FanOutCopier {
                 }
 
                 // User cancel: return before finalize so the temp file is never
-                // renamed to its final path. DestWriter.deinit removes the temp.
+                // renamed to its final path.
+                func discardTemp() async {
+                    call.begin()
+                    await writer.discard()
+                    call.end()
+                }
                 if stopRequested {
+                    await discardTemp()
                     return DestWriterResult(
                         destPath: destCfg.destPath, displayName: destCfg.displayName,
                         success: false, bytesTransferred: totalBytes, filesTransferred: 0,
@@ -3373,7 +3382,7 @@ actor FanOutCopier {
                 // Source read failed mid-file: the channel ended early, so the temp
                 // holds a truncated copy. Never finalize it — delete the temp.
                 if let message = sourceFailure.value {
-                    await writer.discard()
+                    await discardTemp()
                     let reason = DestFailureReason.ioError(message)
                     await emitFailed(reason)
                     return DestWriterResult(
@@ -3388,6 +3397,7 @@ actor FanOutCopier {
                 }
 
                 if let (reason, usable) = writeFailed {
+                    await discardTemp()
                     await emitFailed(reason)
                     return DestWriterResult(
                         destPath: destCfg.destPath, displayName: destCfg.displayName,
@@ -3470,7 +3480,7 @@ actor FanOutCopier {
 
                 if driveWatch.isSilent(destCfg.destPath) {
                     if let aside = await writer.replacedCopyPath {
-                        await OrphanCleaner.shared.unregisterActive((aside as NSString).lastPathComponent)
+                        OrphanCleaner.shared.unregisterActive((aside as NSString).lastPathComponent)
                     }
                     return silentResult()
                 }
@@ -3950,7 +3960,7 @@ actor FanOutCopier {
                     self.sourceReads.record(root: c.rootPath) { $0.filesReadDifferently += 1; $0.note(file: file) }
                 }
                 for r in c.writerResults where r.success && r.filesTransferred > 0 {
-                    if r.wroteFileThisRun { await onDrive(r.destPath) { Self.setAsideDoubtful(r.writtenFilePath) } }
+                    if r.wroteFileThisRun { await setAsideDoubtful(r.writtenFilePath, hash: c.verifiedSourceHash, dest: r.destPath) }
                     verifyFailed.insert(r.destPath)
                     await self.clearVerifyInFlight(destPath: r.destPath)
                     // Flip the card to red now; the run also aborts with a corruption error.
@@ -4112,11 +4122,9 @@ actor FanOutCopier {
                         verifyFailed.insert(destPath)
                         if let wp = ownPathByDest[destPath] { await onDrive(destPath) { Self.quarantine(wp) } }
                     } else if let wp = writtenPathByDest[destPath] {
-                        // The doubtful copy goes only when the card read the same twice.
-                        let cardProven = spotOutcome == .ok
-                        let sawDoubtful = await self.sawDoubtfulCopy
-                        await onDrive(destPath) {
-                            Self.removeStaleQuarantine(of: wp, doubtfulToo: cardProven && sawDoubtful)
+                        await onDrive(destPath) { Self.removeStaleQuarantine(of: wp) }
+                        if await self.sawDoubtfulCopy {
+                            await self.removeDoubtful(of: wp, hash: c.verifiedSourceHash, dest: destPath)
                         }
                     }
                     let verifyDestStatus: DestStatus
@@ -4214,11 +4222,49 @@ actor FanOutCopier {
         [quarantineSuffix, replacedSuffix, doubtfulSuffix].contains { name.hasSuffix($0) }
     }
 
-    nonisolated static func setAsideDoubtful(_ path: String) {
-        let aside = path + doubtfulSuffix
-        // An earlier one stays: the first reading of a dying card.
-        if !FileManager.default.fileExists(atPath: aside), Darwin.rename(path, aside) == 0 { return }
-        try? FileManager.default.removeItem(atPath: path)
+    /// Names for the readings kept of one clip: a card can read differently at each run, and
+    /// a shared folder can receive a clip of that name from another card.
+    private static func doubtfulPaths(of path: String) -> [String] {
+        [path + doubtfulSuffix] + (2...5).map { "\(path).\($0)\(doubtfulSuffix)" }
+    }
+
+    /// `hash`: what was written at `path`. A reading already kept is not kept twice.
+    nonisolated private func setAsideDoubtful(_ path: String, hash: String, dest: String) async {
+        try? await driveWatch.race(dest) { [self] call in
+            for aside in Self.doubtfulPaths(of: path) {
+                call.begin()
+                if !FileManager.default.fileExists(atPath: aside) {
+                    if Darwin.rename(path, aside) == 0 { return }
+                    break
+                }
+                if await holds(aside, hash: hash, sizeOf: path, call: call) { break }
+            }
+            call.begin()
+            try? FileManager.default.removeItem(atPath: path)
+        }
+    }
+
+    /// Drops the set-aside readings that hold exactly what the proven copy at `path` holds.
+    nonisolated private func removeDoubtful(of path: String, hash: String, dest: String) async {
+        try? await driveWatch.race(dest) { [self] call in
+            for aside in Self.doubtfulPaths(of: path) {
+                call.begin()
+                guard FileManager.default.fileExists(atPath: aside),
+                      await holds(aside, hash: hash, sizeOf: path, call: call) else { continue }
+                call.begin()
+                _ = unlink(aside)
+            }
+        }
+    }
+
+    nonisolated private func holds(_ aside: String, hash: String, sizeOf path: String,
+                                   call: DriveWatch.Call) async -> Bool {
+        var a = stat(), b = stat()
+        guard lstat(aside, &a) == 0, lstat(path, &b) == 0, a.st_size == b.st_size else { return false }
+        let read = try? await Self.rereadHashDetached(
+            url: URL(fileURLWithPath: aside), chunkSz: 8 * 1024 * 1024, perfKey: "doubtful copy", driveCall: call,
+            shouldCancel: { self.stopRequested })
+        return read == hash
     }
 
     /// Moves a file that failed its destination verification out of its real name.
@@ -4229,9 +4275,8 @@ actor FanOutCopier {
     }
 
     /// A verified copy makes an earlier quarantined copy of the same file stale.
-    nonisolated static func removeStaleQuarantine(of path: String, doubtfulToo: Bool) {
+    nonisolated static func removeStaleQuarantine(of path: String) {
         _ = unlink(path + quarantineSuffix)
-        if doubtfulToo { _ = unlink(path + doubtfulSuffix) }
     }
 
     /// A file listed at a destination, compared with the source file at planning.
@@ -4372,7 +4417,7 @@ actor FanOutCopier {
                                             message: String) async -> Set<String> {
         var failed: Set<String> = []
         for r in c.writerResults where r.success && r.filesTransferred > 0 {
-            if r.wroteFileThisRun { await onDrive(r.destPath) { Self.setAsideDoubtful(r.writtenFilePath) } }
+            if r.wroteFileThisRun { await setAsideDoubtful(r.writtenFilePath, hash: c.verifiedSourceHash, dest: r.destPath) }
             failed.insert(r.destPath)
             await clearVerifyInFlight(destPath: r.destPath)
             let dTotal = c.bytesTotalByDest[r.destPath] ?? c.totalBytesAllSources

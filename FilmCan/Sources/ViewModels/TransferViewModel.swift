@@ -1577,7 +1577,8 @@ class TransferViewModel: ObservableObject {
                                                startedAt: transferStartTime ?? Date(),
                                                // What the engine saw of the card before it stopped
                                                // still reaches history and notifications.
-                                               sourceHealth: service.lastSourceHealth)
+                                               sourceHealth: service.lastSourceHealth,
+                                               silent: service.lastSilentDestinations)
             lastFailedRunResults = failed
             progress.perDestProgress = Self.rows(progress.perDestProgress, afterRefusedRun: failed)
             progress.syncFromPerDest()
@@ -1595,7 +1596,24 @@ class TransferViewModel: ObservableObject {
     /// (no space, not writable) goes to that one; the others read "Not started".
     nonisolated static func failedRunResults(error: Swift.Error, configName: String,
                                              destinations: [String], startedAt: Date,
-                                             sourceHealth: [String: SourceHealth] = [:]) -> [TransferResult] {
+                                             sourceHealth: [String: SourceHealth] = [:],
+                                             silent: Set<String> = []) -> [TransferResult] {
+        if !silent.isEmpty {
+            // Marked like a drive given up in a run that ends: nothing is written on it.
+            return failedRunResults(error: error, configName: configName, destinations: destinations,
+                                    startedAt: startedAt, sourceHealth: sourceHealth).map { result in
+                guard silent.contains(result.destination) else { return result }
+                var gone = DestResultBuilder(destPath: result.destination,
+                                             displayName: (result.destination as NSString).lastPathComponent,
+                                             verifyMode: .off)
+                gone.markSilent()
+                var result = result
+                result.errorMessage = DestFailureReason.timeout.displayMessage
+                result.errors = [DestFailureReason.timeout.displayMessage]
+                result.destinationResults = [gone.build()]
+                return result
+            }
+        }
         // "Cancel" at the unreadable-files question: the user's choice, not a failure.
         if error is CancellationError {
             return destinations.map { destination in
