@@ -31,9 +31,10 @@ enum FileEnumerator {
         await Task.detached(priority: .utility) { walk(sources: sources, preset: preset) }.value
     }
 
-    /// Blocking: call off the main thread. `stopPast`: gives up on a folder as soon as it
-    /// has more files than that, system clutter not counted.
-    static func walk(sources: [String], preset: OrganizationPreset?, stopPast: Int? = nil) -> EnumerationResult {
+    /// Blocking: call off the main thread. `stopAt`: gives up on a folder at the
+    /// first file, by its path in there and its size, for which it answers true.
+    static func walk(sources: [String], preset: OrganizationPreset?,
+                     stopAt: ((String, Int64) -> Bool)? = nil) -> EnumerationResult {
         var entries: [SourceFileEntry] = []
         var unreadable: [String] = []
         var leftOut: [String: Int] = [:]
@@ -86,7 +87,6 @@ enum FileEnumerator {
                         return true
                     }
                 ) {
-                    var clips = 0
                     while let fileURL = enumerator.nextObject() as? URL {
                         let path = fileURL.path
                         if FilmCanPaths.isHidden(path) {
@@ -150,10 +150,7 @@ enum FileEnumerator {
                                     modified: Int64(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)
                                 )
                             )
-                            if let stopPast, !isSystemClutter(relative) {
-                                clips += 1
-                                if clips > stopPast { break }
-                            }
+                            if let stopAt, stopAt(relative, logicalSize) { break }
                         } else if !isSystemClutter(relative) {
                             leftOut[source, default: 0] += 1
                         }

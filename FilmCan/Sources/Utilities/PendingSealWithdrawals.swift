@@ -32,7 +32,12 @@ struct PendingSealWithdrawals {
     func add(_ note: Note) {
         let capped = Note(source: note.source, destination: note.destination, date: note.date,
                           damaged: Array(note.damaged.prefix(Self.maxDamaged)))
-        Self.lock.withLock { save(Array((load() + [capped]).suffix(Self.maxNotes))) }
+        Self.lock.withLock {
+            let others = load().filter {
+                $0.source != capped.source || $0.destination != capped.destination || $0.damaged != capped.damaged
+            }
+            save(Array((others + [capped]).suffix(Self.maxNotes)))
+        }
     }
 
     func remove(_ note: Note) {

@@ -385,6 +385,7 @@ class TransferViewModel: ObservableObject {
 
             var perDestResults: [TransferResult] = []
             var groupPlans: [RunPlan?] = []
+            var stoppedPlans: [RunPlan] = []
             var unplannedDestinations = Set<String>()
             var sharedCards = SequentialCardHealth()
             for group in destinationGroups {
@@ -421,7 +422,10 @@ class TransferViewModel: ObservableObject {
                     probe: probe
                 )
                 groupPlans.append(fanOutResult.runPlan)
-                if fanOutResult.runPlan == nil { unplannedDestinations.formUnion(group) }
+                if fanOutResult.runPlan == nil {
+                    unplannedDestinations.formUnion(group)
+                    if let service = currentService as? CustomCopierService { stoppedPlans.append(service.lastRunPlan) }
+                }
                 if copySequentially, let service = currentService as? CustomCopierService {
                     let unproven = sharedCards.afterPass(
                         health: service.lastSourceHealth, accepted: service.lastAcceptedOnOneRead)
@@ -480,7 +484,7 @@ class TransferViewModel: ObservableObject {
                     plannedDestinations: destinations,
                     results: perDestResults,
                     plan: runPlan,
-                    cardPlan: cardPlan,
+                    seen: RunPlan.merged(passPlans + stoppedPlans),
                     preset: organizationPreset
                 )
             }
@@ -831,11 +835,11 @@ class TransferViewModel: ObservableObject {
                                      plannedDestinations: [String],
                                      results: [TransferResult],
                                      plan: RunPlan?,
-                                     cardPlan: RunPlan?,
+                                     seen: RunPlan,
                                      preset: OrganizationPreset?) async {
         // Before any other rule: a run that failed seals nothing, and must still unmark.
         for source in sources where CardSealService.isFailing(source: source, results: results) {
-            let entries = cardPlan.map { CardSealService.entries(of: $0, source: source) } ?? []
+            let entries = CardSealService.entries(of: seen, source: source)
             await Task.detached {
                 CardSealService.withdrawFailing(source: URL(fileURLWithPath: source), entries: entries)
             }.value
@@ -2280,7 +2284,7 @@ class TransferViewModel: ObservableObject {
             let mounted = await Self.cardsMounted(plan, sources: run.sources)
             if !mounted.isEmpty {
                 await sealVerifiedSources(sources: mounted, plannedDestinations: run.destinations,
-                                          results: results, plan: plan, cardPlan: run.cardPlan,
+                                          results: results, plan: plan, seen: run.cardPlan ?? plan,
                                           preset: run.preset)
             }
         }

@@ -87,6 +87,17 @@ final class CardSealPendingWithdrawalTests: XCTestCase {
         XCTAssertEqual(back, SealState.none)
     }
 
+    func test_theSameDamageFoundAgain_replacesItsNote() {
+        let store = PendingSealWithdrawals(defaults: defaults)
+        let first = Date(timeIntervalSince1970: 1_000), second = Date(timeIntervalSince1970: 2_000)
+        for date in [first, second] {
+            store.add(.init(source: "/c", destination: "/d", date: date,
+                            damaged: (0..<30).map { .init(relPath: "\($0)", size: 1, mtime: nil) }))
+        }
+        store.add(.init(source: "/c", destination: "/e", date: first, damaged: [.init(relPath: "0", size: 1, mtime: nil)]))
+        XCTAssertEqual(store.load().map(\.date), [second, first])
+    }
+
     func test_onlyTheNewestTwoHundredNotes_areKept() {
         let store = PendingSealWithdrawals(defaults: defaults)
         for i in 0..<205 {

@@ -59,6 +59,17 @@ final class CardProofScopeTests: XCTestCase {
         await CardSealService.evaluate(source: card, requiring: requiring, defaults: defaults)
     }
 
+    private final class FirstPath: @unchecked Sendable {
+        private let lock = NSLock()
+        private var path: String?
+        func isFirst(_ candidate: String) -> Bool {
+            lock.withLock {
+                if path == nil { path = candidate }
+                return path == candidate
+            }
+        }
+    }
+
     // MARK: Damage found while another card is in the reader
 
     private func swapCards() throws {
@@ -97,6 +108,34 @@ final class CardProofScopeTests: XCTestCase {
         XCTAssertEqual(back, SealState.none)
     }
 
+    func test_aFailingCardPulled_whileOneDriveWasRefused_losesItsMarkWhenItReturns() async throws {
+        try write("cards/A001/a.mov")
+        try write("cards/A001/b.mov")
+        _ = await finishedRun(try movie(["d"]))
+        let before = await CardSealService.evaluate(source: card)
+        XCTAssertEqual(before, .sealed, "scene")
+        var config = try movie(["e", "f"])
+        config.destinationCopyMode = .sequential
+        chmod(url("f").path, 0o555)
+        let from = card, to = url("away")
+        // The first clip read fails for good; the card is pulled at the next one.
+        let first = FirstPath()
+        let vm = TransferViewModel(isBackgroundWorker: true, partialHeldStore: PartialHeldStore(defaults: defaults))
+        vm._testAdjustConfig = {
+            $0._testSourceReadAttempt = { path, _, _ in
+                if first.isFirst(path) { throw POSIXError(.EIO) }
+                try? FileManager.default.moveItem(at: from, to: to)
+                throw POSIXError(.ENXIO)
+            }
+        }
+        await vm.startTransfer(config: config)
+        XCTAssertTrue(vm.results.contains { $0.sourceHealth.values.contains { $0.verdict == .unreliable } }, "scene")
+        XCTAssertFalse(fm.fileExists(atPath: card.path), "scene")
+        try fm.moveItem(at: to, to: from)
+        let back = await CardSealService.evaluate(source: card)
+        XCTAssertEqual(back, SealState.none)
+    }
+
     // MARK: Clips added since the run
 
     func test_aClipAddedSinceTheBackup_endsCompleteAndTheCredit() async throws {
@@ -112,6 +151,30 @@ final class CardProofScopeTests: XCTestCase {
         await vm.refreshCardWitnesses(for: config.id, selection: config.sourcePaths)
         XCTAssertEqual(vm.destinationsHolding(0, for: config.id), [])
         XCTAssertTrue(vm.hidesFinishedRow(for: dest, configId: config.id))
+    }
+
+    func test_aClipReplacedByAnother_onALongCard_endsCompleteAndTheCredit() async throws {
+        for i in 0..<25 { try write(String(format: "cards/A001/C%02d.mov", i), 2_000) }
+        let config = try movie(["d"])
+        let vm = await finishedRun(config)
+        try fm.removeItem(at: url("cards/A001/C04.mov"))
+        await vm.refreshCardWitnesses(for: config.id, selection: config.sourcePaths)
+        XCTAssertEqual(vm.destinationsHolding(0, for: config.id), [dest], "a clip less is still all backed up")
+        try write("cards/A001/C25.mov", 2_000)
+        await vm.refreshCardWitnesses(for: config.id, selection: config.sourcePaths)
+        XCTAssertEqual(vm.destinationsHolding(0, for: config.id), [])
+        XCTAssertTrue(vm.hidesFinishedRow(for: dest, configId: config.id))
+    }
+
+    func test_whatMacOSWritesBesideAClip_isNoNewClip() async throws {
+        try write("cards/A001/a.mov")
+        let config = try movie(["d"])
+        let vm = await finishedRun(config)
+        try write("cards/A001/._a.mov", 4_096)
+        try write("cards/A001/.apdisk", 10)
+        await vm.refreshCardWitnesses(for: config.id, selection: config.sourcePaths)
+        XCTAssertEqual(vm.destinationsHolding(0, for: config.id), [dest])
+        XCTAssertFalse(vm.hidesFinishedRow(for: dest, configId: config.id))
     }
 
     func test_aFileTheFiltersLeaveOut_addedSinceTheBackup_changesNothing() async throws {

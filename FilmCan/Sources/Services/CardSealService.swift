@@ -266,7 +266,9 @@ enum CardSealService {
     }
 
     private static func standardized(_ path: String) -> String {
-        URL(fileURLWithPath: path).standardizedFileURL.path
+        // macOS drops "/private" only from a path that exists: the card may be away.
+        let out = URL(fileURLWithPath: path).standardizedFileURL.path
+        return out.hasPrefix("/private/") ? String(out.dropFirst("/private".count)) : out
     }
 
     private static func evaluate(_ seal: CardSeal?, source: URL) async -> SealState {

@@ -18,9 +18,31 @@ struct CardWitness: Codable, Hashable, Sendable {
         let files: [File]
         /// It gave none because the filters left all of them out.
         var leftOut = false
-        /// How many files the run found on it, system clutter not counted. Nil: files
-        /// added since are not looked for.
-        var count: Int?
+        /// Every file the run found on it. Nil: files added since are not looked for.
+        var known: KnownFiles?
+    }
+
+    /// Compared by its digest: witnesses are looked up while the window draws.
+    struct KnownFiles: Codable, Hashable, Sendable {
+        private let files: Set<String>
+        private let digest: Int
+
+        init(_ planned: [PlannedSourceFile]) {
+            files = Set(planned.map { Self.line($0.relPath, $0.size) })
+            digest = files.hashValue
+        }
+
+        private static func line(_ relPath: String, _ size: Int64) -> String { "\(relPath)|\(size)" }
+
+        /// False for what macOS writes on a card by itself.
+        func lacks(_ relPath: String, size: Int64) -> Bool {
+            let name = (relPath as NSString).lastPathComponent
+            return !files.contains(Self.line(relPath, size))
+                && !name.hasPrefix("._") && name != ".apdisk" && !FileEnumerator.isSystemClutter(relPath)
+        }
+
+        static func == (a: Self, b: Self) -> Bool { a.digest == b.digest && a.files.count == b.files.count }
+        func hash(into hasher: inout Hasher) { hasher.combine(digest) }
     }
 
     /// The run's filters: a file they leave out is no new clip.
@@ -62,8 +84,7 @@ struct CardWitness: Codable, Hashable, Sendable {
             let picked = (0..<count).map { sorted[count == 1 ? 0 : $0 * (sorted.count - 1) / (count - 1)] }
             return Card(source: root, isFolder: sorted[0].isDirectoryRoot,
                         files: picked.map { File(relPath: $0.relPath, size: $0.size, modified: $0.modified) },
-                        count: filter == nil || !sorted[0].isDirectoryRoot ? nil
-                            : planned.filter { !FileEnumerator.isSystemClutter($0.relPath) }.count)
+                        known: filter == nil || !sorted[0].isDirectoryRoot ? nil : KnownFiles(planned))
         }
         return CardWitness(cards: (cards + without).sorted { $0.source < $1.source }, filter: filter)
     }
@@ -135,9 +156,13 @@ struct CardWitness: Codable, Hashable, Sendable {
     }
 
     private func gotNewFiles(_ card: Card) -> Bool {
-        guard let filter, let count = card.count else { return false }
-        let now = FileEnumerator.walk(sources: [card.source], preset: filter.preset, stopPast: count).entries
-        return now.filter { !FileEnumerator.isSystemClutter($0.relativePath) }.count > count
+        guard let filter, let known = card.known else { return false }
+        var found = false
+        _ = FileEnumerator.walk(sources: [card.source], preset: filter.preset) { relPath, size in
+            found = known.lacks(relPath, size: size)
+            return found
+        }
+        return found
     }
 
     private static func standardized(_ path: String) -> String {
