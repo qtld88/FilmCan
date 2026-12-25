@@ -87,14 +87,22 @@ final class MediaCatalogStore: ObservableObject {
         rolls = MediaCatalog.merge(roll, into: rolls)
     }
 
+    /// What a run knew of a source card, so a repair never reads whatever is mounted there now.
+    struct CardIdentity: Sendable {
+        let clipKeys: [String]
+        let volumeUUID: String?
+    }
+
     /// Record a finished run. Called once per run with the exploded per-destination results.
     /// `plan` is what the engine planned: a copy is marked verified only when its
     /// destination holds a hash-compared copy of every planned file of that source.
     /// `mediaKinds` are the run's effective Camera/Sound tags (including the Sound
     /// auto-detect); without them the config's explicit tags are used.
+    /// `repairedCards` (by source path, repairs only): when given, no source is read.
     func record(config: BackupConfiguration, sources: [String],
                 results: [TransferResult], runDate: Date,
-                plan: RunPlan? = nil, mediaKinds: [String: SourceMediaKind]? = nil) async {
+                plan: RunPlan? = nil, mediaKinds: [String: SourceMediaKind]? = nil,
+                repairedCards: [String: CardIdentity]? = nil) async {
         // sourcePath -> (copies, first successful roll folder)
         var copiesBySource: [String: [CatalogCopy]] = [:]
         var firstFolderBySource: [String: String] = [:]
@@ -139,9 +147,17 @@ final class MediaCatalogStore: ObservableObject {
                 Self.cardFiles(among: Self.listFiles(inRollFolder: listFolder, only: onlyFiles), planned: planned)
             }.value
             let standardized = (sourcePath as NSString).standardizingPath
-            let clipKeys = await Task.detached(priority: .utility) {
-                CardFingerprint.keys(forSource: standardized)
-            }.value
+            let clipKeys: [String]
+            let sourceVolumeUUID: String?
+            if let repairedCards {
+                clipKeys = repairedCards[sourcePath]?.clipKeys ?? []
+                sourceVolumeUUID = repairedCards[sourcePath]?.volumeUUID
+            } else {
+                clipKeys = await Task.detached(priority: .utility) {
+                    CardFingerprint.keys(forSource: standardized)
+                }.value
+                sourceVolumeUUID = Self.volumeInfo(for: standardized).uuid
+            }
             var roll = CatalogRoll(
                 configId: config.id,
                 projectName: config.name,
@@ -150,7 +166,7 @@ final class MediaCatalogStore: ObservableObject {
                 rollName: onlyFiles == nil ? (listFolder as NSString).lastPathComponent
                                            : (standardized as NSString).lastPathComponent,
                 mediaKind: (mediaKinds ?? config.sourceMediaKinds)[sourcePath] ?? .camera,
-                sourceVolumeUUID: Self.volumeInfo(for: standardized).uuid,
+                sourceVolumeUUID: sourceVolumeUUID,
                 sourcePath: standardized,
                 firstBackedUp: runDate,
                 files: files,

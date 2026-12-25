@@ -5,12 +5,14 @@ import SwiftUI
 /// to the supplied closure so this panel stays UI-only.
 struct FailedDestRetryPanel: View {
     let results: [DestResult]
-    let sourcePaths: [String]
+    /// True when the card in the reader is the one the run copied.
+    let cardIsMounted: () async -> Bool
     let onRepair: (_ failed: DestResult, _ sibling: DestResult, _ choice: RetryRepairSheet.RepairChoice) -> Void
 
     @State private var pending: DestResult?
     @State private var pendingSibling: DestResult?
     @State private var pendingSourceAvailable: Bool = false
+    @State private var isOpening = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -49,12 +51,18 @@ struct FailedDestRetryPanel: View {
     }
 
     private func presentRetry(for failed: DestResult) {
-        guard let sibling = pickFastestSurvivingSibling(failed: failed) else {
+        // The card check takes a moment: a second click must not open a second sheet.
+        guard !isOpening, pending == nil,
+              let sibling = pickFastestSurvivingSibling(failed: failed) else {
             return
         }
-        pendingSibling = sibling
-        pendingSourceAvailable = sourcePaths.allSatisfy { FileManager.default.fileExists(atPath: $0) }
-        pending = failed
+        isOpening = true
+        Task { @MainActor in
+            pendingSourceAvailable = await cardIsMounted()
+            pendingSibling = sibling
+            pending = failed
+            isOpening = false
+        }
     }
 
     private func pickFastestSurvivingSibling(failed: DestResult) -> DestResult? {

@@ -1512,6 +1512,7 @@
 "Checking %@ before stopping…" = "停止前正在校验 %@…";
 "Repair did not finish" = "修复未完成";
 "Some files could not be copied or verified on “%@”. This destination is still incomplete. Check that the drive is connected, then try again or repair from the source card." = "部分文件无法在“%@”上拷贝或校验。此目标位置仍不完整。请检查硬盘是否已连接，然后重试，或从来源存储卡修复。";
+"The card in the reader is not the one this backup copied, or its files changed. Insert the right card, or repair from the other drive." = "读卡器中的存储卡不是此备份拷贝过的那张，或卡上的文件已更改。请插入正确的存储卡，或从另一个硬盘修复。";
 "You have completed %@ backups." = "您已完成 %@ 次备份。";
 "Grey: used by other files. Striped green: already on the drive. Solid: to copy, green fits, orange tight, red not enough space. Dark: free." = "灰色：被其他文件占用。绿色条纹：已在硬盘上。实色：待拷贝，绿色表示放得下，橙色表示空间紧张，红色表示空间不足。深色：可用。";
 "About %@" = "关于%@";

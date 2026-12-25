@@ -49,6 +49,22 @@ enum CardFingerprint {
                 found.append(clip)
             }
         }
+        return clipsOnly(found)
+    }
+
+    /// The same keys from a run's planned files, without reading the card.
+    static func keys(ofPlanned files: [PlannedSourceFile]) -> [String] {
+        clipsOnly(files.compactMap { file in
+            let name = (file.relPath as NSString).lastPathComponent
+            guard file.size >= shortTakeMinimumBytes,
+                  !HistoryRecorder.isHiddenPath("/" + file.relPath),
+                  !name.hasSuffix(FanOutCopier.quarantineSuffix) else { return nil }
+            let modified = Date(timeIntervalSince1970: TimeInterval(file.modified))
+            return (key(name: name, size: file.size, modified: modified), file.size)
+        })
+    }
+
+    private static func clipsOnly(_ found: [(key: String, size: Int64)]) -> [String] {
         let clips = found.filter { $0.size >= minimumClipBytes }
         return (clips.isEmpty ? found : clips).map(\.key).sorted()
     }

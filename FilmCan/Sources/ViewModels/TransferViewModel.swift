@@ -93,6 +93,10 @@ class TransferViewModel: ObservableObject {
         let sources: [String]
         let destinations: [String]
         let plan: RunPlan?
+        /// The files of every pass that enumerated: what a repair recognises the card by.
+        let cardPlan: RunPlan?
+        /// Volume UUID per source path, read while the card was still the run's.
+        let volumeUUIDs: [String: String]
         let preset: OrganizationPreset?
         let mediaKinds: [String: SourceMediaKind]
         let startedAt: Date
@@ -339,6 +343,8 @@ class TransferViewModel: ObservableObject {
             // engine failed before it enumerated), so nothing is sealed or called verified.
             let runPlan: RunPlan? = groupPlans.isEmpty || groupPlans.contains(where: { $0 == nil })
                 ? nil : RunPlan.merged(groupPlans.compactMap { $0 })
+            let passPlans = groupPlans.compactMap { $0 }
+            let cardPlan: RunPlan? = passPlans.isEmpty ? nil : RunPlan.merged(passPlans)
             let effectiveKinds = effectiveSourceMediaKinds(for: activeConfig, sources: sources)
 
             if CardSealService.isSealable(configId: activeConfig.id) {
@@ -443,8 +449,14 @@ class TransferViewModel: ObservableObject {
                     notCopied: runPlan?.ignoredUnreadable ?? []
                 )
                 let recordConfig = Self.recordConfig(activeConfig, recordAs: recordAs)
+                let volumeUUIDs = await Task.detached(priority: .utility) { () -> [String: String] in
+                    var out: [String: String] = [:]
+                    for source in sources { out[source] = MediaCatalogStore.volumeInfo(for: source).uuid }
+                    return out
+                }.value
                 lastRun = LastRun(config: recordConfig, sources: sources, destinations: destinations,
-                                  plan: runPlan, preset: organizationPreset, mediaKinds: effectiveKinds,
+                                  plan: runPlan, cardPlan: cardPlan, volumeUUIDs: volumeUUIDs,
+                                  preset: organizationPreset, mediaKinds: effectiveKinds,
                                   startedAt: transferStartTime ?? Date())
                 await recordHistory(
                     config: recordConfig,
@@ -1785,7 +1797,8 @@ class TransferViewModel: ObservableObject {
         repairsRunning += 1
         defer { repairsRunning -= 1 }
         var held = [failed.destinationPath]
-        if choice == .fromSibling { held.append(sibling.destinationPath) } else { held += currentSources }
+        if choice == .fromSibling { held.append(sibling.destinationPath) }
+        else { held += lastRun?.sources ?? currentSources }
         guard let repaired = await DriveWork.shared.hold(held, {
             await repair(failed: failed, sibling: sibling, choice: choice)
         }) else { return false }
@@ -1813,11 +1826,19 @@ class TransferViewModel: ObservableObject {
             repaired.flatRollFiles.merge(sibling.flatRollFiles) { $1 }
             repaired.plannedRollFiles.merge(sibling.plannedRollFiles) { $1 }
         case .fromSource:
-            guard !currentSources.isEmpty else { return nil }
+            let run = lastRun
+            let sources = run?.sources ?? currentSources
+            guard !sources.isEmpty else { return nil }
+            // Nothing is written unless the card in the reader is the one the run copied.
+            if let run {
+                guard let plan = run.cardPlan,
+                      await Self.cardsMounted(plan, sources: sources).count == sources.count
+                else { return nil }
+            }
             let context = lastRunContext
             let outcome = await RepairCoordinator.repairFromSource(
                 failed: failed,
-                sources: currentSources,
+                sources: sources,
                 organizationPreset: context?.preset,
                 copyFolderContents: context?.copyFolderContents ?? false,
                 duplicatePolicy: context?.duplicatePolicy ?? .ask,
@@ -1829,6 +1850,9 @@ class TransferViewModel: ObservableObject {
                 runDate: lastRun?.startedAt
             )
             guard outcome.allOK, let done = outcome.recovered?.destinationResults.first else { return nil }
+            // The card may have been swapped between the check and the copy.
+            if let plan = run?.cardPlan,
+               !RunCard.covers(original: plan, repair: outcome.recovered?.runPlan) { return nil }
             repaired.filesTransferred = done.filesTransferred + done.filesSkipped
             repaired.manifestUnsealedReason = done.manifestUnsealedReason
             repaired.verifiedSourcePaths.formUnion(done.verifiedSourcePaths)
@@ -1857,13 +1881,40 @@ class TransferViewModel: ObservableObject {
             destination: repaired.destinationPath, startTime: result.startTime,
             filesHeld: repaired.filesTransferred, hashListPaths: repaired.mhlPaths,
             verified: repaired.verifyMode != .off, listWarning: Self.unsealedWarning(repaired))
+        // The card may be gone or replaced: the catalog gets what the run knew of it.
+        var cards: [String: MediaCatalogStore.CardIdentity] = [:]
+        for source in run.sources {
+            cards[source] = .init(
+                clipKeys: CardFingerprint.keys(ofPlanned: run.cardPlan?.files(inRoot: source) ?? []),
+                volumeUUID: run.volumeUUIDs[source])
+        }
         await MediaCatalogStore.shared.record(
             config: run.config, sources: run.sources, results: [result],
-            runDate: run.startedAt, plan: run.plan, mediaKinds: run.mediaKinds)
-        if CardSealService.isSealable(configId: run.config.id) {
-            await sealVerifiedSources(sources: run.sources, plannedDestinations: run.destinations,
-                                      results: results, plan: run.plan, preset: run.preset)
+            runDate: run.startedAt, plan: run.plan, mediaKinds: run.mediaKinds,
+            repairedCards: cards)
+        if CardSealService.isSealable(configId: run.config.id), let plan = run.plan {
+            let mounted = await Self.cardsMounted(plan, sources: run.sources)
+            if !mounted.isEmpty {
+                await sealVerifiedSources(sources: mounted, plannedDestinations: run.destinations,
+                                          results: results, plan: plan, preset: run.preset)
+            }
         }
+    }
+
+    /// The sources where the run's card is still mounted, read off the main thread.
+    private nonisolated static func cardsMounted(_ plan: RunPlan, sources: [String]) async -> [String] {
+        await Task.detached(priority: .userInitiated) {
+            sources.filter { RunCard.isMounted(plan, source: $0) }
+        }.value
+    }
+
+    /// Whether a repair from the source can read the card the run copied.
+    func runCardIsMounted(for configId: UUID?) async -> Bool {
+        if let configId, case let owner = runModel(for: configId), owner !== self {
+            return await owner.runCardIsMounted(for: nil)
+        }
+        guard let run = lastRun, let plan = run.cardPlan, !run.sources.isEmpty else { return false }
+        return await Self.cardsMounted(plan, sources: run.sources).count == run.sources.count
     }
 
     /// QA 2026-12-11 #9: after a successful repair the card stayed red ("I/O error")
