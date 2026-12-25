@@ -37,6 +37,13 @@ struct RunPlan: Equatable, Sendable {
         files.filter { $0.rootPath == rootPath }
     }
 
+    /// The sources that gave files, for the messages that say what was backed up.
+    func sourcesWithFiles(_ sources: [String]) -> [String] {
+        let roots = Set(files.map(\.rootPath))
+        let named = sources.filter(roots.contains)
+        return named.isEmpty ? sources : named
+    }
+
     /// One plan out of the per-destination passes of a sequential run. A file is kept
     /// once (first pass wins); every destination must still prove all of them. Every pass
     /// walks the same card, so the left-out counts are not added up.

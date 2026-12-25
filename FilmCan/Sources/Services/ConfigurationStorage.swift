@@ -578,7 +578,7 @@ class ConfigurationStorage: ObservableObject {
     /// destination is left failed, become a success that says it was repaired.
     func recordRepair(destination: String, startTime: Date, filesHeld: Int, hashListPaths: [String],
                       verified: Bool = false, sourceHealth: [String: SourceHealth] = [:],
-                      listWarning: String? = nil,
+                      listWarning: String? = nil, hashListSamples: [String: [String]] = [:],
                       at date: Date = Date()) {
         for e in transferHistory.indices {
             guard let r = transferHistory[e].results.firstIndex(where: {
@@ -598,6 +598,7 @@ class ConfigurationStorage: ObservableObject {
             if !hashListPaths.isEmpty {
                 line.hashListPaths = hashListPaths
                 line.hashListPath = hashListPaths.first
+                line.hashListSamples = hashListSamples
             }
             transferHistory[e].results[r] = line
             transferHistory[e].success = transferHistory[e].results.allSatisfy(\.success)

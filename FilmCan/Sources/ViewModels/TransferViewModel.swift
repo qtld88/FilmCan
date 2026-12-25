@@ -1105,6 +1105,7 @@ class TransferViewModel: ObservableObject {
         let totals = await messageTotals(plan: plan, sources: sources)
         let leftOut = plan?.ignoredUnreadable ?? []
         let links = leftOut.filter(LeftOutItem.isLink).count
+        let sources = plan?.sourcesWithFiles(sources) ?? sources
         await NotificationDispatcher.sendSource(
             sources: sources, config: config, results: results, settings: settings,
             summaryFor: { result, fullPaths in
@@ -1977,6 +1978,10 @@ class TransferViewModel: ObservableObject {
     private func recordRepair(of repaired: DestResult) async {
         guard let run = lastRun,
               let result = results.last(where: { $0.destination == repaired.destinationPath }) else { return }
+        let lists = repaired.mhlPaths
+        let samples = await Task.detached(priority: .utility) {
+            HistoryDataCheck.samples(ofLists: lists)
+        }.value
         AppState.shared.storage.recordRepair(
             destination: repaired.destinationPath, startTime: result.startTime,
             filesHeld: repaired.filesTransferred, hashListPaths: repaired.mhlPaths,
@@ -1985,7 +1990,8 @@ class TransferViewModel: ObservableObject {
             listWarning: [Self.unsealedWarning(repaired),
                           Self.notRereadWarning(repaired.sourceNotRereadFiles),
                           Self.leftOutWarning(run.cardPlan, sources: run.sources)]
-                .compactMap { $0 }.reduce(nil) { BackupLogWriter.mergeWarning($0, $1) })
+                .compactMap { $0 }.reduce(nil) { BackupLogWriter.mergeWarning($0, $1) },
+            hashListSamples: samples)
         // The card may be gone or replaced: the catalog gets what the run knew of it.
         var cards: [String: MediaCatalogStore.CardIdentity] = [:]
         for source in run.sources {

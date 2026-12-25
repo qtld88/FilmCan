@@ -76,6 +76,8 @@ struct TransferResultRecord: Codable, Identifiable {
     var hashListPath: String?
     /// One list per card of the run. Empty in older entries, which kept the first only.
     var hashListPaths: [String] = []
+    /// A few lines of each simple hidden list, by list path (`HistoryDataCheck.samples`).
+    var hashListSamples: [String: [String]] = [:]
     /// Set when a failed destination was completed afterwards with Retry.
     var repairedAt: Date?
     var hashRoots: [String] = []
@@ -177,7 +179,7 @@ extension TransferOptionsSnapshot {
 
 extension TransferResultRecord {
     private enum CodingKeys: String, CodingKey {
-        case reportPath, reportProblem, hashListPaths, repairedAt
+        case reportPath, reportProblem, hashListPaths, hashListSamples, repairedAt
         case id, destination, success, errorMessage, warningMessage, alertMessage, filesTransferred, filesSkipped, bytesTransferred
         case totalBytes, startTime, endTime, logFilePath, hashListPath, hashRoots
         case visibleFilesTransferred, visibleFilesSkipped, wasPaused, wasVerified
@@ -202,6 +204,7 @@ extension TransferResultRecord {
         hashListPath = try c.decodeIfPresent(String.self, forKey: .hashListPath)
         hashRoots = try c.decodeIfPresent([String].self, forKey: .hashRoots) ?? []
         hashListPaths = try c.decodeIfPresent([String].self, forKey: .hashListPaths) ?? []
+        hashListSamples = try c.decodeIfPresent([String: [String]].self, forKey: .hashListSamples) ?? [:]
         repairedAt = try c.decodeIfPresent(Date.self, forKey: .repairedAt)
         visibleFilesTransferred = try c.decodeIfPresent(Int.self, forKey: .visibleFilesTransferred)
         visibleFilesSkipped = try c.decodeIfPresent(Int.self, forKey: .visibleFilesSkipped)
@@ -233,6 +236,7 @@ extension TransferResultRecord {
         try c.encodeIfPresent(hashListPath, forKey: .hashListPath)
         try c.encode(hashRoots, forKey: .hashRoots)
         if !hashListPaths.isEmpty { try c.encode(hashListPaths, forKey: .hashListPaths) }
+        if !hashListSamples.isEmpty { try c.encode(hashListSamples, forKey: .hashListSamples) }
         try c.encodeIfPresent(repairedAt, forKey: .repairedAt)
         try c.encodeIfPresent(visibleFilesTransferred, forKey: .visibleFilesTransferred)
         try c.encodeIfPresent(visibleFilesSkipped, forKey: .visibleFilesSkipped)

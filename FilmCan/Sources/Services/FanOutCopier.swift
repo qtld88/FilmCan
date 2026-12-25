@@ -1447,6 +1447,25 @@ actor FanOutCopier {
             }
             throw Error.sourceReadFailed(config.sources.first ?? "")
         }
+        // A card that gave no file would be announced as backed up with the others.
+        let cardsWithFiles = Set(entries.map(\.sourceRoot))
+        var emptyCards: [String] = []
+        for path in config.sources
+        where !cardsWithFiles.contains(path) && !enumResult.filteredOutSources.contains(path) {
+            let unreadable = enumResult.unreadable.contains { item in
+                // A link is judged by the folder it sits in, not by where it leads.
+                let place = LeftOutItem.isLink(item)
+                    ? (String(item.dropLast(LeftOutItem.linkMark.count)) as NSString).deletingLastPathComponent
+                    : item
+                return SelfCopyValidator.isInside(place, sourceFolder: path)
+            }
+            if unreadable { continue }
+            guard fmPre.fileExists(atPath: path) else {
+                sourceReads.record(root: path) { $0.disconnected = true }
+                throw Error.sourceNotFound(path)
+            }
+            emptyCards.append((path as NSString).lastPathComponent)
+        }
         // Reaching here with unreadable items means the user chose to go on without
         // them: the card is then not fully covered, and the run can never seal it.
         runPlan = RunPlan(
@@ -1544,6 +1563,10 @@ actor FanOutCopier {
             )
             builders[dest.destPath]?.flatRollFiles = flatRollFiles
             builders[dest.destPath]?.plannedRollFiles = plannedRollFiles
+            for card in emptyCards {
+                builders[dest.destPath]?.addHistoryNote(
+                    LF("No file was found on %@: nothing of it was backed up. If it should hold clips, check the card before you format it.", String(describing: card)))
+            }
             for card in leftOutCards {
                 builders[dest.destPath]?.addHistoryNote(
                     LF("Nothing of %@ was copied: the include and exclude patterns leave out all its files.", String(describing: card)))
@@ -1712,7 +1735,7 @@ actor FanOutCopier {
         @Sendable func resumeHash(_ path: String, _ perfKey: String, sourceRoot: String? = nil) async throws -> String? {
             do {
                 return try await Self.rereadHashDetached(
-                    url: URL(fileURLWithPath: path), chunkSz: 8 * 1024 * 1024, perfKey: perfKey,
+                    url: URL(fileURLWithPath: path), chunkSz: 8 * 1024 * 1024, dropCache: true, perfKey: perfKey,
                     sourceReads: sourceRoot == nil ? nil : sourceReads, sourceRoot: sourceRoot ?? "",
                     shouldCancel: isStopped)
             } catch is CancellationError where isStopped() {
@@ -1721,13 +1744,8 @@ actor FanOutCopier {
                 return nil
             }
         }
-        /// A copy already on a drive, past the pages left in memory.
         @Sendable func copyHash(_ path: String) async throws -> String? {
-            if let handle = FileHandle(forReadingAtPath: path) {
-                Hashing.readPastCache(handle.fileDescriptor)
-                try? handle.close()
-            }
-            return try await resumeHash(path, "resume re-verify copy")
+            try await resumeHash(path, "resume re-verify copy")
         }
         func copyPath(of f: PlannedFile, at dest: DestWriter.Config) -> String {
             Self.resolveDestFilePath(
@@ -1934,7 +1952,12 @@ actor FanOutCopier {
                 }
                 if verifying {
                     var clearedByReread = false
-                    if notRereadAtStart[rollFolder]?.contains(recorded.fileName) == true {
+                    // Written unchecked: the card was read once, and a copy matching its
+                    // list says nothing about that read.
+                    let readOnce = ledgerAtStart[rollFolder].map {
+                        $0.allUnverified || $0.names.contains(recorded.fileName)
+                    } ?? false
+                    if readOnce || notRereadAtStart[rollFolder]?.contains(recorded.fileName) == true {
                         if cardReread == nil {
                             if let sourceHashForReverify {
                                 cardReread = .some(sourceHashForReverify)
@@ -1947,6 +1970,11 @@ actor FanOutCopier {
                         guard let again, again.lowercased() == recorded.hash.lowercased() else {
                             // Skipped (the copy matches its manifest), never proven.
                             notRereadFailedByRollFolder[rollFolder, default: []].insert(recorded.fileName)
+                            // This run clears the unverified mark: list it for the next one now.
+                            if readOnce {
+                                recordNotReread(destPath: dest.destPath, rootName: f.rootName,
+                                                name: recorded.fileName)
+                            }
                             if again == nil {
                                 builders[dest.destPath]?.sourceNotRereadFiles.append(name)
                             } else {
@@ -2874,7 +2902,7 @@ actor FanOutCopier {
                 try await driveWatch.race(dest) { call in
                     try await Self.$inVerifyLane.withValue(true) {
                         try await Self.rereadHashDetached(
-                            url: URL(fileURLWithPath: path), chunkSz: c.chunkSz, perfKey: "earlier copy",
+                            url: URL(fileURLWithPath: path), chunkSz: c.chunkSz, dropCache: true, perfKey: "earlier copy",
                             driveCall: call, shouldAbandon: shouldAbandon)
                     }
                 }
@@ -3436,7 +3464,7 @@ actor FanOutCopier {
                     let existingHash: String?
                     do {
                         existingHash = try await Self.rereadHashDetached(
-                            url: destFileURL, chunkSz: chunkSz, perfKey: "skip compare", driveCall: call,
+                            url: destFileURL, chunkSz: chunkSz, dropCache: true, perfKey: "skip compare", driveCall: call,
                             shouldCancel: { self.stopRequested })
                     } catch is CancellationError where stopRequested {
                         // Stop before the answer is known: neither a copy nor a conflict.
@@ -3898,7 +3926,7 @@ actor FanOutCopier {
             var sourceHashFromDisk: String?
             do {
                 sourceHashFromDisk = try await Self.rereadHashDetached(
-                    url: c.sourceURL, chunkSz: c.chunkSz, perfKey: "source re-read",
+                    url: c.sourceURL, chunkSz: c.chunkSz, dropCache: true, perfKey: "source re-read",
                     shouldAbandon: config.shouldAbandonVerify,
                     sourceReads: sourceReads, sourceRoot: c.rootPath,
                     onProgress: { read in await emitSourceRereadProgress(read: read) })
@@ -4047,6 +4075,8 @@ actor FanOutCopier {
                             let watch = self.driveWatch
                             let hash = try await watch.race(destPath) { call in try await Self.rereadHashDetached(
                             url: destFileURL, chunkSz: c.chunkSz,
+                            // A file found there and adopted may still be in memory.
+                            dropCache: ownPathByDest[destPath] == nil,
                             perfKey: (destPath as NSString).lastPathComponent, driveCall: call,
                             shouldAbandon: { shouldAbandon?() == true || watch.isSilent(destPath) },
                             onProgress: { read in
@@ -4262,7 +4292,8 @@ actor FanOutCopier {
         var a = stat(), b = stat()
         guard lstat(aside, &a) == 0, lstat(path, &b) == 0, a.st_size == b.st_size else { return false }
         let read = try? await Self.rereadHashDetached(
-            url: URL(fileURLWithPath: aside), chunkSz: 8 * 1024 * 1024, perfKey: "doubtful copy", driveCall: call,
+            url: URL(fileURLWithPath: aside), chunkSz: 8 * 1024 * 1024, dropCache: true, perfKey: "doubtful copy",
+            driveCall: call,
             shouldCancel: { self.stopRequested })
         return read == hash
     }
@@ -4356,7 +4387,7 @@ actor FanOutCopier {
                 return .couldNotReread
             }
             defer { try? handle.close() }
-            _ = fcntl(handle.fileDescriptor, F_NOCACHE, 1)
+            Hashing.readPastCache(handle.fileDescriptor)
             for w in c.spotWindows {
                 if abandonRequested { return .cancelled }
                 let again: Data?
@@ -4393,7 +4424,7 @@ actor FanOutCopier {
         let again: String?
         do {
             again = try await Self.rereadHashDetached(
-                url: c.sourceURL, chunkSz: c.chunkSz, perfKey: "source re-read",
+                url: c.sourceURL, chunkSz: c.chunkSz, dropCache: true, perfKey: "source re-read",
                 shouldAbandon: config.shouldAbandonVerify,
                 sourceReads: sourceReads, sourceRoot: c.rootPath)
         } catch Error.verifyAbandoned {
@@ -4661,7 +4692,8 @@ actor FanOutCopier {
         }.value
     }
 
-    /// Re-reads `url` with caching disabled and returns its xxh128 hex hash.
+    /// Re-reads `url` with caching disabled and returns its xxh128 hex hash. `dropCache`
+    /// also drops the pages already in memory: for any file this run did not write.
     /// Any open or read error is thrown — never mistaken for end of file.
     /// `onProgress`, if provided, is called with the cumulative bytes read so far
     /// each time another `reportEveryBytes` have been read (and once more at EOF if
@@ -4671,6 +4703,7 @@ actor FanOutCopier {
     /// through the retrying, timed source read. Destination re-reads pass nil.
     nonisolated static func rereadHashDetached(
         url: URL, chunkSz: Int,
+        dropCache: Bool,
         reportEveryBytes: Int64 = 16 * 1024 * 1024,
         perfKey: String = "verify",
         driveCall: DriveWatch.Call? = nil,
@@ -4702,7 +4735,11 @@ actor FanOutCopier {
                 throw error
             }
             defer { try? handle.close() }
-            _ = fcntl(handle.fileDescriptor, F_NOCACHE, 1)
+            if dropCache {
+                Hashing.readPastCache(handle.fileDescriptor)
+            } else {
+                _ = fcntl(handle.fileDescriptor, F_NOCACHE, 1)
+            }
             guard let hasher = XXH128StreamingHasher() else {
                 throw Error.sourceReadFailed(LF("xxhash unavailable for %@", String(describing: url.path)))
             }

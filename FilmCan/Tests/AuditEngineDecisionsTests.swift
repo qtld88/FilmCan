@@ -907,7 +907,8 @@ final class AuditEngineDecisionsTests: XCTestCase {
                     XCTAssertTrue(r.success)
                     let warning = try XCTUnwrap(TransferViewModel.destinationWarning(r), pass)
                     XCTAssertTrue(warning.contains("A002") && warning.contains("patterns"), warning)
-                    XCTAssertFalse(warning.contains("A001") || warning.contains("EMPTY"), warning)
+                    XCTAssertFalse(warning.contains("A001") || warning.contains("Nothing of EMPTY"), warning)
+                    XCTAssertTrue(warning.contains("No file was found on EMPTY"), "the filters are not the cause: \(warning)")
                 }
             }
         }

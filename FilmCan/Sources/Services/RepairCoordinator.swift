@@ -163,7 +163,8 @@ enum RepairCoordinator {
             // have chosen to keep it. An identical one is kept, read back from the disk.
             if FileManager.default.fileExists(atPath: failedFilePath) {
                 let present = try? await FanOutCopier.rereadHashDetached(
-                    url: URL(fileURLWithPath: failedFilePath), chunkSz: 8 * 1024 * 1024, perfKey: "repair check")
+                    url: URL(fileURLWithPath: failedFilePath), chunkSz: 8 * 1024 * 1024, dropCache: true,
+                    perfKey: "repair check")
                 let same = present?.lowercased() == entry.hash.lowercased()
                 perFile.append((label, same))
                 if same {

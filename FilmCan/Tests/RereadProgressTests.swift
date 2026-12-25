@@ -20,7 +20,7 @@ final class RereadProgressTests: XCTestCase {
 
         let collector = Collector()
         let hash = try await FanOutCopier.rereadHashDetached(
-            url: tmp, chunkSz: 64 * 1024,
+            url: tmp, chunkSz: 64 * 1024, dropCache: false,
             reportEveryBytes: 1 * 1024 * 1024,
             onProgress: { await collector.add($0) }
         )

@@ -71,6 +71,12 @@ final class HistoryRecorder {
                 recordedResults[index].visibleFilesSkipped = max(0, visibleTotal - visibleTransferred)
             }
         }
+        var records = recordedResults.map { TransferResultRecord(from: $0) }
+        let lists = records.map(\.hashListPaths)
+        let samples = await Task.detached(priority: .utility) {
+            lists.map { HistoryDataCheck.samples(ofLists: $0) }
+        }.value
+        for index in records.indices { records[index].hashListSamples = samples[index] }
         var entry = TransferHistoryEntry(
             configId: config.id,
             configName: config.name,
@@ -79,7 +85,7 @@ final class HistoryRecorder {
             success: success,
             sources: sources,
             destinations: config.destinationPaths,
-            results: recordedResults.map { TransferResultRecord(from: $0) },
+            results: records,
             options: TransferOptionsSnapshot(config: config, presetName: presetName),
             hashListPath: backupHashPath,
             hashRoots: backupHashRoots

@@ -48,6 +48,9 @@ struct CardHistory: Equatable, Sendable {
     /// only, so it cannot check them.
     let uncheckablePaths: [String]
 
+    /// Paths whose newest xxh128 entry is marked "failed": altered before this backup.
+    var failedPaths: Set<String> = []
+
     var refs: [ASCMHLChain.Ref] { generations.map { .init(seq: $0.seq, path: $0.fileName, c4: $0.c4) } }
     var maxSequence: Int { generations.last?.seq ?? 0 }
 
@@ -96,6 +99,7 @@ struct CardHistory: Equatable, Sendable {
         var generations: [Generation] = []
         var listed = Set<String>()
         var xxh128: [String: String] = [:]
+        var failed = Set<String>()
         var total = 0
         for ref in refs {
             guard isPlainGenerationName(ref.path), sequence(inName: ref.path) == ref.seq else {
@@ -120,13 +124,15 @@ struct CardHistory: Equatable, Sendable {
                     return .refused(LF("generation %@ lists a path outside the card", String(describing: ref.seq)))
                 }
                 listed.insert(e.relPath)
-                if e.algorithm == MHLEntry.xxh128 { xxh128[e.relPath] = e.hash }
+                guard e.algorithm == MHLEntry.xxh128 else { continue }
+                xxh128[e.relPath] = e.hash
+                if e.action?.lowercased() == "failed" { failed.insert(e.relPath) } else { failed.remove(e.relPath) }
             }
             generations.append(Generation(seq: ref.seq, fileName: ref.path, data: data, c4: ref.c4))
         }
         return .loaded(CardHistory(
             generations: generations, listedPaths: listed, xxh128ByPath: xxh128,
-            uncheckablePaths: listed.subtracting(xxh128.keys).sorted()))
+            uncheckablePaths: listed.subtracting(xxh128.keys).sorted(), failedPaths: failed))
     }
 
     // MARK: - Checks

@@ -715,7 +715,7 @@ final class AuditEngineTests: XCTestCase {
         for _ in 0..<96 { big.append(block) }
         let source = tmp.appendingPathComponent("d1/clip.mov")
         try big.write(to: source)
-        let hash = try await FanOutCopier.rereadHashDetached(url: source, chunkSz: 1 << 20)
+        let hash = try await FanOutCopier.rereadHashDetached(url: source, chunkSz: 1 << 20, dropCache: false)
 
         for (folder, expected) in [("good", hash), ("bad", "00")] {
             let dest = try dir(folder)
