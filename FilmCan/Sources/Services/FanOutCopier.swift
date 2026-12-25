@@ -38,6 +38,9 @@ struct DestWriterResult: Sendable {
     /// settle). Nil when this run did not write it. The Paranoid settle counts from here.
     var finalizedAt: TimeInterval? = nil
 
+    /// The earlier copy this write replaced, set aside until the new one is proven.
+    var replacedCopyPath: String? = nil
+
     /// The failure is about this file only (locked, folder without write access…): the
     /// destination still takes the other files.
     var destinationStillUsable: Bool = false
@@ -1620,39 +1623,57 @@ actor FanOutCopier {
                 rollNameIsAssigned: isAssignedRoll(f.rootPath))
         }
         var clockShiftByDestRoot: [String: [String: Int64]] = [:]
-        if !config.forceRecopy {
-            let filesByRoot = Dictionary(grouping: allPlannedFiles, by: \.rootPath)
-            for dest in config.destinations {
-                for (root, files) in filesByRoot {
-                    let recorded = Dictionary(
-                        (existingMHLByDest[dest.destPath]?[files[0].rootName] ?? []).map { ($0.fileName, $0) },
-                        uniquingKeysWith: { a, _ in a })
-                    clockShiftByDestRoot[dest.destPath, default: [:]][root] = CardFingerprint.cardClockShift(
-                        files.compactMap { f in
-                            guard let e = recorded[plannedSourceName(f)], let then = e.mtime,
-                                  let now = sourceMtimeByPath[f.absPath],
-                                  e.size == 0 || e.size == f.logicalSize || e.size == f.size else { return nil }
-                            return (then, now)
-                        })
-                }
+        let filesByRoot = Dictionary(grouping: allPlannedFiles, by: \.rootPath)
+        for dest in config.destinations {
+            for (root, files) in filesByRoot {
+                let recorded = Dictionary(
+                    (existingMHLByDest[dest.destPath]?[files[0].rootName] ?? []).map { ($0.fileName, $0) },
+                    uniquingKeysWith: { a, _ in a })
+                clockShiftByDestRoot[dest.destPath, default: [:]][root] = CardFingerprint.cardClockShift(
+                    files.compactMap { f in
+                        guard let e = recorded[plannedSourceName(f)], let then = e.mtime,
+                              let now = sourceMtimeByPath[f.absPath],
+                              e.size == 0 || e.size == f.logicalSize || e.size == f.size else { return nil }
+                        return (then, now)
+                    })
             }
         }
         func destsNeeding(_ f: PlannedFile) async throws -> [DestWriter.Config] {
             let name = plannedSourceName(f)
+            var sourceHashForReverify: String?
+            var sourceUnreadable = false
+            /// Is the source file the clip that `recorded` lists for the copy at `path`?
+            /// The card is read, once for all destinations, only when size and date do not say.
+            func isRecordedClip(_ recorded: (fileName: String, hash: String, size: Int64, mtime: Int64?),
+                                at path: String, dest: DestWriter.Config) async throws -> Bool {
+                if let then = recorded.mtime, let now = sourceMtimeByPath[f.absPath],
+                   now == then || now - then == clockShiftByDestRoot[dest.destPath]?[f.rootPath] {
+                    if recorded.size != 0, recorded.size == f.logicalSize || recorded.size == f.size { return true }
+                    // A simple list records no size: the copy on disk gives it.
+                    if recorded.size == 0, Self.fileByteCount(atPath: path) == f.logicalSize { return true }
+                }
+                if sourceHashForReverify == nil, !sourceUnreadable {
+                    sourceHashForReverify = try await resumeHash(
+                        f.absPath, "replaced clip check", sourceRoot: f.rootPath)
+                    sourceUnreadable = sourceHashForReverify == nil
+                }
+                return sourceHashForReverify?.lowercased() == recorded.hash.lowercased()
+            }
             if config.forceRecopy {
-                // Re-copy everything, but a backed-up file of another size is still
+                // Re-copy everything, but a backed-up file that is another clip is still
                 // not ours to replace without asking.
                 for dest in config.destinations {
                     guard let recorded = existingMHLByDest[dest.destPath]?[f.rootName]?
-                        .first(where: { $0.fileName == name }),
-                          recorded.size != 0, recorded.size != f.logicalSize, recorded.size != f.size
-                    else { continue }
-                    changedManifestedPaths.insert(copyPath(of: f, at: dest))
+                        .first(where: { $0.fileName == name }) else { continue }
+                    let target = copyPath(of: f, at: dest)
+                    guard FileManager.default.fileExists(atPath: target) else { continue }
+                    if recorded.size == 0 || recorded.size == f.logicalSize || recorded.size == f.size,
+                       try await isRecordedClip(recorded, at: target, dest: dest) { continue }
+                    changedManifestedPaths.insert(target)
                 }
                 return config.destinations
             }
             let proofKey = PlannedSourceFile.proofKey(f.absPath)
-            var sourceHashForReverify: String?
             var copyHashByPath: [String: String?] = [:]
             if config.reVerifyExistingOnResume {
                 // The card and every copy at once: they are on different drives.
@@ -1710,15 +1731,11 @@ actor FanOutCopier {
                     // simple hash list, which records no size). A truncated or padded file
                     // is recopied, not skipped on its name alone.
                     if destSize != f.logicalSize {
-                        // No recorded size (simple hash list): hash the destination. If it
-                        // still matches the manifest it is the backed-up file and the source
-                        // changed — a conflict, not a damaged copy.
-                        if recorded.size == 0,
-                           let destHash = try await resumeHash(path, "resume conflict check"),
-                           destHash.lowercased() == recorded.hash.lowercased() {
-                            return .otherContent
-                        }
-                        return .copyAgain
+                        // A numbered copy is never written over: nothing to check.
+                        guard path == target else { return .copyAgain }
+                        // Only the clip the list recorded replaces the listed file unasked.
+                        return try await isRecordedClip(recorded, at: path, dest: dest)
+                            ? .copyAgain : .otherContent
                     }
                     let sameDate: Bool = {
                         // Lists written before 1.3.1 record no date: nothing to compare.
@@ -2572,7 +2589,9 @@ actor FanOutCopier {
         var leftUnchecked: [String: [String: Set<String>]] = [:]
         var it = channel.makeAsyncIterator()
         while let c = try? await it.next() {
-            let outcome = await Self.$inVerifyLane.withValue(true) { await self.verifySource(c) }
+            let checked = await Self.$inVerifyLane.withValue(true) { await self.verifySource(c) }
+            // Before anything is recorded: an earlier copy put back changes the outcome.
+            let outcome = await settleReplacedCopies(c, checked)
             if Self.awaitsVerification(c, verifyMode: config.verifyMode) { addPendingVerify(-1) }
             // Append MHL ONLY after verify passes — never before. If the file was
             // deleted (nil hash, hash mismatch, source corruption) no entry is written.
@@ -2644,6 +2663,71 @@ actor FanOutCopier {
             }
         }
         return out
+    }
+
+    /// Settles the earlier copies this file's writes set aside: deleted where the new copy
+    /// is proven, put back under its name everywhere else.
+    private func settleReplacedCopies(_ c: CopyResult, _ outcome: PerSourceOutcome) async -> PerSourceOutcome {
+        var failed = outcome.verifyFailedDestPaths
+        var cancelled = outcome.cancelledDestPaths
+        var keptUnverified = outcome.keptUnverifiedDestPaths
+        for r in c.writerResults {
+            guard let aside = r.replacedCopyPath else { continue }
+            let dest = r.destPath
+            var proven = r.success && !failed.contains(dest) && !cancelled.contains(dest)
+                && !outcome.sourceCorrupted
+            if proven, outcome.sourceNotReread {
+                // The card was read once. The earlier copy holding the same data is the second read.
+                var differs = false
+                do {
+                    let earlier = try await Self.$inVerifyLane.withValue(true) {
+                        try await Self.rereadHashDetached(
+                            url: URL(fileURLWithPath: aside), chunkSz: c.chunkSz, perfKey: "earlier copy",
+                            shouldAbandon: config.shouldAbandonVerify)
+                    }
+                    differs = earlier != c.verifiedSourceHash
+                } catch Error.verifyAbandoned {
+                    cancelled.insert(dest)
+                    proven = false
+                } catch {
+                    differs = true
+                }
+                if differs {
+                    failed.insert(dest)
+                    proven = false
+                    var prog = DestProgress(
+                        id: dest, displayName: r.displayName, status: .failed(.verify),
+                        bytesTotal: c.bytesTotalByDest[dest] ?? c.totalBytesAllSources,
+                        filesTotal: c.filesTotalByDest[dest] ?? c.totalSources, verifyMode: r.verifyMode)
+                    prog.bytesCompleted = finalizedBytesForDest(dest)
+                    prog.filesCompleted = completedFilesForDest(dest)
+                    prog.verifyBytesTotal = prog.bytesTotal
+                    prog.verifyBytesCompleted = verifiedBytesForDest(dest)
+                    prog.currentFile = "✗ \(c.sourceName)"
+                    prog.filesSkipped = c.skippedByDest[dest] ?? 0
+                    prog.pendingVerifyFiles = pendingVerifyCount()
+                    config.progressHandler?(prog)
+                }
+            }
+            if proven {
+                _ = unlink(aside)
+            } else {
+                if FileManager.default.fileExists(atPath: r.writtenFilePath) {
+                    Self.quarantine(r.writtenFilePath)
+                }
+                if Darwin.rename(aside, r.writtenFilePath) != 0 {
+                    DebugLog.error("Earlier copy not put back: it is at \(aside)")
+                }
+                // The earlier copy is back: its manifest entry must not be forgotten.
+                keptUnverified.remove(dest)
+            }
+            await OrphanCleaner.shared.unregisterActive((aside as NSString).lastPathComponent)
+        }
+        return PerSourceOutcome(
+            sourcePath: outcome.sourcePath, writerResults: outcome.writerResults,
+            verifyFailedDestPaths: failed, sourceCorrupted: outcome.sourceCorrupted,
+            cancelledDestPaths: cancelled, sourceNotReread: outcome.sourceNotReread,
+            keptUnverifiedDestPaths: keptUnverified)
     }
 
     /// True when this destination checks what it writes (Fast or Paranoid).
@@ -3052,7 +3136,8 @@ actor FanOutCopier {
                         fileHash: destHash, sourceSize: sourceLogicalSize,
                         conflictPolicy: conflictPolicy,
                         counterTemplate: decision.counterTemplate ?? config.duplicateCounterTemplate,
-                        takenNames: takenNames)
+                        takenNames: takenNames,
+                        keepReplaced: Self.isVerifying(destCfg, config))
                     // MHL is appended in the verify lane AFTER paranoid re-read, not here.
                 } catch is DestWriter.SkippedDueToConflict {
                     // A file with this name is already there and not in the manifest. The
@@ -3162,6 +3247,7 @@ actor FanOutCopier {
                     ? String(actualWrittenPath.dropFirst(rollFolder.count + 1))
                     : sourceName
 
+                let replacedCopyPath = await writer.replacedCopyPath
                 return DestWriterResult(
                     destPath: destCfg.destPath, displayName: destCfg.displayName,
                     success: true, bytesTransferred: totalBytes, filesTransferred: 1,
@@ -3173,7 +3259,8 @@ actor FanOutCopier {
                     rootPath: rootPath,
                     rollFolder: relPath.isEmpty ? nil : rollFolder,
                     adoptedExisting: adoptedExisting,
-                    finalizedAt: finalizedAt
+                    finalizedAt: finalizedAt,
+                    replacedCopyPath: replacedCopyPath
                 )
             }
             writerTasks.append(task)
@@ -3782,6 +3869,10 @@ actor FanOutCopier {
     /// Suffix of a destination file that failed verification: kept for the user,
     /// never inscribed, never swept by `OrphanCleaner` (no `.filmcan-` prefix).
     static let quarantineSuffix = ".filmcan-unverified"
+
+    /// Suffix of a copy set aside while its replacement is not proven. Appended, so that
+    /// it never starts a name with ".filmcan-", which `OrphanCleaner` deletes.
+    static let replacedSuffix = ".filmcan-previous"
 
     /// Moves a file that failed its destination verification out of its real name.
     /// Best-effort: when the drive is gone or the longer name exceeds NAME_MAX the

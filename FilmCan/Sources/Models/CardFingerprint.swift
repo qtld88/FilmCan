@@ -58,7 +58,8 @@ enum CardFingerprint {
             let name = (file.relPath as NSString).lastPathComponent
             guard file.size >= shortTakeMinimumBytes,
                   !HistoryRecorder.isHiddenPath("/" + file.relPath),
-                  !name.hasSuffix(FanOutCopier.quarantineSuffix) else { return nil }
+                  !name.hasSuffix(FanOutCopier.quarantineSuffix),
+                  !name.hasSuffix(FanOutCopier.replacedSuffix) else { return nil }
             let modified = Date(timeIntervalSince1970: TimeInterval(file.modified))
             return (key(name: name, size: file.size, modified: modified), file.size)
         })
@@ -128,6 +129,7 @@ enum CardFingerprint {
     private static func clipKey(for url: URL, props: [URLResourceKey],
                                 minimumBytes: Int64) -> (key: String, size: Int64)? {
         guard !url.lastPathComponent.hasSuffix(FanOutCopier.quarantineSuffix),
+              !url.lastPathComponent.hasSuffix(FanOutCopier.replacedSuffix),
               let values = try? url.resourceValues(forKeys: Set(props)),
               values.isDirectory != true,
               let size = values.fileSize, Int64(size) >= minimumBytes,

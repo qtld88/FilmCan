@@ -383,7 +383,7 @@ struct BackupReport: Equatable {
                 continue
             }
             // A copy that failed verification, set aside: not a clip of this roll.
-            if rel.hasSuffix(FanOutCopier.quarantineSuffix) { continue }
+            if rel.hasSuffix(FanOutCopier.quarantineSuffix) || rel.hasSuffix(FanOutCopier.replacedSuffix) { continue }
             let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             guard values?.isRegularFile == true else { continue }
             let ext = url.pathExtension.lowercased()
