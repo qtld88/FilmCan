@@ -512,7 +512,8 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
         XCTAssertFalse(r2.success, line: line)
         XCTAssertFalse(r2.verifiedSourcePaths.contains { $0.hasSuffix("a.mov") }, line: line)
         XCTAssertTrue(r2.sourceNotRereadFiles.isEmpty, line: line)
-        XCTAssertTrue(NotRereadLedger.load(rollFolder: d2.appendingPathComponent("A001").path).isEmpty, line: line)
+        // b.mov may be listed: it was accepted on a sample of this failing card.
+        XCTAssertFalse(NotRereadLedger.load(rollFolder: d2.appendingPathComponent("A001").path).contains("a.mov"), line: line)
     }
 
     func test_fast_cardNotReread_oneDestinationRereadFails_onlyThatCopyDropped() async throws {
@@ -554,8 +555,8 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
             XCTAssertFalse(r.success, line: line)
             XCTAssertFalse(r.verifiedSourcePaths.contains { $0.hasSuffix("a.mov") }, line: line)
             XCTAssertTrue(r.sourceNotRereadFiles.isEmpty, line: line)
-            XCTAssertTrue(NotRereadLedger.load(rollFolder: d.appendingPathComponent("A001").path).isEmpty,
-                          line: line)
+            XCTAssertFalse(NotRereadLedger.load(rollFolder: d.appendingPathComponent("A001").path).contains("a.mov"),
+                           line: line)
         }
         let h = try XCTUnwrap(copier.sourceHealth[card.path], line: line)
         XCTAssertEqual(h.spotMismatches, 1, line: line)

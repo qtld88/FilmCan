@@ -169,8 +169,27 @@ final class AuditEngineDecisionsTests: XCTestCase {
         XCTAssertFalse(next.seals)
     }
 
-    /// Part of the card was checked: the new list names only that part.
-    func test_ENG03_forceRecopy_newList_doesNotNameTheUnverifiedFile() async throws {
+    /// Part of the card was checked: the first list names only that part.
+    func test_ENG03_firstCopy_newList_doesNotNameTheUnverifiedFile() async throws {
+        try write("cards/A001/a.bin"); try write("cards/A001/b.bin")
+        for style in [HashListStyle.ascMHL, .simpleHidden] {
+            try dir("d1")
+            var cfg = config(["cards/A001"], ["d1"], mode: .paranoid)
+            cfg.hashListStyle = style
+            cfg._testNilSourceRereadFileNames = ["b.bin"]
+            let failed = try await run(cfg)
+            XCTAssertFalse(failed.first.success)
+            XCTAssertNotNil(read("d1/A001/b.bin"))
+            let list = try String(contentsOfFile: XCTUnwrap(failed.first.mhlPath), encoding: .utf8)
+            XCTAssertTrue(list.contains("a.bin"))
+            XCTAssertFalse(list.contains("b.bin"), "\(style)")
+            try fm.removeItem(at: url("d1"))
+        }
+    }
+
+    /// The re-copy could not be checked: the earlier verified copy is back under its name, so
+    /// the list still names it, and the next run hashes it again.
+    func test_ENG03_forceRecopy_newList_namesTheEarlierCopyPutBack() async throws {
         try write("cards/A001/a.bin"); try write("cards/A001/b.bin")
         try dir("d1")
         for style in [HashListStyle.ascMHL, .simpleHidden] {
@@ -185,7 +204,9 @@ final class AuditEngineDecisionsTests: XCTestCase {
             XCTAssertNotNil(read("d1/A001/b.bin"))
             let list = try String(contentsOfFile: XCTUnwrap(failed.first.mhlPath), encoding: .utf8)
             XCTAssertTrue(list.contains("a.bin"))
-            XCTAssertFalse(list.contains("b.bin"), "\(style)")
+            XCTAssertTrue(list.contains("b.bin"), "\(style)")
+            XCTAssertEqual(read("d1/A001/b.bin"), read("cards/A001/b.bin"))
+            XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("d1/A001").path).contains("b.bin"))
             try fm.removeItem(at: url("d1")); try dir("d1")
         }
     }

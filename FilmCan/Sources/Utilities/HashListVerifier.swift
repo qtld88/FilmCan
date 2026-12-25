@@ -12,6 +12,9 @@ enum HashListVerifier {
         /// Files that could not be read, or whose drive is gone: neither missing nor
         /// different, and not in `total`.
         var unread = 0
+        /// The entries behind `mismatched` and `missing`.
+        var mismatchedEntries: [MHLEntry] = []
+        var missingEntries: [MHLEntry] = []
     }
 
     /// The directory the manifest's relPaths are relative to.
@@ -108,7 +111,8 @@ enum HashListVerifier {
     /// Verify entries whose paths are relative to `base`. Nil when there are none.
     static func verify(entries: [MHLEntry], base: String) -> Report? {
         guard !entries.isEmpty else { return nil }
-        var missing = 0, mismatched = 0, otherAlgorithm = 0, unread = 0
+        var missing: [MHLEntry] = [], mismatched: [MHLEntry] = []
+        var otherAlgorithm = 0, unread = 0
         let volume = DriveUtilities.volumeRootPath(for: base)
         func driveIsGone() -> Bool { volume.map { !DriveUtilities.volumeIsMounted($0) } ?? false }
         for e in entries {
@@ -116,17 +120,56 @@ enum HashListVerifier {
                 ? e.relPath
                 : (base as NSString).appendingPathComponent(e.relPath)
             guard FileManager.default.fileExists(atPath: filePath) else {
-                if driveIsGone() { unread += 1 } else { missing += 1 }
+                if driveIsGone() { unread += 1 } else { missing.append(e) }
                 continue
             }
             guard e.algorithm == MHLEntry.xxh128 else { otherAlgorithm += 1; continue }
             guard let actual = Hashing.hash(for: URL(fileURLWithPath: filePath), algorithm: .xxh128) else {
                 unread += 1; continue
             }
-            if actual.lowercased() != e.hash.lowercased() { mismatched += 1 }
+            if actual.lowercased() != e.hash.lowercased() { mismatched.append(e) }
         }
-        return Report(total: entries.count - otherAlgorithm - unread, missing: missing,
-                      mismatched: mismatched, otherAlgorithm: otherAlgorithm, unread: unread)
+        return Report(total: entries.count - otherAlgorithm - unread, missing: missing.count,
+                      mismatched: mismatched.count, otherAlgorithm: otherAlgorithm, unread: unread,
+                      mismatchedEntries: mismatched, missingEntries: missing)
+    }
+
+    /// Notes the mismatched files in the ledger of `base`, the folder they were checked
+    /// in, so that the next backup copies them again. False when the drive refuses.
+    /// Blocking.
+    static func noteDamaged(_ report: Report, base: String) -> Bool {
+        let names = Set(report.mismatchedEntries.map(\.relPath).filter { !$0.hasPrefix("/") })
+        guard !names.isEmpty else { return true }
+        do {
+            try UnverifiedLedger.addDamaged(names, rollFolder: base)
+            return true
+        } catch {
+            DebugLog.error("Damaged files not noted in \(base): \(error)")
+            return false
+        }
+    }
+
+    static func displayNames(_ entries: [MHLEntry], base: String) -> [String] {
+        let folder = (base as NSString).lastPathComponent
+        return entries.map { "\(folder)/\($0.relPath)" }
+    }
+
+    /// The lines naming what a check found different or missing, and what to do.
+    static func damageLines(different: [String], missing: [String], notNoted: Bool) -> [String] {
+        func list(_ names: [String]) -> String {
+            let shown = names.prefix(10).joined(separator: listSeparator)
+            let more = names.count - 10
+            return more > 0 ? LF("%@ and %@ more", shown, String(more)) : shown
+        }
+        var lines: [String] = []
+        if !different.isEmpty { lines.append(LF("Different: %@.", list(different))) }
+        if !missing.isEmpty { lines.append(LF("Missing: %@.", list(missing))) }
+        guard !lines.isEmpty else { return [] }
+        lines.append(L("Run the backup again to copy them again."))
+        if notNoted {
+            lines.append(L("FilmCan could not note the different files on the drive: turn on “Force re-copy” before you run it again."))
+        }
+        return lines
     }
 
     /// ASC MHL first (the default style); fall back to the simple hidden format.
@@ -158,6 +201,11 @@ struct HistoryDataCheck: Equatable {
     var unreadable: [String] = []
     /// The one card checked, when an older entry kept a single list for several cards.
     var onlyCard: String?
+    /// "A001/clip.mov", for the files behind `mismatched` and `missing`.
+    var mismatchedNames: [String] = []
+    var missingNames: [String] = []
+    /// The drive refused the note that makes the next backup copy the different files again.
+    var notNoted = false
 
     var filesMatch: Bool { total > 0 && missing == 0 && mismatched == 0 && unread == 0 && unreadable.isEmpty }
     /// Green only when the backup itself succeeded: a list never names the files that failed.
@@ -173,6 +221,7 @@ struct HistoryDataCheck: Equatable {
         var check = HistoryDataCheck(destination: result.destination, recordedSuccess: result.success)
         let lists = lists(for: result, entry: entry)
         let roots = result.hashRoots.isEmpty ? entry.hashRoots : result.hashRoots
+        var damaged: [MHLEntry] = []
         for path in lists {
             guard let report = HashListVerifier.verify(hashListPath: path, rootsFallback: roots) else {
                 check.unreadable.append(cardName(ofList: path))
@@ -183,6 +232,17 @@ struct HistoryDataCheck: Equatable {
             check.mismatched += report.mismatched
             check.otherAlgorithm += report.otherAlgorithm
             check.unread += report.unread
+            let base = HashListVerifier.rollFolder(forManifestPath: path, rootsFallback: roots)
+            check.mismatchedNames += HashListVerifier.displayNames(report.mismatchedEntries, base: base)
+            check.missingNames += HashListVerifier.displayNames(report.missingEntries, base: base)
+            if !HashListVerifier.noteDamaged(report, base: base) { check.notNoted = true }
+            damaged += report.mismatchedEntries + report.missingEntries
+        }
+        if !damaged.isEmpty {
+            for source in entry.sources {
+                CardSealService.withdraw(source: URL(fileURLWithPath: source),
+                                         holding: damaged, destination: result.destination)
+            }
         }
         if result.hashListPaths.isEmpty, entry.sources.count > 1, let path = lists.first {
             check.onlyCard = cardName(ofList: path)
@@ -207,6 +267,7 @@ struct HistoryDataCheck: Equatable {
                 ? LF("%@ checked, all match their checksum.", String(describing: files))
                 : LF("%@ checked: %@ missing, %@ different.", String(describing: files), String(describing: missing), String(describing: mismatched)))
         }
+        out += HashListVerifier.damageLines(different: mismatchedNames, missing: missingNames, notNoted: notNoted)
         if unread > 0 {
             out.append(LF("%@ could not be read, so not checked. Is %@ still connected?", String(describing: UIStrings.files(unread)), String(describing: DestinationSpaceCheck.driveName(for: destination))))
         }

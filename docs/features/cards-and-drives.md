@@ -6,6 +6,7 @@
 ## The "Backed up & verified" badge
 
 - A card gets the green badge once **every** file of it was checked on **every** drive ticked in Save To.
+- When the movie's filters leave files of the card out, the badge is orange and says how many: "Copied in part: 3 files left out by the filters". The result, the report and the eject question say it too.
 - With **Verification Off**, or a card that failed to read, there is no badge.
 - No badge either when links or unreadable items were left out of the copy. FilmCan lists them and asks before it starts.
 - FilmCan remembers it with a small hidden file on the card, `.filmcan/seal.json`. It never touches your clips.
@@ -54,6 +55,7 @@ With no movie open, click **Try with made-up cards**. FilmCan creates a demo mov
 ## Le badge « Backed up & verified »
 
 - Une carte reçoit le badge vert quand **chacun** de ses fichiers a été contrôlé sur **chaque** disque coché dans Save To.
+- Quand les filtres du film écartent des fichiers de la carte, le badge est orange et dit combien : « Copied in part: 3 files left out by the filters ». Le résultat, le rapport et la question avant l'éjection le disent aussi.
 - Avec **Verification Off**, ou une carte qui se lit mal, il n'y a pas de badge.
 - Pas de badge non plus quand des liens ou des éléments illisibles ont été laissés de côté. FilmCan les liste et demande avant de commencer.
 - FilmCan s'en souvient grâce à un petit fichier caché sur la carte, `.filmcan/seal.json`. Il ne touche jamais à vos clips.
@@ -102,6 +104,7 @@ Quand aucun film n'est ouvert, cliquez sur **Try with made-up cards**. FilmCan c
 ## Das Abzeichen „Backed up & verified“
 
 - Eine Karte bekommt das grüne Abzeichen, sobald **jede** ihrer Dateien auf **jedem** in Save To angehakten Laufwerk geprüft wurde.
+- Lassen die Filter des Films Dateien der Karte aus, ist das Abzeichen orange und nennt ihre Zahl: „Copied in part: 3 files left out by the filters“. Das Ergebnis, der Bericht und die Frage vor dem Auswerfen sagen es auch.
 - Mit **Verification Off** oder bei einer Karte mit Lesefehlern gibt es kein Abzeichen.
 - Ebenfalls kein Abzeichen, wenn Links oder unlesbare Elemente ausgelassen wurden. FilmCan listet sie auf und fragt, bevor es beginnt.
 - FilmCan merkt es sich in einer kleinen versteckten Datei auf der Karte, `.filmcan/seal.json`. Ihre Clips werden nie angetastet.
@@ -150,6 +153,7 @@ Wenn kein Film geöffnet ist, klicken Sie auf **Try with made-up cards**. FilmCa
 ## La insignia «Backed up & verified»
 
 - Una tarjeta recibe la insignia verde cuando **cada** archivo se ha comprobado en **cada** disco marcado en Save To.
+- Cuando los filtros de la película dejan fuera archivos de la tarjeta, la insignia es naranja y dice cuántos: «Copied in part: 3 files left out by the filters». El resultado, el informe y la pregunta antes de expulsar también lo dicen.
 - Con **Verification Off**, o con una tarjeta que se lee mal, no hay insignia.
 - Tampoco hay insignia si se dejaron fuera enlaces o elementos ilegibles. FilmCan los enumera y pregunta antes de empezar.
 - FilmCan lo recuerda con un pequeño archivo oculto en la tarjeta, `.filmcan/seal.json`. Nunca toca sus clips.

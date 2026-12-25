@@ -92,6 +92,7 @@ extension BackupEditorView {
                     set: { viewModel.sourcePaths = $0 }
                 ),
                 refreshToken: driveRefreshCounter,
+                forcedRefreshToken: forcedRefreshCounter,
                 sourceSizes: previewInfo.sourceSizes,
                 sourceItemCounts: previewInfo.sourceItemCounts,
                 isLoading: previewInfo.isLoading,
@@ -194,6 +195,7 @@ extension BackupEditorView {
                     set: { viewModel.sourcePaths = $0 }
                 ),
                 refreshToken: driveRefreshCounter,
+                forcedRefreshToken: forcedRefreshCounter,
                 sourceSizes: previewInfo.sourceSizes,
                 sourceItemCounts: previewInfo.sourceItemCounts,
                 isLoading: previewInfo.isLoading,

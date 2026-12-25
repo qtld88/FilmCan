@@ -6,6 +6,8 @@ struct SourceListView: View {
     @Binding var sources: [String]
     @ObservedObject private var driveCache = DriveInfoCache.shared
     var refreshToken: Int = 0
+    /// Bumped by "Refresh Drives" only: the seal badges then read their card at once.
+    var forcedRefreshToken: Int = 0
     var sourceSizes: [String: Int64] = [:]
     var sourceItemCounts: [String: Int] = [:]
     var isLoading: Bool = false
@@ -342,7 +344,9 @@ struct SourceListView: View {
                 }
 
                 CardSealBadge(sourcePath: source.path,
-                              isCopying: isSelectionLocked && isIncluded(source.path))
+                              isCopying: isSelectionLocked && isIncluded(source.path),
+                              refreshToken: refreshToken,
+                              forcedRefreshToken: forcedRefreshToken)
             }
 
             Spacer()
@@ -608,29 +612,32 @@ struct SourceListView: View {
     private struct CardSealBadge: View {
         let sourcePath: String
         let isCopying: Bool
-        @State private var state: SealState = .none
-        @State private var onlyInMemory = false
+        let refreshToken: Int
+        let forcedRefreshToken: Int
+        @StateObject private var model = CardSealBadgeModel()
         @State private var revision = 0
+        @State private var seenForce = ""
 
         var body: some View {
+            let force = "\(forcedRefreshToken)|\(revision)"
             VStack(alignment: .leading, spacing: 2) { content }
                 .font(FCType.meta)
                 .onReceive(NotificationCenter.default.publisher(for: .filmCanCardSealChanged)
                     .receive(on: RunLoop.main)) { _ in revision += 1 }
-                .task(id: "\(sourcePath)|\(revision)") {
-                    let card = URL(fileURLWithPath: sourcePath)
-                    state = await CardSealService.evaluate(source: card)
-                    onlyInMemory = CardSealService.sealIsOnlyInMemory(source: card)
+                .task(id: "\(sourcePath)|\(isCopying)|\(refreshToken)|\(force)") {
+                    let forced = force != seenForce
+                    seenForce = force
+                    await model.refresh(source: sourcePath, isCopying: isCopying, forced: forced)
                 }
         }
 
         @ViewBuilder
         private var content: some View {
-            switch state.shown(whileCopying: isCopying) {
+            switch model.state.shown(whileCopying: isCopying) {
             case .sealed:
                 Label("Backed up & verified", systemImage: "checkmark.seal.fill")
                     .foregroundColor(.green)
-                if onlyInMemory {
+                if model.onlyInMemory {
                     Text("The card is locked, so FilmCan could not write its backup mark on it.")
                         .foregroundColor(FilmCanTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -638,6 +645,11 @@ struct SourceListView: View {
             case .broken(let added, let missing, let modified):
                 let n = added.count + missing.count + modified.count
                 Label(LFPlural(n, "%lld file changed since backup", "%lld files changed since backup"),
+                      systemImage: "exclamationmark.triangle.fill")
+                    .foregroundColor(.orange)
+            case .partial(let leftOut):
+                Label(LFPlural(leftOut, "Copied in part: %lld file left out by the filters",
+                               "Copied in part: %lld files left out by the filters"),
                       systemImage: "exclamationmark.triangle.fill")
                     .foregroundColor(.orange)
             case .none:

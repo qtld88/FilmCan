@@ -29,6 +29,8 @@ struct RunPlan: Equatable, Sendable {
     /// Unreadable items and links the user chose to go on without (`LeftOutItem`). A run that ignored anything
     /// never proves the card is fully backed up.
     var ignoredUnreadable: [String] = []
+    /// Per source root, the files this movie's filters left out of the run.
+    var leftOutByFilters: [String: Int] = [:]
 
     /// Planned files of one source root.
     func files(inRoot rootPath: String) -> [PlannedSourceFile] {
@@ -36,7 +38,8 @@ struct RunPlan: Equatable, Sendable {
     }
 
     /// One plan out of the per-destination passes of a sequential run. A file is kept
-    /// once (first pass wins); every destination must still prove all of them.
+    /// once (first pass wins); every destination must still prove all of them. Every pass
+    /// walks the same card, so the left-out counts are not added up.
     static func merged(_ plans: [RunPlan]) -> RunPlan {
         var seen = Set<String>()
         var out = RunPlan()
@@ -47,6 +50,7 @@ struct RunPlan: Equatable, Sendable {
             for path in plan.ignoredUnreadable where !out.ignoredUnreadable.contains(path) {
                 out.ignoredUnreadable.append(path)
             }
+            out.leftOutByFilters.merge(plan.leftOutByFilters) { max($0, $1) }
         }
         return out
     }

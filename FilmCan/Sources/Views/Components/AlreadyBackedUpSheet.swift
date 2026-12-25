@@ -24,6 +24,8 @@ struct AlreadyBackedUpInfo: Identifiable {
     var rollFolders: [String: [String: String]] = [:]
     /// What the run still has to say (a checksum list that could not be written, a worn card).
     var warnings: [String] = []
+    /// The movie of the run: a drive found wrong by "Verify data" loses its mark there.
+    var configId: UUID? = nil
 }
 
 /// Result of "Verify data".
@@ -37,6 +39,12 @@ struct BackedUpCheck: Equatable {
     var unread = 0
     /// "A001 on SSD_B": rolls without a readable checksum list, so not checked.
     var unchecked: [String] = []
+    /// Like `HistoryDataCheck`'s.
+    var mismatchedNames: [String] = []
+    var missingNames: [String] = []
+    var notNoted = false
+    /// Destinations holding a different or missing file.
+    var failedDestinations: Set<String> = []
 
     var allMatch: Bool { total > 0 && missing == 0 && mismatched == 0 && unread == 0 && unchecked.isEmpty }
 }
@@ -68,8 +76,9 @@ struct AlreadyBackedUpSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundColor(FilmCanTheme.brandGreen)
+                let doubted = result.map { !$0.allMatch } ?? false
+                Image(systemName: doubted ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .foregroundColor(doubted ? FilmCanTheme.brandRed : FilmCanTheme.brandGreen)
                     .font(.title2)
                 Text("Already backed up")
                     .font(.headline)
@@ -109,6 +118,13 @@ struct AlreadyBackedUpSheet: View {
                     }
                 }
                 .font(.callout)
+                ForEach(HashListVerifier.damageLines(different: r.mismatchedNames, missing: r.missingNames,
+                                                     notNoted: r.notNoted), id: \.self) { line in
+                    Text(line)
+                        .font(.callout)
+                        .foregroundColor(FilmCanTheme.brandRed)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if r.unread > 0 {
                     Text(LF("%@ could not be read, so not checked. Is %@ still connected?", UIStrings.files(r.unread), String(describing: destNames)))
                         .font(.callout)

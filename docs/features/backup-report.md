@@ -81,7 +81,7 @@ File names come from cards: a CSV cell that a spreadsheet would run as a formula
 | `film`, `episode`, `day`, `unit` | The movie and its shoot fields (empty strings when not set). |
 | `startedAt`, `endedAt` | The run's start and end (a report created later: the backup's date, twice). |
 | `verifyMode` | `paranoid`, `fast`, `off`; `null` for a report created later. |
-| `success`, `verified` | The run succeeded; every file listed is proved (never true for a report created later). |
+| `success`, `verified` | The run succeeded; every file listed is proved, and nothing on the card was left out (never true for a report created later). |
 | `status` | The PDF's status line. |
 | `warning` | The run's warning, or `null`. |
 | `alert` | The card's own checksum history disagrees with what FilmCan read (shown in red), or `null`. |
@@ -208,7 +208,7 @@ Les noms de fichiers viennent des cartes : une cellule CSV qu'un tableur exécut
 | `film`, `episode`, `day`, `unit` | Le film et ses champs de tournage (chaînes vides si non renseignés). |
 | `startedAt`, `endedAt` | Début et fin de l'exécution (rapport créé plus tard : la date de la sauvegarde, deux fois). |
 | `verifyMode` | `paranoid`, `fast`, `off` ; `null` pour un rapport créé plus tard. |
-| `success`, `verified` | L'exécution a réussi ; chaque fichier listé est prouvé (jamais vrai pour un rapport créé plus tard). |
+| `success`, `verified` | L'exécution a réussi ; chaque fichier listé est prouvé et rien sur la carte n'a été écarté (jamais vrai pour un rapport créé plus tard). |
 | `status` | La ligne de statut du PDF. |
 | `warning` | L'avertissement de l'exécution, ou `null`. |
 | `alert` | L'historique de sommes de contrôle de la carte elle-même diffère de ce que FilmCan a lu (affiché en rouge), ou `null`. |
@@ -335,7 +335,7 @@ Dateinamen stammen von Karten: Eine CSV-Zelle, die eine Tabellenkalkulation als 
 | `film`, `episode`, `day`, `unit` | Der Film und seine Drehfelder (leere Strings, wenn nicht gesetzt). |
 | `startedAt`, `endedAt` | Start und Ende des Durchlaufs (später erstellter Bericht: das Datum des Backups, zweimal). |
 | `verifyMode` | `paranoid`, `fast`, `off`; `null` bei einem später erstellten Bericht. |
-| `success`, `verified` | Der Durchlauf war erfolgreich; jede aufgeführte Datei ist belegt (bei einem später erstellten Bericht nie wahr). |
+| `success`, `verified` | Der Durchlauf war erfolgreich; jede aufgeführte Datei ist belegt, und nichts auf der Karte wurde ausgelassen (bei einem später erstellten Bericht nie wahr). |
 | `status` | Die Statuszeile des PDF. |
 | `warning` | Die Warnung des Durchlaufs oder `null`. |
 | `alert` | Die eigene Prüfsummen-Historie der Karte weicht von dem ab, was FilmCan gelesen hat (rot angezeigt), oder `null`. |
@@ -462,7 +462,7 @@ Los nombres de archivo vienen de las tarjetas: una celda CSV que una hoja de cá
 | `film`, `episode`, `day`, `unit` | La película y sus campos de rodaje (cadenas vacías si no se definieron). |
 | `startedAt`, `endedAt` | Inicio y fin de la ejecución (informe creado más tarde: la fecha del respaldo, dos veces). |
 | `verifyMode` | `paranoid`, `fast`, `off`; `null` en un informe creado más tarde. |
-| `success`, `verified` | La ejecución tuvo éxito; cada archivo listado está probado (nunca verdadero en un informe creado más tarde). |
+| `success`, `verified` | La ejecución tuvo éxito; cada archivo listado está probado y nada de la tarjeta quedó fuera (nunca verdadero en un informe creado más tarde). |
 | `status` | La línea de estado del PDF. |
 | `warning` | La advertencia de la ejecución, o `null`. |
 | `alert` | El historial de sumas de comprobación de la propia tarjeta discrepa de lo que FilmCan leyó (se muestra en rojo), o `null`. |

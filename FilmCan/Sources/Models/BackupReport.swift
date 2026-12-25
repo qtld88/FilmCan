@@ -138,6 +138,8 @@ struct BackupReport: Equatable {
     var failureReason: String? = nil
     /// The user stopped the run: not a failure.
     var stopped = false
+    /// Files the movie's filters left out of the run's cards.
+    var filteredOut = 0
 
     /// What a report created after the fact must say about itself.
     struct Recreated: Equatable {
@@ -278,6 +280,8 @@ struct BackupReport: Equatable {
                 .drop { $0 == "/" })
         }
 
+        let filteredOut = plan?.leftOutByFilters.values.reduce(0, +) ?? 0
+
         let volumeName = (try? URL(fileURLWithPath: destPath)
             .resourceValues(forKeys: [.volumeNameKey]).volumeName)
             ?? (destPath as NSString).lastPathComponent
@@ -290,7 +294,7 @@ struct BackupReport: Equatable {
             startedAt: result.startTime,
             endedAt: result.endTime ?? result.startTime,
             success: result.success,
-            verified: result.success && everyFileProved && leftOut.isEmpty
+            verified: result.success && everyFileProved && leftOut.isEmpty && filteredOut == 0
                 && !rolls.contains { $0.outcome == "not copied" },
             warning: result.warningMessage,
             alert: result.alertMessage,
@@ -305,7 +309,8 @@ struct BackupReport: Equatable {
             filesDone: plan == nil ? nil : filesDone,
             filesPlanned: plan?.files.count,
             failureReason: result.success ? nil : result.errorMessage,
-            stopped: !result.success && dest?.failureReason == .userCancel)
+            stopped: !result.success && dest?.failureReason == .userCancel,
+            filteredOut: filteredOut)
     }
 
     /// The Sony clip XML beside a video clip, read from the drive (never the card).
@@ -332,6 +337,8 @@ struct BackupReport: Equatable {
             lead = L("Failed") + (failureReason.map { labelSeparator + $0 } ?? "")
         } else if !leftOut.isEmpty {
             lead = LF("Not everything was copied: %@ left out", LeftOutItem.count(leftOut))
+        } else if filteredOut > 0 {
+            lead = LF("Not everything was copied: %@ left out by the filters", UIStrings.files(filteredOut))
         } else {
             lead = verified ? L("Verified ✓") : L("Not everything is verified")
         }
@@ -383,7 +390,7 @@ struct BackupReport: Equatable {
                 continue
             }
             // A copy that failed verification, set aside: not a clip of this roll.
-            if rel.hasSuffix(FanOutCopier.quarantineSuffix) { continue }
+            if rel.hasSuffix(FanOutCopier.quarantineSuffix) || rel.hasSuffix(FanOutCopier.replacedSuffix) { continue }
             let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             guard values?.isRegularFile == true else { continue }
             let ext = url.pathExtension.lowercased()

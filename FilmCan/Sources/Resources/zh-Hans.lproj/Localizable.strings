@@ -1351,7 +1351,7 @@
 "Verification stopped by the user." = "用户已停止校验。";
 "Cannot copy %@: %@" = "无法拷贝 %@：%@";
 "Nothing of %@ was copied: the include and exclude patterns leave out all its files." = "未拷贝 %@ 的任何内容：包含和排除模式排除了其所有文件。";
-"%@ reads differently on the card than the backed-up copy: the card is not sealed" = "%@ 在存储卡上的读取结果与备份拷贝不同：存储卡未封存";
+"%@ reads differently on the card than the backed-up copy: the card is not sealed. To copy it again, turn on “Force re-copy” and run the backup again." = "%@ 在存储卡上的读取结果与备份拷贝不同：存储卡未封存。若要重新拷贝，请开启“强制重新拷贝”并重新运行备份。";
 "%@ changed size on the source during the backup (%@ bytes at the start, %@ now). Copy it again once it is finished" = "%@ 的来源大小在备份过程中发生变化（开始时 %@ 字节，现在 %@ 字节）。请等文件写完后重新拷贝";
 "xxhash unavailable" = "xxhash 不可用";
 "xxhash unavailable for %@" = "xxhash 对 %@ 不可用";
@@ -1512,6 +1512,7 @@
 "Checking %@ before stopping…" = "停止前正在校验 %@…";
 "Repair did not finish" = "修复未完成";
 "Some files could not be copied or verified on “%@”. This destination is still incomplete. Check that the drive is connected, then try again or repair from the source card." = "部分文件无法在“%@”上拷贝或校验。此目标位置仍不完整。请检查硬盘是否已连接，然后重试，或从来源存储卡修复。";
+"The card in the reader is not the one this backup copied, or its files changed. Insert the right card, or repair from the other drive." = "读卡器中的存储卡不是此备份拷贝过的那张，或卡上的文件已更改。请插入正确的存储卡，或从另一个硬盘修复。";
 "You have completed %@ backups." = "您已完成 %@ 次备份。";
 "Grey: used by other files. Striped green: already on the drive. Solid: to copy, green fits, orange tight, red not enough space. Dark: free." = "灰色：被其他文件占用。绿色条纹：已在硬盘上。实色：待拷贝，绿色表示放得下，橙色表示空间紧张，红色表示空间不足。深色：可用。";
 "About %@" = "关于%@";
@@ -1704,3 +1705,17 @@
 "could not be backed up to {destination} (failed after {duration})" = "无法备份到 {destination}（{duration} 后失败）";
 "was already in place at {destination}" = "已存在于 {destination}";
 "%@ %@: %@" = "%@ %@：%@";
+
+"%@ and %@ more" = "%@ 等另外 %@ 个";
+"Different: %@." = "内容不同：%@。";
+"Missing: %@." = "缺失：%@。";
+"Run the backup again to copy them again." = "请重新运行备份以再次拷贝这些文件。";
+"FilmCan could not note the different files on the drive: turn on “Force re-copy” before you run it again." = "FilmCan 无法在硬盘上记录内容不同的文件：请先开启“强制重新拷贝”，再重新运行备份。";
+
+"%lld file on %@ was left out by this movie's filters and has no copy from this backup." = "%2$@ 上有 %1$lld 个文件被此影片的过滤规则排除，本次备份中没有它们的副本。";
+"%lld files on %@ were left out by this movie's filters and have no copy from this backup." = "%2$@ 上有 %1$lld 个文件被此影片的过滤规则排除，本次备份中没有它们的副本。";
+"Copied in part: %lld file left out by the filters" = "仅部分拷贝：过滤规则排除了 %lld 个文件";
+"Copied in part: %lld files left out by the filters" = "仅部分拷贝：过滤规则排除了 %lld 个文件";
+"The filters left %lld file of “%@” out of the backup." = "过滤规则使“%2$@”中的 %1$lld 个文件未纳入备份。";
+"The filters left %lld files of “%@” out of the backup." = "过滤规则使“%2$@”中的 %1$lld 个文件未纳入备份。";
+"Not everything was copied: %@ left out by the filters" = "并非全部已拷贝：过滤规则排除了 %@";

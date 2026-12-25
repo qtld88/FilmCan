@@ -102,6 +102,9 @@ actor DestWriter {
     /// Bytes appended to the temp file so far; `finalize` refuses to rename the
     /// temp into place unless this matches the expected size.
     private var bytesWritten: Int64 = 0
+    /// Where the file `finalize` replaced was set aside (`keepReplaced`). The caller settles
+    /// it, then unregisters its name from `OrphanCleaner`.
+    private(set) var replacedCopyPath: String?
 
     private let fm = FileManager.default
 
@@ -186,13 +189,16 @@ actor DestWriter {
     /// - `conflictPolicy`: when `.skip` and dest exists, throws `SkippedDueToConflict`.
     ///   When `.increment`, finds an unused name using `counterTemplate` (e.g. `"_001"`);
     ///   when every name is taken, throws `SkippedDueToConflict` too.
+    /// - `keepReplaced`: a file this write replaces is renamed aside, not overwritten
+    ///   (`replacedCopyPath`).
     @discardableResult
     func finalize(
         fileHash: String, sourceSize: Int64,
         conflictPolicy: OrganizationPreset.DuplicatePolicy = .overwrite,
         counterTemplate: String = "_001",
-        takenNames: TakenNames = TakenNames()
-    ) throws -> String {
+        takenNames: TakenNames = TakenNames(),
+        keepReplaced: Bool = false
+    ) async throws -> String {
         guard !finalized, let tempURL = tempFileURL, let handle = writeHandle else { return destPath }
 
         if bytesWritten != sourceSize {
@@ -226,15 +232,25 @@ actor DestWriter {
             effectiveDestURL = destURL
         }
 
+        var aside: URL?
+        if keepReplaced, conflictPolicy == .overwrite, Self.isNonDirectory(effectiveDestURL.path) {
+            let url = URL(fileURLWithPath: effectiveDestURL.path + FanOutCopier.replacedSuffix)
+            // Before the first rename: a run starting on this drive would "recover" it.
+            await OrphanCleaner.shared.registerActive(url.lastPathComponent)
+            aside = url
+        }
+
         // Any failure from here on (flush, close, rename) must not leave the temp
         // behind: it is removed and unregistered before the error propagates.
         // `finalized` is set only once the file is under its final name.
         do {
-            try flushCloseAndRename(handle: handle, tempURL: tempURL, to: effectiveDestURL)
+            try flushCloseAndRename(handle: handle, tempURL: tempURL, to: effectiveDestURL, aside: aside)
         } catch {
             abandonTemp(tempURL)
+            if let aside { await OrphanCleaner.shared.unregisterActive(aside.lastPathComponent) }
             throw error
         }
+        replacedCopyPath = aside?.path
         finalized = true
         tempFileURL = nil
 
@@ -251,7 +267,13 @@ actor DestWriter {
         if let n = tempName { Task { await OrphanCleaner.shared.unregisterActive(n) } }
     }
 
-    private func flushCloseAndRename(handle: FileHandle, tempURL: URL, to effectiveDestURL: URL) throws {
+    private static func isNonDirectory(_ path: String) -> Bool {
+        var st = stat()
+        return lstat(path, &st) == 0 && (st.st_mode & S_IFMT) != S_IFDIR
+    }
+
+    private func flushCloseAndRename(handle: FileHandle, tempURL: URL, to effectiveDestURL: URL,
+                                     aside: URL?) throws {
         try IOPerfProbe.shared.measure(.flush, key: displayName) {
             if requiresFullFsync {
                 let fd = handle.fileDescriptor
@@ -275,14 +297,29 @@ actor DestWriter {
 
         // POSIX rename(2) — atomic within the same volume
         let failure: Int32? = IOPerfProbe.shared.measure(.rename, key: displayName) {
-            tempURL.withUnsafeFileSystemRepresentation { tRep in
-                effectiveDestURL.withUnsafeFileSystemRepresentation { dRep in
-                    guard let t = tRep, let d = dRep else { return EINVAL }
-                    return Darwin.rename(t, d) == 0 ? nil : errno
-                }
+            // An aside left by an earlier run is the older copy: it is not replaced.
+            var movedAside = false
+            if let aside, !Self.isNonDirectory(aside.path) {
+                if let code = Self.rename(effectiveDestURL, aside) { return code }
+                movedAside = true
             }
+            let code = Self.rename(tempURL, effectiveDestURL)
+            if code != nil, movedAside, let aside, Self.rename(aside, effectiveDestURL) != nil {
+                DebugLog.error("Earlier copy not put back: it is at \(aside.path)")
+            }
+            return code
         }
         if let failure { throw WriterError.finalizeFailed(errno: failure) }
+    }
+
+    /// Nil on success, else errno.
+    private static func rename(_ from: URL, _ to: URL) -> Int32? {
+        from.withUnsafeFileSystemRepresentation { fRep in
+            to.withUnsafeFileSystemRepresentation { tRep in
+                guard let f = fRep, let t = tRep else { return EINVAL }
+                return Darwin.rename(f, t) == 0 ? nil : errno
+            }
+        }
     }
 
     /// The first free name for `base` in the counter style, nil when all 999 are taken:

@@ -16,6 +16,7 @@ struct DestinationListView: View {
     @State private var draggingPath: String? = nil
     @State private var knownDestinations: Set<String> = []
     @State private var repairFailureDestName: String? = nil
+    @State private var repairRefusedOtherCard = false
     @State private var ejectErrorMessage: String? = nil
     var showsTitle: Bool = true
     var headerView: AnyView? = nil
@@ -728,12 +729,17 @@ struct DestinationListView: View {
     private var failedDestRetryPanel: some View {
         FailedDestRetryPanel(
             results: latestFanOutDestResults,
-            sourcePaths: run.currentSources,
+            cardIsMounted: { await transferViewModel.runCardIsMounted(for: configId) },
             onRepair: { failed, sibling, choice in
                 Task { @MainActor in
                     let repaired = await transferViewModel.repairFailedDest(failed: failed, sibling: sibling, choice: choice,
                                                                             of: configId)
                     if !repaired {
+                        var otherCard = false
+                        if choice == .fromSource {
+                            otherCard = !(await transferViewModel.runCardIsMounted(for: configId))
+                        }
+                        repairRefusedOtherCard = otherCard
                         repairFailureDestName = (failed.destinationPath as NSString).lastPathComponent
                     }
                 }
@@ -749,7 +755,11 @@ struct DestinationListView: View {
         ) {
             Button("OK", role: .cancel) { repairFailureDestName = nil }
         } message: {
-            Text(LF("Some files could not be copied or verified on \u{201C}%@\u{201D}. This destination is still incomplete. Check that the drive is connected, then try again or repair from the source card.", repairFailureDestName ?? ""))
+            if repairRefusedOtherCard {
+                Text(L("The card in the reader is not the one this backup copied, or its files changed. Insert the right card, or repair from the other drive."))
+            } else {
+                Text(LF("Some files could not be copied or verified on \u{201C}%@\u{201D}. This destination is still incomplete. Check that the drive is connected, then try again or repair from the source card.", repairFailureDestName ?? ""))
+            }
         }
     }
 
