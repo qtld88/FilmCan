@@ -17,7 +17,8 @@ struct EjectButton: View {
 
     var body: some View {
         if VolumesInUse.volumeRoot(for: path) != nil, !VolumesInUse.isNetworkShare(path) {
-            let busy = volumesInUse.blocksEject(path: path)
+            let writingReport = volumesInUse.isOnlyWritingReport(path: path)
+            let busy = !writingReport && volumesInUse.blocksEject(path: path)
             Button {
                 isEjecting = true
                 Task { @MainActor in
@@ -36,7 +37,8 @@ struct EjectButton: View {
             .foregroundColor(FilmCanTheme.textSecondary)
             .disabled(busy || isEjecting)
             .opacity(busy ? 0.35 : 1)
-            .help(busy ? "Can't eject while a copy is using this drive" : "Eject drive")
+            .help(busy ? "Can't eject while a copy is using this drive"
+                  : writingReport ? "FilmCan is writing the report of this backup. Click to end it now and eject the drive" : "Eject drive")
             .accessibilityLabel("Eject drive")
         }
     }

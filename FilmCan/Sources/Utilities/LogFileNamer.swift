@@ -101,19 +101,12 @@ enum LogFileNamer {
         return rootName.isEmpty ? "Drive" : rootName
     }
 
-    private static func sanitizePathComponent(_ name: String) -> String? {
+    /// Accents and other alphabets stay; only what a drive or the Finder refuses is replaced.
+    static func sanitizePathComponent(_ name: String) -> String? {
         if name == "." || name == ".." { return nil }
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_. ()")
-        var result = ""
-        result.reserveCapacity(name.count)
-        for scalar in name.unicodeScalars {
-            if allowed.contains(scalar) {
-                result.append(Character(scalar))
-            } else {
-                result.append("_")
-            }
-        }
-        let trimmed = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        let refused = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters)
+        let kept = String(String.UnicodeScalarView(name.unicodeScalars.map { refused.contains($0) ? "_" : $0 }))
+        let trimmed = kept.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
 }

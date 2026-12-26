@@ -146,6 +146,8 @@ class TransferViewModel: ObservableObject {
         let startedAt: Date
         /// The date the run's folders were named with.
         let folderDate: Date
+        /// Destination → the log of the run.
+        let logFiles: [String: String]
     }
     private var lastRun: LastRun?
     /// Items of the cards this run left out because they could not be read (the user agreed).
@@ -616,7 +618,7 @@ class TransferViewModel: ObservableObject {
                 && perDestResults.allSatisfy {
                     $0.success && $0.filesTransferred == 0 && $0.filesSkipped > 0
                         // Files compared for the first time are work done: history, log and report.
-                        && $0.destinationResults.allSatisfy(\.adoptedFileNames.isEmpty)
+                        && $0.destinationResults.allSatisfy { $0.adoptedFileNames.isEmpty && $0.provedLaterFiles.isEmpty }
                         // An alert or a card that read badly is kept in the records.
                         && ($0.alertMessage ?? "").isEmpty
                         && SourceHealthNotice.notices(for: $0.sourceHealth).isEmpty
@@ -638,6 +640,7 @@ class TransferViewModel: ObservableObject {
                         result.destinationResults.first.map { (result.destination, $0.plannedRollFolders) }
                     }, uniquingKeysWith: { $1 }),
                     warnings: Self.warningsToShow(perDestResults),
+                    leftOut: BackupReport.leftOutNames(runPlan, roots: sources),
                     configId: activeConfig.id,
                     movie: activeConfig.name
                 )
@@ -672,7 +675,9 @@ class TransferViewModel: ObservableObject {
                                   plan: runPlan ?? cardPlan, sealPlan: runPlan, cardPlan: cardPlan,
                                   volumeUUIDs: volumeUUIDs,
                                   preset: organizationPreset, mediaKinds: effectiveKinds,
-                                  startedAt: transferStartTime ?? Date(), folderDate: folderDate)
+                                  startedAt: transferStartTime ?? Date(), folderDate: folderDate,
+                                  logFiles: Dictionary(perDestResults.compactMap { r in r.logFilePath.map { (r.destination, $0) } },
+                                                       uniquingKeysWith: { $1 }))
                 await recordHistory(
                     config: recordConfig,
                     sources: sources,
@@ -690,38 +695,10 @@ class TransferViewModel: ObservableObject {
                     withoutMovie: Self.isWithoutMovie(activeConfig, recordAs: recordAs))
                 await announce(perDestResults, sources: sources, config: activeConfig, plan: cardPlan)
                 if activeConfig.reportEnabled {
-                    let reportResults = perDestResults
-                    let reportConfig = activeConfig
-                    let reportPreset = organizationPreset
-                    let reportSources = sources
-                    let reportStart = transferStartTime ?? Date()
-                    let reportFolderDate = folderDate
-                    let reportStorage = AppState.shared.storage
                     // One PDF per destination that holds a roll of this run, log on or off.
-                    let reportJob = ReportJobs.shared.begin(destinations: reportResults.map {
-                        $0.destinationResults.first?.destinationPath ?? $0.destination
-                    })
-                    Task.detached(priority: .utility) {
-                        var problems: [String] = []
-                        var wasTried = false
-                        for result in reportResults {
-                            guard let dest = result.destinationResults.first, dest.failureReason != .timeout,
-                                  !(dest.rollFolders.isEmpty && dest.plannedRollFolders.isEmpty) else { continue }
-                            wasTried = true
-                            let pdf = await BackupReportWriter.generate(
-                                result: result, config: reportConfig, preset: reportPreset,
-                                sources: reportSources, plan: cardPlan, mediaKinds: effectiveKinds,
-                                startedAt: reportStart, folderDate: reportFolderDate)
-                            let problem = pdf == nil
-                                ? LF("The PDF report for %@ could not be written.", String(describing: dest.displayName))
-                                : ReportArchive.archive(pdfPath: pdf, result: result, config: reportConfig).problem
-                            if let problem { problems.append(problem) }
-                            await reportStorage.recordReport(path: pdf, problem: problem,
-                                                             destination: result.destination, startTime: result.startTime)
-                        }
-                        if wasTried { ReportArchive.setLastProblem(problems.first) }
-                        await ReportJobs.shared.end(reportJob)
-                    }
+                    Self.writeReports(perDestResults, config: activeConfig, preset: organizationPreset, sources: sources,
+                                      plan: cardPlan, mediaKinds: effectiveKinds,
+                                      startedAt: transferStartTime ?? Date(), folderDate: folderDate)
                 }
             }
         }
@@ -2347,7 +2324,7 @@ class TransferViewModel: ObservableObject {
         }) else { return false }
         let answered = Self.keptUnverifiedWarning(failed.keptUnverifiedFiles)
         patchDestResultToSuccess(repaired, answered: answered)
-        await recordRepair(of: repaired, answered: answered)
+        await recordRepair(of: repaired, failed: failed, answered: answered)
         return true
     }
 
@@ -2433,6 +2410,67 @@ class TransferViewModel: ObservableObject {
         return repaired
     }
 
+    /// In the background, one report per drive, side by side: a slow drive or RAW clips on one
+    /// never hold the others. Returns once the drives are held.
+    static func writeReports(_ results: [TransferResult], config: BackupConfiguration, preset: OrganizationPreset?,
+                             sources: [String], plan: RunPlan?, mediaKinds: [String: SourceMediaKind],
+                             startedAt: Date, folderDate: Date, repairedAt: Date? = nil) {
+        let reported = results.filter { result in
+            guard let dest = result.destinationResults.first else { return false }
+            return dest.failureReason != .timeout && !dest.reportFolders.isEmpty
+        }
+        guard !reported.isEmpty else { return }
+        let storage = AppState.shared.storage
+        let job = ReportJobs.shared.begin(destinations: reported.map(\.destination))
+        Task {
+            let problems = await withTaskGroup(of: String?.self) { group in
+                for result in reported {
+                    group.addTask {
+                        await ReportJobs.shared.write(result.destination, of: job) {
+                            let pdf = await BackupReportWriter.generate(
+                                result: result, config: config, preset: preset, sources: sources, plan: plan,
+                                mediaKinds: mediaKinds, startedAt: startedAt, folderDate: folderDate,
+                                repairedAt: repairedAt)
+                            let name = result.destinationResults.first?.displayName ?? result.destination
+                            let problem = pdf == nil
+                                ? LF("The PDF report for %@ could not be written.", name)
+                                : ReportArchive.archive(pdfPath: pdf, result: result, config: config).problem
+                            await storage.recordReport(path: pdf, problem: problem,
+                                                       destination: result.destination, startTime: result.startTime)
+                            return problem
+                        }
+                    }
+                }
+                return await group.reduce(into: [String]()) { if let problem = $1 { $0.append(problem) } }
+            }
+            ReportArchive.setLastProblem(problems.first)
+            ReportJobs.shared.end(job)
+        }
+    }
+
+    /// The report and the log of the failed run say what the repair brought. The first report stays.
+    private func recordRepairInPapers(of repaired: DestResult, failed: DestResult, run: LastRun, result: TransferResult) {
+        var result = result
+        result.logFilePath = run.logFiles[repaired.destinationPath]
+        if let log = result.logFilePath {
+            let files = repaired.filesTransferred, mode = repaired.verifyMode
+            Task.detached(priority: .utility) { BackupLogWriter.noteRepair(logFile: log, files: files, verifyMode: mode) }
+        }
+        guard run.config.reportEnabled else { return }
+        var dest = repaired
+        // What this drive did not hold before the repair was copied by it.
+        for source in run.sources {
+            let planned = run.cardPlan?.files(inRoot: source) ?? []
+            guard let names = repaired.plannedRollFiles[source], names.count == planned.count else { continue }
+            let brought = zip(planned, names).filter { !failed.verifiedSourcePaths.contains($0.0.sourcePath) }.map(\.1)
+            dest.transferredByRoot[source] = Set(dest.transferredByRoot[source] ?? []).union(brought).sorted()
+        }
+        result.destinationResults = [dest]
+        Self.writeReports([result], config: run.config, preset: run.preset, sources: run.sources, plan: run.cardPlan,
+                          mediaKinds: run.mediaKinds, startedAt: run.startedAt, folderDate: run.folderDate,
+                          repairedAt: Date())
+    }
+
     private func noteRepairHealth(_ health: [String: SourceHealth]) {
         for index in results.indices {
             for (root, seen) in health {
@@ -2443,7 +2481,7 @@ class TransferViewModel: ObservableObject {
 
     /// Without this the drive stayed "FAILED" in History and missing in the Catalog, and
     /// the card was never sealed, although nothing was left to copy.
-    private func recordRepair(of repaired: DestResult, answered: String?) async {
+    private func recordRepair(of repaired: DestResult, failed: DestResult, answered: String?) async {
         guard let run = lastRun,
               let result = results.last(where: { $0.destination == repaired.destinationPath }) else { return }
         let lists = repaired.mhlPaths
@@ -2461,6 +2499,7 @@ class TransferViewModel: ObservableObject {
                 .compactMap { $0 }.reduce(nil) { BackupLogWriter.mergeWarning($0, $1) },
             answeredWarning: answered,
             hashListSamples: samples)
+        recordRepairInPapers(of: repaired, failed: failed, run: run, result: result)
         // The card may be gone or replaced: the catalog gets what the run knew of it.
         var cards: [String: MediaCatalogStore.CardIdentity] = [:]
         for source in run.sources {

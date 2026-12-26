@@ -156,6 +156,8 @@ protocol RawStillProvider {
 final class RawToolSession {
     let deadline: Date
     let workFolder: URL
+    /// The report no longer wants this clip's stills.
+    private let isCancelled: () -> Bool
     private var outputCount = 0
     /// A run of this clip went past the deadline and was killed.
     private(set) var timedOut = false
@@ -164,7 +166,8 @@ final class RawToolSession {
     /// REDline's frame count for this clip, once asked: nil not asked, .some(nil) unknown.
     var frameCount: Int??
 
-    init(timeout: TimeInterval) {
+    init(timeout: TimeInterval, isCancelled: @escaping () -> Bool = { false }) {
+        self.isCancelled = isCancelled
         deadline = Date().addingTimeInterval(timeout)
         workFolder = RawStills.workFolderBase.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
@@ -172,7 +175,7 @@ final class RawToolSession {
 
     deinit { try? FileManager.default.removeItem(at: workFolder) }
 
-    var expired: Bool { Date() >= deadline }
+    var expired: Bool { Date() >= deadline || isCancelled() }
 
     /// Where tools run: some write a log into their current folder (art-cmd writes art.log),
     /// which must never be FilmCan's folder, a card or a destination.
@@ -247,8 +250,12 @@ final class RawToolSession {
             exited.signal()
         }
 
-        if exited.wait(timeout: .now() + max(0, deadline.timeIntervalSinceNow)) == .timedOut {
-            timedOut = true
+        var hasExited = false
+        while !hasExited, !expired {
+            hasExited = exited.wait(timeout: .now() + min(0.25, max(0, deadline.timeIntervalSinceNow))) == .success
+        }
+        if !hasExited {
+            timedOut = !isCancelled()
             kill(-pid, SIGTERM)
             if exited.wait(timeout: .now() + 2) == .timedOut {
                 kill(-pid, SIGKILL)
@@ -256,7 +263,7 @@ final class RawToolSession {
             }
             kill(-pid, SIGKILL)
             _ = readerDone.wait(timeout: .now() + 2)
-            DebugLog.warn("Report stills: \(tool.lastPathComponent) timed out and was stopped")
+            DebugLog.warn("Report stills: \(tool.lastPathComponent) \(timedOut ? "timed out and was" : "was") stopped")
             return nil
         }
         // Whatever the tool left running in its group.
@@ -502,8 +509,9 @@ enum RawStills {
     /// Blocking: runs the tools one after the other. Not RAW, not the clip a tool is asked
     /// about (a later R3D segment, a later .ari frame) or refused: no images, no hint.
     static func stills(clip: URL, rollFolder: URL, tools: RawStillTools,
-                       timeout: TimeInterval = defaultTimeout, breaker: RawToolBreaker? = nil) -> Outcome {
-        guard let format = RawStillFormat.of(clip) else { return Outcome() }
+                       timeout: TimeInterval = defaultTimeout, breaker: RawToolBreaker? = nil,
+                       isCancelled: @escaping () -> Bool = { false }) -> Outcome {
+        guard !isCancelled(), let format = RawStillFormat.of(clip) else { return Outcome() }
         guard let provider = tools.provider(for: format) else { return Outcome(missing: format) }
         guard provider.canHandle(clip) else { return Outcome() }
         if let breaker, breaker.isTripped(format) { return Outcome(tripped: format) }
@@ -511,7 +519,7 @@ enum RawStills {
             DebugLog.warn("Report stills: \(clip.lastPathComponent) refused (a link, or outside its roll folder)")
             return Outcome()
         }
-        let session = RawToolSession(timeout: timeout)
+        let session = RawToolSession(timeout: timeout, isCancelled: isCancelled)
         var images: [CGImage] = []
         for f in fractions where !session.expired {
             if let img = provider.still(clip, at: f, session: session) { images.append(img) }
@@ -525,16 +533,28 @@ enum RawStills {
     /// One RAW tool at a time across the whole app: a REDline render takes the whole machine.
     private static let queue = DispatchQueue(label: "com.filmcan.report.raw-stills")
 
+    private final class Stop: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stopped = false
+        var isSet: Bool { lock.withLock { stopped } }
+        func set() { lock.withLock { stopped = true } }
+    }
+
     /// `stills` off the Swift concurrency pool, one clip at a time.
     /// The breaker is checked inside the queue's closure: clips queued before it tripped are
     /// skipped too.
     static func stillsInBackground(clip: URL, rollFolder: URL, tools: RawStillTools,
                                    timeout: TimeInterval, breaker: RawToolBreaker) async -> Outcome {
-        await withCheckedContinuation { cont in
-            queue.async {
-                cont.resume(returning: stills(clip: clip, rollFolder: rollFolder, tools: tools,
-                                              timeout: timeout, breaker: breaker))
+        let stop = Stop()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { cont in
+                queue.async {
+                    cont.resume(returning: stills(clip: clip, rollFolder: rollFolder, tools: tools,
+                                                  timeout: timeout, breaker: breaker, isCancelled: { stop.isSet }))
+                }
             }
+        } onCancel: {
+            stop.set()
         }
     }
 }

@@ -80,6 +80,7 @@ struct DestResultBuilder {
     var adoptedNames: [String] = []
     var rollFolders: [String: String] = [:]
     var plannedRollFolders: [String: String] = [:]
+    var plannedLooseFolders: [String: String] = [:]
     var flatRollFiles: [String: [String]] = [:]
     /// See `DestResult.plannedRollFiles`.
     var plannedRollFiles: [String: [String]] = [:]
@@ -94,6 +95,7 @@ struct DestResultBuilder {
     var sourceNotRereadFiles: [String] = []
     /// See `DestResult.keptUnverifiedFiles`.
     var keptUnverifiedFiles: [String] = []
+    var provedLaterFiles: [String] = []
     /// See `DestResult.conflictFiles`.
     var conflictFiles: [String: [String]] = [:]
     /// See `DestResult.mismatchedFiles`.
@@ -238,6 +240,7 @@ struct DestResultBuilder {
             adoptedFileNames: adoptedNames,
             rollFolders: rollFolders,
             plannedRollFolders: plannedRollFolders,
+            plannedLooseFolders: plannedLooseFolders,
             transferredByRoot: transferredByRoot,
             flatRollFiles: flatRollFiles,
             plannedRollFiles: plannedRollFiles,
@@ -248,6 +251,7 @@ struct DestResultBuilder {
             historyErrorRoots: historyErrorRoots,
             sourceNotRereadFiles: sourceNotRereadFiles.sorted(),
             keptUnverifiedFiles: keptUnverifiedFiles.sorted(),
+            provedLaterFiles: provedLaterFiles,
             mismatchedFiles: mismatchedFiles.sorted(),
             conflictFiles: conflictFiles
         )
@@ -1789,6 +1793,9 @@ actor FanOutCopier {
             existingMHLByDest[dest.destPath] = byRoot
             let planned = rollFolderByDestRoot[dest.destPath] ?? [:]
             builders[dest.destPath]?.plannedRollFolders = rollNameByRoot.compactMapValues { planned[$0] }
+            for f in allPlannedFiles where f.relPath.isEmpty {
+                builders[dest.destPath]?.plannedLooseFolders[f.rootPath] = planned[f.rootName]
+            }
         }
 
         // Remove crash-leftover temp files now that roll folders are known. Scoped to
@@ -2323,6 +2330,9 @@ actor FanOutCopier {
         guard !plannedFiles.isEmpty || !closingByDest.isEmpty else {
             persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
             listUnprovenOfFailingCards()
+            for dest in config.destinations where Self.isVerifying(dest, config) {
+                builders[dest.destPath]?.provedLaterFiles = provedLater(at: dest)
+            }
             persistNotRereadLedgers()
             for (dest, note) in sampledSkipNotes { builders[dest]?.addHistoryNote(note) }
             persistSampledLedgers()
@@ -2932,6 +2942,9 @@ actor FanOutCopier {
             }
         }
         persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
+        for dest in config.destinations where Self.isVerifying(dest, config) {
+            builders[dest.destPath]?.provedLaterFiles = provedLater(at: dest)
+        }
         persistNotRereadLedgers()
         for (dest, note) in sampledSkipNotes { builders[dest]?.addHistoryNote(note) }
         persistSampledLedgers()
@@ -3331,6 +3344,13 @@ actor FanOutCopier {
                 }
             }
         }
+    }
+
+    private func provedLater(at dest: DestWriter.Config) -> [String] {
+        Set((rollFolderByDestRoot[dest.destPath] ?? [:]).values).flatMap { folder -> [String] in
+            guard let old = ledgerAtStart[folder] else { return [] }
+            return (rehashedNamesByRollFolder[folder] ?? []).filter { old.allUnverified || old.names.contains($0) }
+        }.sorted()
     }
 
     private func noteCopyStarted(_ name: String, rootName: String, at dests: [DestWriter.Config]) {

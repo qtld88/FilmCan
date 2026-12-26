@@ -256,6 +256,8 @@ enum BackupLogWriter {
         lines.append("Backup: \(result.configurationName)")
         lines.append("Engine: FilmCan Engine")
         lines.append("Status: \(status)")
+        let dest = result.destinationResults.first
+        if let mode = dest?.verifyMode { lines.append("Verification: \(verificationName(mode))") }
         if let message = result.errorMessage, !message.isEmpty {
             lines.append("Error: \(message)")
         }
@@ -281,6 +283,11 @@ enum BackupLogWriter {
             lines.append(notCopied.sorted().map { "  \($0)" }.joined(separator: "\n"))
             lines.append("")
         }
+        if let proved = dest?.provedLaterFiles, !proved.isEmpty {
+            lines.append("Copied by an earlier backup without a check, checked by this one:")
+            lines.append(proved.map { "  \($0)" }.joined(separator: "\n"))
+            lines.append("")
+        }
         lines.append("Transferred items:")
         lines.append(transferredList)
         lines.append("")
@@ -297,6 +304,29 @@ enum BackupLogWriter {
             return nil
         } catch {
             return LF("Log file could not be written at %@. Backup completed without a log file.", String(describing: logFile))
+        }
+    }
+
+    /// The log is in English whatever the app's language.
+    private static func verificationName(_ mode: VerifyMode) -> String {
+        switch mode {
+        case .paranoid: return "Paranoid"
+        case .fast: return "Fast check"
+        case .off: return "Off, the copies were not checked"
+        }
+    }
+
+    /// Adds to the log of a failed copy that Retry completed it. Best effort: the drive may be gone.
+    static func noteRepair(logFile: String, files: Int, verifyMode: VerifyMode, at date: Date = Date()) {
+        guard let handle = FileHandle(forWritingAtPath: logFile) else { return }
+        defer { try? handle.close() }
+        let text = "\nCompleted with Retry: \(localTime(date))\nStatus: SUCCESS\n"
+            + "Verification: \(verificationName(verifyMode))\nFiles on this drive: \(files)\n"
+        do {
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(text.utf8))
+        } catch {
+            DebugLog.warn("Log not completed after the repair: \(error.localizedDescription)")
         }
     }
 

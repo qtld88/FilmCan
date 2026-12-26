@@ -525,7 +525,7 @@ struct QuickCopyProgressView: View {
 
     private func cardAccent(for destination: String) -> Color {
         if let info = worker.alreadyBackedUp {
-            return color(QuickCopyResultText.alreadyBackedUp(warnings: info.warnings).tone)
+            return color(QuickCopyResultText.alreadyBackedUp(warnings: info.reserves).tone)
         }
         if let result = result(for: destination) {
             return color(text(for: result).tone)
@@ -678,7 +678,7 @@ struct QuickCopyProgressView: View {
                 .help("Open in Finder")
             }
             if let info = worker.alreadyBackedUp {
-                let text = QuickCopyResultText.alreadyBackedUp(warnings: info.warnings)
+                let text = QuickCopyResultText.alreadyBackedUp(warnings: info.reserves)
                 headline(text)
                 lines(text)
             } else if let result = result(for: destination) {

@@ -33,6 +33,8 @@ struct DestResult: Equatable {
     /// EVERY planned root: also a card already there in full, or one no file of which could
     /// be written (its folder may not exist).
     var plannedRollFolders: [String: String] = [:]
+    /// The same for single files picked as a source: they have no roll of their own.
+    var plannedLooseFolders: [String: String] = [:]
     /// Source root path → names of the files this run wrote and kept for that root, as in
     /// `transferredFileNames`. Two cards can hold a clip of the same name.
     var transferredByRoot: [String: [String]] = [:]
@@ -65,11 +67,18 @@ struct DestResult: Equatable {
     /// Paranoid: roll-relative names of complete copies kept here although the card could
     /// not be read again. Not verified: the destination fails, no hash list names them.
     var keptUnverifiedFiles: [String] = []
+    /// Copied by an earlier run without a check, and compared with their checksum by this one.
+    var provedLaterFiles: [String] = []
     /// Files copied here that did not pass the check: moved aside, not in the list.
     var mismatchedFiles: [String] = []
     /// Source root path → planned files that are not here because a different file
     /// already holds their name.
     var conflictFiles: [String: [String]] = [:]
+
+    /// Source root path → where its files are, or should be, for every source of the run.
+    var reportFolders: [String: String] {
+        plannedLooseFolders.merging(plannedRollFolders) { $1 }.merging(rollFolders) { $1 }
+    }
 
     /// Files this run wrote, for display: a kept file counts as already there.
     var filesWritten: Int { max(0, filesTransferred - adoptedFileNames.count) }
