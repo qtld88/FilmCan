@@ -90,11 +90,14 @@ enum DayFolderResolver {
     static func replacingStaleDays(in sources: [String], volumePath: String, fresh: [String],
                                    keeping: Set<String> = []) -> [String] {
         guard !fresh.isEmpty else { return sources }
+        let days = Set(fresh.compactMap { dayKey(($0 as NSString).lastPathComponent) })
         var result = sources.filter { path in
             if fresh.contains(path) || keeping.contains(path) { return true }
             if path == volumePath { return false }
             guard path.hasPrefix(volumePath + "/") else { return true }
-            return dayKey((path as NSString).lastPathComponent) == nil
+            // Another rule may have found a folder of the same day.
+            guard let day = dayKey((path as NSString).lastPathComponent) else { return true }
+            return days.contains(day)
         }
         for path in fresh where !result.contains(path) { result.append(path) }
         return result

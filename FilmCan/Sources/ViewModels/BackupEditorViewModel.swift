@@ -42,7 +42,7 @@ class BackupEditorViewModel: ObservableObject {
             config.sourcePaths = newValue
             storage.lastSourcePath = newValue.last
             let removed = Set(previous).subtracting(newValue)
-            config.excludedSourcePaths.subtract(removed)
+            tickSources(removed)
             config.handPickedDayFolders.subtract(removed)
             noteHandPicked(newValue.filter { !previous.contains($0) })
             forgetMediaKinds(for: removed)
@@ -58,9 +58,41 @@ class BackupEditorViewModel: ObservableObject {
     func isSourceIncluded(_ path: String) -> Bool { !config.excludedSourcePaths.contains(path) }
 
     func setSourcesIncluded(_ paths: [String], _ included: Bool) {
-        if included { config.excludedSourcePaths.subtract(paths) } else { config.excludedSourcePaths.formUnion(paths) }
+        if included { tickSources(paths) } else { untickSources(paths) }
         save()
     }
+
+    private func tickSources<S: Sequence>(_ paths: S) where S.Element == String {
+        for path in paths {
+            config.excludedSourcePaths.remove(path)
+            config.excludedSourceCards[path] = nil
+        }
+    }
+
+    private func untickSources<S: Sequence>(_ paths: S) where S.Element == String {
+        for path in paths {
+            config.excludedSourcePaths.insert(path)
+            config.excludedSourceCards[path] = FileManager.default.fileExists(atPath: path)
+                ? FilmDriveDetector.cardWitness(path, key: cardKey(path)) : nil
+        }
+    }
+
+    /// An unticked source belongs to its card: another card at the same path arrives ticked.
+    private func refreshUntickedCards() {
+        let before = config
+        for path in config.excludedSourcePaths where FileManager.default.fileExists(atPath: path) {
+            let witness = FilmDriveDetector.cardWitness(path, key: cardKey(path))
+            if let known = config.excludedSourceCards[path], known != witness {
+                tickSources([path])
+            } else {
+                config.excludedSourceCards[path] = witness
+            }
+        }
+        if config != before { save() }
+    }
+
+    /// Drives marked "Not a card" (a test gives its own).
+    var isRefusedCard: (URL) -> Bool = FilmDriveDetector.isRefusedCard
 
     /// With auto-detect on, a removed drive that is still plugged in comes straight back.
     /// Keep it where it was, unchecked, so it stays visibly out of the backup.
@@ -73,7 +105,7 @@ class BackupEditorViewModel: ObservableObject {
         let current = Set(config.sourcePaths)
         config.sourcePaths = previous.filter { current.contains($0) }
             + config.sourcePaths.filter { !previous.contains($0) }
-        config.excludedSourcePaths.formUnion(readded)
+        untickSources(readded)
         save()
     }
     
@@ -90,7 +122,7 @@ class BackupEditorViewModel: ObservableObject {
     func removeSource(at index: Int) {
         guard index < config.sourcePaths.count else { return }
         let path = config.sourcePaths.remove(at: index)
-        config.excludedSourcePaths.remove(path)
+        tickSources([path])
         config.handPickedDayFolders.remove(path)
         forgetMediaKinds(for: [path])
         save()
@@ -435,6 +467,7 @@ class BackupEditorViewModel: ObservableObject {
     /// (a new "Untitled" card mounts at the same path as the one ejected), but the card
     /// under a path can be a different one: its roll name is looked up again.
     func drivesDidChange() {
+        refreshUntickedCards()
         refreshAutoDetectedSources()
         refreshMediaKinds()
         refreshAutoDetectedSoundSources()
@@ -704,7 +737,8 @@ class BackupEditorViewModel: ObservableObject {
         if role == .sound { setMediaKind(.sound, for: path) }
         else if role == .camera { setMediaKind(.camera, for: path) }
         else if role == .notACard, let index = config.sourcePaths.firstIndex(of: path) {
-            removeSource(at: index)
+            // Without an identifier the answer cannot be remembered: the drive stays listed, unticked.
+            if volumeUUID(for: path) == nil { setSourcesIncluded([path], false) } else { removeSource(at: index) }
         }
         clearCardCache()
         refreshAutoDetectedCards()
@@ -724,7 +758,7 @@ class BackupEditorViewModel: ObservableObject {
             if config.destinationPaths.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) { continue }
             if sources.contains(path) && !config.soundDayFolderAutoDetect { continue }
             guard let role = FilmDriveDetector.detectedCardRole(path), role != .notACard else { continue }
-            if role != .sound && FolderPick.hasDeeperPick(under: path, in: sources) { continue }
+            if role != .sound || !config.soundDayFolderAutoDetect, FolderPick.hasDeeperPick(under: path, in: sources) { continue }
             let added = role == .sound ? soundDayPaths(path) : [path]
             let updated = keepingOnlyToday(sources + added.filter { !sources.contains($0) },
                                            volumePath: path, resolved: added)
@@ -757,7 +791,7 @@ class BackupEditorViewModel: ObservableObject {
         }
     }
 
-    func refreshAutoDetectedSources() {
+    func refreshAutoDetectedSources(volumes: [URL]? = nil) {
         guard config.sourceAutoDetectEnabled else { return }
         let rules = config.sourceAutoDetectPatterns
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -765,9 +799,10 @@ class BackupEditorViewModel: ObservableObject {
         guard !rules.isEmpty else { return }
 
         var updated = config.sourcePaths
-        let volumeURLs = mountedExternalVolumes()
-        for volumeURL in volumeURLs {
+        let volumeURLs = volumes ?? mountedExternalVolumes()
+        for volumeURL in volumeURLs where !isRefusedCard(volumeURL) {
             let volumeName = volumeURL.lastPathComponent
+            var found: [String] = []
             for rule in rules {
                 let (pattern, subpath) = splitRule(rule)
                 if matches(volumeName, pattern: pattern) {
@@ -776,9 +811,10 @@ class BackupEditorViewModel: ObservableObject {
                     where !updated.contains(resolved) && !FolderPick.hasDeeperPick(under: resolved, in: updated) {
                         updated.append(resolved)
                     }
-                    updated = keepingOnlyToday(updated, volumePath: volumeURL.path, resolved: resolvedMatches)
+                    found += resolvedMatches
                 }
             }
+            updated = keepingOnlyToday(updated, volumePath: volumeURL.path, resolved: found)
         }
 
         if updated != config.sourcePaths {
@@ -790,7 +826,7 @@ class BackupEditorViewModel: ObservableObject {
 
     /// Like `refreshAutoDetectedSources`, but for Sound: matching drives/folders are
     /// added to the source list AND tagged as Sound (Netflix Sound_Media routing).
-    func refreshAutoDetectedSoundSources() {
+    func refreshAutoDetectedSoundSources(volumes: [URL]? = nil) {
         guard config.soundAutoDetectEnabled else { return }
         let rules = config.soundAutoDetectPatterns
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -800,9 +836,10 @@ class BackupEditorViewModel: ObservableObject {
         var updated = config.sourcePaths
         var kinds = config.sourceMediaKinds
         var changed = false
-        let volumeURLs = mountedExternalVolumes()
-        for volumeURL in volumeURLs {
+        let volumeURLs = volumes ?? mountedExternalVolumes()
+        for volumeURL in volumeURLs where !isRefusedCard(volumeURL) {
             let volumeName = volumeURL.lastPathComponent
+            var found: [String] = []
             for rule in rules {
                 let (pattern, subpath) = splitRule(rule)
                 guard matches(volumeName, pattern: pattern) else { continue }
@@ -819,9 +856,10 @@ class BackupEditorViewModel: ObservableObject {
                     if !updated.contains(resolved) { updated.append(resolved); changed = true }
                     if kinds[resolved] == nil { kinds[resolved] = .sound; changed = true }
                 }
-                let pruned = keepingOnlyToday(updated, volumePath: volumeURL.path, resolved: resolvedMatches)
-                if pruned != updated { updated = pruned; changed = true }
+                found += resolvedMatches
             }
+            let pruned = keepingOnlyToday(updated, volumePath: volumeURL.path, resolved: found)
+            if pruned != updated { updated = pruned; changed = true }
         }
 
         if changed {
@@ -832,7 +870,7 @@ class BackupEditorViewModel: ObservableObject {
         }
     }
 
-    func refreshAutoDetectedDestinations() {
+    func refreshAutoDetectedDestinations(volumes: [URL]? = nil) {
         guard config.destinationAutoDetectEnabled else { return }
         let rules = config.destinationAutoDetectPatterns
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -840,7 +878,7 @@ class BackupEditorViewModel: ObservableObject {
         guard !rules.isEmpty else { return }
 
         var updated = config.destinationPaths
-        let volumeURLs = mountedExternalVolumes()
+        let volumeURLs = volumes ?? mountedExternalVolumes()
         for volumeURL in volumeURLs {
             let volumeName = volumeURL.lastPathComponent
             for rule in rules {
@@ -1101,6 +1139,7 @@ class BackupEditorViewModel: ObservableObject {
 
     // Validation
     func validate() -> Bool {
+        refreshUntickedCards()
         if config.sourceAutoDetectEnabled {
             refreshAutoDetectedSources()
         }

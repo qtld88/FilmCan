@@ -1746,3 +1746,4 @@
 "Some copies in the demo drives are not from the demo. They were kept." = "演示硬盘中有些拷贝并非来自演示。它们已被保留。";
 "%lld file already on this drive was checked in Fast: only samples of it were read a second time on the card, and this Paranoid run did not compare it again. To compare all of it, turn on “Re-verify on resume” and run the backup again." = "此硬盘上已有的 %lld 个文件仅经过快速校验：“快速校验”只在存储卡上二次读取了抽样部分，本次“深度校验”没有重新比对。若要完整比对，请开启“续传时重新校验”并重新运行备份。";
 "%lld files already on this drive were checked in Fast: only samples of them were read a second time on the card, and this Paranoid run did not compare them again. To compare all of them, turn on “Re-verify on resume” and run the backup again." = "此硬盘上已有的 %lld 个文件仅经过快速校验：“快速校验”只在存储卡上二次读取了抽样部分，本次“深度校验”没有重新比对。若要完整比对，请开启“续传时重新校验”并重新运行备份。";
+"It looks at external drives and at the Mac's own card slot, in the first folder levels of each drive, and skips hidden files." = "它会检查外置硬盘和 Mac 自带的读卡槽，只查看每个硬盘的前几层文件夹，并跳过隐藏文件。";

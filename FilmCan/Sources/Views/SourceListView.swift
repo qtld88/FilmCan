@@ -568,7 +568,9 @@ struct SourceListView: View {
     // card. If eject fails we keep the entry and surface why.
     private func removeAndEjectDriveGroup(_ driveGroupId: String, paths: [SourcePath]) {
         guard let firstPath = paths.first?.path else { return }
-        ejectVolume(for: firstPath) { removeDriveGroup(driveGroupId) }
+        // Read before the eject: an unmounted path no longer gives its drive's identifier.
+        let listed = Set(sources.filter { driveId(for: $0) == driveGroupId })
+        ejectVolume(for: firstPath) { sources.removeAll { listed.contains($0) } }
     }
 
     // Plain eject: keep the entry in the backup so it shows as offline once the
