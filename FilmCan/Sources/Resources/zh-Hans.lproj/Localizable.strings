@@ -1002,7 +1002,6 @@
 "Some destinations may not have enough usable space right now: %@.\n\nFinder may show more free space than is immediately usable (local snapshots/caches). The backup may fail or be incomplete on these drives." = "部分目标位置目前可能没有足够的可用空间：%@。\n\n访达显示的空闲空间可能多于当前实际可用的空间（本地快照/缓存）。备份在这些硬盘上可能失败或不完整。";
 "Sound start: %@" = "录音起始值：%@";
 "Source and destination are the same: %@" = "来源与目标位置相同：%@";
-"Source corruption detected during copy — RAM or source drive issue. Retry recommended. What was read first is kept beside the other clips, under a name ending in “.filmcan-doubtful”. (%@)" = "拷贝过程中检测到来源数据损坏 — 可能是内存或来源硬盘问题。建议重试。最先读到的内容保留在其他片段旁边，文件名以“.filmcan-doubtful”结尾。（%@）";
 "%@ changed on the source while it was copied. Copy it again once it is finished" = "%@ 在拷贝过程中于来源上发生了更改。请在它写入完成后重新拷贝";
 "%@ is no longer the same card: another one is mounted in its place" = "%@ 已不是原来那张卡：同一位置现在装载的是另一张";
 "Source does not exist: %@" = "来源不存在：%@";
@@ -1245,7 +1244,6 @@
 "%lld links were not copied." = "%lld 个链接未被拷贝。";
 "%lld item could not be read and %@: not copied." = "%lld 个无法读取的项目和 %@未被拷贝。";
 "%lld items could not be read and %@: not copied." = "%lld 个无法读取的项目和 %@未被拷贝。";
-"Every file is copied again" = "重新拷贝所有文件";
 "Into existing folders: files already there are skipped" = "拷贝到已有文件夹：已存在的文件会被跳过";
 "Set the shoot day first" = "请先设置拍摄日";
 "This movie's folders or file names use the shoot day, but no day is set. Set it with the arrows next to the movie name, or in Movie settings › Destinations › Naming." = "此项目的文件夹或文件名使用拍摄日，但尚未设置。请使用项目名称旁的箭头设置，或前往“项目设置 › 目标位置 › 命名”。";
@@ -1613,7 +1611,7 @@
 "Finds a file replaced on the card, and a copy damaged on a drive" = "可发现存储卡上被替换的文件，以及硬盘上损坏的拷贝";
 "Slower: reads every file already backed up, on the card and on each drive" = "较慢：读取存储卡和每块硬盘上所有已备份的文件";
 "Use it when you doubt the card or a drive." = "当您对存储卡或硬盘有疑虑时使用。";
-"Copies every file again, even those already there" = "重新拷贝所有文件，包括已存在的文件";
+"Copies every file again, even those already backed up. A file another app put there is kept." = "重新拷贝所有文件，包括已备份的文件。其他应用放入的文件会保留。";
 "On each destination, skips the files in its checksum list and still present" = "在每个目标位置，跳过校验和清单中已有且仍然存在的文件";
 "Slower — ignores the checksum list entirely" = "较慢 — 完全忽略校验和清单";
 "Folders and files" = "文件夹与文件";
@@ -1763,3 +1761,9 @@
 "Not applied yet" = "尚未应用";
 "Adds the drives that match. The Return key does the same." = "加入匹配的硬盘。按回车键效果相同。";
 "Movie: %@" = "影片：%@";
+"The checksum list could not be written: %@" = "无法写入校验清单：%@";
+"%@ reads differently each time: a problem with the card, the reader or this Mac's memory. What was read first is kept beside the other clips, under a name ending in “.filmcan-doubtful”. Run again, with another reader if you can." = "%@ 每次读取的结果都不同：存储卡、读卡器或这台 Mac 的内存有问题。首次读取的内容保留在其他片段旁边，文件名以“.filmcan-doubtful”结尾。请重新运行，可能的话换一个读卡器。";
+"Every file is copied again, except files another app put there" = "所有文件都会重新拷贝，其他应用放入的文件除外";
+"%@ did not pass the check, not counted as copied: %@. Run again to copy them." = "%@未通过校验，不计为已拷贝：%@。请重新运行以拷贝它们。";
+"Another backup is still copying to %@ and needs %@ there.\n\nThis backup needs: %@\nUsable now: %@\nMissing once both are done: %@\n\nThe backups may fail or be incomplete." = "另一个备份仍在拷贝到 %@，还需要 %@。\n\n此备份需要：%@\n当前可用：%@\n两个备份完成时还缺：%@\n\n备份可能会失败或不完整。";
+"The backup stopped early: no report was written." = "备份提前停止：未生成报告。";

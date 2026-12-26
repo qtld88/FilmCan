@@ -25,6 +25,8 @@ struct DestinationListView: View {
     var requiredBytes: Int64 = 0
     /// Bytes of this job each destination holds per the Catalog (survives a relaunch).
     var catalogHeldBytes: [String: Int64] = [:]
+    /// “Force re-copy”: nothing counts as already there.
+    var recopiesAll = false
     var organizationPreset: OrganizationPreset? = nil
     var sourcePaths: [String] = []
     /// Camera/Sound tag per source path, so the preview shows the Camera_Media /
@@ -177,7 +179,7 @@ struct DestinationListView: View {
     private var driveBlocks: some View {
         let summaries = driveSummaries(for: destinations)
         let partialHeldBytes = DestinationSpaceCheck.mergingHeld(
-            transferViewModel.partialHeldBytes(for: configId), catalogHeldBytes)
+            recopiesAll ? [:] : transferViewModel.partialHeldBytes(for: configId), catalogHeldBytes)
         let fulfilled = fulfilledDestinationsForCurrentConfig()
         let numbers = MainScreenChrome.displayNumbers(for: summaries.map(\.id)) { id in
             summaries.first { $0.id == id }?.paths.contains { isIncluded($0.path) } ?? true
@@ -852,7 +854,7 @@ struct DestinationListView: View {
     private func fulfilledDestinationsForCurrentConfig() -> Set<String> {
         var fulfilled = fulfilledDestinations
         guard isActiveTransfer else {
-            if run.activeConfigId == configId {
+            if run.activeConfigId == configId, !recopiesAll {
                 for row in progress.perDestProgress where row.holdsBackup(of: requiredBytes) {
                     fulfilled.insert(row.id)
                 }

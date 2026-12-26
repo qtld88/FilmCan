@@ -65,6 +65,8 @@ struct DestResult: Equatable {
     /// Paranoid: roll-relative names of complete copies kept here although the card could
     /// not be read again. Not verified: the destination fails, no hash list names them.
     var keptUnverifiedFiles: [String] = []
+    /// Files copied here that did not pass the check: moved aside, not in the list.
+    var mismatchedFiles: [String] = []
     /// Source root path → planned files that are not here because a different file
     /// already holds their name.
     var conflictFiles: [String: [String]] = [:]

@@ -132,7 +132,6 @@ extension BackupEditorView {
         let sources = viewModel.includedSourcePaths
         let destinations = viewModel.includedDestinationPaths
         let asOfNow = runPlacement
-        let skipCredit = viewModel.config.forceRecopy
         Task { @MainActor in
             // The space check needs what the cards hold now, grown files included.
             let bytesToCopy = await refreshPreview(bypassCache: true).value
@@ -141,7 +140,8 @@ extension BackupEditorView {
             if case .continueAt(let date, _) = await TransferViewModel.earlierFolder(
                 sources: sources, destinations: destinations, rolls: MediaCatalogStore.shared.rolls,
                 placement: asOfNow, now: asOfNow.date) { placement.date = date }
-            let manifest = skipCredit ? [:] : await Task.detached(priority: .userInitiated) {
+            // “Force re-copy” writes over these files: they need no more room either.
+            let manifest = await Task.detached(priority: .userInitiated) {
                 DestinationSpaceCheck.manifestHeld(
                     sources: sources, destinations: destinations, placement: placement)
             }.value
@@ -274,7 +274,7 @@ extension BackupEditorView {
         }
     }
 
-    func checkSpaceBeforeTransfer(requiredBytes: Int64, manifestHeld: [String: Int64] = [:]) -> [(destination: String, needed: Int64, available: Int64, writableNow: Int64)] {
+    func checkSpaceBeforeTransfer(requiredBytes: Int64, manifestHeld: [String: Int64] = [:]) -> [DestinationSpaceCheck.Shortfall] {
         // Checked, mounted destinations only; several on one drive add up. Warns when
         // the job won't fit in what's writable RIGHT NOW (statfs, excludes purgeable) —
         // the real ENOSPC risk, whether the drive is full or only looks free because
@@ -283,15 +283,22 @@ extension BackupEditorView {
             destinations: viewModel.includedDestinationPaths,
             requiredBytes: requiredBytes,
             probe: DestinationSpaceCheck.liveProbe,
-            held: viewModel.config.forceRecopy ? [:] : DestinationSpaceCheck.mergingHeld(
+            held: viewModel.config.forceRecopy ? manifestHeld : DestinationSpaceCheck.mergingHeld(
                 DestinationSpaceCheck.mergingHeld(
                     transferViewModel.heldBytes(for: viewModel.config.id), catalogHeldBytes),
-                manifestHeld)
-        ).map { ($0.destination, $0.needed, $0.available, $0.writableNow) }
+                manifestHeld),
+            promised: DestinationSpaceCheck.livePromised)
     }
 
-    func buildSpaceWarningMessage(_ destinations: [(destination: String, needed: Int64, available: Int64, writableNow: Int64)]) -> String {
+    func buildSpaceWarningMessage(_ destinations: [DestinationSpaceCheck.Shortfall]) -> String {
         let driveNames = DestinationSpaceCheck.driveNames(destinations.map(\.destination))
+        if let shared = destinations.first(where: { $0.promised > 0 }) {
+            func size(_ bytes: Int64) -> String { FilmCanFormatters.bytes(bytes, style: .file) }
+            return LF("Another backup is still copying to %@ and needs %@ there.\n\nThis backup needs: %@\nUsable now: %@\nMissing once both are done: %@\n\nThe backups may fail or be incomplete.",
+                      DestinationSpaceCheck.driveName(for: shared.destination), size(shared.promised),
+                      size(shared.needed), size(shared.writableNow),
+                      size(shared.needed + shared.promised - shared.writableNow))
+        }
         if destinations.count == 1 {
             let dest = destinations[0]
             let name = driveNames.first ?? (dest.destination as NSString).lastPathComponent

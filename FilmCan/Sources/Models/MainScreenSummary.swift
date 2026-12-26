@@ -59,7 +59,7 @@ enum RunSubtitle {
         if sourceCount == 0 { return L("Add a card or a folder to copy") }
         if driveCount == 0 { return L("Add a drive to save to") }
         if dayMissing { return dayMissingSubtitle }
-        if forceRecopy { return L("Every file is copied again") }
+        if forceRecopy { return L("Every file is copied again, except files another app put there") }
         let counts = newFoldersPerDrive.filter { $0 > 0 }
         guard let first = counts.first else {
             // Also true of an empty folder: nothing is new, nothing is there yet.

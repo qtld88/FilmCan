@@ -666,9 +666,11 @@ class TransferViewModel: ObservableObject {
                     })
                     Task.detached(priority: .utility) {
                         var problems: [String] = []
+                        var wasTried = false
                         for result in reportResults {
                             guard let dest = result.destinationResults.first, dest.failureReason != .timeout,
                                   !(dest.rollFolders.isEmpty && dest.plannedRollFolders.isEmpty) else { continue }
+                            wasTried = true
                             let pdf = await BackupReportWriter.generate(
                                 result: result, config: reportConfig, preset: reportPreset,
                                 sources: reportSources, plan: cardPlan, mediaKinds: effectiveKinds)
@@ -679,7 +681,7 @@ class TransferViewModel: ObservableObject {
                             await reportStorage.recordReport(path: pdf, problem: problem,
                                                              destination: result.destination, startTime: result.startTime)
                         }
-                        ReportArchive.setLastProblem(problems.first)
+                        if wasTried { ReportArchive.setLastProblem(problems.first) }
                         await ReportJobs.shared.end(reportJob)
                     }
                 }
@@ -1688,7 +1690,7 @@ class TransferViewModel: ObservableObject {
     /// Every warning of a destination that succeeded or not: an unsealed manifest, and
     /// a card history that was not continued.
     static func destinationWarning(_ dr: DestResult) -> String? {
-        let parts = [unsealedWarning(dr), keptUnverifiedWarning(dr.keptUnverifiedFiles), notRereadWarning(dr.sourceNotRereadFiles)]
+        let parts = [unsealedWarning(dr), mismatchWarning(dr), keptUnverifiedWarning(dr.keptUnverifiedFiles), notRereadWarning(dr.sourceNotRereadFiles)]
             .compactMap { $0 } + dr.historyNotes
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
@@ -1703,6 +1705,15 @@ class TransferViewModel: ObservableObject {
         let files = dr.conflictFiles.sorted { $0.key < $1.key }.flatMap { $0.value.sorted() }
         guard dr.failureReason == .conflict, !files.isEmpty else { return dr.failureReason?.displayMessage }
         return LF("A different file with the same name is already there: %@", firstNames(files, 3))
+    }
+
+    /// Clips that did not pass the check, unless the cause shown already names the only one.
+    static func mismatchWarning(_ dr: DestResult) -> String? {
+        let files = dr.mismatchedFiles
+        guard !files.isEmpty else { return nil }
+        if files.count == 1, case .clipFailed = dr.failureReason { return nil }
+        return LF("%@ did not pass the check, not counted as copied: %@. Run again to copy them.",
+                  UIStrings.files(files.count), firstNames(files))
     }
 
     /// Paranoid kept these copies: the card could not be read again to check them.
@@ -1898,13 +1909,16 @@ class TransferViewModel: ObservableObject {
             results.append(result)
             return result
         } catch {
-            let failed = Self.failedRunResults(error: error, configName: config.name,
+            var failed = Self.failedRunResults(error: error, configName: config.name,
                                                destinations: destinations,
                                                startedAt: transferStartTime ?? Date(),
                                                // What the engine saw of the card before it stopped
                                                // still reaches history and notifications.
                                                sourceHealth: service.lastSourceHealth,
                                                silent: service.lastSilentDestinations)
+            if config.reportEnabled, !(error is CancellationError) {
+                for i in failed.indices { failed[i].warningMessage = L("The backup stopped early: no report was written.") }
+            }
             lastFailedRunResults = failed
             progress.perDestProgress = Self.rows(progress.perDestProgress, afterRefusedRun: failed)
             progress.syncFromPerDest()

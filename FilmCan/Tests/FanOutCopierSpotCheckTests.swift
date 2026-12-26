@@ -237,11 +237,11 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
                 // Every read of its first window after the copy's returns other bytes.
                 if victim.isVictim(name), victim.bump() > 1 { bytes[0] ^= 0xFF }
             }))
-        do {
-            _ = try await copier.run()
-            XCTFail("a file that reads differently twice is source corruption")
-        } catch FanOutCopier.Error.sourceCorruption(let path) {
-            XCTAssertTrue(path.hasSuffix(victim.name))
+        let results = try await copier.run()
+        for r in results {
+            XCTAssertFalse(r.success)
+            XCTAssertEqual(r.mismatchedFiles, [victim.name])
+            XCTAssertEqual(r.filesTransferred, 2, "the two other files of the card count")
         }
         let bad = victim.name, good = bad == "a.mov" ? "b.mov" : "a.mov"
         for d in [d1, d2] {
@@ -602,7 +602,7 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
 
     /// A run that throws (source corruption) still lists a file kept without a second
     /// card read: its manifest entry is on disk, so the next run must not trust it.
-    func test_fast_notRereadFile_listedEvenWhenTheRunThrows() async throws {
+    func test_fast_notRereadFile_listedEvenWhenAnotherClipFails() async throws {
         let card = try makeCard()
         let d1 = try makeDir("d1")
         let bReads = Counter()
@@ -613,12 +613,8 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
                 guard (path as NSString).lastPathComponent == "b.mov", offset == 0 else { return }
                 if bReads.bump("b0") > 1 { bytes[0] ^= 0xFF }
             }))
-        do {
-            _ = try await copier.run()
-            XCTFail("b.mov reads differently twice: source corruption")
-        } catch FanOutCopier.Error.sourceCorruption(let path) {
-            XCTAssertTrue(path.hasSuffix("b.mov"))
-        }
+        let results = try await copier.run()
+        XCTAssertEqual(results.first?.mismatchedFiles, ["b.mov"])
         XCTAssertTrue(fm.fileExists(atPath: d1.appendingPathComponent("A001/a.mov").path))
         XCTAssertTrue(NotRereadLedger.load(rollFolder: d1.appendingPathComponent("A001").path).contains("a.mov"))
     }
@@ -770,10 +766,8 @@ final class FanOutCopierSpotCheckTests: XCTestCase {
             if FileManager.default.fileExists(atPath: written) { _ = copied.bump("finalized") }
         }
         let copier = FanOutCopier(config: cfg)
-        do {
-            _ = try await copier.run()
-            XCTFail("source corruption aborts the run")
-        } catch FanOutCopier.Error.sourceCorruption {}
+        let results = try await copier.run()
+        XCTAssertFalse(results.allSatisfy(\.success))
 
         XCTAssertEqual(copier.sourceHealth[card.path]?.filesReadDifferently, 1)
         XCTAssertFalse(fm.fileExists(atPath: written), "the copy this run wrote is deleted")

@@ -444,6 +444,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         let short = QuickCopyFormModel.destinationsShortOfSpace(
             form.connectedDestinations, totalBytes: totalBytes, capacities: capacities,
             held: heldOnDrive, volumeKey: { volumes[$0] ?? $0 },
+            promised: { key in SpacePromises.shared.bytes(onVolume: key) { DestinationSpaceCheck.liveProbe($0)?.volumeKey } },
             holdsBackup: holdsBackup(at:))
         return short.isEmpty ? nil : .notEnoughSpace(short)
     }

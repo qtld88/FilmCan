@@ -197,10 +197,8 @@ final class PreserveDatesTests: XCTestCase {
             verifyMode: .paranoid, mhlBasePath: nil, dryRun: false, progressHandler: nil)
         cfg._testCorruptSourceRereadFileNames = ["Z999.mov"]
 
-        do {
-            _ = try await FanOutCopier(config: cfg).run()
-            XCTFail("source corruption aborts the run")
-        } catch FanOutCopier.Error.sourceCorruption {}
+        let results = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(results.first?.success, false)
 
         let roll = dst.appendingPathComponent("CARD")
         let sub = roll.appendingPathComponent("CLIPS/SUB")

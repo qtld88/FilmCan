@@ -19,6 +19,8 @@ struct SourceHealth: Codable, Equatable, Sendable {
     var retriedReads = 0
     /// Reads that took longer than `SourceReadPolicy.slowReadSeconds`.
     var slowReads = 0
+    /// Of those, reads longer than `SourceReadPolicy.verySlowReadSeconds`.
+    var verySlowReads = 0
     /// Reads that failed every attempt.
     var failedReads = 0
     /// Pieces read twice that differed (filled by the spot check).
@@ -38,7 +40,8 @@ struct SourceHealth: Codable, Equatable, Sendable {
 
     var verdict: Verdict {
         if failedReads > 0 || spotMismatches > 0 || filesReadDifferently > 0 { return .unreliable }
-        if retriedReads > 0 || slowReads > 0 { return .suspect }
+        // One slow read is a drive that was asleep.
+        if retriedReads > 0 || slowReads >= 3 || verySlowReads > 0 { return .suspect }
         return .good
     }
 
@@ -53,6 +56,7 @@ struct SourceHealth: Codable, Equatable, Sendable {
     mutating func add(_ other: SourceHealth) {
         retriedReads += other.retriedReads
         slowReads += other.slowReads
+        verySlowReads += other.verySlowReads
         failedReads += other.failedReads
         spotMismatches += other.spotMismatches
         filesReadDifferently += other.filesReadDifferently
@@ -70,7 +74,7 @@ struct SourceHealth: Codable, Equatable, Sendable {
 
 extension SourceHealth {
     private enum CodingKeys: String, CodingKey {
-        case retriedReads, slowReads, failedReads, spotMismatches, filesReadDifferently
+        case retriedReads, slowReads, verySlowReads, failedReads, spotMismatches, filesReadDifferently
         case disconnected, files, moreFiles
     }
 
@@ -78,6 +82,7 @@ extension SourceHealth {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         retriedReads = try c.decodeIfPresent(Int.self, forKey: .retriedReads) ?? 0
         slowReads = try c.decodeIfPresent(Int.self, forKey: .slowReads) ?? 0
+        verySlowReads = try c.decodeIfPresent(Int.self, forKey: .verySlowReads) ?? 0
         failedReads = try c.decodeIfPresent(Int.self, forKey: .failedReads) ?? 0
         spotMismatches = try c.decodeIfPresent(Int.self, forKey: .spotMismatches) ?? 0
         filesReadDifferently = try c.decodeIfPresent(Int.self, forKey: .filesReadDifferently) ?? 0
@@ -98,6 +103,8 @@ struct SourceReadPolicy: Sendable {
 
     var pauses: [TimeInterval] = defaultPauses
     var slowReadSeconds: TimeInterval = defaultSlowReadSeconds
+    /// Longer than any drive takes to wake up.
+    var verySlowReadSeconds: TimeInterval = 30
 
     var attempts: Int { pauses.count + 1 }
 }
@@ -227,6 +234,7 @@ final class SourceReads: @unchecked Sendable {
                 if seconds > policy.slowReadSeconds || attempt > 1 {
                     record(root: root) { h in
                         if seconds > policy.slowReadSeconds { h.slowReads += 1 }
+                        if seconds > policy.verySlowReadSeconds { h.verySlowReads += 1 }
                         if attempt > 1 { h.retriedReads += 1 }
                         h.note(file: SourceHealth.relative(path, root: root))
                     }

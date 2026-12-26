@@ -96,6 +96,10 @@ struct DestResultBuilder {
     var keptUnverifiedFiles: [String] = []
     /// See `DestResult.conflictFiles`.
     var conflictFiles: [String: [String]] = [:]
+    /// See `DestResult.mismatchedFiles`.
+    var mismatchedFiles: [String] = []
+    /// Files that failed, whatever the cause: each counts once.
+    var failedFiles = 0
 
     mutating func replaceManifestPath(_ old: String, with new: String) {
         mhlPaths = mhlPaths.map { $0 == old ? new : $0 }
@@ -118,14 +122,19 @@ struct DestResultBuilder {
         if let i = flatRollFiles[root]?.firstIndex(of: planned) { flatRollFiles[root]?[i] = held }
     }
 
-    mutating func incorporate(_ result: DestWriterResult) {
+    /// `rejected`: the copy did not pass the check, and is no longer there under its name.
+    mutating func incorporate(_ result: DestWriterResult, rejected: Bool = false) {
         if result.success, let root = result.rootPath, let folder = result.rollFolder {
             rollFolders[root] = folder
         }
-        totalBytes += result.bytesTransferred
-        totalFiles += result.filesTransferred
+        totalDuration += result.durationSec
+        if !rejected {
+            totalBytes += result.bytesTransferred
+            totalFiles += result.filesTransferred
+        }
         if !result.success {
             success = false
+            if result.failureReason != nil, result.failureReason != .userCancel { failedFiles += 1 }
             if result.failureReason == .conflict, let file = result.conflictedFile {
                 conflictFiles[file.root, default: []].append(file.relPath)
             }
@@ -142,12 +151,11 @@ struct DestResultBuilder {
         if let mhl = result.mhlPath, !mhl.isEmpty, !mhlPaths.contains(mhl) {
             mhlPaths.append(mhl)
         }
-        if result.success, let name = result.transferredRelPath {
+        if result.success, !rejected, let name = result.transferredRelPath {
             transferredNames.append(name)
             if result.adoptedExisting { adoptedNames.append(name) }
             if let root = result.rootPath { transferredByRoot[root, default: []].append(name) }
         }
-        totalDuration += result.durationSec
     }
 
     /// The cause the user reads. A lost drive or an I/O error is the cause; the
@@ -163,14 +171,27 @@ struct DestResultBuilder {
         return verificationFailed ? .verify : failures.first
     }
 
-    mutating func markVerificationFailed() {
+    mutating func markVerificationFailed(_ name: String? = nil, reason: DestFailureReason? = nil) {
         success = false
         verificationFailed = true
+        failedFiles += 1
+        if let name { mismatchedFiles.append(name) }
+        if let reason { failures.append(reason) }
+    }
+
+    /// The copies are good, but no list names them: the run cannot vouch for this drive.
+    mutating func markListNotWritten(_ why: String) {
+        success = false
+        failedFiles += 1
+        if !failures.contains(where: { if case .listNotWritten = $0 { return true }; return false }) {
+            failures.append(.listNotWritten(why))
+        }
     }
 
     /// The card could not be read again: the copy stays, unverified. Not a mismatch.
     mutating func markKeptUnverified(_ name: String) {
         success = false
+        failedFiles += 1
         keptUnverifiedFiles.append(name)
         if !failures.contains(.sourceUnavailable) { failures.append(.sourceUnavailable) }
     }
@@ -201,7 +222,7 @@ struct DestResultBuilder {
             success: ok,
             filesTransferred: totalFiles,
             filesSkipped: skipped,
-            filesFailedAfterCopy: verificationFailed ? totalFiles : max(failures.count, keptUnverifiedFiles.count),
+            filesFailedAfterCopy: failures.contains(.timeout) ? max(1, failedFiles) : failedFiles,
             bytesTransferred: totalBytes,
             failureReason: ok ? nil : failures.first == .timeout ? .timeout : Self.failureCause(failures: failures,
                                                        verificationFailed: verificationFailed,
@@ -227,6 +248,7 @@ struct DestResultBuilder {
             historyErrorRoots: historyErrorRoots,
             sourceNotRereadFiles: sourceNotRereadFiles.sorted(),
             keptUnverifiedFiles: keptUnverifiedFiles.sorted(),
+            mismatchedFiles: mismatchedFiles.sorted(),
             conflictFiles: conflictFiles
         )
     }
@@ -239,6 +261,8 @@ struct PerSourceOutcome: Sendable {
     let writerResults: [DestWriterResult]
     let verifyFailedDestPaths: Set<String>
     let sourceCorrupted: Bool
+    /// Why the clip failed on every drive, when the card or the clip is to blame.
+    var clipFailure: String? = nil
     /// Destinations whose verification never happened because the user stopped the
     /// run. A cancellation, never a verification failure.
     var cancelledDestPaths: Set<String> = []
@@ -250,6 +274,8 @@ struct PerSourceOutcome: Sendable {
     var keptUnverifiedDestPaths: Set<String> = []
     /// Drives that stopped answering before this file was checked and listed there.
     var silentDestPaths: Set<String> = []
+    /// Of `verifyFailedDestPaths`, those whose copy is good but could not be listed, and why.
+    var listFailedDestPaths: [String: String] = [:]
 }
 
 /// Result of the copy phase for one source file, handed to the verify lane so
@@ -415,7 +441,6 @@ actor FanOutCopier {
         /// The include and exclude patterns leave out every file of these sources.
         case filtersKeepNothing([String])
         case noDestinations
-        case sourceCorruption(String)
         case insufficientSpace(destPath: String, available: Int64, required: Int64)
         case destinationUnwritable(String)
         case duplicateSourceNames([String])
@@ -440,8 +465,6 @@ actor FanOutCopier {
             case .filtersKeepNothing(let names):
                 return LF("The include and exclude patterns leave out every file of %@. Nothing was copied. Check the patterns in the movie settings.", names.joined(separator: listSeparator))
             case .noDestinations: return L("No destinations configured")
-            case .sourceCorruption(let s):
-                return LF("Source corruption detected during copy — RAM or source drive issue. Retry recommended. What was read first is kept beside the other clips, under a name ending in “.filmcan-doubtful”. (%@)", String(describing: s))
             case .insufficientSpace(let path, let available, let required):
                 // Name the drive: two destinations often share a folder name ("m16").
                 let drive = DriveUtilities.volumeRootPath(for: path)
@@ -503,6 +526,7 @@ actor FanOutCopier {
     /// Copies already listed at a destination that this run copies again (damaged, or a
     /// forced re-copy): there at the pre-flight, and not a conflict.
     private var replaceableCopies: Set<String> = []
+    private var spacePromise: UUID?
     /// The hash the destination's list records for each of `replaceableCopies`.
     private var listedHashByPath: [String: String] = [:]
 
@@ -661,6 +685,7 @@ actor FanOutCopier {
     private func recordFinalizedBytes(destPath: String, adding bytes: Int64) -> Int64 {
         let next = (finalizedBytesByDest[destPath] ?? 0) + bytes
         finalizedBytesByDest[destPath] = next
+        if let spacePromise { SpacePromises.shared.landed(bytes, at: destPath, run: spacePromise) }
         return next
     }
 
@@ -1377,6 +1402,13 @@ actor FanOutCopier {
             attemptHook: attemptHook, readMutator: readMutator)
     }
 
+    /// Room a file takes on its drive; nil when nothing is there.
+    nonisolated static func bytesOnDisk(atPath path: String) -> Int64? {
+        var st = stat()
+        guard lstat(path, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { return nil }
+        return Int64(st.st_blocks) * 512
+    }
+
     /// Pure space check: sums each volume's demand across the destinations that
     /// share it, then compares to that volume's available bytes. Returns the first
     /// shortfall, or nil when every volume fits.
@@ -1415,7 +1447,9 @@ actor FanOutCopier {
         guard !config.sources.isEmpty else { throw Error.sourceNotFound("(empty)") }
         driveWatch.start()
         defer { driveWatch.stop() }
-
+        let promise = UUID()
+        spacePromise = promise
+        defer { SpacePromises.shared.end(promise) }
 
         runPlan = RunPlan()
         folderDates.reset()
@@ -1831,13 +1865,22 @@ actor FanOutCopier {
                 metadata: config.shootMetadata, mediaKind: mediaKind(forRoot: f.rootPath),
                 rollNameIsAssigned: isAssignedRoll(f.rootPath))
         }
+        typealias Recorded = (fileName: String, hash: String, size: Int64, mtime: Int64?)
+        // By name: an image sequence has thousands of files to look up.
+        var recordedByName: [String: [String: [String: Recorded]]] = [:]
+        // Entries no planned file has the name of, where a numbered copy may be.
+        var otherEntries: [String: [String: [Recorded]]] = [:]
+        for (destPath, byRoot) in existingMHLByDest {
+            for (rootName, entries) in byRoot {
+                recordedByName[destPath, default: [:]][rootName] = Dictionary(
+                    entries.map { ($0.fileName, $0) }, uniquingKeysWith: { a, _ in a })
+            }
+        }
         var clockShiftByDestRoot: [String: [String: Int64]] = [:]
         let filesByRoot = Dictionary(grouping: allPlannedFiles, by: \.rootPath)
         for dest in config.destinations {
             for (root, files) in filesByRoot {
-                let recorded = Dictionary(
-                    (existingMHLByDest[dest.destPath]?[files[0].rootName] ?? []).map { ($0.fileName, $0) },
-                    uniquingKeysWith: { a, _ in a })
+                let recorded = recordedByName[dest.destPath]?[files[0].rootName] ?? [:]
                 clockShiftByDestRoot[dest.destPath, default: [:]][root] = CardFingerprint.cardClockShift(
                     files.compactMap { f in
                         guard let e = recorded[plannedSourceName(f)], let then = e.mtime,
@@ -1848,6 +1891,7 @@ actor FanOutCopier {
             }
         }
         func destsNeeding(_ f: PlannedFile) async throws -> [DestWriter.Config] {
+            try throwIfStopped(rollRoots: dirSourceRoots)
             let name = plannedSourceName(f)
             var sourceHashForReverify: String?
             var sourceUnreadable = false
@@ -1872,8 +1916,7 @@ actor FanOutCopier {
                 // Re-copy everything, but a backed-up file that is another clip is still
                 // not ours to replace without asking.
                 for dest in config.destinations {
-                    guard let recorded = existingMHLByDest[dest.destPath]?[f.rootName]?
-                        .first(where: { $0.fileName == name }) else { continue }
+                    guard let recorded = recordedByName[dest.destPath]?[f.rootName]?[name] else { continue }
                     let target = copyPath(of: f, at: dest)
                     guard FileManager.default.fileExists(atPath: target) else { continue }
                     if recorded.size == 0 || recorded.size == f.logicalSize || recorded.size == f.size,
@@ -1887,7 +1930,7 @@ actor FanOutCopier {
             if config.reVerifyExistingOnResume {
                 // The card and every copy at once: they are on different drives.
                 let copies = config.destinations.compactMap { dest -> String? in
-                    guard existingMHLByDest[dest.destPath]?[f.rootName]?.contains(where: { $0.fileName == name }) == true
+                    guard recordedByName[dest.destPath]?[f.rootName]?[name] != nil
                     else { return nil }
                     let path = copyPath(of: f, at: dest)
                     return Self.fileByteCount(atPath: path) == f.logicalSize ? path : nil
@@ -1911,7 +1954,6 @@ actor FanOutCopier {
             var trustedUnread: [AcceptedOnOneRead] = []
             var sampled: [(destPath: String, rollFolder: String, name: String, hash: String)] = []
             for dest in config.destinations {
-                let entries = existingMHLByDest[dest.destPath]?[f.rootName] ?? []
                 let target = copyPath(of: f, at: dest)
 
                 /// Is `path`, recorded as `recorded`, this source file's backup?
@@ -1995,7 +2037,7 @@ actor FanOutCopier {
                 }
 
                 var found: (entry: (fileName: String, hash: String, size: Int64, mtime: Int64?), path: String)?
-                let own = entries.first { $0.fileName == name }
+                let own = recordedByName[dest.destPath]?[f.rootName]?[name]
                 var verdict = RecordedCopy.otherContent   // not recorded under its own name
                 if let own {
                     verdict = try await compare(own, at: target, checkDate: isFlat(f))
@@ -2003,11 +2045,15 @@ actor FanOutCopier {
                 }
                 // Another file holds the clip's name there: an earlier run may have put the
                 // clip beside it under a counter name ("C1_001.MOV").
-                if verdict == .otherContent, !entries.isEmpty, FileManager.default.fileExists(atPath: target) {
+                if verdict == .otherContent, existingMHLByDest[dest.destPath]?[f.rootName]?.isEmpty == false,
+                   FileManager.default.fileExists(atPath: target) {
+                    if otherEntries[dest.destPath]?[f.rootName] == nil {
+                        otherEntries[dest.destPath, default: [:]][f.rootName] = existingMHLByDest[dest.destPath]?[f.rootName]?
+                            .filter { !plannedNames.contains(TakenNames.key($0.fileName)) } ?? []
+                    }
                     let folder = (target as NSString).deletingLastPathComponent
-                    for entry in entries
-                    where DestWriter.isCounterName(entry.fileName, of: name, styles: counterStyles)
-                        && !plannedNames.contains(TakenNames.key(entry.fileName)) {
+                    for entry in otherEntries[dest.destPath]?[f.rootName] ?? []
+                    where DestWriter.isCounterName(entry.fileName, of: name, styles: counterStyles) {
                         let path = (folder as NSString).appendingPathComponent(
                             (entry.fileName as NSString).lastPathComponent)
                         guard try await compare(entry, at: path, checkDate: true) == .same else { continue }
@@ -2313,12 +2359,52 @@ actor FanOutCopier {
                 ?? dest.destPath
             DebugLog.info("FanOutCopier preflight \(dest.destPath): need \(mb(need)) MB, immediately-writable \(mb(writableNow)) MB, Finder/optimistic \(mb(available)) MB")
         }
-        if let short = Self.spaceShortfall(
-            neededByDest: neededBytesByDest,
-            volumeKeyByDest: volumeKeyByDest,
-            availableByDest: availableByDest) {
+        // What the run adds to each drive: a file that takes the place of another, or that is
+        // there already, only needs its own room until it is checked. `decided`: the
+        // answers for the files that are in the way are known.
+        func bytesReallyNeeded(decided: Bool) -> [String: Int64] {
+            var out: [String: Int64] = [:]
+            for dest in config.destinations {
+                var needed: Int64 = 0
+                var passing: [Int64] = []
+                for (f, dests) in zip(plannedFiles, neededDestsByPlan)
+                where dests.contains(where: { $0.destPath == dest.destPath }) {
+                    let target = copyPath(of: f, at: dest)
+                    guard let old = Self.bytesOnDisk(atPath: target) else { needed += f.size; continue }
+                    let isOurs = recordedByName[dest.destPath]?[f.rootName]?[plannedSourceName(f)] != nil
+                        && !changedManifestedPaths.contains(target)
+                    let policy = isOurs ? .overwrite
+                        : decided ? conflictDecision(path: target).decision.policy
+                        : config.duplicateResolver != nil ? .skip : Self.effectivePolicy(config.duplicatePolicy)
+                    switch policy {
+                    case .overwrite:
+                        needed += max(0, f.size - old)
+                        passing.append(min(f.size, old))
+                    case .increment:
+                        needed += f.size
+                    default:
+                        passing.append(f.size)
+                    }
+                }
+                // Being copied, waiting to be checked, being checked.
+                out[dest.destPath] = needed + passing.sorted(by: >)
+                    .prefix(3 + distinctSourceDriveCount(forPaths: config.sources)).reduce(0, +)
+            }
+            return out
+        }
+        func throwIfShort(_ needed: [String: Int64]) throws {
+            guard let short = Self.spaceShortfall(
+                neededByDest: needed, volumeKeyByDest: volumeKeyByDest, availableByDest: availableByDest) else { return }
             throw Error.insufficientSpace(
                 destPath: short.destPath, available: short.available, required: short.required)
+        }
+        let isTight = Self.spaceShortfall(
+            neededByDest: neededBytesByDest, volumeKeyByDest: volumeKeyByDest,
+            availableByDest: availableByDest) != nil
+        if isTight { try throwIfShort(bytesReallyNeeded(decided: false)) }
+
+        if let spacePromise {
+            SpacePromises.shared.begin(isTight ? bytesReallyNeeded(decided: false) : neededBytesByDest, run: spacePromise)
         }
 
         // Pre-compute cumulative bytes before each planned file.
@@ -2468,11 +2554,11 @@ actor FanOutCopier {
         }.map(\.resolvedPath))
         listedHashByPath = [:]
         for t in plannedTargets where replaceableCopies.contains(t.resolvedPath) {
-            listedHashByPath[t.resolvedPath] = existingMHLByDest[t.destPath]?[t.rootName]?
-                .first { $0.fileName == t.fileName }?.hash.lowercased()
+            listedHashByPath[t.resolvedPath] = recordedByName[t.destPath]?[t.rootName]?[t.fileName]?.hash.lowercased()
         }
-        // A copy an earlier run kept without being able to check it: this run checks it
-        // instead of asking. Same content as the card: kept, listed. Anything else: a question.
+        // A copy an earlier run kept without being able to check it, or landed just before a
+        // crash, without a list: this run compares it with the card before asking. Same
+        // content: kept, listed. Anything else: a question.
         if !config.forceRecopy, config.duplicatePolicy != .overwrite {
             let plannedByTarget = Dictionary(zip(plannedFiles, neededDestsByPlan).flatMap { f, needed in
                 needed.map { (copyPath(of: f, at: $0), f) }
@@ -2481,13 +2567,14 @@ actor FanOutCopier {
             for c in conflicts where c.kind == .unmanifested {
                 guard let f = plannedByTarget[c.resolvedPath],
                       let rollFolder = rollFolderByDestRoot[c.destPath]?[c.rootName],
-                      ledgerAtStart[rollFolder]?.names.contains(c.fileName) == true,
-                      Self.fileByteCount(atPath: c.resolvedPath) == f.logicalSize,
-                      let copy = try await copyHash(c.resolvedPath) else { continue }
+                      config.duplicateResolver != nil
+                        || ledgerAtStart[rollFolder]?.names.contains(c.fileName) == true,
+                      Self.fileByteCount(atPath: c.resolvedPath) == f.logicalSize else { continue }
+                async let copyRead = copyHash(c.resolvedPath)
                 if cardHashes[f.absPath] == nil {
                     cardHashes[f.absPath] = try await resumeHash(f.absPath, "kept copy check", sourceRoot: f.rootPath)
                 }
-                guard let card = cardHashes[f.absPath], copy.lowercased() == card.lowercased() else { continue }
+                guard let copy = try await copyRead, let card = cardHashes[f.absPath], copy.lowercased() == card.lowercased() else { continue }
                 conflictDecisionByPath[c.resolvedPath] = ConflictDecision(policy: .skip)
             }
             conflicts.removeAll { conflictDecisionByPath[$0.resolvedPath] != nil }
@@ -2507,6 +2594,7 @@ actor FanOutCopier {
                 conflictDecisionByPath[c.resolvedPath] = d
             }
         }
+        if isTight { try throwIfShort(bytesReallyNeeded(decided: true)) }
         // The scan above looked at the disk once: a counter name free now may be the name
         // of another clip of this run, which would then replace the numbered one.
         takenNames = TakenNames(config.duplicatePolicy == .increment
@@ -2537,7 +2625,8 @@ actor FanOutCopier {
         // N+1 is still copying. The lane is serial → the verify bar stays
         // monotonic.
         let verifyChannel = BoundedChannel<CopyResult>(
-            capacity: Constants.verifyRunAheadFiles(forSlowestDest: slowest))
+            // Little room: earlier copies must go as soon as their replacement is checked.
+            capacity: isTight ? 1 : Constants.verifyRunAheadFiles(forSlowestDest: slowest))
         async let verifyOutcomes: [PerSourceOutcome] = drainVerifies(verifyChannel, sharedMHLsByDest: sharedMHLsByDest)
 
         var copyError: (any Swift.Error)?
@@ -2660,20 +2749,13 @@ actor FanOutCopier {
             await flushDestinations()
             throw copyError
         }
-        if let corrupt = outcomes.first(where: { $0.sourceCorrupted }) {
-            await finalizeManifestsOfAbortedRun(
-                sharedMHLsByDest, states: listStates, keepOpen: rootsWithHistory, reason: "Source corruption detected")
-            unlistUntouchedCopies()
-            persistNotRereadLedgers()
-            persistSampledLedgers()
-            applyRecordedFolderDates()
-            await flushDestinations()
-            throw Error.sourceCorruption(corrupt.sourcePath)
-        }
 
         for outcome in outcomes {
             for w in outcome.writerResults {
-                builders[w.destPath]?.incorporate(w)
+                builders[w.destPath]?.incorporate(
+                    w, rejected: outcome.verifyFailedDestPaths.contains(w.destPath)
+                        && !outcome.keptUnverifiedDestPaths.contains(w.destPath)
+                        && outcome.listFailedDestPaths[w.destPath] == nil)
                 if w.success, let held = w.transferredRelPath, let plan = planBySource[outcome.sourcePath] {
                     builders[w.destPath]?.recordHeldName(held, insteadOf: plan.name, root: plan.root)
                 }
@@ -2693,11 +2775,14 @@ actor FanOutCopier {
                 }
             }
             for dp in outcome.verifyFailedDestPaths {
+                let name = outcome.writerResults.first { $0.destPath == dp }?.transferredRelPath
+                    ?? (outcome.sourcePath as NSString).lastPathComponent
                 if outcome.keptUnverifiedDestPaths.contains(dp) {
-                    let name = outcome.writerResults.first { $0.destPath == dp }?.transferredRelPath
-                    builders[dp]?.markKeptUnverified(name ?? (outcome.sourcePath as NSString).lastPathComponent)
+                    builders[dp]?.markKeptUnverified(name)
+                } else if let why = outcome.listFailedDestPaths[dp] {
+                    builders[dp]?.markListNotWritten(why)
                 } else {
-                    builders[dp]?.markVerificationFailed()
+                    builders[dp]?.markVerificationFailed(name, reason: outcome.clipFailure.map { .clipFailed($0) })
                 }
             }
             for dp in outcome.cancelledDestPaths {
@@ -2971,6 +3056,7 @@ actor FanOutCopier {
                     leftUnchecked[r.destPath, default: [:]][c.rootName, default: []]
                         .insert(r.transferredRelPath ?? c.sourceName)
                 }
+                var listFailed: [String: String] = [:]
                 var appendFailed = outcome.verifyFailedDestPaths
                 for r in c.writerResults where r.success && r.filesTransferred > 0
                     && !appendFailed.contains(r.destPath) && !outcome.cancelledDestPaths.contains(r.destPath)
@@ -2978,6 +3064,8 @@ actor FanOutCopier {
                     #if DEBUG
                     if config._testForceMHLAppendFailure {
                         appendFailed.insert(r.destPath)
+                        listFailed[r.destPath] = "test"
+                        emitListNotWritten(c, r, why: "test")
                         continue
                     }
                     #endif
@@ -3019,7 +3107,10 @@ actor FanOutCopier {
                         } catch is DriveWatch.Silent {
                             outcome.silentDestPaths.insert(r.destPath)
                         } catch {
+                            DebugLog.error("MHL append failed for \(c.sourceName) at \(r.destPath): \(error.localizedDescription)")
                             appendFailed.insert(r.destPath)
+                            listFailed[r.destPath] = error.localizedDescription
+                            emitListNotWritten(c, r, why: error.localizedDescription)
                         }
                     }
                 }
@@ -3029,10 +3120,12 @@ actor FanOutCopier {
                         writerResults: outcome.writerResults,
                         verifyFailedDestPaths: appendFailed,
                         sourceCorrupted: outcome.sourceCorrupted,
+                        clipFailure: outcome.clipFailure,
                         cancelledDestPaths: outcome.cancelledDestPaths,
                         sourceNotReread: outcome.sourceNotReread,
                         keptUnverifiedDestPaths: outcome.keptUnverifiedDestPaths,
-                        silentDestPaths: outcome.silentDestPaths))
+                        silentDestPaths: outcome.silentDestPaths,
+                        listFailedDestPaths: listFailed))
                     continue
                 }
             }
@@ -3045,6 +3138,22 @@ actor FanOutCopier {
         }
         listUnprovenOfFailingCards()
         return out
+    }
+
+    /// The row must not stay green on a drive whose list could not be written.
+    private func emitListNotWritten(_ c: CopyResult, _ r: DestWriterResult, why: String) {
+        var prog = DestProgress(
+            id: r.destPath, displayName: r.displayName, status: .failed(.listNotWritten(why)),
+            bytesTotal: c.bytesTotalByDest[r.destPath] ?? c.totalBytesAllSources,
+            filesTotal: c.filesTotalByDest[r.destPath] ?? c.totalSources, verifyMode: r.verifyMode)
+        prog.bytesCompleted = finalizedBytesForDest(r.destPath)
+        prog.filesCompleted = completedFilesForDest(r.destPath)
+        prog.verifyBytesTotal = r.verifyMode == .off ? 0 : prog.bytesTotal
+        prog.verifyBytesCompleted = verifiedBytesForDest(r.destPath)
+        prog.currentFile = c.sourceName
+        prog.filesSkipped = c.skippedByDest[r.destPath] ?? 0
+        prog.pendingVerifyFiles = pendingVerifyCount()
+        config.progressHandler?(prog)
     }
 
     /// Settles the earlier copies this file's writes set aside: deleted where the new copy
@@ -3130,6 +3239,7 @@ actor FanOutCopier {
         return PerSourceOutcome(
             sourcePath: outcome.sourcePath, writerResults: outcome.writerResults,
             verifyFailedDestPaths: failed, sourceCorrupted: outcome.sourceCorrupted,
+            clipFailure: outcome.clipFailure,
             cancelledDestPaths: cancelled, sourceNotReread: outcome.sourceNotReread,
             keptUnverifiedDestPaths: keptUnverified)
     }
@@ -4109,6 +4219,7 @@ actor FanOutCopier {
         // Fast mode trusts the copy-time source hash but still re-reads every
         // destination below (after the same settle as Paranoid).
         var corrupted = false
+        var clipFailure: String?
         var keptUnverified: Set<String> = []
         var abandonedDests: Set<String> = []
         // A stream mismatch found before Stop Now stays a verification failure; the
@@ -4216,6 +4327,7 @@ actor FanOutCopier {
                     guard let opened = c.stampAtOpen else { return now.size != c.sourceLogicalSize }
                     return now != opened
                 }()
+                clipFailure = changed ? Self.changedDuringCopy(c.sourceName) : Self.readsDifferently(c.sourceName)
                 if !changed {
                     let file = SourceHealth.relative(c.sourcePath, root: c.rootPath)
                     self.sourceReads.record(root: c.rootPath) { $0.filesReadDifferently += 1; $0.note(file: file) }
@@ -4224,7 +4336,7 @@ actor FanOutCopier {
                     if r.wroteFileThisRun { await setAsideDoubtful(r.writtenFilePath, hash: c.verifiedSourceHash, dest: r.destPath) }
                     verifyFailed.insert(r.destPath)
                     await self.clearVerifyInFlight(destPath: r.destPath)
-                    // Flip the card to red now; the run also aborts with a corruption error.
+                    // Flip the card to red now; the other clips go on.
                     var prog = DestProgress(
                         id: r.destPath, displayName: (r.destPath as NSString).lastPathComponent,
                         status: .failed(.verify), bytesTotal: c.bytesTotalByDest[r.destPath] ?? c.totalBytesAllSources,
@@ -4445,6 +4557,7 @@ actor FanOutCopier {
         case .changedDuringCopy:
             // Not the card's fault: the file fails and the next run copies it again.
             DebugLog.warn("FanOutCopier: \(c.sourcePath) changed on the source while it was copied")
+            clipFailure = Self.changedDuringCopy(c.sourceName)
             verifyFailed.formUnion(await failSourceFile(
                 c, pendingAfter: await pendingAfterThisFile(), message: "Source changed during copy — retry"))
         case .unreadable:
@@ -4452,6 +4565,7 @@ actor FanOutCopier {
                 c, pendingAfter: await pendingAfterThisFile(), message: "Source re-read failed — retry"))
         case .readDifferently:
             corrupted = true
+            clipFailure = Self.readsDifferently(c.sourceName)
             verifyFailed.formUnion(await failSourceFile(
                 c, pendingAfter: await pendingAfterThisFile(), message: "Source read error — retry"))
         }
@@ -4461,10 +4575,19 @@ actor FanOutCopier {
             writerResults: c.writerResults,
             verifyFailedDestPaths: verifyFailed,
             sourceCorrupted: corrupted,
+            clipFailure: clipFailure,
             cancelledDestPaths: stoppedMidFile.union(abandonedDests),
             sourceNotReread: sourceNotReread,
             keptUnverifiedDestPaths: keptUnverified
         )
+    }
+
+    private static func changedDuringCopy(_ name: String) -> String {
+        Error.sourceChanged(name).localizedDescription
+    }
+
+    private static func readsDifferently(_ name: String) -> String {
+        LF("%@ reads differently each time: a problem with the card, the reader or this Mac's memory. What was read first is kept beside the other clips, under a name ending in “.filmcan-doubtful”. Run again, with another reader if you can.", name)
     }
 
     /// Suffix of a destination file that failed verification: kept for the user,

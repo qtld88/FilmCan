@@ -157,6 +157,7 @@ extension BackupEditorView {
                 isTourHighlighted: appState.activeTourTargetId == "destinationPanel",
                 requiredBytes: includedRequiredBytes,
                 catalogHeldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
+                recopiesAll: viewModel.config.forceRecopy,
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
                 mediaKind: { viewModel.mediaKind(for: $0) },
@@ -263,6 +264,7 @@ extension BackupEditorView {
                 isTourHighlighted: appState.activeTourTargetId == "destinationPanel",
                 requiredBytes: includedRequiredBytes,
                 catalogHeldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
+                recopiesAll: viewModel.config.forceRecopy,
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
                 mediaKind: { viewModel.mediaKind(for: $0) },
@@ -481,7 +483,8 @@ extension BackupEditorView {
     }
 
     private func fulfilledDestinationsForCurrentConfig() -> Set<String> {
-        var fulfilled = transferViewModel.destinationsHolding(previewInfo.totalBytes, for: viewModel.config.id)
+        var fulfilled = viewModel.config.forceRecopy ? []
+            : transferViewModel.destinationsHolding(previewInfo.totalBytes, for: viewModel.config.id)
         guard transferViewModel.isTransferActive(for: viewModel.config.id) else { return fulfilled }
         for result in run.results where result.success {
             fulfilled.insert(result.destination)

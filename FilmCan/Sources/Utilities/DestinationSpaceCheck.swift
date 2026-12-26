@@ -13,6 +13,8 @@ enum DestinationSpaceCheck {
         let needed: Int64
         let available: Int64
         let writableNow: Int64
+        /// Of `writableNow`, what other running copies will still take there.
+        var promised: Int64 = 0
     }
 
     /// What a destination's drive says right now.
@@ -29,7 +31,8 @@ enum DestinationSpaceCheck {
     static func shortfalls(destinations: [String],
                            requiredBytes: Int64,
                            probe: (String) -> Probe?,
-                           held: [String: Int64] = [:]) -> [Shortfall] {
+                           held: [String: Int64] = [:],
+                           promised: (_ volumeKey: String) -> Int64 = { _ in 0 }) -> [Shortfall] {
         guard requiredBytes > 0 else { return [] }
 
         var order: [String] = []
@@ -52,10 +55,11 @@ enum DestinationSpaceCheck {
             let needed = group.paths.reduce(Int64(0)) { $0 + max(0, requiredBytes - (held[$1] ?? 0)) }
             let available = group.probe.available ?? 0
             let writableNow = group.probe.writableNow ?? available
-            guard needed > writableNow else { continue }
+            let others = promised(key)
+            guard needed > writableNow - others else { continue }
             for path in group.paths {
                 result.append(Shortfall(destination: path, needed: needed,
-                                        available: available, writableNow: writableNow))
+                                        available: available, writableNow: writableNow, promised: others))
             }
         }
         return result
@@ -242,6 +246,11 @@ enum DestinationSpaceCheck {
         let fm = FileManager.default
         guard let folder = existingFolder(for: path, fileExists: { fm.fileExists(atPath: $0) }) else { return nil }
         return (try? URL(fileURLWithPath: folder).resourceValues(forKeys: [.volumeNameKey]))?.volumeName
+    }
+
+    /// What the copies running now have still to write on that drive.
+    static func livePromised(_ volumeKey: String) -> Int64 {
+        SpacePromises.shared.bytes(onVolume: volumeKey) { liveProbe($0)?.volumeKey }
     }
 
     /// The real drive, as the editor sees it now.

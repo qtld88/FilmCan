@@ -739,6 +739,7 @@ extension QuickCopyFormModel {
                                          capacities: [String: (total: Int64?, available: Int64?)],
                                          held: [String: Int64] = [:],
                                          volumeKey: (String) -> String = { $0 },
+                                         promised: (String) -> Int64 = { _ in 0 },
                                          holdsBackup: (String) -> Bool) -> [String] {
         let full = Dictionary(destinations.filter(holdsBackup).map { ($0, totalBytes) },
                               uniquingKeysWith: { first, _ in first })
@@ -749,7 +750,7 @@ extension QuickCopyFormModel {
                 return .init(volumeKey: volumeKey(path), available: capacity.available,
                              writableNow: capacity.available)
             },
-            held: DestinationSpaceCheck.mergingHeld(held, full)).map(\.destination)
+            held: DestinationSpaceCheck.mergingHeld(held, full), promised: promised).map(\.destination)
     }
 
     // MARK: Summary

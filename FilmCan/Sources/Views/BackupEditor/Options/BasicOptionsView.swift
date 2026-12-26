@@ -243,7 +243,7 @@ struct BasicOptionsView: View {
             OptionsToggleRow(
                 icon: "arrow.triangle.2.circlepath",
                 title: "Force re-copy",
-                subtitle: "Copies every file again, even those already there",
+                subtitle: "Copies every file again, even those already backed up. A file another app put there is kept.",
                 isOn: $viewModel.forceRecopy,
                 info: InfoPopoverContent(
                     title: "Force re-copy",

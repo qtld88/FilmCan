@@ -335,7 +335,9 @@ final class FanOutCopierSourceReadRetryTests: XCTestCase {
     func test_sourceHealth_verdictAndCodable() throws {
         XCTAssertEqual(SourceHealth().verdict, .good)
         XCTAssertEqual(SourceHealth(retriedReads: 1).verdict, .suspect)
-        XCTAssertEqual(SourceHealth(slowReads: 1).verdict, .suspect)
+        XCTAssertEqual(SourceHealth(slowReads: 2).verdict, .good, "a drive that was asleep")
+        XCTAssertEqual(SourceHealth(slowReads: 3).verdict, .suspect)
+        XCTAssertEqual(SourceHealth(slowReads: 1, verySlowReads: 1).verdict, .suspect)
         XCTAssertEqual(SourceHealth(retriedReads: 3, failedReads: 1).verdict, .unreliable)
         XCTAssertEqual(SourceHealth(spotMismatches: 1).verdict, .unreliable)
         XCTAssertEqual(SourceHealth(filesReadDifferently: 1).verdict, .unreliable)

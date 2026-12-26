@@ -221,7 +221,8 @@ final class AuditEngineDecisionsTests: XCTestCase {
         force.forceRecopy = true
         force._testNilSourceRereadFileNames = ["a.bin"]
         force._testCorruptSourceRereadFileNames = ["b.bin"]
-        do { _ = try await run(force); XCTFail("corruption stops the run") } catch FanOutCopier.Error.sourceCorruption {}
+        let failed = try await run(force)
+        XCTAssertFalse(failed.first.success)
         XCTAssertNotNil(read("d1/A001/a.bin"))
         XCTAssertTrue(UnverifiedLedger.load(rollFolder: url("d1/A001").path).contains("a.bin"))
     }
@@ -738,12 +739,13 @@ final class AuditEngineDecisionsTests: XCTestCase {
         _ = try await run(cfg)
         XCTAssertEqual(log.count("flush"), 1)
 
-        // A run that throws leaves lists behind too.
+        // A run with a failed clip leaves lists behind too.
         try write("cards/A001/b.mov")
         cfg.verifyMode = .paranoid
         cfg._testCorruptSourceRereadFileNames = ["b.mov"]
         log.clear()
-        do { _ = try await run(cfg); XCTFail("corruption") } catch FanOutCopier.Error.sourceCorruption {}
+        let failed = try await run(cfg)
+        XCTAssertFalse(failed.first.success)
         XCTAssertEqual(log.count("flush"), 1)
     }
 
@@ -864,7 +866,8 @@ final class AuditEngineDecisionsTests: XCTestCase {
         try write("cards/A001/a.mov"); try dir("d1")
         var thrown = config(["cards/A001"], ["d1"], mode: .paranoid)
         thrown._testCorruptSourceRereadFileNames = ["a.mov"]
-        do { _ = try await run(thrown); XCTFail("corruption") } catch FanOutCopier.Error.sourceCorruption {}
+        let doubtful = try await run(thrown)
+        XCTAssertFalse(doubtful.first.success)
         var failed = config(["cards/A001"], ["d1"])
         failed._testDestWriteFailsFileNames = ["a.mov"]
         _ = try? await run(failed)

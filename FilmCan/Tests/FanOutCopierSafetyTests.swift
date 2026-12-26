@@ -380,15 +380,10 @@ final class FanOutCopierSafetyTests: XCTestCase {
         let (card, dest) = try makeCard(files: 1, bytes: 128 * 1024 * 1024)
         var cfg = stopConfig(card: card, dest: dest, mode: .paranoid, box: StopBox(), progress: nil)
         cfg._testDestWriteFailsFileNames = ["C0000.MOV"]
-        do {
-            let results = try await FanOutCopier(config: cfg).run()
-            let r = try XCTUnwrap(results.first)
-            XCTAssertFalse(r.success)
-            XCTAssertFalse(String(describing: r.failureReason).lowercased().contains("corrupt"),
-                           String(describing: r.failureReason))
-        } catch FanOutCopier.Error.sourceCorruption {
-            XCTFail("a dead destination is not source corruption")
-        }
+        let results = try await FanOutCopier(config: cfg).run()
+        let r = try XCTUnwrap(results.first)
+        XCTAssertFalse(r.success)
+        if case .clipFailed = r.failureReason { XCTFail("a dead destination is not source corruption") }
         XCTAssertFalse(FileManager.default.fileExists(
             atPath: dest.appendingPathComponent("A001/C0000.MOV").path))
     }

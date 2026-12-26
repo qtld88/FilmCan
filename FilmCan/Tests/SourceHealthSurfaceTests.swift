@@ -124,7 +124,7 @@ final class SourceHealthSurfaceTests: XCTestCase {
     func test_messageLine_namesVerdictAndCard() throws {
         let line = try XCTUnwrap(SourceHealthNotice.messageLine(for: health { $0.failedReads = 1 }))
         XCTAssertTrue(line.hasPrefix("Failing card A001"), line)
-        XCTAssertEqual(SourceHealthNotice.worstVerdict(health { $0.slowReads = 1 }), .suspect)
+        XCTAssertEqual(SourceHealthNotice.worstVerdict(health { $0.slowReads = 3 }), .suspect)
     }
 
     // MARK: - History
@@ -162,7 +162,7 @@ final class SourceHealthSurfaceTests: XCTestCase {
 
     func test_failedRunResult_keepsSourceHealth_inTheHistoryRecord() {
         let failed = TransferViewModel.failedRunResult(
-            message: FanOutCopier.Error.sourceCorruption("/Volumes/A001/C001.MOV").localizedDescription,
+            message: FanOutCopier.Error.sourceReadFailed("/Volumes/A001/C001.MOV").localizedDescription,
             configName: "P", destination: "/d1", startedAt: Date(),
             sourceHealth: health { $0.filesReadDifferently = 1 })
         XCTAssertFalse(failed.success)
@@ -170,7 +170,7 @@ final class SourceHealthSurfaceTests: XCTestCase {
     }
 
     #if DEBUG
-    func test_engineThrows_serviceStillHasSourceHealth() async throws {
+    func test_aClipThatReadsDifferently_theResultHasSourceHealth() async throws {
         let fm = FileManager.default
         let tmp = fm.temporaryDirectory.appendingPathComponent("sh-throw-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: tmp) }
@@ -190,18 +190,16 @@ final class SourceHealthSurfaceTests: XCTestCase {
                 if offset == 0, reads.bump() > 1 { b[0] ^= 0xFF }
             }
         }
-        do {
-            _ = try await service.runCopyFanOut(
+        let result = try await service.runCopyFanOut(
                 sources: [src.path],
                 fanOutDestinations: [DestWriter.Config(destPath: dest.path, displayName: "d1", verifyMode: .fast,
                                                        requiresFullFsync: false, chunkSize: nil)],
                 configName: "P", organizationPreset: nil, copyFolderContents: false,
                 duplicatePolicy: .skip, duplicateCounterTemplate: "_001", duplicateResolver: nil,
                 verifyMode: .fast, dryRun: false, progressHandler: nil)
-            XCTFail("a card that reads differently twice stops the run")
-        } catch FanOutCopier.Error.sourceCorruption {}
-        XCTAssertEqual(service.lastSourceHealth[src.path]?.verdict, .unreliable)
-        XCTAssertEqual(service.lastSourceHealth[src.path]?.files, ["C001.MOV"])
+        XCTAssertFalse(result.success)
+        XCTAssertEqual(result.sourceHealth[src.path]?.verdict, .unreliable)
+        XCTAssertEqual(result.sourceHealth[src.path]?.files, ["C001.MOV"])
     }
 
     private func engineConfig(source: URL, dest: URL, verify: VerifyMode) -> FanOutCopier.Configuration {
@@ -232,10 +230,8 @@ final class SourceHealthSurfaceTests: XCTestCase {
         var cfg = engineConfig(source: src, dest: dest, verify: .paranoid)
         cfg._testCorruptSourceRereadFileNames = ["clip.mov"]
         let copier = FanOutCopier(config: cfg)
-        do {
-            _ = try await copier.run()
-            XCTFail("source corruption aborts the run")
-        } catch FanOutCopier.Error.sourceCorruption {}
+        let results = try await copier.run()
+        XCTAssertFalse(results[0].success)
         let h = try XCTUnwrap(copier.sourceHealth[src.path])
         XCTAssertEqual(h.filesReadDifferently, 1)
         XCTAssertEqual(h.files, ["clip.mov"])
@@ -356,7 +352,7 @@ final class SourceHealthSurfaceTests: XCTestCase {
         let report = BackupReport.build(result: r, config: config, appVersion: "1")
         XCTAssertEqual(report.sourceHealthNotices.map(\.title), ["Failing card"])
 
-        r.sourceHealth = health { $0.slowReads = 1 }
+        r.sourceHealth = health { $0.slowReads = 3 }
         XCTAssertEqual(BackupReport.build(result: r, config: config, appVersion: "1")
             .sourceHealthNotices.map(\.title), ["Worn card"])
     }

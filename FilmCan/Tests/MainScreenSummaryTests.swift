@@ -129,7 +129,7 @@ final class MainScreenSummaryTests: XCTestCase {
     func testRunSubtitleForceRecopy() {
         XCTAssertEqual(RunSubtitle.text(sourceCount: 1, driveCount: 1, newFoldersPerDrive: [0],
                                         isRunning: false, forceRecopy: true),
-                       "Every file is copied again")
+                       "Every file is copied again, except files another app put there")
     }
 
     func testNewFolderCountIgnoresFilesExistingFoldersAndUnnamedLines() {
