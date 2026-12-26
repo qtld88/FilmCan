@@ -542,6 +542,15 @@ actor FanOutCopier {
     private var notRereadClearedByRollFolder: [String: Set<String>] = [:]
     /// Listed names the card still could not confirm this run (read failure or mismatch).
     private var notRereadFailedByRollFolder: [String: Set<String>] = [:]
+    /// See `SampledLedger`: as it stood when the run began, with what this run plans to add.
+    private var sampledByRollFolder: [String: Set<String>] = [:]
+    /// Rolls whose sampled list could not be read: every name they list counts.
+    private var sampledUnreadable: Set<String> = []
+    /// Names this run left checked on samples / read in full from the card a second time.
+    private var sampledNowByRollFolder: [String: Set<String>] = [:]
+    private var readInFullByRollFolder: [String: Set<String>] = [:]
+    /// Files a Paranoid run skipped although Fast only sampled them, per destination.
+    private var sampledSkipsByDest: [String: Int] = [:]
     /// Files accepted this run without a full second card read, per source root: listed
     /// as not read again if that card turns out to be failing (see `listUnprovenOfFailingCards`).
     private var acceptedOnOneReadByRoot: [String: [AcceptedOnOneRead]] = [:]
@@ -1412,6 +1421,11 @@ actor FanOutCopier {
         notRereadAddedByRollFolder.removeAll()
         notRereadClearedByRollFolder.removeAll()
         notRereadFailedByRollFolder.removeAll()
+        sampledByRollFolder.removeAll()
+        sampledUnreadable.removeAll()
+        sampledNowByRollFolder.removeAll()
+        readInFullByRollFolder.removeAll()
+        sampledSkipsByDest.removeAll()
         acceptedOnOneReadByRoot.removeAll()
         sawDoubtfulCopy = false
         // Also when the run throws before the verify lane.
@@ -1704,6 +1718,14 @@ actor FanOutCopier {
                 rollFolderByDestRoot[dest.destPath, default: [:]][root] = rf
                 if ledgerAtStart[rf] == nil { ledgerAtStart[rf] = UnverifiedLedger.load(rollFolder: rf) }
                 if notRereadAtStart[rf] == nil { notRereadAtStart[rf] = NotRereadLedger.load(rollFolder: rf) }
+                if sampledByRollFolder[rf] == nil {
+                    let listed = SampledLedger.load(rollFolder: rf)
+                    sampledByRollFolder[rf] = listed ?? []
+                    if listed == nil { sampledUnreadable.insert(rf) }
+                }
+                if sampledUnreadable.contains(rf) {
+                    sampledByRollFolder[rf]?.formUnion((byRoot[root] ?? []).map(\.fileName))
+                }
                 if let legacyFlat {
                     // Files a Verification-Off run wrote stay untrusted, wherever the old
                     // roll kept its ledger (carried into the new one at the end of the run).
@@ -1874,6 +1896,7 @@ actor FanOutCopier {
             // Skipped as trusted although the card was not read (unless a later
             // destination has it read below).
             var trustedUnread: [AcceptedOnOneRead] = []
+            var sampled: [(destPath: String, rollFolder: String, name: String, hash: String)] = []
             for dest in config.destinations {
                 let entries = existingMHLByDest[dest.destPath]?[f.rootName] ?? []
                 let target = copyPath(of: f, at: dest)
@@ -2026,12 +2049,27 @@ actor FanOutCopier {
                             continue
                         }
                         notRereadClearedByRollFolder[rollFolder, default: []].insert(recorded.fileName)
+                        readInFullByRollFolder[rollFolder, default: []].insert(recorded.fileName)
                         clearedByReread = true
                     }
                     trustedSkipPathsByDest[dest.destPath, default: []].insert(proofKey)
                     if !clearedByReread {
                         trustedUnread.append(AcceptedOnOneRead(
                             destPath: dest.destPath, rootName: f.rootName, name: recorded.fileName))
+                        if sampledByRollFolder[rollFolder]?.contains(recorded.fileName) == true {
+                            sampled.append((dest.destPath, rollFolder, recorded.fileName, recorded.hash.lowercased()))
+                        }
+                    }
+                }
+            }
+            if !sampled.isEmpty {
+                // Read in full just now for another reason: that is the second read.
+                let cardHash = (sourceHashForReverify ?? (cardReread ?? nil))?.lowercased()
+                for s in sampled {
+                    if cardHash == s.hash {
+                        readInFullByRollFolder[s.rollFolder, default: []].insert(s.name)
+                    } else if config.verifyMode == .paranoid {
+                        sampledSkipsByDest[s.destPath, default: 0] += 1
                     }
                 }
             }
@@ -2144,6 +2182,11 @@ actor FanOutCopier {
 
         for dest in config.destinations {
             builders[dest.destPath]?.verifiedSourcePaths.formUnion(trustedSkipPathsByDest[dest.destPath] ?? [])
+            if let count = sampledSkipsByDest[dest.destPath] {
+                builders[dest.destPath]?.addHistoryNote(LFPlural(count,
+                    "%lld file already on this drive was checked in Fast: only samples of it were read a second time on the card, and this Paranoid run did not read it again. To compare all of it, turn on “Re-verify on resume” and run the backup again.",
+                    "%lld files already on this drive were checked in Fast: only samples of them were read a second time on the card, and this Paranoid run did not read them again. To compare all of them, turn on “Re-verify on resume” and run the backup again."))
+            }
         }
 
         // Progress bars span the WHOLE job (already-present + this run), so a resume
@@ -2220,6 +2263,7 @@ actor FanOutCopier {
             persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
             listUnprovenOfFailingCards()
             persistNotRereadLedgers()
+            persistSampledLedgers()
             await flushDestinations()
             return config.destinations.compactMap { builders[$0.destPath]?.build(skipped: skippedByDest[$0.destPath] ?? 0) }
         }
@@ -2450,6 +2494,21 @@ actor FanOutCopier {
             || conflictDecisionByPath.values.contains { $0.policy == .increment }
             ? plannedTargets.map(\.resolvedPath) : [])
 
+        // On the drive before the first byte: a crash cannot lose which files got samples only.
+        if config.verifyMode == .fast {
+            var planned: [String: Set<String>] = [:]
+            for (f, needed) in zip(plannedFiles, neededDestsByPlan) where !SpotCheck.readsAll(size: f.logicalSize) {
+                for dest in needed where Self.isVerifying(dest, config) {
+                    guard let folder = rollFolderByDestRoot[dest.destPath]?[f.rootName] else { continue }
+                    planned[folder, default: []].insert(plannedSourceName(f))
+                }
+            }
+            for (folder, names) in planned where sampledByRollFolder[folder]?.isSuperset(of: names) != true {
+                sampledByRollFolder[folder, default: []].formUnion(names)
+                SampledLedger.save(sampledByRollFolder[folder] ?? [], rollFolder: folder)
+            }
+        }
+
         // Concurrency: cap by number of distinct source drives so we don't oversubscribe a single bus.
         let sourceConcurrency = max(1, distinctSourceDriveCount(forPaths: config.sources))
 
@@ -2576,6 +2635,7 @@ actor FanOutCopier {
                 sharedMHLsByDest, states: listStates, keepOpen: rootsWithHistory, reason: "Run failed: \(copyError.localizedDescription)")
             unlistUntouchedCopies()
             persistNotRereadLedgers()
+            persistSampledLedgers()
             applyRecordedFolderDates()
             await flushDestinations()
             throw copyError
@@ -2585,6 +2645,7 @@ actor FanOutCopier {
                 sharedMHLsByDest, states: listStates, keepOpen: rootsWithHistory, reason: "Source corruption detected")
             unlistUntouchedCopies()
             persistNotRereadLedgers()
+            persistSampledLedgers()
             applyRecordedFolderDates()
             await flushDestinations()
             throw Error.sourceCorruption(corrupt.sourcePath)
@@ -2748,6 +2809,7 @@ actor FanOutCopier {
         unlistUntouchedCopies()
         persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
         persistNotRereadLedgers()
+        persistSampledLedgers()
         // Last write into the copied folders (manifests, ledgers, roll.json are done):
         // date them now or a later write would bump them back to today.
         applyRecordedFolderDates()
@@ -2902,7 +2964,8 @@ actor FanOutCopier {
                             noteManifestEntry(
                                 destPath: r.destPath, rootName: c.rootName,
                                 name: r.transferredRelPath ?? c.sourceName,
-                                compared: r.verifyMode != .off && config.verifyMode != .off)
+                                compared: r.verifyMode != .off && config.verifyMode != .off,
+                                size: c.sourceLogicalSize)
                             if config.verifyMode == .fast, r.verifyMode != .off, !wasFailing {
                                 acceptedOnOneReadByRoot[c.rootPath, default: []].append(AcceptedOnOneRead(
                                     destPath: r.destPath, rootName: c.rootName,
@@ -3042,10 +3105,15 @@ actor FanOutCopier {
     }
 
     /// Remember a manifest entry written this run, for the unverified ledger.
-    private func noteManifestEntry(destPath: String, rootName: String, name: String, compared: Bool) {
+    private func noteManifestEntry(destPath: String, rootName: String, name: String, compared: Bool, size: Int64) {
         guard let rollFolder = rollFolderByDestRoot[destPath]?[rootName] else { return }
         if compared {
             verifiedNamesByRollFolder[rollFolder, default: []].insert(name)
+            if config.verifyMode == .paranoid || SpotCheck.readsAll(size: size) {
+                readInFullByRollFolder[rollFolder, default: []].insert(name)
+            } else {
+                sampledNowByRollFolder[rollFolder, default: []].insert(name)
+            }
         } else {
             offNamesByRollFolder[rollFolder, default: []].insert(name)
         }
@@ -3229,6 +3297,18 @@ actor FanOutCopier {
                 } catch {
                     DebugLog.warn("Not-reread ledger not updated for \(rollFolder): \(error)")
                 }
+            }
+        }
+    }
+
+    private func persistSampledLedgers() {
+        for dest in config.destinations where Self.isVerifying(dest, config) && !driveWatch.isSilent(dest.destPath) {
+            for folder in Set((rollFolderByDestRoot[dest.destPath] ?? [:]).values) {
+                let old = sampledByRollFolder[folder] ?? []
+                let names = old.subtracting(readInFullByRollFolder[folder] ?? [])
+                    .union(sampledNowByRollFolder[folder] ?? [])
+                guard names != old || sampledUnreadable.contains(folder) else { continue }
+                SampledLedger.save(names, rollFolder: folder)
             }
         }
     }

@@ -60,6 +60,12 @@ from one destination is copied to that one only; the progress row says how many 
 A clip whose date changed on the card is read again before it is skipped. Same content: skipped.
 Different content: FilmCan follows **If a file already exists**.
 
+A **Paranoid** run skips the files already backed up, those checked in **Fast** included: it does not read
+them again. When there are some, it says how many, on the drive card and in the report (Fast reads only samples
+of a file larger than 2 MB a second time on the card). To compare all of them, turn on **Re-verify on resume**
+and run the backup again. FilmCan knows this only for copies made since it keeps that list
+(`.filmcan/sampled.json` in the roll). A run that copies nothing writes no report: the popup says it.
+
 - If the whole backup is already present, no history card is added. An **Already
   backed up** popup appears instead, with a **Verify data** button (the same
   hash-list check as History's *Check data*).
@@ -210,6 +216,12 @@ sur une destination n'est copié que sur celle-là ; la ligne de progression ind
 Un clip dont la date a changé sur la carte est relu avant d'être sauté. Même contenu : sauté.
 Autre contenu : FilmCan applique **If a file already exists**.
 
+Un run **Paranoid** saute les fichiers déjà sauvegardés, y compris ceux vérifiés en **Fast** : il ne les relit
+pas. S'il y en a, il dit combien, sur la carte du disque et dans le rapport (Fast ne relit sur la carte que des
+échantillons d'un fichier de plus de 2 Mo). Pour tout comparer, activez **Re-verify on resume** et relancez la
+sauvegarde. FilmCan ne le sait que pour les copies faites depuis qu'il tient cette liste
+(`.filmcan/sampled.json` dans le roll). Un run qui ne copie rien n'écrit pas de rapport : le popup le dit.
+
 - Si la sauvegarde complète est déjà présente, aucune carte d'historique n'est ajoutée. Un popup
   **Déjà sauvegardé** apparaît à la place, avec un bouton **Verify data** (le même
   vérification de liste de hachage que *Check data* de l'historique).
@@ -358,6 +370,12 @@ Ziel fehlt, wird nur dorthin kopiert; die Fortschrittszeile zeigt, wie viele *�
 
 Ein Clip, dessen Datum sich auf der Karte geändert hat, wird vor dem Überspringen erneut gelesen. Gleicher Inhalt: übersprungen.
 Anderer Inhalt: FilmCan folgt **If a file already exists**.
+
+Ein **Paranoid**-Lauf überspringt bereits gesicherte Dateien, auch die mit **Fast** geprüften: Er liest sie nicht
+erneut. Gibt es solche Dateien, nennt er ihre Anzahl auf der Laufwerkskarte und im Bericht (Fast liest von einer
+Datei über 2 MB nur Stichproben ein zweites Mal von der Karte). Um alles zu vergleichen, aktivieren Sie
+**Re-verify on resume** und starten Sie die Sicherung erneut. FilmCan weiß das nur für Kopien, die gemacht wurden,
+seit es diese Liste führt (`.filmcan/sampled.json` im Roll). Ein Lauf, der nichts kopiert, schreibt keinen Bericht: Das Popup sagt es.
 
 - Wenn die gesamte Sicherung bereits vorhanden ist, wird keine Verlaufskarte hinzugefügt. Ein **Bereits
   gesichert** Popup erscheint stattdessen mit einem **Verify data**-Button (die gleiche
@@ -508,6 +526,12 @@ la fila de progreso dice cuántos *«files already here»* hay.
 
 Un clip cuya fecha ha cambiado en la tarjeta se relee antes de omitirlo. Mismo contenido: se omite.
 Otro contenido: FilmCan aplica **If a file already exists**.
+
+Una copia en **Paranoid** omite los archivos ya respaldados, incluidos los verificados en **Fast**: no los relee.
+Si los hay, dice cuántos, en la ficha de la unidad y en el informe (Fast solo relee en la tarjeta muestras de un
+archivo de más de 2 MB). Para compararlo todo, active **Re-verify on resume** y vuelva a lanzar la copia.
+FilmCan solo lo sabe para las copias hechas desde que lleva esa lista (`.filmcan/sampled.json` en el roll).
+Una ejecución que no copia nada no escribe informe: lo dice la ventana emergente.
 
 - Si la copia de seguridad completa ya está presente, no se añade ninguna tarjeta de historial. Un **Ya
   respaldado** popup aparece en su lugar, con un botón **Verify data** (la misma

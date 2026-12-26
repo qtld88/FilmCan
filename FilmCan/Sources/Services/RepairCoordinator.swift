@@ -197,6 +197,7 @@ enum RepairCoordinator {
         // before any manifest says otherwise.
         do {
             try carryNotReread(copied.map(\.relPath), from: siblingRoll, to: failedRoll)
+            carrySampled(copied.map(\.relPath), from: siblingRoll, to: failedRoll)
         } catch {
             listProblem = error.localizedDescription
             DebugLog.error("Repair: unproven files not listed for \(failedRoll): \(error)")
@@ -240,6 +241,14 @@ enum RepairCoordinator {
         }
         source.dates.applyFolderDates()
         return (perFile, listProblem)
+    }
+
+    private static func carrySampled(_ copied: [String], from siblingRoll: String, to failedRoll: String) {
+        let sampled = SampledLedger.load(rollFolder: siblingRoll).map { $0.intersection(copied) } ?? Set(copied)
+        // An unreadable list already counts every file.
+        guard !sampled.isEmpty, let own = SampledLedger.load(rollFolder: failedRoll),
+              !own.isSuperset(of: sampled) else { return }
+        SampledLedger.save(own.union(sampled), rollFolder: failedRoll)
     }
 
     private static func carryNotReread(_ copied: [String], from siblingRoll: String,

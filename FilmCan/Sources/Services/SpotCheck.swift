@@ -19,6 +19,9 @@ enum SpotCheck {
     /// Same path and size give the same windows, so a resumed run checks the same ones.
     static func seed(name: String, size: Int64) -> String { "\(name)|\(size)" }
 
+    /// Every piece of a file this small is read again: Fast then reads it in full twice.
+    static func readsAll(size: Int64) -> Bool { size <= 2 * Int64(window) }
+
     /// Window offsets of a `size`-byte file: the first window (headers) always, one
     /// more, and one more per 512 MiB, at most 64; picked from `seed`. Sorted.
     static func plan(size: Int64, seed: String, window: Int = window) -> [Int64] {
