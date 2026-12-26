@@ -314,7 +314,7 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 |---|-------------------|----------|-------|
 | M1 | A movie whose folder template uses `{day}` (e.g. Netflix Ingest). | `‹ Day02 ›` next to the title. A movie without `{day}`: no stepper at all. Double-click the title to rename it: the stepper stays next to the title while you type. | ☑ |
 | M2 | Click `›`, then `‹`. | The day changes in the stepper and in the Save To folder preview, in one click. Movie settings › Destinations › Naming › Shoot day shows the same day. | ☑ |
-| M3 | Turn on the automatic day counter, click `›`. | The "Shoot day" field in Movie settings › Destinations › Naming changes at once; the next calendar day's first backup advances from it. | ☑ |
+| M3 | Turn on the automatic day counter, click `›`. | The "Shoot day" field in Movie settings › Destinations › Naming changes at once; the next shoot day (12 h without a copy, or 8 h and a new date) advances from it. | ☑ |
 | M4 | Type a text-only day ("Pickups") in Movie settings › Destinations › Naming › Shoot day. | The stepper shows it with both arrows greyed. | ☑ |
 | M5 | 1 card, 2 drives, ready to copy. | No summary line above the columns: the header row is followed directly by Copy From / Save To. | ☑ |
 | M6 | 3 cards, 2 drives. | Everything fits without scrolling at 1280 × 800; the flow links between the columns are where they were. | ☑ |

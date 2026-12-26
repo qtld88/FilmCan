@@ -32,7 +32,7 @@ extension BackupEditorView {
             let isFolder = presence.kind(path) ?? .folder == .folder
             return FolderTreeBuilder.Source(
                 path: path, isDirectory: isFolder, kind: viewModel.mediaKind(for: path),
-                rollName: isFolder ? viewModel.rollNameOverride(for: path) : nil)
+                rollName: isFolder ? viewModel.assignedRollName(for: path) : nil)
         }
     }
 
@@ -45,7 +45,7 @@ extension BackupEditorView {
             $0.useFolderTemplate && !FolderTreeBuilder.isBlank($0.folderTemplate)
         } ?? false
         o.copyContents = viewModel.copyFolderContents
-        o.date = TodayClock.shared.today
+        o.date = viewModel.previewFolderDate
         o.metadata = previewShootMetadata
         o.mediaIndexPreset = preset
         o.pathExists = { [presence] in presence.exists($0) }
@@ -81,9 +81,11 @@ extension BackupEditorView {
             RunSubtitle.newFolderCount(
                 in: FolderTreeBuilder.lines(for: destination, sources: sources, options: options))
         }
-        return RunSubtitle.text(sourceCount: sources.count, driveCount: destinations.count,
-                                newFoldersPerDrive: perDrive, isRunning: false,
-                                forceRecopy: viewModel.config.forceRecopy)
+        let sentence = RunSubtitle.text(sourceCount: sources.count, driveCount: destinations.count,
+                                        newFoldersPerDrive: perDrive, isRunning: false,
+                                        forceRecopy: viewModel.config.forceRecopy)
+        guard ShootDayStepper.usesShootDay(options.preset), let notice = viewModel.shootDayNotice() else { return sentence }
+        return notice + " · " + sentence
     }
 
     /// Run would drop the day's folder level: the film uses `{day}` and none is set.
@@ -162,7 +164,8 @@ extension BackupEditorView {
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
                 mediaKind: { viewModel.mediaKind(for: $0) },
-                rollName: { viewModel.rollNameOverride(for: $0) },
+                rollName: { viewModel.assignedRollName(for: $0) },
+                folderDate: viewModel.previewFolderDate,
                 shootMetadata: previewShootMetadata,
                 copyFolderContents: viewModel.copyFolderContents,
                 configId: viewModel.config.id,
@@ -269,7 +272,8 @@ extension BackupEditorView {
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
                 mediaKind: { viewModel.mediaKind(for: $0) },
-                rollName: { viewModel.rollNameOverride(for: $0) },
+                rollName: { viewModel.assignedRollName(for: $0) },
+                folderDate: viewModel.previewFolderDate,
                 shootMetadata: previewShootMetadata,
                 copyFolderContents: viewModel.copyFolderContents,
                 configId: viewModel.config.id,
@@ -330,11 +334,7 @@ extension BackupEditorView {
         let sources = viewModel.includedSourcePaths
         var names: [String: String] = [:]
         for path in sources {
-            if let name = viewModel.rollNamePreview(for: path)
-                ?? viewModel.rollNameOverride(for: path)
-                ?? viewModel.netflixRollNameFixes[path] {
-                names[path] = name
-            }
+            if let name = viewModel.assignedRollName(for: path) { names[path] = name }
         }
         return DestinationSpaceCheck.RunPlacement(
             preset: previewOrganizationPreset,
@@ -353,41 +353,64 @@ extension BackupEditorView {
         let sources = viewModel.includedSourcePaths
         let destinations = viewModel.destinations
         let sizes = previewInfo.sourceSizes
-        let placement = runPlacement
-        let kinds = placement.mediaKinds
+        let movie = CardFacts.Movie(
+            config: viewModel.config, id: viewModel.config.id, name: viewModel.config.name,
+            assignments: RollNumberingStore.shared.state(for: viewModel.config.id).assignments)
+        let listed = viewModel.sourcePaths
         let rolls = MediaCatalogStore.shared.rolls
         // The 6 s drive tick calls this: no checksum-list reads on drives a run is
         // writing to. The bar shows live progress then; the credit is kept as it was.
         let readsManifests = !transferViewModel.isTransferring
             && !transferViewModel.isTransferActive(for: viewModel.config.id)
-        guard !sources.isEmpty, !destinations.isEmpty else {
-            catalogHeldBytes = [:]
-            manifestHeldBytes = [:]
-            return
+        func isCurrent() -> Bool {
+            viewModel.includedSourcePaths == sources && viewModel.destinations == destinations
         }
-        Task.detached(priority: .utility) {
-            var held: [String: Int64] = [:]
-            if !rolls.isEmpty {
-                let cards = sources.map { path in
-                    DestinationSpaceCheck.CardToCredit(
-                        path: path, bytes: sizes[path] ?? 0,
-                        clipKeys: CardFingerprint.keys(forSource: path),
-                        mediaKind: kinds[path] ?? .camera)
+        catalogCreditTask?.cancel()
+        catalogCreditTask = Task { @MainActor in
+            let (clips, facts) = await Task.detached(priority: .utility) {
+                var clips: [String: [String]] = [:]
+                if !rolls.isEmpty {
+                    for path in sources { clips[path] = CardFingerprint.keys(forSource: path) }
                 }
-                held = DestinationSpaceCheck.catalogHeld(
-                    cards: cards, destinations: destinations, rolls: rolls,
-                    volumeUUID: { DriveUtilities.volumeUUID(for: $0) },
-                    folderExists: { FileManager.default.fileExists(atPath: $0) })
-            }
-            let manifest = readsManifests ? DestinationSpaceCheck.manifestHeld(
-                sources: sources, destinations: destinations, placement: placement) : nil
-            await MainActor.run {
-                // A newer refresh started meanwhile with other inputs: drop this one.
-                guard viewModel.includedSourcePaths == sources,
-                      viewModel.destinations == destinations else { return }
-                catalogHeldBytes = held
-                if let manifest { manifestHeldBytes = manifest }
-            }
+                var facts = CardFacts.read(movie, sources: sources, clips: clips, rolls: rolls)
+                facts.kinds = FilmDriveDetector.runMediaKinds(film: movie.config, sources: listed)
+                return (clips, facts)
+            }.value
+            guard !Task.isCancelled, isCurrent() else { return }
+            if viewModel.cardFacts != facts { viewModel.cardFacts = facts }
+            // With the names and the day these cards get.
+            let asOfNow = runPlacement
+            let (held, continued, manifest) = await Task.detached(priority: .utility) {
+                () -> ([String: Int64], Date?, [String: Int64]?) in
+                var placement = asOfNow
+                var continued: Date?
+                if readsManifests, !rolls.isEmpty,
+                   case .continueAt(let date, _) = EarlierFolderContinuation.decide(
+                    sources: sources, destinations: destinations, rolls: rolls,
+                    placement: asOfNow, now: asOfNow.date, clipKeys: { clips[$0] ?? [] }) {
+                    placement.date = date
+                    continued = date
+                }
+                var held: [String: Int64] = [:]
+                if !rolls.isEmpty {
+                    let cards = sources.map { path in
+                        DestinationSpaceCheck.CardToCredit(
+                            path: path, bytes: sizes[path] ?? 0, clipKeys: clips[path] ?? [],
+                            mediaKind: placement.mediaKinds[path] ?? .camera)
+                    }
+                    held = DestinationSpaceCheck.catalogHeld(
+                        cards: cards, destinations: destinations, rolls: rolls,
+                        volumeUUID: { DriveUtilities.volumeUUID(for: $0) },
+                        folderExists: { FileManager.default.fileExists(atPath: $0) })
+                }
+                return (held, continued, readsManifests ? DestinationSpaceCheck.manifestHeld(
+                    sources: sources, destinations: destinations, placement: placement) : nil)
+            }.value
+            // A newer refresh started meanwhile with other inputs: drop this one.
+            guard !Task.isCancelled, isCurrent() else { return }
+            catalogHeldBytes = held
+            if readsManifests, viewModel.continuedFolderDate != continued { viewModel.continuedFolderDate = continued }
+            if let manifest { manifestHeldBytes = manifest }
         }
     }
 

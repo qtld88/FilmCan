@@ -38,7 +38,7 @@ struct LogsOptionsView: View {
         if viewModel.logLocation == .custom {
             VStack(alignment: .leading, spacing: 6) {
                 TokenFields(fields: [.init(title: "Custom log folder", placeholder: "Select log folder\u{2026}",
-                                           text: $viewModel.customLogPath)], tokens: Self.tokens)
+                                           text: $viewModel.customLogPath, known: OrganizationTemplate.logTokens)], tokens: Self.tokens)
                 Button("Browse\u{2026}") { selectLogFolder() }
             }
             .optionsIndented()
@@ -51,7 +51,8 @@ struct LogsOptionsView: View {
                 InfoPopoverButton(content: nameInfo)
             }
             TokenFields(fields: [.init(title: nil, placeholder: "logs/transfer_{datetime}",
-                                       text: $viewModel.logFileNameTemplate, preview: viewModel.logPreview())],
+                                       text: $viewModel.logFileNameTemplate, preview: viewModel.logPreview(),
+                                       known: OrganizationTemplate.logTokens.union(["{name}"]))],
                         tokens: Self.tokens)
         }
         .optionsIndented()

@@ -13,12 +13,9 @@ enum LogFolderNamer {
 
         let expanded = (trimmed as NSString).expandingTildeInPath
 
-        let formatterDate = DateFormatter()
-        formatterDate.dateFormat = "yyyyMMdd"
-        let formatterTime = DateFormatter()
-        formatterTime.dateFormat = "HHmmss"
-        let formatterDateTime = DateFormatter()
-        formatterDateTime.dateFormat = "yyyyMMdd-HHmmss"
+        let formatterDate = NameDate.formatter("yyyyMMdd")
+        let formatterTime = NameDate.formatter("HHmmss")
+        let formatterDateTime = NameDate.formatter("yyyyMMdd-HHmmss")
 
         let dateStr = formatterDate.string(from: date)
         let timeStr = formatterTime.string(from: date)
@@ -95,8 +92,7 @@ enum LogFolderNamer {
         let fm = FileManager.default
         let attrs = try? fm.attributesOfItem(atPath: path)
         let date = attrs?[attribute] as? Date
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyyMMdd"
+        let formatter = NameDate.formatter("yyyyMMdd")
         return date.map { formatter.string(from: $0) } ?? formatter.string(from: Date())
     }
 

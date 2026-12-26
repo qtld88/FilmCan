@@ -261,7 +261,8 @@ class TransferViewModel: ObservableObject {
         // main thread, then used at the same steps as before.
         let probe = await Self.probeRun(sources: included.sourcePaths,
                                         destinations: included.destinationPaths,
-                                        detectCameras: included.rollNumbering.enabled)
+                                        detectCameras: included.rollNumbering.enabled,
+                                        readsClips: included.rollNumbering.enabled || included.dayAutoAdvance)
         // Roll numbers and the shoot day are fixed before anything else reads the config,
         // and saved before the copy starts, so a cancelled run resumes into the same roll.
         // A card that is not there is left out and named in the result; the others are copied.
@@ -270,7 +271,9 @@ class TransferViewModel: ObservableObject {
         if notConnected.count < included.sourcePaths.count {
             running.sourcePaths.removeAll { notConnected.contains($0) }
         }
-        let activeConfig = applyRollNumberingAndDay(to: running, movie: recordAs?.id ?? included.id, probe: probe)
+        let numbersOf = recordAs ?? (id: included.id, name: included.name)
+        let (numbered, countedDay) = applyRollNumberingAndDay(to: running, movie: numbersOf, probe: probe)
+        let activeConfig = numbered
             .withGenericRollNames(keyFor: { probe.cardKey(for: $0) })
             .withRollNameFallbacks(rollNameFallbacks)
         self.config = activeConfig
@@ -456,6 +459,8 @@ class TransferViewModel: ObservableObject {
             }
 
             currentDestination = ""
+            // The break before a new shoot day is counted from the end of the copy.
+            if let countedDay { Self.noteCopyEnded(day: countedDay, movie: numbersOf.id, at: now()) }
 
             // One plan for the run: nil as soon as one pass never produced one (the
             // engine failed before it enumerated), so nothing is sealed or called verified.
@@ -626,7 +631,9 @@ class TransferViewModel: ObservableObject {
                     sources: sources,
                     results: perDestResults,
                     preset: organizationPreset,
-                    notCopied: (runPlan ?? cardPlan)?.ignoredUnreadable ?? []
+                    notCopied: (runPlan ?? cardPlan)?.ignoredUnreadable ?? [],
+                    startedAt: transferStartTime ?? Date(),
+                    folderDate: folderDate
                 )
                 let recordConfig = Self.recordConfig(activeConfig, recordAs: recordAs)
                 let volumeUUIDs = await Task.detached(priority: .utility) { () -> [String: String] in
@@ -659,6 +666,8 @@ class TransferViewModel: ObservableObject {
                     let reportConfig = activeConfig
                     let reportPreset = organizationPreset
                     let reportSources = sources
+                    let reportStart = transferStartTime ?? Date()
+                    let reportFolderDate = folderDate
                     let reportStorage = AppState.shared.storage
                     // One PDF per destination that holds a roll of this run, log on or off.
                     let reportJob = ReportJobs.shared.begin(destinations: reportResults.map {
@@ -673,7 +682,8 @@ class TransferViewModel: ObservableObject {
                             wasTried = true
                             let pdf = await BackupReportWriter.generate(
                                 result: result, config: reportConfig, preset: reportPreset,
-                                sources: reportSources, plan: cardPlan, mediaKinds: effectiveKinds)
+                                sources: reportSources, plan: cardPlan, mediaKinds: effectiveKinds,
+                                startedAt: reportStart, folderDate: reportFolderDate)
                             let problem = pdf == nil
                                 ? LF("The PDF report for %@ could not be written.", String(describing: dest.displayName))
                                 : ReportArchive.archive(pdfPath: pdf, result: result, config: reportConfig).problem
@@ -1351,27 +1361,36 @@ class TransferViewModel: ObservableObject {
     /// config. State lives in `RollNumberingStore` (not the config) so a stale editor save
     /// can never overwrite it.
     /// `movie`: whose numbers these are. A Quick Copy runs a config of its own for a movie.
-    private func applyRollNumberingAndDay(to stored: BackupConfiguration, movie: UUID,
-                                          probe: RunProbe) -> BackupConfiguration {
-        guard stored.dayAutoAdvance || stored.rollNumbering.enabled else { return stored }
+    /// Cards already copied keep their shoot day and do not count. `countedDay`: the day of
+    /// a run that does.
+    private func applyRollNumberingAndDay(to stored: BackupConfiguration, movie: (id: UUID, name: String),
+                                          probe: RunProbe) -> (config: BackupConfiguration, countedDay: String?) {
+        guard stored.dayAutoAdvance || stored.rollNumbering.enabled else { return (stored, nil) }
         var config = stored
         let store = RollNumberingStore.shared
-        var state = store.state(for: movie)
-        let now = Date()
+        let rolls = MediaCatalogStore.shared.rolls
+        var state = store.state(for: movie.id)
+        var countedDay: String?
 
         if config.dayAutoAdvance {
-            let day = ShootDayCounter.advance(
-                day: state.currentDay ?? config.day, lastRun: state.lastRunDate,
-                now: now, calendar: .current)
-            config.day = day
-            state.currentDay = day
-            state.lastRunDate = now
+            let known = ShootDayCounter.dayAlreadyCopied(
+                cards: config.sourcePaths.map { probe.clipKeys[$0] ?? [] }, movie: movie.id, named: movie.name, rolls: rolls)
+            if let known, state.dayTypedAt == nil {
+                config.day = known
+            } else {
+                config.day = ShootDayCounter.day(of: config, state: state, now: now())
+                if known == nil {
+                    state.noteCopy(of: config.day, at: now())
+                    countedDay = config.day
+                }
+            }
         }
 
         if config.rollNumbering.enabled {
             let kinds = effectiveSourceMediaKinds(for: config, sources: config.sourcePaths)
             // Names already shown or typed in the Quick Copy window.
-            for (path, name) in config.runRollNames where probe.isDirectory[path] == true {
+            let chosen = config.runRollNames
+            for (path, name) in chosen where probe.isDirectory[path] == true {
                 state.give(name, to: probe.cardKey(for: path))
             }
             let result = RollNumberer.assign(
@@ -1381,13 +1400,25 @@ class TransferViewModel: ObservableObject {
                 settings: config.rollNumbering,
                 existing: state.assignments,
                 keyFor: { probe.cardKey(for: $0) },
+                isAnotherCard: { path, name in
+                    chosen[path] == nil && RollNumberer.isAnotherCard(
+                        clips: probe.clipKeys[path] ?? [], rollName: name, movie: movie.id, named: movie.name, rolls: rolls)
+                },
                 signatureFor: { probe.signatures[$0] })
             config.runRollNames = result.names
             state.assignments = result.assignments
         }
 
-        store.update(state, for: movie)
-        return config
+        store.update(state, for: movie.id)
+        return (config, countedDay)
+    }
+
+    private static func noteCopyEnded(day: String, movie: UUID, at end: Date) {
+        var state = RollNumberingStore.shared.state(for: movie)
+        // Typed over meanwhile: that day is the user's.
+        guard state.currentDay == day, state.dayTypedAt == nil else { return }
+        state.lastRunDate = end
+        RollNumberingStore.shared.update(state, for: movie)
     }
 
     /// Per-source Camera/Sound tags for the run: explicit tags from the config,

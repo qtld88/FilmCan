@@ -8,8 +8,7 @@ enum HashListNamer {
         date: Date = Date(),
         algorithm: FilmCanHashAlgorithm = .xxh128
     ) -> String {
-        let formatterDateTime = DateFormatter()
-        formatterDateTime.dateFormat = "yyyyMMdd-HHmmss"
+        let formatterDateTime = NameDate.formatter("yyyyMMdd-HHmmss")
         let dateTimeStr = formatterDateTime.string(from: date)
 
         let sourceName = shortSourceName(from: sources)

@@ -60,7 +60,7 @@ macOS cannot decode them. FilmCan makes stills only when the camera maker's free
 Yes, with a [folder template](./features/destination-presets.md#folder-and-file-templates).
 
 **Shoot past midnight?**  
-Set a fixed date with [Custom date in names](./features/smart-date.md), and turn it off again when the shoot day is over.
+With the [shoot-day counter](./features/roll-numbering.md#shoot-day-counter), a night shoot stays on its day past midnight. If your folders use the date, set a fixed one with [Custom date in names](./features/smart-date.md), and turn it off again when the shoot day is over.
 
 ---
 

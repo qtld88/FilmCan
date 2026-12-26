@@ -43,6 +43,20 @@ final class QuickCopySession: ObservableObject, Identifiable {
     /// What numbering needs to know of each card, read once until the drives change.
     private var cardFacts: [String: (key: String, signature: CardSignature?)] = [:]
 
+    /// The card last seen at each path, to notice another one mounted at the same place.
+    private struct CardIdentity {
+        let volumeUUID: String?
+        let clips: [String]
+
+        func isAnother(than old: CardIdentity) -> Bool {
+            if let a = volumeUUID, let b = old.volumeUUID, a != b { return true }
+            return !clips.isEmpty && !old.clips.isEmpty && CardFingerprint.matchingClipCount(old.clips, clips) == 0
+        }
+    }
+    private var cards: [String: CardIdentity] = [:]
+    private var isCheckingCards = false
+    private var needsCardRecheck = false
+
     let worker = TransferViewModel(isBackgroundWorker: true)
     weak var window: NSWindow?
     var windowClosed = false
@@ -113,9 +127,73 @@ final class QuickCopySession: ObservableObject, Identifiable {
             .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in self?.reloadFilms() }
         sizeFilters = PreviewCalculator.filters(of: form.runPreset())
+        self.form.shootDay = { [weak self] film in
+            MainActor.assumeIsolated {
+                let state = RollNumberingStore.shared.state(for: film.id)
+                return self?.knownDay(film, state) ?? ShootDayCounter.day(of: film, state: state)
+            }
+        }
         loadSizes()
         refreshCapacities()
         formChanged()
+        Task { [weak self] in await self?.checkCards() }
+    }
+
+    /// Cards already copied for the movie keep their day, as in the run.
+    private func knownDay(_ film: BackupConfiguration, _ state: RollNumberingStore.ConfigState) -> String? {
+        guard film.dayAutoAdvance, state.dayTypedAt == nil else { return nil }
+        return ShootDayCounter.dayAlreadyCopied(
+            cards: form.items.map { cards[$0.path]?.clips ?? [] }, movie: film.id, named: film.name,
+            rolls: MediaCatalogStore.shared.rolls)
+    }
+
+    /// Reads which card is at each path, off the main thread. Another card than the one seen
+    /// there gets its own name, kind and size.
+    func checkCards() async {
+        guard !isCheckingCards else {
+            needsCardRecheck = true
+            return
+        }
+        isCheckingCards = true
+        defer { isCheckingCards = false }
+        repeat {
+            needsCardRecheck = false
+            let paths = form.items.filter(\.isDirectory).map(\.path)
+            let read = await Task.detached(priority: .utility) {
+                var read: [String: CardIdentity] = [:]
+                // An empty slot says nothing yet: the card may come back.
+                for path in paths where FileManager.default.fileExists(atPath: path) {
+                    read[path] = CardIdentity(volumeUUID: FanOutCopier.sourceVolumeUUID(path),
+                                              clips: CardFingerprint.keys(forSource: path))
+                }
+                return read
+            }.value
+            // The copy under way keeps its names; the check runs again when the window is free.
+            guard phase == .setup else {
+                cards.merge(read) { old, _ in old }
+                return
+            }
+            let changed = paths.filter { path in
+                guard let new = read[path], let old = cards[path] else { return false }
+                return new.isAnother(than: old)
+            }
+            cards.merge(read) { _, new in new }
+            cardFacts = [:]
+            rollIdentities = [:]
+            var updated = form
+            for path in changed {
+                updated.forgetCard(at: path)
+                sizes[path] = nil
+            }
+            updated.reloadFilms(form.savedFilms, presets: form.savedPresets)
+            form = updated
+            if !changed.isEmpty {
+                heldBackups = [:]
+                heldKey = nil
+                formChanged()
+                loadSizes(for: form.items.filter { changed.contains($0.path) })
+            }
+        } while needsCardRecheck
     }
 
     /// Picks a movie and adds its mounted cards and destinations to the form.
@@ -172,6 +250,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
             needsDriveRecheck = false
             noteMissingDestinations()
             await checkFilmDrivesOnce()
+            await checkCards()
         } while needsDriveRecheck
     }
 
@@ -242,6 +321,11 @@ final class QuickCopySession: ObservableObject, Identifiable {
             kinds: Dictionary(items.map { ($0.path, $0.kind) }, uniquingKeysWith: { first, _ in first }),
             settings: film.rollNumbering, existing: taken,
             keyFor: { self.cardFacts[$0]?.key ?? $0 },
+            isAnotherCard: { path, name in
+                !self.form.editedRollNames.contains(path) && RollNumberer.isAnotherCard(
+                    clips: self.cards[path]?.clips ?? [], rollName: name, movie: film.id, named: film.name,
+                    rolls: MediaCatalogStore.shared.rolls)
+            },
             signatureFor: { self.cardFacts[$0]?.signature }).names
     }
 
@@ -327,6 +411,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         let added = QuickCopyFormModel.items(for: fresh)
         form.items.append(contentsOf: added)
         loadSizes(for: added)
+        Task { [weak self] in await self?.checkCards() }
     }
 
     private nonisolated static func isDirectory(_ path: String) -> Bool {
@@ -377,6 +462,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         form.today = TodayClock.shared.today
         reloadFilms()
         refreshCapacities()
+        Task { [weak self] in await self?.checkCards() }
     }
 
     // MARK: What the drives already hold
@@ -415,19 +501,24 @@ final class QuickCopySession: ObservableObject, Identifiable {
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard !Task.isCancelled else { return }
             let rolls = MediaCatalogStore.shared.rolls
-            let held = await Task.detached(priority: .utility) {
+            let (held, continued) = await Task.detached(priority: .utility) { () -> ([String: Int64], Date?) in
+                var continued: Date?
                 var placement = DestinationSpaceCheck.RunPlacement(
                     preset: key.preset, copyFolderContents: key.contents, date: key.date,
                     metadata: key.metadata, mediaKinds: key.kinds, rollNames: key.rollNames)
                 // A copy continued after midnight finds its files in the folder it started in.
                 if case .continueAt(let date, _) = EarlierFolderContinuation.decide(
                     sources: key.sources, destinations: key.destinations, rolls: rolls,
-                    placement: placement, now: key.date) { placement.date = date }
-                return DestinationSpaceCheck.manifestHeld(
-                    sources: key.sources, destinations: key.destinations, placement: placement)
+                    placement: placement, now: Date()) {
+                    placement.date = date
+                    continued = date
+                }
+                return (DestinationSpaceCheck.manifestHeld(
+                    sources: key.sources, destinations: key.destinations, placement: placement), continued)
             }.value
             guard let self, self.heldKey == key else { return }
             self.heldOnDrive = held
+            if self.phase == .setup, self.form.continuedDate != continued { self.form.continuedDate = continued }
         }
     }
 

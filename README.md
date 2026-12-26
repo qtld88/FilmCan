@@ -30,6 +30,7 @@ FilmCan backs up camera cards, rushes, folders, or files to multiple destination
 - Auto-detect drives, folders, files. Handles cinema card directory trees (RDC, RDM, BRAW, .ari, R3D)
 - Live per-destination progress, and a "Keep this drive connected until the backup ends" banner on drives that write late
 - **Retry from sibling**: if at least one drive succeeded, a failed drive rebuilds from a verified neighbor's MHL, no need to re-mount the card
+- **Shoot-day counter** (optional, off by default): the day goes up after 12 hours without a copy, or after 8 hours when the date has changed since the day's first copy. A night shoot stays on its day past midnight
 - Folder and file names built from templates, set per movie. A simple hidden hash list is available for non-delivery use
 - **Quick Copy** from the Finder: right-click folders or one loose file, choose **Services → FilmCan Copy** (or drop them on the Dock icon), and copy with the same engine, no main window
 - PDF backup report per destination, also as CSV and JSON (with the checksum list's SHA-256 and Sony camera values); RAW stills only with the camera maker's free tools installed

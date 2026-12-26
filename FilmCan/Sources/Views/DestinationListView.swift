@@ -35,6 +35,8 @@ struct DestinationListView: View {
     var mediaKind: (String) -> SourceMediaKind = { _ in .camera }
     /// Roll folder given to a generic-named card (Untitled_01), shown in the folder tree.
     var rollName: (String) -> String? = { _ in nil }
+    /// Date in the folder names: today, or the day of a copy going on after midnight.
+    var folderDate = TodayClock.shared.today
     var shootMetadata: ShootMetadata = .empty
     var copyFolderContents: Bool = true
     var configId: UUID
@@ -558,7 +560,7 @@ struct DestinationListView: View {
             $0.useFolderTemplate && !FolderTreeBuilder.isBlank($0.folderTemplate)
         } ?? false
         o.copyContents = copyFolderContents
-        o.date = todayClock.today
+        o.date = folderDate
         o.metadata = shootMetadata
         o.mediaIndexPreset = organizationPreset
         o.pathExists = { [presence] in presence.exists($0) }
@@ -698,7 +700,7 @@ struct DestinationListView: View {
                 sourcePath: sourcePath,
                 destinationRoot: destinationRoot,
                 counter: counter,
-                date: todayClock.today,
+                date: folderDate,
                 metadata: shootMetadata,
                 mediaKind: mediaKind(sourcePath)
             )

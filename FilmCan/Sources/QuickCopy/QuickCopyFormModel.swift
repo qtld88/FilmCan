@@ -64,6 +64,8 @@ struct QuickCopyFormModel {
     var project = ""
     var day = ""
     var today = Date()
+    /// Folder date of a copy left unfinished before midnight: this one goes on there.
+    var continuedDate: Date?
     var pathExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     /// Roll folder per generic-named card (Untitled -> Untitled_01), keyed by path:
     /// one window is one run, so no card identity is needed here.
@@ -100,6 +102,16 @@ struct QuickCopyFormModel {
         guard let index = items.firstIndex(where: { $0.path == path }) else { return }
         items[index].kind = kind
         handPickedKinds.insert(path)
+    }
+
+    /// Another card is there now: what was typed or picked for the first one is not its own.
+    mutating func forgetCard(at path: String) {
+        editedRollNames.remove(path)
+        rollNameOverrides[path] = nil
+        dismissedGenericCards.remove(path)
+        handPickedKinds.remove(path)
+        guard let index = items.firstIndex(where: { $0.path == path }) else { return }
+        items[index].kind = selectedFilm?.sourceMediaKinds[path] ?? MediaKindGuesser.guess(path: path)
     }
 
     // MARK: Generic card names (Untitled, DJI ...)
@@ -808,7 +820,7 @@ extension QuickCopyFormModel {
         o.preset = runPreset()
         o.organizationActive = organizationActive
         o.copyContents = effectiveCopyFolderContents
-        o.date = today
+        o.date = continuedDate ?? today
         o.metadata = shootMetadata
         o.lacksMediaFolder = lacksMediaFolder
         o.hasTypedMediaFolder = { mediaFolder(for: $0) != nil }

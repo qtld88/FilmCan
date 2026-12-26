@@ -1639,7 +1639,10 @@
 "Roll folders use these names instead of the card name. Rename files does not apply to roll folders." = "卷文件夹使用这些名称代替卡名称。“重命名文件”不应用于卷文件夹。";
 "Camera start" = "摄影机起始值";
 "Sound start" = "录音起始值";
-"On the first backup of each new day, the shoot day goes up by one (Day01 → Day02). The first backup of the movie uses the day as you typed it." = "每个新一天的第一次备份时，拍摄日会加一（Day01 → Day02）。项目的第一次备份使用您输入的拍摄日。";
+"The shoot day goes up by one (Day01 → Day02) after 12 hours without a copy, or after 8 hours when the date has changed since the day's first copy. A night shoot stays on its day past midnight. A card already copied keeps its day. The first backup of the movie uses the day as you typed it." = "连续 12 小时没有拷贝，或自当天首次拷贝以来日期已变且连续 8 小时没有拷贝时，拍摄日会加一（Day01 → Day02）。夜间拍摄过了午夜仍算同一个拍摄日。已拷贝过的卡保留原来的拍摄日。项目的第一次备份使用您输入的拍摄日。";
+"Already copied on %@" = "已在 %@ 拷贝过";
+"New shoot day: %@" = "新的拍摄日：%@";
+"Not a name part: %@. It would be written as plain text. Use the parts below." = "无法识别的名称元素：%@。它会按普通文字写入。请使用下方的元素。";
 "Project / episode, from Naming." = "项目 / 集，来自“命名”。";
 "Shoot day, from Naming." = "拍摄日，来自“命名”。";
 "Unit, from Naming." = "单元，来自“命名”。";

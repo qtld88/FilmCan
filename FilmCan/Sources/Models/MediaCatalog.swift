@@ -146,13 +146,14 @@ struct CatalogClipHit: Identifiable, Equatable {
 }
 
 enum MediaCatalog {
-    /// Merge `incoming` into `rolls`. Same `identityKey` ⇒ union files (by relPath, newest
+    /// Merge `incoming` into `rolls`. Same `identityKey`, unless no clip is common (a card
+    /// formatted and filled again) ⇒ union files (by relPath, newest
     /// size wins) and upsert copies by `driveKey` (newest wins). Otherwise append.
     /// A roll of the same project holding the very same clips (another roll name, another
     /// drive, folder or content copy) is the same card and merges too.
     static func merge(_ incoming: CatalogRoll, into rolls: [CatalogRoll]) -> [CatalogRoll] {
         var result = rolls
-        guard let idx = result.firstIndex(where: { $0.identityKey == incoming.identityKey })
+        guard let idx = result.lastIndex(where: { $0.identityKey == incoming.identityKey && !sharesNoClip($0, incoming) })
                 ?? result.firstIndex(where: { $0.isSameProject(as: incoming) && sameCard($0, incoming) })
         else {
             result.append(incoming)
@@ -187,6 +188,11 @@ enum MediaCatalog {
         roll.firstBackedUp = min(roll.firstBackedUp, incoming.firstBackedUp)
         result[idx] = roll
         return result
+    }
+
+    private static func sharesNoClip(_ a: CatalogRoll, _ b: CatalogRoll) -> Bool {
+        guard let ka = a.clipKeys, let kb = b.clipKeys, !ka.isEmpty, !kb.isEmpty else { return false }
+        return CardFingerprint.matchingClipCount(ka, kb) == 0
     }
 
     /// The files of the merged roll that neither side recorded on that drive. When both

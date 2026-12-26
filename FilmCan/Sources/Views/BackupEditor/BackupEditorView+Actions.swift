@@ -11,8 +11,13 @@ extension BackupEditorView {
     /// Netflix naming fix: the corrected roll names apply at the destination only.
     /// The card is never renamed.
     func autoFixNetflixNames() {
-        viewModel.netflixRollNameFixes = NetflixNameValidator.fixedRollNames(
-            sources: viewModel.includedSourcePaths)
+        let sources = viewModel.includedSourcePaths
+        let written = Dictionary(sources.map { ($0, viewModel.writtenRollName(for: $0)) }, uniquingKeysWith: { a, _ in a })
+        let fixes = NetflixNameValidator.fixedRollNames(sources: sources, names: written)
+        for (path, name) in fixes where viewModel.rollNameOverride(for: path) != nil {
+            viewModel.setRollNameOverride(name, for: path)
+        }
+        viewModel.netflixRollNameFixes = fixes
         continueRun(after: .netflixNames)
     }
 
@@ -96,8 +101,7 @@ extension BackupEditorView {
 
         if !isAnswered(.netflixNames) && isNetflixPresetSelected {
             // Names as they will be written: an auto-fix already chosen counts.
-            let fixes = viewModel.netflixRollNameFixes
-            let rolls = viewModel.includedSourcePaths.map { fixes[$0] ?? ($0 as NSString).lastPathComponent }
+            let rolls = viewModel.includedSourcePaths.map(viewModel.writtenRollName)
             let issues = NetflixNameValidator.validate(rollNames: rolls)
             if !issues.isEmpty {
                 guard isOnScreen() else { return }
@@ -221,27 +225,11 @@ extension BackupEditorView {
         return EarlierCopyWarning.message(for: cards, formatDate: { formatter.string(from: $0) })
     }
 
-    /// If two or more DIRECTORY sources share a basename, returns a message describing
-    /// how the engine will disambiguate them (e.g. "DJI → DJI, DJI-2"). Nil if no clash.
+    /// If two or more cards get the same roll name, says how the engine tells them apart
+    /// (e.g. "DJI → DJI, DJI-2"). Nil if no clash.
     func duplicateSourceNameWarning() -> String? {
-        let fm = FileManager.default
-        let dirSources = viewModel.includedSourcePaths.filter {
-            var isDir: ObjCBool = false
-            return fm.fileExists(atPath: $0, isDirectory: &isDir) && isDir.boolValue
-        }
-        let names = dirSources.map { ($0 as NSString).lastPathComponent }
-        let duplicates = Set(names.filter { name in names.filter { $0 == name }.count > 1 })
-        guard !duplicates.isEmpty else { return nil }
-
-        let map = FanOutCopier.disambiguatedRootNames(sourceRoots: dirSources)
-        let lines = duplicates.sorted().map { base -> String in
-            let assigned = dirSources
-                .filter { ($0 as NSString).lastPathComponent == base }
-                .sorted()
-                .compactMap { map[$0] }
-            return "• \(base) → " + assigned.joined(separator: listSeparator)
-        }
-        return LF("Several sources share the same name. To keep each card separate — its own folder and checksum manifest — they'll be saved as:\n\n%@\n\nContinue, or cancel to rename them yourself.", lines.joined(separator: "\n"))
+        let folders = viewModel.includedSourcePaths.filter { PathPresence.shared.kind($0) ?? .folder == .folder }
+        return RunSubtitle.sameNames(folders, names: runPlacement.rollNames)
     }
 
     func presentAddSourcePanel() {

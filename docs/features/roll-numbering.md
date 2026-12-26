@@ -33,8 +33,23 @@ Known limit: `{source}` in the log file name is still the card's name, not the r
 
 ## Shoot-day counter
 
-**Advance the shoot day automatically**: on the first backup of each new calendar day, `{day}`
-goes up by one while keeping its width (`Day01` → `Day02`, `D9` → `D10`). The Day field is the
+**Advance the shoot day automatically**: `{day}` goes up by one, keeping its width
+(`Day01` → `Day02`, `D9` → `D10`), when a new shoot day starts. FilmCan looks at the break since the end
+of the last copy, not at midnight:
+
+| Break since the last copy | Shoot day |
+|---|---|
+| Less than 8 hours | Same day, even past midnight |
+| 8 to 12 hours | Next day if the date has changed since the first copy of that shoot day |
+| 12 hours or more | Next day |
+
+Example: cards copied at 20:00, 23:30 and 02:00 all go in `Day03`. The next one, at 14:00, opens `Day04`.
+
+- The line under **Run** says when a new shoot day starts.
+- Cards already copied keep their day, and copying them again does not count as a new copy.
+- A day you change by hand is kept until the next change of day.
+
+The Day field is the
 starting value. A Day without trailing digits is left unchanged. The current value is shown
 in the **Shoot day** field and next to the movie title.
 
@@ -73,8 +88,23 @@ Limite connue : `{source}` dans le nom du journal reste le nom de la carte, pas 
 
 ## Compteur de jour de tournage
 
-**Advance the shoot day automatically** : lors de la première sauvegarde de chaque nouveau jour calendaire, `{day}`
-augmente de un en gardant sa largeur (`Day01` → `Day02`, `D9` → `D10`). Le champ Day est la
+**Advance the shoot day automatically** : `{day}` augmente de un en gardant sa largeur
+(`Day01` → `Day02`, `D9` → `D10`) quand un nouveau jour de tournage commence. FilmCan regarde le temps écoulé
+depuis la fin de la dernière copie, pas minuit :
+
+| Temps depuis la dernière copie | Jour de tournage |
+|---|---|
+| Moins de 8 heures | Même jour, même après minuit |
+| De 8 à 12 heures | Jour suivant si la date a changé depuis la première copie de ce jour de tournage |
+| 12 heures ou plus | Jour suivant |
+
+Exemple : les cartes copiées à 20 h, 23 h 30 et 2 h vont toutes dans `Day03`. La suivante, à 14 h, ouvre `Day04`.
+
+- La ligne sous **Run** annonce le début d'un nouveau jour de tournage.
+- Les cartes déjà copiées gardent leur jour, et les recopier ne compte pas comme une nouvelle copie.
+- Un jour corrigé à la main est gardé jusqu'au prochain changement de jour.
+
+Le champ Day est la
 valeur de départ. Un Day sans chiffres à la fin reste inchangé. La valeur actuelle s'affiche
 dans le champ **Shoot day** et à côté du titre du film.
 
@@ -113,8 +143,23 @@ Bekannte Einschränkung: `{source}` im Namen der Protokolldatei bleibt der Name 
 
 ## Drehtag-Zähler
 
-**Advance the shoot day automatically**: Bei der ersten Sicherung jedes neuen Kalendertags
-wird `{day}` um eins erhöht, wobei die Breite erhalten bleibt (`Day01` → `Day02`, `D9` → `D10`). Das Feld Day ist der
+**Advance the shoot day automatically**: `{day}` wird um eins erhöht, wobei die Breite erhalten bleibt
+(`Day01` → `Day02`, `D9` → `D10`), sobald ein neuer Drehtag beginnt. FilmCan richtet sich nach der Pause seit dem Ende
+der letzten Kopie, nicht nach Mitternacht:
+
+| Pause seit der letzten Kopie | Drehtag |
+|---|---|
+| Weniger als 8 Stunden | Derselbe Tag, auch nach Mitternacht |
+| 8 bis 12 Stunden | Nächster Tag, wenn das Datum seit der ersten Kopie dieses Drehtags gewechselt hat |
+| 12 Stunden oder mehr | Nächster Tag |
+
+Beispiel: Karten, die um 20:00, 23:30 und 02:00 Uhr kopiert werden, landen alle in `Day03`. Die nächste um 14:00 Uhr beginnt `Day04`.
+
+- Die Zeile unter **Run** kündigt einen neuen Drehtag an.
+- Bereits kopierte Karten behalten ihren Tag; sie erneut zu kopieren zählt nicht als neue Kopie.
+- Ein von Hand geänderter Tag bleibt bis zum nächsten Tageswechsel erhalten.
+
+Das Feld Day ist der
 Startwert. Ein Day ohne abschließende Ziffern bleibt unverändert. Der aktuelle Wert steht
 im Feld **Shoot day** und neben dem Filmtitel.
 
@@ -153,7 +198,22 @@ Límite conocido: `{source}` en el nombre del registro sigue siendo el nombre de
 
 ## Contador del día de rodaje
 
-**Advance the shoot day automatically**: en el primer respaldo de cada nuevo día natural, `{day}`
-sube una unidad conservando su anchura (`Day01` → `Day02`, `D9` → `D10`). El campo Day es el
+**Advance the shoot day automatically**: `{day}` sube una unidad conservando su anchura
+(`Day01` → `Day02`, `D9` → `D10`) cuando empieza un nuevo día de rodaje. FilmCan mira la pausa desde el final
+de la última copia, no la medianoche:
+
+| Pausa desde la última copia | Día de rodaje |
+|---|---|
+| Menos de 8 horas | El mismo día, incluso pasada la medianoche |
+| De 8 a 12 horas | Día siguiente si la fecha ha cambiado desde la primera copia de ese día de rodaje |
+| 12 horas o más | Día siguiente |
+
+Ejemplo: las tarjetas copiadas a las 20:00, 23:30 y 02:00 van todas a `Day03`. La siguiente, a las 14:00, abre `Day04`.
+
+- La línea bajo **Run** avisa cuando empieza un nuevo día de rodaje.
+- Las tarjetas ya copiadas conservan su día, y volver a copiarlas no cuenta como una copia nueva.
+- Un día corregido a mano se conserva hasta el siguiente cambio de día.
+
+El campo Day es el
 valor inicial. Un Day sin dígitos finales queda sin cambios. El valor actual se muestra
 en el campo **Shoot day** y junto al título de la película.

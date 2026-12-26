@@ -19,6 +19,17 @@ extension ShootMetadata {
     }
 }
 
+/// Dates in folder and file names: the same calendar and digits whatever the Mac's region.
+enum NameDate {
+    static func formatter(_ format: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = format
+        return formatter
+    }
+}
+
 enum OrganizationTemplate {
     struct ResolvedDestination {
         let folderPath: String
@@ -181,12 +192,9 @@ enum OrganizationTemplate {
         fileCreatedDate: String,
         metadata: ShootMetadata = .empty
     ) -> [String: String] {
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyyMMdd"
-        let timeFormatter = DateFormatter()
-        timeFormatter.dateFormat = "HHmmss"
-        let dateTimeFormatter = DateFormatter()
-        dateTimeFormatter.dateFormat = "yyyyMMdd-HHmmss"
+        let dateFormatter = NameDate.formatter("yyyyMMdd")
+        let timeFormatter = NameDate.formatter("HHmmss")
+        let dateTimeFormatter = NameDate.formatter("yyyyMMdd-HHmmss")
 
         let counterStr = String(format: "%03d", counter)
 
@@ -224,8 +232,7 @@ enum OrganizationTemplate {
         let fm = FileManager.default
         let attrs = try? fm.attributesOfItem(atPath: path)
         let date = attrs?[attribute] as? Date
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyyMMdd"
+        let formatter = NameDate.formatter("yyyyMMdd")
         return date.map { formatter.string(from: $0) } ?? formatter.string(from: Date())
     }
 
@@ -242,6 +249,33 @@ enum OrganizationTemplate {
 
     private static func applyTokens(_ template: String, values: [String: String], allowPathSeparators: Bool) -> String {
         sanitizeTemplate(substituteTokens(template, values: values), allowPathSeparators: allowPathSeparators)
+    }
+
+    /// Name parts a folder name can use, then a file name.
+    static let folderTokens = Set(baseTokenValues(
+        sourceName: "", sourceParent: "", sourceDriveName: "", destinationDriveName: "", destinationName: "",
+        counter: 0, date: Date(), fileModifiedDate: "", fileCreatedDate: "").keys)
+    static let fileTokens = folderTokens.union(["{filename}", "{ext}"])
+    /// Logs know nothing of the shoot.
+    static let logTokens = fileTokens.subtracting(["{episode}", "{day}", "{unit}", "{cameraFormat}", "{movie}"])
+
+    static func unknownTokensMessage(in template: String, known: Set<String>) -> String? {
+        let unknown = unknownTokens(in: template, known: known)
+        return unknown.isEmpty ? nil : LF("Not a name part: %@. It would be written as plain text. Use the parts below.",
+                                          unknown.joined(separator: listSeparator))
+    }
+
+    /// What looks like a name part but is none ("{Day}", "{date"): it would stay in the name
+    /// as plain letters. In order, each once.
+    static func unknownTokens(in template: String, known: Set<String> = fileTokens) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: #"\{[^{}/]*\}?"#) else { return [] }
+        var found: [String] = []
+        for match in regex.matches(in: template, range: NSRange(template.startIndex..., in: template)) {
+            guard let range = Range(match.range, in: template) else { continue }
+            let token = String(template[range])
+            if !known.contains(token), !found.contains(token) { found.append(token) }
+        }
+        return found
     }
 
     /// Single-pass `{token}` substitution: scans the template once and replaces each

@@ -140,7 +140,7 @@ struct NamingOptionsSection: View {
             isOn: $viewModel.dayAutoAdvance,
             info: InfoPopoverContent(
                 title: "Advance the shoot day automatically",
-                description: "On the first backup of each new day, the shoot day goes up by one (Day01 \u{2192} Day02). The first backup of the movie uses the day as you typed it."
+                description: "The shoot day goes up by one (Day01 \u{2192} Day02) after 12 hours without a copy, or after 8 hours when the date has changed since the day's first copy. A night shoot stays on its day past midnight. A card already copied keeps its day. The first backup of the movie uses the day as you typed it."
             ),
             availableWidth: availableWidth
         )

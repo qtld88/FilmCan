@@ -88,6 +88,19 @@ enum RunSubtitle {
         return others == 0 ? LF("Not connected: %@", list) : LF("Not connected, will not be copied: %@", list)
     }
 
+    /// `names`: roll names given to some of these cards; the others keep their folder's.
+    static func sameNames(_ cards: [String], names: [String: String]) -> String? {
+        let written = names.compactMapValues(OrganizationTemplate.rollNameAsWritten)
+        func name(_ path: String) -> String { written[path] ?? (path as NSString).lastPathComponent }
+        let clashes = Dictionary(grouping: cards.sorted(), by: { TakenNames.key(name($0)) }).values.filter { $0.count > 1 }
+        guard !clashes.isEmpty else { return nil }
+        let map = FanOutCopier.plannedRootNames(directorySources: cards, rollNames: names)
+        let lines = clashes.sorted { name($0[0]) < name($1[0]) }.map { same in
+            "• \(name(same[0])) → " + same.compactMap { map[$0] }.joined(separator: listSeparator)
+        }
+        return LF("Several sources share the same name. To keep each card separate — its own folder and checksum manifest — they'll be saved as:\n\n%@\n\nContinue, or cancel to rename them yourself.", lines.joined(separator: "\n"))
+    }
+
     static let dayMissingSubtitle = L("Set the shoot day first")
     static let dayMissingMessage = L("This movie's folders or file names use the shoot day, but no day is set. Set it with the arrows next to the movie name, or in Movie settings › Destinations › Naming.")
 

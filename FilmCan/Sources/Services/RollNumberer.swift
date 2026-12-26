@@ -19,11 +19,24 @@ enum RollNumberer {
         return cardKey(volumeUUID: FanOutCopier.sourceVolumeUUID(path), sourcePath: path, volumeRoot: volumeRoot)
     }
 
+    /// Some cards carry no identifier, or keep it once formatted: true when the movie's rolls
+    /// of that name hold none of these clips.
+    static func isAnotherCard(clips: [String], rollName: String, movie: UUID, named name: String,
+                              rolls: [CatalogRoll]) -> Bool {
+        guard !clips.isEmpty else { return false }
+        let known = rolls.filter {
+            $0.rollName == rollName && $0.belongs(toMovie: movie, named: name) && !($0.clipKeys ?? []).isEmpty
+        }
+        return !known.isEmpty && known.allSatisfy { CardFingerprint.matchingClipCount($0.clipKeys ?? [], clips) == 0 }
+    }
+
     /// Pure. For each DIRECTORY source (sorted for determinism): reuse an existing assignment
     /// for its card key; else keep an ARRI/RED reel name; else take the next free number.
+    /// `isAnotherCard`: (path, name it had) the card there now is not the one that got the name.
     static func assign(sources: [String], isDirectory: (String) -> Bool,
                        kinds: [String: SourceMediaKind], settings: RollNumbering,
                        existing: [String: String], keyFor: (String) -> String,
+                       isAnotherCard: (String, String) -> Bool = { _, _ in false },
                        signatureFor: (String) -> CardSignature?)
         -> (names: [String: String], assignments: [String: String])
     {
@@ -32,8 +45,12 @@ enum RollNumberer {
         for path in sources.sorted() where isDirectory(path) {
             let key = keyFor(path)
             if let known = assignments[key] {
-                names[path] = known
-                continue
+                if !isAnotherCard(path, known) {
+                    names[path] = known
+                    continue
+                }
+                // That number stays taken: its folder is on the drives.
+                assignments[RollNumberingStore.forgottenKeyPrefix + known] = known
             }
             let kind = kinds[path] ?? .camera
             if settings.keepCameraReelNames, kind == .camera,
@@ -76,7 +93,32 @@ final class RollNumberingStore {
     struct ConfigState: Codable, Equatable {
         var assignments: [String: String] = [:]
         var currentDay: String?
+        /// End of the last copy of a card that was new.
         var lastRunDate: Date?
+        /// First copy of the shoot day `currentDay`.
+        var dayStartedAt: Date?
+        /// The user typed `currentDay`, and nothing new was copied since.
+        var dayTypedAt: Date?
+
+        mutating func type(_ day: String, at date: Date) {
+            currentDay = day
+            dayTypedAt = date
+        }
+
+        mutating func noteCopy(of day: String, at date: Date) {
+            if ShootDayCounter.isNewDay(self, now: date) || dayStartedAt == nil || isTypedDayNew { dayStartedAt = date }
+            currentDay = day
+            lastRunDate = date
+            dayTypedAt = nil
+        }
+
+        /// The typed day is one no copy was made for yet.
+        private var isTypedDayNew: Bool {
+            guard let dayTypedAt else { return false }
+            var before = self
+            before.dayTypedAt = nil
+            return ShootDayCounter.isNewDay(before, now: dayTypedAt)
+        }
 
         /// A name the user chose for a card. The number it had stays taken: a folder of
         /// that name may be on a drive.
@@ -118,6 +160,8 @@ final class RollNumberingStore {
         if let day = imported.lastRunDate, day > (state.lastRunDate ?? .distantPast) {
             state.lastRunDate = day
             state.currentDay = imported.currentDay
+            state.dayStartedAt = imported.dayStartedAt
+            state.dayTypedAt = imported.dayTypedAt
         }
         update(state, for: configId)
     }

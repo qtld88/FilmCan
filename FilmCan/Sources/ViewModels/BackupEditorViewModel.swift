@@ -403,7 +403,7 @@ class BackupEditorViewModel: ObservableObject {
     private func existingGenericNames(for path: String) -> [String] {
         GenericRollNameScanner.existingNames(
             source: path, destinations: config.destinationPaths,
-            preset: effectiveRunPreset(), date: Date(),
+            preset: effectiveRunPreset(), date: previewFolderDate,
             metadata: ShootMetadata(episode: config.episode, day: config.day,
                                     unit: config.unit, cameraFormat: config.cameraFormat,
                                     movie: config.name),
@@ -433,7 +433,18 @@ class BackupEditorViewModel: ObservableObject {
     /// Roll folder name the next run gives this source: numbering, a saved card name,
     /// else the source's own name. Does not save anything.
     func plannedRollName(for path: String) -> String {
-        rollNamePreview(for: path) ?? rollNameOverride(for: path) ?? (path as NSString).lastPathComponent
+        assignedRollName(for: path) ?? (path as NSString).lastPathComponent
+    }
+
+    /// The name numbering, the card's own field or the Netflix fix gives this source; nil
+    /// when it keeps the folder's.
+    func assignedRollName(for path: String) -> String? {
+        rollNamePreview(for: path) ?? rollNameOverride(for: path) ?? netflixRollNameFixes[path]
+    }
+
+    /// Names as the run writes them, for the checks made before it.
+    func writtenRollName(for path: String) -> String {
+        assignedRollName(for: path).flatMap(OrganizationTemplate.rollNameAsWritten) ?? (path as NSString).lastPathComponent
     }
 
     func rollNameOverride(for path: String) -> String? {
@@ -588,8 +599,32 @@ class BackupEditorViewModel: ObservableObject {
 
     // MARK: - Camera/Sound media kind (Netflix Sound_Media routing)
 
+    /// A sound rule sorts a card nobody tagged, as in the run.
     func mediaKind(for path: String) -> SourceMediaKind {
-        config.sourceMediaKinds[path] ?? .camera
+        config.sourceMediaKinds[path] ?? cardFacts.kinds[path] ?? .camera
+    }
+
+    /// Read in the background by the editor.
+    @Published var cardFacts = CardFacts() {
+        didSet { if cardFacts.renamed != oldValue.renamed { renewGenericRollNames() } }
+    }
+    /// Folder date of a copy left unfinished before midnight: the next run goes on there.
+    @Published var continuedFolderDate: Date?
+
+    /// Date the next run puts in its folder names.
+    var previewFolderDate: Date { continuedFolderDate ?? TodayClock.shared.today }
+
+    /// A card without an identifier was changed for another: it gets a name of its own.
+    private func renewGenericRollNames() {
+        guard genericCardSupportActive, !config.rollNumbering.enabled else { return }
+        var changed = false
+        for (path, name) in cardFacts.renamed {
+            let key = RollNumberer.cardKey(forPath: path)
+            guard config.genericRollNames[key] == name, !userEditedGenericCards.contains(key) else { continue }
+            config.genericRollNames[key] = nil
+            changed = true
+        }
+        if changed { refreshGenericCards(); save() }
     }
 
     /// A source added by hand gets Camera or Sound from its content, as in Quick Copy.
@@ -716,10 +751,11 @@ class BackupEditorViewModel: ObservableObject {
         let result = RollNumberer.assign(
             sources: config.includedSourcePaths,
             isDirectory: Self.isDirectory,
-            kinds: config.sourceMediaKinds,
+            kinds: Dictionary(config.includedSourcePaths.map { ($0, mediaKind(for: $0)) }, uniquingKeysWith: { a, _ in a }),
             settings: config.rollNumbering,
             existing: state.assignments,
             keyFor: { RollNumberer.cardKey(forPath: $0) },
+            isAnotherCard: { [cardFacts] path, name in cardFacts.renamed[path] == name },
             signatureFor: { [weak self] in self?.detectedCard(for: $0) })
         return result.names[path]
     }
@@ -736,12 +772,29 @@ class BackupEditorViewModel: ObservableObject {
     /// Shoot day a run started now would use — same computation as
     /// `TransferViewModel.applyRollNumberingAndDay`, so the folder preview matches the copy.
     func effectiveShootDay(now: Date = Date()) -> String {
-        ShootDayCounter.day(of: config, state: RollNumberingStore.shared.state(for: config.id), now: now)
+        let state = RollNumberingStore.shared.state(for: config.id)
+        return keptShootDay(state) ?? ShootDayCounter.day(of: config, state: state, now: now)
+    }
+
+    /// Cards already copied keep their day, unless the user typed another one since.
+    private func keptShootDay(_ state: RollNumberingStore.ConfigState) -> String? {
+        config.dayAutoAdvance && state.dayTypedAt == nil ? cardFacts.knownDay : nil
+    }
+
+    /// Said before Run: a new shoot day starts, or these cards stay on an earlier one.
+    func shootDayNotice(now: Date = Date()) -> String? {
+        guard config.dayAutoAdvance else { return nil }
+        let state = RollNumberingStore.shared.state(for: config.id)
+        let counted = ShootDayCounter.day(of: config, state: state, now: now)
+        if let kept = keptShootDay(state) {
+            return kept == counted ? nil : LF("Already copied on %@", kept)
+        }
+        return ShootDayCounter.isNewDay(state, now: now) && counted != state.currentDay
+            ? LF("New shoot day: %@", counted) : nil
     }
 
     /// The one way to change the shoot day (movie header and Destinations › Naming).
-    /// With the day counter running, it is today's day and tomorrow's first backup goes
-    /// up by one from it. Before the counter's first backup it is the day that backup
+    /// With the day counter running, it stays until the next change of day. Before the counter's first backup it is the day that backup
     /// will use, whenever it runs: a movie prepared days ahead still starts on Day01.
     func setShootDay(_ value: String) {
         let trimmed = value.trimmingCharacters(in: .whitespaces)
@@ -754,15 +807,13 @@ class BackupEditorViewModel: ObservableObject {
         var state = RollNumberingStore.shared.state(for: config.id)
         guard state.lastRunDate != nil else {
             // A day kept without a backup would win over the movie's own.
-            if state.currentDay != nil {
-                state.currentDay = nil
-                RollNumberingStore.shared.update(state, for: config.id)
-            }
+            state.currentDay = nil
+            state.dayTypedAt = Date()
+            RollNumberingStore.shared.update(state, for: config.id)
             day = trimmed
             return
         }
-        state.currentDay = trimmed
-        state.lastRunDate = Date()
+        state.type(trimmed, at: Date())
         RollNumberingStore.shared.update(state, for: config.id)
         objectWillChange.send()
     }

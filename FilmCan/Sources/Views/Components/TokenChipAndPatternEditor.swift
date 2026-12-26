@@ -9,6 +9,8 @@ struct TokenFields: View {
         let text: Binding<String>
         /// What the text gives for this movie now, or what is missing to know it.
         var preview: String?
+        /// Every name part this text can use, those without a chip included.
+        var known: Set<String> = OrganizationTemplate.folderTokens
     }
 
     let fields: [Field]
@@ -59,6 +61,12 @@ struct TokenFields: View {
                     RoundedRectangle(cornerRadius: 6)
                         .stroke(dropTarget == index ? Color.accentColor : Color.clear, lineWidth: 1)
                 )
+            if let unknown = OrganizationTemplate.unknownTokensMessage(in: field.text.wrappedValue, known: field.known) {
+                Label(unknown, systemImage: "exclamationmark.triangle")
+                    .font(FCType.meta)
+                    .foregroundColor(FilmCanTheme.brandYellow)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let preview = field.preview {
                 Text(preview)
                     .font(FCType.meta)

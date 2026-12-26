@@ -535,12 +535,14 @@ enum BackupReportWriter {
     /// log is off (falls back to the app's log folder when that place is not writable).
     static func generate(result: TransferResult, config: BackupConfiguration,
                          preset: OrganizationPreset? = nil, sources: [String] = [], plan: RunPlan? = nil,
-                         mediaKinds: [String: SourceMediaKind]? = nil) async -> String? {
+                         mediaKinds: [String: SourceMediaKind]? = nil,
+                         startedAt: Date = Date(), folderDate: Date? = nil) async -> String? {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         let report = BackupReport.build(result: result, config: config, plan: plan,
                                         mediaKinds: mediaKinds, appVersion: version)
         return await write(report, toPath: reportPath(for: result, config: config,
-                                                      preset: preset, sources: sources))
+                                                      preset: preset, sources: sources,
+                                                      startedAt: startedAt, folderDate: folderDate))
     }
 
     /// `path`, or "<name> 2.pdf", "<name> 3.pdf", … when a file is already there.
@@ -551,11 +553,13 @@ enum BackupReportWriter {
     }
 
     static func reportPath(for result: TransferResult, config: BackupConfiguration,
-                           preset: OrganizationPreset?, sources: [String]) -> String {
+                           preset: OrganizationPreset?, sources: [String],
+                           startedAt: Date = Date(), folderDate: Date? = nil) -> String {
         if let log = result.logFilePath { return reportPath(forLog: log) }
         let destination = result.destinationResults.first?.destinationPath ?? result.destination
         let planned = reportPath(forLog: BackupLogWriter.plannedLogPath(
-            config: config, destination: destination, sources: sources, preset: preset))
+            config: config, destination: destination, sources: sources, preset: preset,
+            date: startedAt, folderDate: folderDate))
         let dir = (planned as NSString).deletingLastPathComponent
         let fm = FileManager.default
         // Without a log nothing kept this name free: another destination of the same

@@ -33,6 +33,25 @@ final class QuickCopySessionDropTests: XCTestCase {
         return QuickCopySession(paths: paths, storage: storage, defaults: defaults)
     }
 
+    func test_anotherCardAtTheSamePlace_getsItsOwnNameAndKind() async throws {
+        let card = try dir("Untitled")
+        let clip = URL(fileURLWithPath: card).appendingPathComponent("C0001.MP4")
+        try Data(repeating: 1, count: 2_000_000).write(to: clip)
+        let session = makeSession([card])
+        await session.checkCards()
+        session.form.setRollNameOverride("Drone", for: card)
+        session.form.setKind(.sound, for: card)
+        await session.checkCards()
+        XCTAssertEqual(session.form.rollNameOverrides[card], "Drone", "same card: what was typed stays")
+        XCTAssertEqual(session.form.items.first?.kind, .sound)
+
+        try fm.removeItem(at: clip)
+        try Data(repeating: 2, count: 3_000_000).write(to: clip.deletingLastPathComponent().appendingPathComponent("C0099.MP4"))
+        await session.checkCards()
+        XCTAssertNotEqual(session.form.rollNameOverrides[card], "Drone")
+        XCTAssertEqual(session.form.items.first?.kind, .camera)
+    }
+
     func test_addSources_appendsNewSkipsKnownDuplicatesAndMissing() throws {
         let a = try dir("A001")
         let b = try dir("A002")

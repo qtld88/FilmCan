@@ -64,17 +64,21 @@ enum BackupLogWriter {
     /// write it, recording the path / any warning back onto each result.
     /// `writeFanOutLogs` run off the main thread (log files can sit on a slow drive).
     /// Returns the results with their log paths and warnings filled in.
+    /// `startedAt`, `folderDate`: when the copy began and the date of its folders. A copy
+    /// that ends after midnight keeps its log and report with the day it belongs to.
     static func writeFanOutLogsOffMain(
         config: BackupConfiguration,
         sources: [String],
         results: [TransferResult],
         preset: OrganizationPreset?,
-        notCopied: [String] = []
+        notCopied: [String] = [],
+        startedAt: Date = Date(),
+        folderDate: Date? = nil
     ) async -> [TransferResult] {
         await Task.detached(priority: .utility) {
             var written = results
             BackupLogWriter.writeFanOutLogs(config: config, sources: sources, results: &written, preset: preset,
-                                            notCopied: notCopied)
+                                            notCopied: notCopied, startedAt: startedAt, folderDate: folderDate)
             return written
         }.value
     }
@@ -84,7 +88,9 @@ enum BackupLogWriter {
         sources: [String],
         results: inout [TransferResult],
         preset: OrganizationPreset?,
-        notCopied: [String] = []
+        notCopied: [String] = [],
+        startedAt: Date = Date(),
+        folderDate: Date? = nil
     ) {
         guard config.logEnabled else { return }
         let customDate = preset?.useCustomDate == true ? preset?.customDate : nil
@@ -97,7 +103,8 @@ enum BackupLogWriter {
             var resolution: (path: String?, warning: String?)
             if let preset, preset.name == OrganizationPreset.netflixIngestName,
                let nfPath = Self.netflixReportLogPath(destination: destination, config: config,
-                                                      preset: preset, sources: sources, customDate: customDate) {
+                                                      preset: preset, sources: sources, date: customDate ?? startedAt,
+                                                      folderDate: customDate ?? folderDate) {
                 resolution = (nfPath, nil)
             } else {
                 resolution = Self.resolvedLogFilePath(
@@ -108,7 +115,7 @@ enum BackupLogWriter {
                     configName: config.name,
                     destination: destination,
                     sources: sources,
-                    customDate: customDate
+                    customDate: customDate ?? startedAt
                 )
             }
             guard let logFile = resolution.path else {
@@ -156,14 +163,15 @@ enum BackupLogWriter {
     /// creating anything: the Netflix `Reports/` folder, the custom log folder, or the
     /// destination. The PDF report sits next to it even when the log is off.
     static func plannedLogPath(config: BackupConfiguration, destination: String,
-                               sources: [String], preset: OrganizationPreset?) -> String {
+                               sources: [String], preset: OrganizationPreset?,
+                               date: Date = Date(), folderDate: Date? = nil) -> String {
         let customDate = preset?.useCustomDate == true ? preset?.customDate : nil
+        let date = customDate ?? date
         if let preset, preset.name == OrganizationPreset.netflixIngestName,
            let nf = netflixReportLogPathCandidate(destination: destination, config: config, preset: preset,
-                                                  sources: sources, customDate: customDate) {
+                                                  sources: sources, date: date, folderDate: customDate ?? folderDate) {
             return nf
         }
-        let date = customDate ?? Date()
         let logName = LogFileNamer.makeFileName(
             template: config.logFileNameTemplate, configName: config.name,
             destination: destination, sources: sources, date: date)
@@ -181,14 +189,13 @@ enum BackupLogWriter {
     /// Creates nothing.
     static func netflixReportLogPathCandidate(destination: String, config: BackupConfiguration,
                                               preset: OrganizationPreset, sources: [String],
-                                              customDate: Date?, counter: Int = 1) -> String? {
-        let date = customDate ?? Date()
+                                              date: Date, folderDate: Date?, counter: Int = 1) -> String? {
         let meta = ShootMetadata(episode: config.episode, day: config.day,
                                  unit: config.unit, cameraFormat: config.cameraFormat,
                                  movie: config.name)
         let resolved = OrganizationTemplate.resolve(
             preset: preset, sourcePath: sources.first ?? "", destinationRoot: destination,
-            counter: 0, date: date, metadata: meta)
+            counter: 0, date: folderDate ?? date, metadata: meta)
         guard let shootDay = resolved.folderPath.split(separator: "/").first.map(String.init),
               !shootDay.isEmpty else { return nil }
         let reportsDir = (destination as NSString)
@@ -203,13 +210,13 @@ enum BackupLogWriter {
     /// Same place as `netflixReportLogPathCandidate`, created and checked writable.
     static func netflixReportLogPath(destination: String, config: BackupConfiguration,
                                      preset: OrganizationPreset, sources: [String],
-                                     customDate: Date?) -> String? {
+                                     date: Date, folderDate: Date?) -> String? {
         guard let path = netflixReportLogPathCandidate(
             destination: destination, config: config, preset: preset,
-            sources: sources, customDate: customDate) else { return nil }
+            sources: sources, date: date, folderDate: folderDate) else { return nil }
         let free = freeLogPath { counter in
             netflixReportLogPathCandidate(destination: destination, config: config, preset: preset,
-                                          sources: sources, customDate: customDate, counter: counter) ?? path
+                                          sources: sources, date: date, folderDate: folderDate, counter: counter) ?? path
         }
         return Self.ensureWritableLogPath(free) ? free : nil
     }
