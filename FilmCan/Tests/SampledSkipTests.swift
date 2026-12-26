@@ -93,6 +93,49 @@ final class SampledSkipTests: XCTestCase {
         XCTAssertFalse(said(vm).contains(phrase), said(vm))
     }
 
+    func test_aFastRecopyStoppedAtOnce_changesNothing() async throws {
+        for n in ["a", "b", "c"] { try write("A001/\(n).mov", big) }
+        _ = try await run(.paranoid)
+        nonisolated(unsafe) var started = false
+        _ = try await run(.fast, change: { $0.forceRecopy = true; $0.duplicatePolicy = .overwrite }, adjust: { cfg in
+            cfg._testSourceReadAttempt = { _, _, _ in started = true }
+            cfg.shouldCancel = { started }
+        })
+        XCTAssertTrue(started, "scene")
+        let vm = try await run(.paranoid)
+        XCTAssertFalse(said(vm).contains(phrase), said(vm))
+    }
+
+    /// The copy to the new drive reads the card in full twice: that read counts for the other drive.
+    func test_aSecondDriveAddedInParanoid_settlesTheFirst() async throws {
+        try write("A001/a.mov", big)
+        _ = try await run(.fast)
+        try fm.createDirectory(at: url("e"), withIntermediateDirectories: true)
+        // All drives at once: one after the other, each drive has its own pass over the card.
+        let both: (inout BackupConfiguration) -> Void = {
+            $0.destinationPaths.append(self.url("e").path); $0.destinationCopyMode = .parallel
+        }
+        let vm = try await run(.paranoid, change: both)
+        XCTAssertEqual(vm.results.filter(\.success).count, 2, "scene")
+        XCTAssertFalse(vm.results.contains { $0.warningMessage?.contains(phrase) == true })
+        let again = try await run(.paranoid, change: both)
+        XCTAssertFalse(said(again).contains(phrase), said(again))
+    }
+
+    func test_aFileFastReadInFullTwice_isNotNamed() async throws {
+        try write("A001/a.mov", big)
+        nonisolated(unsafe) var failed = false
+        _ = try await run(.fast, adjust: { cfg in
+            cfg._testSourceReadAttempt = { _, _, _ in
+                if !failed { failed = true; throw POSIXError(.EIO) }   // a retried read makes Fast read it all again
+            }
+        })
+        XCTAssertTrue(failed, "scene")
+        let vm = try await run(.paranoid)
+        XCTAssertNotNil(vm.alreadyBackedUp, "scene")
+        XCTAssertFalse(said(vm).contains(phrase), said(vm))
+    }
+
     /// A crash after the copy must not lose the fact: it is on the drive before the first byte.
     func test_theFactIsOnTheDriveBeforeTheCopy() async throws {
         try write("A001/a.mov", big)

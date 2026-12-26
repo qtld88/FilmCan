@@ -120,6 +120,7 @@ final class MediaCatalogStore: ObservableObject {
             for (sourcePath, rollFolder) in dr.rollFolders.merging(alreadyThere, uniquingKeysWith: { a, _ in a }) {
                 let info = Self.volumeInfo(for: rollFolder)
                 let proven = Self.isProven(dr, sourcePath: sourcePath, plan: ownPlan)
+                let settled = proven || (result.success && dr.success)
                 let copy = CatalogCopy(
                     destVolumeUUID: info.uuid,
                     destVolumeName: info.name ?? dr.displayName,
@@ -127,7 +128,9 @@ final class MediaCatalogStore: ObservableObject {
                     verified: result.success && dr.success && proven,
                     date: runDate,
                     flatRollFiles: dr.flatRollFiles[sourcePath],
-                    finished: proven || (result.success && dr.success)
+                    finished: settled ? true : await Task.detached(priority: .utility) {
+                        Self.isFinished(dr, sourcePath: sourcePath, rollFolder: rollFolder, plan: ownPlan)
+                    }.value
                 )
                 if copiesBySource[sourcePath] == nil { order.append(sourcePath) }
                 copiesBySource[sourcePath, default: []].append(copy)
@@ -180,6 +183,21 @@ final class MediaCatalogStore: ObservableObject {
             rolls = MediaCatalog.merge(roll, into: rolls)
         }
         if !order.isEmpty { save() }
+    }
+
+    /// In a run that was stopped or failed: whether this card had already got all it was going
+    /// to get there. A clip left aside for its name was the user's choice, not a missing one.
+    nonisolated static func isFinished(_ dr: DestResult, sourcePath: String, rollFolder: String, plan: RunPlan?) -> Bool {
+        let planned = plan?.files(inRoot: sourcePath) ?? []
+        guard !planned.isEmpty else { return false }
+        let aside = Set(dr.conflictFiles[sourcePath] ?? [])
+        // Nothing is compared with Verification Off: a file under its name was copied whole.
+        if dr.verifyMode == .off {
+            return (dr.plannedRollFiles[sourcePath] ?? planned.map(\.relPath)).allSatisfy {
+                aside.contains($0) || FileManager.default.fileExists(atPath: (rollFolder as NSString).appendingPathComponent($0))
+            }
+        }
+        return planned.allSatisfy { aside.contains($0.relPath) || dr.verifiedSourcePaths.contains($0.sourcePath) }
     }
 
     /// True when `dr` holds a hash-compared copy of every planned file of `sourcePath`,

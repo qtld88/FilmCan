@@ -542,15 +542,19 @@ actor FanOutCopier {
     private var notRereadClearedByRollFolder: [String: Set<String>] = [:]
     /// Listed names the card still could not confirm this run (read failure or mismatch).
     private var notRereadFailedByRollFolder: [String: Set<String>] = [:]
-    /// See `SampledLedger`: as it stood when the run began, with what this run plans to add.
+    /// See `SampledLedger`: as it stood when the run began.
     private var sampledByRollFolder: [String: Set<String>] = [:]
+    /// What the drive lists now, with the files this run planned to copy.
+    private var sampledOnDisk: [String: Set<String>] = [:]
     /// Rolls whose sampled list could not be read: every name they list counts.
     private var sampledUnreadable: Set<String> = []
     /// Names this run left checked on samples / read in full from the card a second time.
     private var sampledNowByRollFolder: [String: Set<String>] = [:]
     private var readInFullByRollFolder: [String: Set<String>] = [:]
-    /// Files a Paranoid run skipped although Fast only sampled them, per destination.
-    private var sampledSkipsByDest: [String: Int] = [:]
+    /// Card files Fast read in full a second time after all (a read went wrong, a piece differed).
+    private var escalatedSources: Set<String> = []
+    /// Files a Paranoid run skipped although Fast only sampled them, by destination and card file.
+    private var sampledSkipsByDest: [String: [String: (rollFolder: String, name: String, hash: String)]] = [:]
     /// Files accepted this run without a full second card read, per source root: listed
     /// as not read again if that card turns out to be failing (see `listUnprovenOfFailingCards`).
     private var acceptedOnOneReadByRoot: [String: [AcceptedOnOneRead]] = [:]
@@ -1426,6 +1430,8 @@ actor FanOutCopier {
         sampledNowByRollFolder.removeAll()
         readInFullByRollFolder.removeAll()
         sampledSkipsByDest.removeAll()
+        sampledOnDisk.removeAll()
+        escalatedSources.removeAll()
         acceptedOnOneReadByRoot.removeAll()
         sawDoubtfulCopy = false
         // Also when the run throws before the verify lane.
@@ -2069,7 +2075,7 @@ actor FanOutCopier {
                     if cardHash == s.hash {
                         readInFullByRollFolder[s.rollFolder, default: []].insert(s.name)
                     } else if config.verifyMode == .paranoid {
-                        sampledSkipsByDest[s.destPath, default: 0] += 1
+                        sampledSkipsByDest[s.destPath, default: [:]][proofKey] = (s.rollFolder, s.name, s.hash)
                     }
                 }
             }
@@ -2182,11 +2188,6 @@ actor FanOutCopier {
 
         for dest in config.destinations {
             builders[dest.destPath]?.verifiedSourcePaths.formUnion(trustedSkipPathsByDest[dest.destPath] ?? [])
-            if let count = sampledSkipsByDest[dest.destPath] {
-                builders[dest.destPath]?.addHistoryNote(LFPlural(count,
-                    "%lld file already on this drive was checked in Fast: only samples of it were read a second time on the card, and this Paranoid run did not read it again. To compare all of it, turn on “Re-verify on resume” and run the backup again.",
-                    "%lld files already on this drive were checked in Fast: only samples of them were read a second time on the card, and this Paranoid run did not read them again. To compare all of them, turn on “Re-verify on resume” and run the backup again."))
-            }
         }
 
         // Progress bars span the WHOLE job (already-present + this run), so a resume
@@ -2263,6 +2264,7 @@ actor FanOutCopier {
             persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
             listUnprovenOfFailingCards()
             persistNotRereadLedgers()
+            for (dest, note) in sampledSkipNotes { builders[dest]?.addHistoryNote(note) }
             persistSampledLedgers()
             await flushDestinations()
             return config.destinations.compactMap { builders[$0.destPath]?.build(skipped: skippedByDest[$0.destPath] ?? 0) }
@@ -2504,8 +2506,9 @@ actor FanOutCopier {
                 }
             }
             for (folder, names) in planned where sampledByRollFolder[folder]?.isSuperset(of: names) != true {
-                sampledByRollFolder[folder, default: []].formUnion(names)
-                SampledLedger.save(sampledByRollFolder[folder] ?? [], rollFolder: folder)
+                let listed = names.union(sampledByRollFolder[folder] ?? [])
+                sampledOnDisk[folder] = listed
+                SampledLedger.save(listed, rollFolder: folder)
             }
         }
 
@@ -2809,6 +2812,7 @@ actor FanOutCopier {
         unlistUntouchedCopies()
         persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
         persistNotRereadLedgers()
+        for (dest, note) in sampledSkipNotes { builders[dest]?.addHistoryNote(note) }
         persistSampledLedgers()
         // Last write into the copied folders (manifests, ledgers, roll.json are done):
         // date them now or a later write would bump them back to today.
@@ -2965,7 +2969,12 @@ actor FanOutCopier {
                                 destPath: r.destPath, rootName: c.rootName,
                                 name: r.transferredRelPath ?? c.sourceName,
                                 compared: r.verifyMode != .off && config.verifyMode != .off,
-                                size: c.sourceLogicalSize)
+                                readInFull: config.verifyMode == .paranoid
+                                    || SpotCheck.readsAll(size: c.sourceLogicalSize)
+                                    || escalatedSources.contains(c.sourcePath))
+                            if config.verifyMode == .paranoid, r.verifyMode != .off {
+                                settleSampledSkips(of: c.sourcePath, hash: c.verifiedSourceHash)
+                            }
                             if config.verifyMode == .fast, r.verifyMode != .off, !wasFailing {
                                 acceptedOnOneReadByRoot[c.rootPath, default: []].append(AcceptedOnOneRead(
                                     destPath: r.destPath, rootName: c.rootName,
@@ -3105,11 +3114,11 @@ actor FanOutCopier {
     }
 
     /// Remember a manifest entry written this run, for the unverified ledger.
-    private func noteManifestEntry(destPath: String, rootName: String, name: String, compared: Bool, size: Int64) {
+    private func noteManifestEntry(destPath: String, rootName: String, name: String, compared: Bool, readInFull: Bool) {
         guard let rollFolder = rollFolderByDestRoot[destPath]?[rootName] else { return }
         if compared {
             verifiedNamesByRollFolder[rollFolder, default: []].insert(name)
-            if config.verifyMode == .paranoid || SpotCheck.readsAll(size: size) {
+            if readInFull {
                 readInFullByRollFolder[rollFolder, default: []].insert(name)
             } else {
                 sampledNowByRollFolder[rollFolder, default: []].insert(name)
@@ -3301,13 +3310,32 @@ actor FanOutCopier {
         }
     }
 
+    /// This run read the whole card file twice, for another drive: that settles the drives
+    /// that hold the same data and were skipped.
+    private func settleSampledSkips(of sourcePath: String, hash: String) {
+        let key = PlannedSourceFile.proofKey(sourcePath)
+        for (dest, skips) in sampledSkipsByDest {
+            guard let s = skips[key], s.hash == hash.lowercased() else { continue }
+            sampledSkipsByDest[dest]?[key] = nil
+            readInFullByRollFolder[s.rollFolder, default: []].insert(s.name)
+        }
+    }
+
+    private var sampledSkipNotes: [String: String] {
+        sampledSkipsByDest.filter { !$0.value.isEmpty }.mapValues { skips in
+            LFPlural(skips.count,
+                "%lld file already on this drive was checked in Fast: only samples of it were read a second time on the card, and this Paranoid run did not compare it again. To compare all of it, turn on “Re-verify on resume” and run the backup again.",
+                "%lld files already on this drive were checked in Fast: only samples of them were read a second time on the card, and this Paranoid run did not compare them again. To compare all of them, turn on “Re-verify on resume” and run the backup again.")
+        }
+    }
+
     private func persistSampledLedgers() {
         for dest in config.destinations where Self.isVerifying(dest, config) && !driveWatch.isSilent(dest.destPath) {
             for folder in Set((rollFolderByDestRoot[dest.destPath] ?? [:]).values) {
                 let old = sampledByRollFolder[folder] ?? []
                 let names = old.subtracting(readInFullByRollFolder[folder] ?? [])
                     .union(sampledNowByRollFolder[folder] ?? [])
-                guard names != old || sampledUnreadable.contains(folder) else { continue }
+                guard names != sampledOnDisk[folder] ?? old || sampledUnreadable.contains(folder) else { continue }
                 SampledLedger.save(names, rollFolder: folder)
             }
         }
@@ -4594,7 +4622,10 @@ actor FanOutCopier {
             DebugLog.error("FanOutCopier: source re-read failed for \(c.sourcePath): \(error.localizedDescription)")
             again = nil
         }
-        if again == c.verifiedSourceHash { return .ok }
+        if again == c.verifiedSourceHash {
+            await noteEscalated(c.sourcePath)
+            return .ok
+        }
         if changedSinceOpen() { return movedOutcome() }
         guard again != nil else { return mismatches > 0 ? .unreadable : .couldNotReread }
         let file = SourceHealth.relative(c.sourcePath, root: c.rootPath)
@@ -4602,6 +4633,8 @@ actor FanOutCopier {
         DebugLog.error("FanOutCopier: \(c.sourcePath) read differently the second time: no copy of it can be trusted")
         return .readDifferently
     }
+
+    private func noteEscalated(_ sourcePath: String) { escalatedSources.insert(sourcePath) }
 
     /// Fails one source file on every destination that has it: sets aside only the
     /// copies this run wrote and flips each card red. Returns those destinations.

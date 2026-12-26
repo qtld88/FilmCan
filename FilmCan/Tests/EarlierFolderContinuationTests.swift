@@ -159,6 +159,39 @@ final class EarlierFolderContinuationTests: XCTestCase {
         XCTAssertTrue(warnings(vm).contains("Continued in"), warnings(vm))
     }
 
+    /// Verification Off, stopped while the other card was copied: this one was finished.
+    func test_cardFinishedInAStoppedRun_newClipsStartInTodaysFolder() async throws {
+        try write("cards/A001/A1.MOV")
+        for i in 1...3 { try write("cards/B002/B\(i).MOV") }
+        var both = movie(["cards/A001", "cards/B002"])
+        both.engineOptions.verificationMode = .off
+        _ = await run(both, at: evening, stopAfterClips: 2)
+        XCTAssertTrue(copiedClips.contains { $0.hasSuffix("A1.MOV") }, "scene \(copiedClips)")
+        XCTAssertLessThan(copiedClips.count, 4, "scene")
+        try write("cards/A001/A2.MOV")
+        both.sourcePaths = [url("cards/A001").path]
+        let vm = await run(both, at: evening.addingTimeInterval(900))
+        XCTAssertEqual(dayFolders.count, 2, "\(dayFolders)")
+        XCTAssertFalse(warnings(vm).contains("Continued in"), warnings(vm))
+    }
+
+    /// A clip left out because another file has its name does not leave the copy unfinished.
+    func test_cardWithANameConflictLeftAside_newClipsStartInTodaysFolder() async throws {
+        try write("cards/X001/X1.MOV")
+        _ = await run(movie(["cards/X001"]), at: evening)
+        try write("d/\(dayFolders[0])/Camera/A001/A1.MOV", 90_000)
+        try write("cards/A001/A1.MOV")
+        try write("cards/A001/A2.MOV")
+        var config = movie(["cards/A001"])
+        config.duplicatePolicy = .skip
+        let first = await run(config, at: evening)
+        XCTAssertEqual(first.results.first?.success, false, "scene: the conflict is a failure")
+        try write("cards/A001/A3.MOV")
+        let vm = await run(config, at: evening.addingTimeInterval(900))
+        XCTAssertEqual(dayFolders.count, 2, "\(dayFolders)")
+        XCTAssertFalse(warnings(vm).contains("Continued in"), warnings(vm))
+    }
+
     /// What the Catalog holds of A001 (A1 and a small file) after an evening run, per drive.
     private func decide(_ copies: [(drive: String, holds: [String], finished: Bool)],
                         newClip: Bool = false) throws -> EarlierFolderContinuation.Outcome {
