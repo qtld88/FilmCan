@@ -63,6 +63,9 @@ struct DestResult: Equatable {
     /// Paranoid: roll-relative names of complete copies kept here although the card could
     /// not be read again. Not verified: the destination fails, no hash list names them.
     var keptUnverifiedFiles: [String] = []
+    /// Source root path → planned files that are not here because a different file
+    /// already holds their name.
+    var conflictFiles: [String: [String]] = [:]
 
     /// Files this run wrote, for display: a kept file counts as already there.
     var filesWritten: Int { max(0, filesTransferred - adoptedFileNames.count) }

@@ -257,7 +257,8 @@ final class EarlierCopyKeptTests: XCTestCase {
                 let reads = Once()
                 cfg._testSourceReadAttempt = { path, offset, _ in
                     guard path.hasSuffix("a.mov"), offset == 0 else { return }
-                    if reads.count("zero") > 1 { throw POSIXError(.EIO) }
+                    // A cut-off copy is compared with the card before the copy.
+                    if reads.count("zero") > (truncated ? 2 : 1) { throw POSIXError(.EIO) }
                 }
                 let r = try await run(cfg)
                 let label = "\(mode), truncated \(truncated)"
@@ -283,10 +284,10 @@ final class EarlierCopyKeptTests: XCTestCase {
         let inUse = try write("d/roll/busy.mov" + p, 104)
         let current = try write("d/roll/busy.mov", 105)
         // Two destinations set the same name aside: it stays protected until both are done.
-        for _ in 0..<2 { await OrphanCleaner.shared.registerActive("busy.mov" + p) }
-        await OrphanCleaner.shared.unregisterActive("busy.mov" + p)
+        for _ in 0..<2 { OrphanCleaner.shared.registerActive("busy.mov" + p) }
+        OrphanCleaner.shared.unregisterActive("busy.mov" + p)
         await OrphanCleaner.shared.cleanOrphans(rollFolders: [url("d/roll")], destRoots: [url("d")])
-        await OrphanCleaner.shared.unregisterActive("busy.mov" + p)
+        OrphanCleaner.shared.unregisterActive("busy.mov" + p)
         XCTAssertEqual(data("d/roll/alone.mov"), alone)
         XCTAssertEqual(data("d/roll/sub/both.mov"), earlier)
         XCTAssertEqual(data("d/roll/sub/both.mov" + q), unproven)

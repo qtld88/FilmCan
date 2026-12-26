@@ -129,7 +129,7 @@ final class FanOutCopierReadFailureTests: XCTestCase {
     func test_rereadHashDetached_readError_throws() async throws {
         let dir = try makeDir("not-a-file")
         do {
-            let h = try await FanOutCopier.rereadHashDetached(url: dir, chunkSz: 64 * 1024)
+            let h = try await FanOutCopier.rereadHashDetached(url: dir, chunkSz: 64 * 1024, dropCache: false)
             XCTFail("a read error must throw, got hash \(String(describing: h))")
         } catch {}
     }

@@ -37,6 +37,8 @@ struct SourceListView: View {
     var isIncluded: (String) -> Bool = { _ in true }
     var setIncluded: (([String], Bool) -> Void)? = nil
     var isSelectionLocked: Bool = false
+    /// The ticked destinations of the movie: what each card should be backed up on.
+    var requiredDestinations: [String] = []
 
     var body: some View {
         let _ = refreshToken
@@ -344,6 +346,7 @@ struct SourceListView: View {
                 }
 
                 CardSealBadge(sourcePath: source.path,
+                              requiring: requiredDestinations,
                               isCopying: isSelectionLocked && isIncluded(source.path),
                               refreshToken: refreshToken,
                               forcedRefreshToken: forcedRefreshToken)
@@ -355,7 +358,7 @@ struct SourceListView: View {
                 mediaKindToggle(path: source.path, kind: mediaKind(source.path), set: setMediaKind)
             }
             if showsEject {
-                EjectButton(path: source.path, cards: sources,
+                EjectButton(path: source.path, cards: sources, requiring: requiredDestinations,
                             onError: { ejectErrorMessage = $0 })
             }
         }
@@ -581,7 +584,7 @@ struct SourceListView: View {
 
     private func ejectVolume(for path: String, onSuccess: (() -> Void)? = nil) {
         Task { @MainActor in
-            switch await VolumeEjectFlow.eject(path: path, cards: sources) {
+            switch await VolumeEjectFlow.eject(path: path, cards: sources, requiring: requiredDestinations) {
             case .ejected: onSuccess?()
             case .cancelled: break
             case .failed(let message): ejectErrorMessage = message
@@ -611,6 +614,7 @@ struct SourceListView: View {
 
     private struct CardSealBadge: View {
         let sourcePath: String
+        let requiring: [String]
         let isCopying: Bool
         let refreshToken: Int
         let forcedRefreshToken: Int
@@ -624,10 +628,11 @@ struct SourceListView: View {
                 .font(FCType.meta)
                 .onReceive(NotificationCenter.default.publisher(for: .filmCanCardSealChanged)
                     .receive(on: RunLoop.main)) { _ in revision += 1 }
-                .task(id: "\(sourcePath)|\(isCopying)|\(refreshToken)|\(force)") {
+                .task(id: "\(sourcePath)|\(requiring.joined(separator: "|"))|\(isCopying)|\(refreshToken)|\(force)") {
                     let forced = force != seenForce
                     seenForce = force
-                    await model.refresh(source: sourcePath, isCopying: isCopying, forced: forced)
+                    await model.refresh(source: sourcePath, isCopying: isCopying, forced: forced,
+                                        requiring: requiring)
                 }
         }
 
@@ -652,6 +657,12 @@ struct SourceListView: View {
                                "Copied in part: %lld files left out by the filters"),
                       systemImage: "exclamationmark.triangle.fill")
                     .foregroundColor(.orange)
+            case .elsewhere:
+                if let text = model.elsewhereText {
+                    Label(text, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             case .none:
                 EmptyView()
             }

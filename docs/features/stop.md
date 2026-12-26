@@ -29,9 +29,10 @@ If the whole backup is already present when you press Run, no new history card i
 created, an **Already backed up** popup appears instead, with a **Verify data**
 button (the same hash-list check as History's *Check data*).
 
-> Caveat: with a `{date}` folder template, resuming on a *different day* re-copies
-> into that day's folder (earlier files aren't matched). Use Force re-copy to be
-> explicit.
+With a `{date}` folder template, a copy stopped before midnight goes on in the folder it was
+started in, for up to 24 hours, and the result says so. This needs every card of the backup to
+have been started that day. Clips shot after a finished copy go in the new day's folder. Otherwise the run uses today's folder, and tells you which card was
+copied only in part in the earlier one.
 
 ---
 

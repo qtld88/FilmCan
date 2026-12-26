@@ -58,4 +58,15 @@ extension TransferViewModel {
         }
         return probe
     }
+
+    /// Read off the main thread, like the drive facts: it walks the cards and the drives.
+    nonisolated static func earlierFolder(
+        sources: [String], destinations: [String], rolls: [CatalogRoll],
+        placement: DestinationSpaceCheck.RunPlacement, now: Date
+    ) async -> EarlierFolderContinuation.Outcome {
+        await Task.detached(priority: .userInitiated) {
+            EarlierFolderContinuation.decide(sources: sources, destinations: destinations,
+                                             rolls: rolls, placement: placement, now: now)
+        }.value
+    }
 }

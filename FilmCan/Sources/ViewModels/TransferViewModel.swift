@@ -42,6 +42,28 @@ class TransferViewModel: ObservableObject {
     /// Bytes of the job a destination holds verified after a run that did not finish
     /// there (Stop, lost drive). Credited by the space check and the capacity bar.
     @Published private(set) var partialHeldBytesByConfig: [UUID: [String: Int64]] = [:]
+    /// The cards behind the credit above and behind the last run's results.
+    private var verifiedWitnessByConfig: [UUID: CardWitness] = [:]
+    /// Start of the run behind `verifiedWitnessByConfig`, as its history entry has it.
+    private var verifiedRunStartByConfig: [UUID: Date] = [:]
+    private var partialWitnessByConfig: [UUID: [String: CardWitness]] = [:]
+    private var runWitnessByConfig: [UUID: CardWitness] = [:]
+    private struct Holding {
+        /// The witness's cards are selected and hold their files.
+        let there: Bool
+        /// `there`, and nothing else is selected.
+        let exact: Bool
+        /// Another card, or other files, are selected.
+        let contradicted: Bool
+    }
+    /// What the last read of the cards found. No entry: not read yet, so no credit.
+    @Published private var holdingByConfig: [UUID: [CardWitness: Holding]] = [:]
+    private var witnessSelections: [UUID: [String]] = [:]
+    private var witnessGenerations: [UUID: Int] = [:]
+    /// Volume UUID of each drive the last run finished on, and those replaced since.
+    private var runVolumeIds: [String: String] = [:]
+    @Published private var destinationsOnOtherDrives: Set<String> = []
+    private var witnessObservers = Set<AnyCancellable>()
     @Published var destinationProgress: [String: Double] = [:]
     @Published var pathProgress: [String: Double] = [:]
     @Published var destinationLiveProgress: [String: DestinationLiveProgress] = [:]
@@ -86,13 +108,18 @@ class TransferViewModel: ObservableObject {
     private let historyRecorder = HistoryRecorder()
     private var config: BackupConfiguration?
     private var transferStartTime: Date?
+    /// The clock a run is stamped with; a test passes its own.
+    var now: () -> Date = { Date() }
     private var lastRunContext: RunContext?
     /// What the last run set out to do, so a repair can complete its records.
     private struct LastRun {
         let config: BackupConfiguration
         let sources: [String]
         let destinations: [String]
+        /// What the cards held, for the records: `cardPlan` when a pass failed early.
         let plan: RunPlan?
+        /// Nil as soon as one pass never produced a plan: nothing is then sealed.
+        let sealPlan: RunPlan?
         /// The files of every pass that enumerated: what a repair recognises the card by.
         let cardPlan: RunPlan?
         /// Volume UUID per source path, read while the card was still the run's.
@@ -100,6 +127,8 @@ class TransferViewModel: ObservableObject {
         let preset: OrganizationPreset?
         let mediaKinds: [String: SourceMediaKind]
         let startedAt: Date
+        /// The date the run's folders were named with.
+        let folderDate: Date
     }
     private var lastRun: LastRun?
     /// Items of the cards this run left out because they could not be read (the user agreed).
@@ -139,6 +168,52 @@ class TransferViewModel: ObservableObject {
             .publisher(for: NSWorkspace.didMountNotification)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.pruneVerifiedDestinationsOnOtherDrives() }
+        observeCards()
+    }
+
+    /// Reads the witnesses again when a movie's ticked sources change (also at launch)
+    /// and when a volume comes or goes.
+    private func observeCards() {
+        AppState.shared.storage.$configurations
+            .map { Dictionary($0.map { ($0.id, $0.includedSourcePaths) }, uniquingKeysWith: { a, _ in a }) }
+            .removeDuplicates()
+            .sink { [weak self] selections in self?.sourcesDidChange(selections) }
+            .store(in: &witnessObservers)
+        let workspace = NSWorkspace.shared.notificationCenter
+        Publishers.Merge3(workspace.publisher(for: NSWorkspace.didMountNotification),
+                          workspace.publisher(for: NSWorkspace.didUnmountNotification),
+                          workspace.publisher(for: NSWorkspace.didRenameVolumeNotification))
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                for configId in self.witnessedConfigs { self.scheduleWitnessRefresh(configId) }
+            }
+            .store(in: &witnessObservers)
+    }
+
+    private var witnessedConfigs: Set<UUID> {
+        Set(verifiedWitnessByConfig.keys).union(partialWitnessByConfig.keys).union(runWitnessByConfig.keys)
+    }
+
+    private func sourcesDidChange(_ selections: [UUID: [String]]) {
+        for configId in witnessedConfigs {
+            guard let selection = selections[configId], selection != witnessSelections[configId] else { continue }
+            witnessSelections[configId] = selection
+            // No credit until the cards are read again. A card taken out does not make the
+            // finished rows blink.
+            holdingByConfig[configId] = holdingByConfig[configId]?.reduce(into: [:]) { kept, item in
+                guard item.key.knows(selection) else { return }
+                kept[item.key] = Holding(there: false, exact: false, contradicted: item.value.contradicted)
+            }
+            scheduleWitnessRefresh(configId)
+        }
+    }
+
+    private func scheduleWitnessRefresh(_ configId: UUID) {
+        Task { [weak self] in
+            guard let self, let selection = self.witnessSelections[configId] else { return }
+            await self.refreshCardWitnesses(for: configId, selection: selection)
+        }
     }
     
     /// `organizationPresetOverride`: a fully-built preset for this run (Quick Copy).
@@ -206,7 +281,11 @@ class TransferViewModel: ObservableObject {
         }
         driveCapacitySnapshot = probe.capacity
         verifiedDestinationsByConfig.removeValue(forKey: activeConfig.id)
-        transferStartTime = Date()
+        verifiedWitnessByConfig[activeConfig.id] = nil
+        runWitnessByConfig[activeConfig.id] = nil
+        runVolumeIds = [:]
+        destinationsOnOtherDrives = []
+        transferStartTime = now()
         ignoredUnreadable = []
         NotificationSecrets.shared.prepare(for: makeNotificationSettings(for: activeConfig.id))
         // Reset progress before starting new transfer
@@ -269,6 +348,17 @@ class TransferViewModel: ObservableObject {
             }
         }
 
+        // A copy started before midnight goes on in its folder: only the folder date moves.
+        let continuation = await Self.earlierFolder(
+            sources: sources, destinations: destinations, rolls: MediaCatalogStore.shared.rolls,
+            placement: .init(preset: organizationPreset, copyFolderContents: activeConfig.copyFolderContents,
+                             metadata: ShootMetadata(config: activeConfig),
+                             mediaKinds: effectiveSourceMediaKinds(for: activeConfig, sources: sources),
+                             rollNames: activeConfig.runRollNames),
+            now: transferStartTime ?? now())
+        var folderDate = transferStartTime ?? now()
+        if case .continueAt(let date, _) = continuation { folderDate = date }
+
         do {
             currentSources = sources
 
@@ -295,6 +385,8 @@ class TransferViewModel: ObservableObject {
 
             var perDestResults: [TransferResult] = []
             var groupPlans: [RunPlan?] = []
+            var stoppedPlans: [RunPlan] = []
+            var unplannedDestinations = Set<String>()
             var sharedCards = SequentialCardHealth()
             for group in destinationGroups {
                 // Sequential: a destination stopped while it was still waiting (its own
@@ -326,9 +418,14 @@ class TransferViewModel: ObservableObject {
                     sources: sources,
                     config: activeConfig,
                     organizationPreset: organizationPreset,
+                    folderDate: folderDate,
                     probe: probe
                 )
                 groupPlans.append(fanOutResult.runPlan)
+                if fanOutResult.runPlan == nil {
+                    unplannedDestinations.formUnion(group)
+                    if let service = currentService as? CustomCopierService { stoppedPlans.append(service.lastRunPlan) }
+                }
                 if copySequentially, let service = currentService as? CustomCopierService {
                     let unproven = sharedCards.afterPass(
                         health: service.lastSourceHealth, accepted: service.lastAcceptedOnOneRead)
@@ -371,12 +468,23 @@ class TransferViewModel: ObservableObject {
                 }
             }
 
+            for i in perDestResults.indices {
+                guard let note = Self.folderNote(continuation, destination: perDestResults[i].destination)
+                else { continue }
+                perDestResults[i].warningMessage = BackupLogWriter.mergeWarning(
+                    perDestResults[i].warningMessage, note)
+                if let j = results.firstIndex(where: { $0.id == perDestResults[i].id }) {
+                    results[j].warningMessage = perDestResults[i].warningMessage
+                }
+            }
+
             if CardSealService.isSealable(configId: activeConfig.id) {
                 await sealVerifiedSources(
                     sources: sources,
                     plannedDestinations: destinations,
                     results: perDestResults,
                     plan: runPlan,
+                    seen: RunPlan.merged(passPlans + stoppedPlans),
                     preset: organizationPreset
                 )
             }
@@ -414,6 +522,9 @@ class TransferViewModel: ObservableObject {
 
             // Destinations a run did not finish keep what it verified there; a finished
             // destination is credited in full just below.
+            runWitnessByConfig[activeConfig.id] = cardPlan.map {
+                CardWitness.from(plan: $0, sources: sources, filter: .init(organizationPreset))
+            }
             if let runPlan {
                 recordPartialHeld(perDestResults.flatMap(\.destinationResults),
                                   plan: runPlan, for: activeConfig.id)
@@ -426,7 +537,9 @@ class TransferViewModel: ObservableObject {
                 setVerifiedDestinations(
                     heldBackup.union(verifiedDestinationsByConfig[activeConfig.id] ?? []),
                     for: activeConfig.id,
-                    jobBytes: perDestResults.filter(\.success).map(\.totalBytes).max())
+                    jobBytes: perDestResults.filter(\.success).map(\.totalBytes).max(),
+                    witness: runWitnessByConfig[activeConfig.id])
+                verifiedRunStartByConfig[activeConfig.id] = perDestResults.map(\.startTime).min()
             }
 
             // Re-run of an already-complete backup: every destination skipped
@@ -437,6 +550,9 @@ class TransferViewModel: ObservableObject {
                     $0.success && $0.filesTransferred == 0 && $0.filesSkipped > 0
                         // Files compared for the first time are work done: history, log and report.
                         && $0.destinationResults.allSatisfy(\.adoptedFileNames.isEmpty)
+                        // An alert or a card that read badly is kept in the records.
+                        && ($0.alertMessage ?? "").isEmpty
+                        && SourceHealthNotice.notices(for: $0.sourceHealth).isEmpty
                 }
             if nothingCopied {
                 let ids = Set(perDestResults.map { $0.id })
@@ -445,7 +561,7 @@ class TransferViewModel: ObservableObject {
                     sources: sources,
                     destinations: perDestResults.map { $0.destination },
                     fileCount: perDestResults.map { $0.filesSkipped }.max() ?? 0,
-                    date: transferStartTime ?? Date(),
+                    date: folderDate,
                     rollNames: activeConfig.runRollNames,
                     preset: organizationPreset,
                     metadata: ShootMetadata(config: activeConfig),
@@ -472,7 +588,7 @@ class TransferViewModel: ObservableObject {
                     sources: sources,
                     results: perDestResults,
                     preset: organizationPreset,
-                    notCopied: runPlan?.ignoredUnreadable ?? []
+                    notCopied: (runPlan ?? cardPlan)?.ignoredUnreadable ?? []
                 )
                 let recordConfig = Self.recordConfig(activeConfig, recordAs: recordAs)
                 let volumeUUIDs = await Task.detached(priority: .utility) { () -> [String: String] in
@@ -481,9 +597,10 @@ class TransferViewModel: ObservableObject {
                     return out
                 }.value
                 lastRun = LastRun(config: recordConfig, sources: sources, destinations: destinations,
-                                  plan: runPlan, cardPlan: cardPlan, volumeUUIDs: volumeUUIDs,
+                                  plan: runPlan ?? cardPlan, sealPlan: runPlan, cardPlan: cardPlan,
+                                  volumeUUIDs: volumeUUIDs,
                                   preset: organizationPreset, mediaKinds: effectiveKinds,
-                                  startedAt: transferStartTime ?? Date())
+                                  startedAt: transferStartTime ?? Date(), folderDate: folderDate)
                 await recordHistory(
                     config: recordConfig,
                     sources: sources,
@@ -491,12 +608,13 @@ class TransferViewModel: ObservableObject {
                     preset: organizationPreset,
                     mediaKinds: effectiveKinds,
                     // The run's own tokens: a Quick Copy filed under a film keeps its own.
-                    shootMetadata: ShootMetadata(config: activeConfig)
+                    shootMetadata: ShootMetadata(config: activeConfig),
+                    plan: cardPlan
                 )
                 await MediaCatalogStore.shared.record(
                     config: recordConfig, sources: sources,
                     results: perDestResults, runDate: transferStartTime ?? Date(),
-                    plan: runPlan, mediaKinds: effectiveKinds)
+                    plan: cardPlan, mediaKinds: effectiveKinds, unplanned: unplannedDestinations)
                 await announce(perDestResults, sources: sources, config: activeConfig, plan: cardPlan)
                 if activeConfig.reportEnabled {
                     let reportResults = perDestResults
@@ -511,7 +629,7 @@ class TransferViewModel: ObservableObject {
                     Task.detached(priority: .utility) {
                         var problems: [String] = []
                         for result in reportResults {
-                            guard let dest = result.destinationResults.first,
+                            guard let dest = result.destinationResults.first, dest.failureReason != .timeout,
                                   !(dest.rollFolders.isEmpty && dest.plannedRollFolders.isEmpty) else { continue }
                             let pdf = await BackupReportWriter.generate(
                                 result: result, config: reportConfig, preset: reportPreset,
@@ -529,6 +647,19 @@ class TransferViewModel: ObservableObject {
                 }
             }
         }
+
+        // Read before the run reads as over, so its credit and "Complete" show at once.
+        // A drive that went silent is never asked: the run would wait for it.
+        let finished = results.filter(\.success).map(\.destination)
+        runVolumeIds = await Task.detached(priority: .userInitiated) {
+            var out: [String: String] = [:]
+            for path in finished { out[path] = DriveUtilities.volumeUUID(for: path) }
+            return out
+        }.value
+        await refreshCardWitnesses(
+            for: activeConfig.id,
+            selection: AppState.shared.storage.configurations
+                .first(where: { $0.id == activeConfig.id })?.includedSourcePaths ?? activeConfig.sourcePaths)
 
         isTransferring = false
         driveCapacitySnapshot.removeAll()
@@ -637,7 +768,10 @@ class TransferViewModel: ObservableObject {
         worker.lastRunConfigId = configId
         worker.partialHeldBytesByConfig[configId] = partialHeldBytesByConfig[configId]
         worker.verifiedVolumeIds = verifiedVolumeIds
+        worker.partialWitnessByConfig[configId] = partialWitnessByConfig[configId]
         verifiedDestinationsByConfig.removeValue(forKey: configId)
+        verifiedWitnessByConfig[configId] = nil
+        runWitnessByConfig[configId] = nil
         registerConcurrentWorker(worker, configId: configId)
 
         Task { [weak self, worker] in
@@ -683,8 +817,14 @@ class TransferViewModel: ObservableObject {
     private func takeOverHeldCopies(of worker: TransferViewModel, for configId: UUID) {
         verifiedVolumeIds.merge(worker.verifiedVolumeIds) { $1 }
         partialHeldBytesByConfig[configId] = worker.partialHeldBytesByConfig[configId]
+        partialWitnessByConfig[configId] = worker.partialWitnessByConfig[configId]
+        holdingByConfig[configId] = worker.holdingByConfig[configId]
+        witnessSelections[configId] = worker.witnessSelections[configId]
         if let held = worker.verifiedDestinationsByConfig[configId] {
-            setVerifiedDestinations(held, for: configId, jobBytes: worker.verifiedJobBytesByConfig[configId])
+            verifiedRunStartByConfig[configId] = worker.verifiedRunStartByConfig[configId]
+            setVerifiedDestinations(held, for: configId, jobBytes: worker.verifiedJobBytesByConfig[configId],
+                                    witness: worker.verifiedWitnessByConfig[configId]
+                                        ?? worker.runWitnessByConfig[configId])
         }
     }
 
@@ -695,12 +835,26 @@ class TransferViewModel: ObservableObject {
                                      plannedDestinations: [String],
                                      results: [TransferResult],
                                      plan: RunPlan?,
+                                     seen: RunPlan,
                                      preset: OrganizationPreset?) async {
+        // Before any other rule: a run that failed seals nothing, and must still unmark.
+        for source in sources where CardSealService.isFailing(source: source, results: results) {
+            let entries = CardSealService.entries(of: seen, source: source)
+            await Task.detached {
+                CardSealService.withdrawFailing(source: URL(fileURLWithPath: source), entries: entries)
+            }.value
+        }
         guard let plan,
               CardSealService.shouldSeal(plannedDestinations: plannedDestinations,
                                          results: results, plan: plan)
         else { return }
         let verified = CardSealService.provenDestinations(results, plan: plan).sorted()
+        // Only drives that have just answered: a silent one would hold the run.
+        let volumes = await Task.detached(priority: .utility) {
+            var out: [String: String] = [:]
+            for path in verified { out[path] = DriveUtilities.volumeUUID(for: path) }
+            return out
+        }.value
         let mhlRef = results.first(where: { $0.hashListPath != nil })?.hashListPath
         var sealed: [String] = []
         for source in sources {
@@ -716,12 +870,17 @@ class TransferViewModel: ObservableObject {
                await CardSealService.evaluate(source: URL(fileURLWithPath: source)) == .sealed {
                 continue
             }
+            let entries = CardSealService.entries(of: plan, source: source)
+            let earlier = await CardSealService.earlierDestinations(
+                source: URL(fileURLWithPath: source), covering: entries)
             do {
                 try await CardSealService.seal(
                     source: URL(fileURLWithPath: source),
-                    entries: CardSealService.entries(of: plan, source: source),
+                    entries: entries,
                     preset: preset,
-                    destinationsVerified: verified,
+                    destinationsVerified: Set(verified).union(earlier.paths).sorted(),
+                    destinationVolumes: earlier.volumes.filter { !verified.contains($0.key) }
+                        .merging(volumes) { $1 },
                     mhlRef: mhlRef
                 )
                 sealed.append(source)
@@ -734,7 +893,9 @@ class TransferViewModel: ObservableObject {
 
     /// `jobBytes`: planned size of the run that proved them; nil (History › Verify)
     /// gives no space credit, so the pre-run space check stays as strict as before.
-    func setVerifiedDestinations(_ destinations: Set<String>, for configId: UUID, jobBytes: Int64? = nil) {
+    func setVerifiedDestinations(_ destinations: Set<String>, for configId: UUID, jobBytes: Int64? = nil,
+                                 witness: CardWitness? = nil) {
+        if let witness { verifiedWitnessByConfig[configId] = witness }
         verifiedDestinationsByConfig[configId] = destinations
         verifiedJobBytesByConfig[configId] = jobBytes
         for dest in destinations where verifiedVolumeIds[dest] == nil {
@@ -752,6 +913,19 @@ class TransferViewModel: ObservableObject {
         partialHeldBytesByConfig[configId]?.removeValue(forKey: destination)
         savePartialHeld(for: configId)
         clearLastRun(for: configId)
+    }
+
+    /// The same from the history: a confirmed check gives its mark back only to the run
+    /// behind the current credit. An older one may be about another card, or other clips.
+    func noteDataCheck(of entry: TransferHistoryEntry, destination: String, confirmed: Bool) {
+        guard let configId = entry.configId else { return }
+        if confirmed {
+            // The history keeps whole seconds.
+            guard let witness = verifiedWitnessByConfig[configId], witness.selectsExactly(entry.sources),
+                  let start = verifiedRunStartByConfig[configId],
+                  abs(start.timeIntervalSince(entry.startedAt)) < 1 else { return }
+        }
+        noteDataCheck(of: destination, confirmed: confirmed, for: configId)
     }
 
     /// Volume UUID each verified destination path was on when it was recorded.
@@ -778,9 +952,68 @@ class TransferViewModel: ObservableObject {
         }
     }
 
+    /// Reads the cards behind this movie's credit and last run, off the main thread.
+    /// `selection`: the movie's ticked sources.
+    func refreshCardWitnesses(for configId: UUID, selection: [String]) async {
+        witnessSelections[configId] = selection
+        let generation = (witnessGenerations[configId] ?? 0) + 1
+        witnessGenerations[configId] = generation
+        var witnesses = Set((partialWitnessByConfig[configId] ?? [:]).values)
+        if let w = verifiedWitnessByConfig[configId] { witnesses.insert(w) }
+        if let w = runWitnessByConfig[configId] { witnesses.insert(w) }
+        guard !witnesses.isEmpty else { return }
+        let recorded = runVolumeIds
+        let (holding, swapped) = await Task.detached(priority: .userInitiated) {
+            var holding: [CardWitness: Holding] = [:]
+            for witness in witnesses {
+                let read = witness.reading(selection: selection)
+                holding[witness] = Holding(there: read.stillThere,
+                                           exact: read.stillThere && witness.selectsExactly(selection),
+                                           contradicted: read.contradicted)
+            }
+            let swapped = recorded.filter { path, was in
+                DriveUtilities.volumeUUID(for: path).map { $0 != was } ?? false
+            }
+            return (holding, Set(swapped.keys))
+        }.value
+        guard witnessGenerations[configId] == generation else { return }
+        holdingByConfig[configId] = holding
+        destinationsOnOtherDrives = swapped
+    }
+
+    private func verifiedCardsAreSelected(_ configId: UUID) -> Bool {
+        guard let witness = verifiedWitnessByConfig[configId] ?? runWitnessByConfig[configId] else { return true }
+        return holdingByConfig[configId]?[witness]?.exact == true
+    }
+
+    private func lastRunIsCurrent(_ configId: UUID) -> Bool {
+        guard let witness = runWitnessByConfig[configId] else { return true }
+        return holdingByConfig[configId]?[witness]?.contradicted == false
+    }
+
+    /// A destination that succeeded for something else than what is selected now, or on
+    /// another drive than the one now there, is not shown as done.
+    func hidesFinishedRow(for destination: String, configId: UUID?) -> Bool {
+        guard let configId, !isTransferActive(for: configId) else { return false }
+        // An "already backed up" run keeps its rows but no result.
+        let succeeded = results.last { $0.destination == destination }?.success
+            ?? (progress.perDestProgress.sharedTimingRow(for: destination)?.status == .complete)
+        guard succeeded else { return false }
+        return !lastRunIsCurrent(configId) || destinationsOnOtherDrives.contains(destination)
+    }
+
+    /// Names the cards of a failed destination's run when they are not the selected ones.
+    func lastBackupCaption(for destination: String, configId: UUID?) -> String? {
+        guard let configId, !isTransferActive(for: configId),
+              results.last(where: { $0.destination == destination })?.success == false,
+              !lastRunIsCurrent(configId), let witness = runWitnessByConfig[configId] else { return nil }
+        return LF("Last backup: %@", witness.cardNames.joined(separator: listSeparator))
+    }
+
     /// Destinations that hold a selection of this size. A selection larger than the run
     /// that proved them (clips added to the card since) is not all there.
     func destinationsHolding(_ requiredBytes: Int64, for configId: UUID) -> Set<String> {
+        if !verifiedCardsAreSelected(configId) { return [] }
         if let proven = verifiedJobBytesByConfig[configId], requiredBytes > proven { return [] }
         return verifiedDestinationsByConfig[configId] ?? []
     }
@@ -790,7 +1023,7 @@ class TransferViewModel: ObservableObject {
     func heldBytes(for configId: UUID) -> [String: Int64] {
         var held = partialHeldBytes(for: configId)
         let bytes = verifiedJobBytesByConfig[configId] ?? 0
-        guard bytes > 0 else { return held }
+        guard bytes > 0, verifiedCardsAreSelected(configId) else { return held }
         for dest in verifiedDestinationsByConfig[configId] ?? [] { held[dest] = bytes }
         return held
     }
@@ -798,6 +1031,8 @@ class TransferViewModel: ObservableObject {
     /// Verified bytes left by runs that did not finish, on drives still the same ones.
     func partialHeldBytes(for configId: UUID) -> [String: Int64] {
         (partialHeldBytesByConfig[configId] ?? [:]).filter { dest, _ in
+            guard let witness = partialWitnessByConfig[configId]?[dest],
+                  holdingByConfig[configId]?[witness]?.there == true else { return false }
             guard let was = verifiedVolumeIds[dest], let now = DriveUtilities.volumeUUID(for: dest) else { return true }
             return was == now
         }
@@ -808,19 +1043,29 @@ class TransferViewModel: ObservableObject {
     /// it now holds (the resumed files count, they are in `verifiedSourcePaths`).
     private func recordPartialHeld(_ destResults: [DestResult], plan: RunPlan, for configId: UUID) {
         var map = partialHeldBytesByConfig[configId] ?? [:]
-        for dr in destResults { map.removeValue(forKey: dr.destinationPath) }
+        var witnesses = partialWitnessByConfig[configId] ?? [:]
+        for dr in destResults {
+            map.removeValue(forKey: dr.destinationPath)
+            witnesses.removeValue(forKey: dr.destinationPath)
+        }
+        let witness = CardWitness.from(plan: plan)
         for (dest, bytes) in DestinationSpaceCheck.partialHeld(destResults, plan: plan) {
             map[dest] = bytes
+            witnesses[dest] = witness
             if verifiedVolumeIds[dest] == nil { verifiedVolumeIds[dest] = DriveUtilities.volumeUUID(for: dest) }
         }
         partialHeldBytesByConfig[configId] = map.isEmpty ? nil : map
+        partialWitnessByConfig[configId] = witnesses.isEmpty ? nil : witnesses
         savePartialHeld(for: configId)
     }
 
     /// Credit left by stopped runs before this launch, with the drive it was on.
     private func restorePartialHeld() {
-        for (configId, entries) in partialHeldStore.load() {
+        for (configId, stored) in partialHeldStore.load() {
+            let entries = stored.filter { $0.value.witness != nil }
+            guard !entries.isEmpty else { continue }
             partialHeldBytesByConfig[configId] = entries.mapValues(\.bytes)
+            partialWitnessByConfig[configId] = entries.compactMapValues(\.witness)
             for (dest, entry) in entries where verifiedVolumeIds[dest] == nil {
                 if let id = entry.volumeId { verifiedVolumeIds[dest] = id }
             }
@@ -829,7 +1074,8 @@ class TransferViewModel: ObservableObject {
 
     private func savePartialHeld(for configId: UUID) {
         let map = partialHeldBytesByConfig[configId]?.reduce(into: [String: PartialHeldStore.Entry]()) {
-            $0[$1.key] = .init(bytes: $1.value, volumeId: verifiedVolumeIds[$1.key])
+            $0[$1.key] = .init(bytes: $1.value, volumeId: verifiedVolumeIds[$1.key],
+                               witness: partialWitnessByConfig[configId]?[$1.key])
         }
         partialHeldStore.save(map, for: configId)
     }
@@ -838,6 +1084,8 @@ class TransferViewModel: ObservableObject {
         verifiedDestinationsByConfig.removeValue(forKey: configId)
         verifiedJobBytesByConfig.removeValue(forKey: configId)
         partialHeldBytesByConfig.removeValue(forKey: configId)
+        verifiedWitnessByConfig.removeValue(forKey: configId)
+        partialWitnessByConfig.removeValue(forKey: configId)
         partialHeldStore.save(nil, for: configId)
     }
 
@@ -1105,6 +1353,7 @@ class TransferViewModel: ObservableObject {
         let totals = await messageTotals(plan: plan, sources: sources)
         let leftOut = plan?.ignoredUnreadable ?? []
         let links = leftOut.filter(LeftOutItem.isLink).count
+        let sources = plan?.sourcesWithFiles(sources) ?? sources
         await NotificationDispatcher.sendSource(
             sources: sources, config: config, results: results, settings: settings,
             summaryFor: { result, fullPaths in
@@ -1126,6 +1375,20 @@ class TransferViewModel: ObservableObject {
             PreviewCalculator.calculateTotalsAndSizes(for: sources).0
         }.value
         return (files, bytes)
+    }
+
+    private static func folderNote(_ outcome: EarlierFolderContinuation.Outcome,
+                                   destination: String) -> String? {
+        switch outcome {
+        case .none:
+            return nil
+        case .continueAt(_, let folders):
+            guard let names = folders[destination] else { return nil }
+            return LF("Continued in %@, where this backup had started.",
+                      names.joined(separator: listSeparator))
+        case .mention(let lines):
+            return lines[destination]?.joined(separator: "\n")
+        }
     }
 
     /// The demo movie never sends a phone or webhook message.
@@ -1376,9 +1639,16 @@ class TransferViewModel: ObservableObject {
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
-    private static func firstNames(_ files: [String]) -> String {
-        files.prefix(5).joined(separator: listSeparator)
-            + (files.count > 5 ? LF(", and %@ more", String(describing: files.count - 5)) : "")
+    private static func firstNames(_ files: [String], _ limit: Int = 5) -> String {
+        files.prefix(limit).joined(separator: listSeparator)
+            + (files.count > limit ? LF(", and %@ more", String(describing: files.count - limit)) : "")
+    }
+
+    /// Why a destination failed; a name conflict says which clips are not there.
+    private static func failureText(_ dr: DestResult) -> String? {
+        let files = dr.conflictFiles.sorted { $0.key < $1.key }.flatMap { $0.value.sorted() }
+        guard dr.failureReason == .conflict, !files.isEmpty else { return dr.failureReason?.displayMessage }
+        return LF("A different file with the same name is already there: %@", firstNames(files, 3))
     }
 
     /// Paranoid kept these copies: the card could not be read again to check them.
@@ -1398,22 +1668,28 @@ class TransferViewModel: ObservableObject {
     func explodeFanOutResult(_ fanOut: TransferResult, configName: String) -> [TransferResult] {
         fanOut.destinationResults.map { dr in
             var dr = dr
-            dr.mhlPath = Self.recordedHashListPath(dr.mhlPath, success: dr.success)
-            dr.mhlPaths = dr.mhlPaths.compactMap { Self.recordedHashListPath($0, success: dr.success) }
+            // A drive that stopped answering is not looked at: it would hold the window.
+            let silent = dr.failureReason == .timeout
+            func onDisk(_ path: String?) -> String? {
+                silent ? nil : Self.recordedHashListPath(path, success: dr.success)
+            }
+            dr.mhlPath = onDisk(dr.mhlPath)
+            dr.mhlPaths = dr.mhlPaths.compactMap(onDisk)
+            let failure = Self.failureText(dr)
             var r = TransferResult(
                 configurationName: configName,
                 destination: dr.destinationPath,
                 startTime: fanOut.startTime,
                 endTime: fanOut.endTime,
                 success: dr.success,
-                errorMessage: dr.success ? nil : dr.failureReason?.displayMessage,
+                errorMessage: dr.success ? nil : failure,
                 warningMessage: Self.destinationWarning(dr),
                 alertMessage: dr.historyErrors.isEmpty ? nil : dr.historyErrors.joined(separator: " "),
                 filesTransferred: dr.filesWritten,
                 bytesTransferred: dr.bytesTransferred,
                 totalBytes: max(dr.bytesPlanned, dr.bytesTransferred),
                 filesSkipped: dr.filesAlreadyThere,
-                errors: dr.success ? [] : [dr.failureReason?.displayMessage ?? L("Failed")]
+                errors: dr.success ? [] : [failure ?? L("Failed")]
                     + dr.keptUnverifiedFiles.map { LF("Kept, not verified: %@", String(describing: $0)) },
                 hashListPath: dr.mhlPath,
                 // Fast and Paranoid both read every destination file back from disk.
@@ -1464,6 +1740,7 @@ class TransferViewModel: ObservableObject {
         sources: [String],
         config: BackupConfiguration,
         organizationPreset: OrganizationPreset?,
+        folderDate: Date,
         probe: RunProbe
     ) async -> TransferResult {
         let service = CustomCopierService()
@@ -1518,7 +1795,7 @@ class TransferViewModel: ObservableObject {
                 rollNames: config.runRollNames,
                 hashListStyle: config.hashListStyle,
                 reVerifyExistingOnResume: config.reVerifyExistingOnResume,
-                runDate: transferStartTime,
+                runDate: folderDate,
                 unreadableHandler: { [weak self] paths async -> Bool in
                     guard let self else { return false }
                     return await self.resolveUnreadable(paths: paths)
@@ -1572,7 +1849,8 @@ class TransferViewModel: ObservableObject {
                                                startedAt: transferStartTime ?? Date(),
                                                // What the engine saw of the card before it stopped
                                                // still reaches history and notifications.
-                                               sourceHealth: service.lastSourceHealth)
+                                               sourceHealth: service.lastSourceHealth,
+                                               silent: service.lastSilentDestinations)
             lastFailedRunResults = failed
             progress.perDestProgress = Self.rows(progress.perDestProgress, afterRefusedRun: failed)
             progress.syncFromPerDest()
@@ -1590,7 +1868,24 @@ class TransferViewModel: ObservableObject {
     /// (no space, not writable) goes to that one; the others read "Not started".
     nonisolated static func failedRunResults(error: Swift.Error, configName: String,
                                              destinations: [String], startedAt: Date,
-                                             sourceHealth: [String: SourceHealth] = [:]) -> [TransferResult] {
+                                             sourceHealth: [String: SourceHealth] = [:],
+                                             silent: Set<String> = []) -> [TransferResult] {
+        if !silent.isEmpty {
+            // Marked like a drive given up in a run that ends: nothing is written on it.
+            return failedRunResults(error: error, configName: configName, destinations: destinations,
+                                    startedAt: startedAt, sourceHealth: sourceHealth).map { result in
+                guard silent.contains(result.destination) else { return result }
+                var gone = DestResultBuilder(destPath: result.destination,
+                                             displayName: (result.destination as NSString).lastPathComponent,
+                                             verifyMode: .off)
+                gone.markSilent()
+                var result = result
+                result.errorMessage = DestFailureReason.timeout.displayMessage
+                result.errors = [DestFailureReason.timeout.displayMessage]
+                result.destinationResults = [gone.build()]
+                return result
+            }
+        }
         // "Cancel" at the unreadable-files question: the user's choice, not a failure.
         if error is CancellationError {
             return destinations.map { destination in
@@ -1723,7 +2018,8 @@ class TransferViewModel: ObservableObject {
         results: [TransferResult],
         preset: OrganizationPreset?,
         mediaKinds: [String: SourceMediaKind],
-        shootMetadata: ShootMetadata? = nil
+        shootMetadata: ShootMetadata? = nil,
+        plan: RunPlan? = nil
     ) async {
         guard !results.isEmpty else { return }
         let ctx = await historyRecorder.record(
@@ -1734,7 +2030,8 @@ class TransferViewModel: ObservableObject {
             transferStartTime: transferStartTime,
             retentionLimit: historyRetentionLimit,
             shootMetadata: shootMetadata,
-            mediaKinds: mediaKinds
+            mediaKinds: mediaKinds,
+            plan: plan
         )
         lastRunContext = ctx
     }
@@ -1868,8 +2165,9 @@ class TransferViewModel: ObservableObject {
         guard let repaired = await DriveWork.shared.hold(held, {
             await repair(failed: failed, sibling: sibling, choice: choice)
         }) else { return false }
-        patchDestResultToSuccess(repaired)
-        await recordRepair(of: repaired)
+        let answered = Self.keptUnverifiedWarning(failed.keptUnverifiedFiles)
+        patchDestResultToSuccess(repaired, answered: answered)
+        await recordRepair(of: repaired, answered: answered)
         return true
     }
 
@@ -1880,6 +2178,8 @@ class TransferViewModel: ObservableObject {
         repaired.success = true
         repaired.failureReason = nil
         repaired.filesFailedAfterCopy = 0
+        repaired.conflictFiles = [:]
+        repaired.keptUnverifiedFiles = []
         switch choice {
         case .fromSibling:
             let outcome = await RepairCoordinator.repairFromSibling(failed: failed, sibling: sibling)
@@ -1913,14 +2213,17 @@ class TransferViewModel: ObservableObject {
                 hashListStyle: context?.hashListStyle ?? .ascMHL,
                 rollNames: context?.rollNames ?? [:],
                 shootMetadata: context?.shootMetadata ?? .empty,
-                runDate: lastRun?.startedAt
+                runDate: lastRun?.folderDate
             )
+            // Whatever the outcome: a card that failed now is not to be trusted.
+            noteRepairHealth(outcome.sourceHealth)
             guard outcome.allOK, let done = outcome.recovered?.destinationResults.first else { return nil }
             // The card may have been swapped between the check and the copy.
             if let plan = run?.cardPlan,
                !RunCard.covers(original: plan, repair: outcome.recovered?.runPlan) { return nil }
             repaired.filesTransferred = done.filesTransferred + done.filesSkipped
             repaired.manifestUnsealedReason = done.manifestUnsealedReason
+            repaired.sourceNotRereadFiles = done.sourceNotRereadFiles
             repaired.verifiedSourcePaths.formUnion(done.verifiedSourcePaths)
             repaired.rollFolders.merge(done.rollFolders) { $1 }
             repaired.plannedRollFolders.merge(done.plannedRollFolders) { $1 }
@@ -1938,18 +2241,34 @@ class TransferViewModel: ObservableObject {
         return repaired
     }
 
+    private func noteRepairHealth(_ health: [String: SourceHealth]) {
+        for index in results.indices {
+            for (root, seen) in health {
+                results[index].sourceHealth[root, default: SourceHealth()].add(seen)
+            }
+        }
+    }
+
     /// Without this the drive stayed "FAILED" in History and missing in the Catalog, and
     /// the card was never sealed, although nothing was left to copy.
-    private func recordRepair(of repaired: DestResult) async {
+    private func recordRepair(of repaired: DestResult, answered: String?) async {
         guard let run = lastRun,
               let result = results.last(where: { $0.destination == repaired.destinationPath }) else { return }
+        let lists = repaired.mhlPaths
+        let samples = await Task.detached(priority: .utility) {
+            HistoryDataCheck.samples(ofLists: lists)
+        }.value
         AppState.shared.storage.recordRepair(
             destination: repaired.destinationPath, startTime: result.startTime,
             filesHeld: repaired.filesTransferred, hashListPaths: repaired.mhlPaths,
             verified: repaired.verifyMode != .off,
+            sourceHealth: result.sourceHealth,
             listWarning: [Self.unsealedWarning(repaired),
+                          Self.notRereadWarning(repaired.sourceNotRereadFiles),
                           Self.leftOutWarning(run.cardPlan, sources: run.sources)]
-                .compactMap { $0 }.reduce(nil) { BackupLogWriter.mergeWarning($0, $1) })
+                .compactMap { $0 }.reduce(nil) { BackupLogWriter.mergeWarning($0, $1) },
+            answeredWarning: answered,
+            hashListSamples: samples)
         // The card may be gone or replaced: the catalog gets what the run knew of it.
         var cards: [String: MediaCatalogStore.CardIdentity] = [:]
         for source in run.sources {
@@ -1961,11 +2280,12 @@ class TransferViewModel: ObservableObject {
             config: run.config, sources: run.sources, results: [result],
             runDate: run.startedAt, plan: run.plan, mediaKinds: run.mediaKinds,
             repairedCards: cards)
-        if CardSealService.isSealable(configId: run.config.id), let plan = run.plan {
+        if CardSealService.isSealable(configId: run.config.id), let plan = run.sealPlan {
             let mounted = await Self.cardsMounted(plan, sources: run.sources)
             if !mounted.isEmpty {
                 await sealVerifiedSources(sources: mounted, plannedDestinations: run.destinations,
-                                          results: results, plan: plan, preset: run.preset)
+                                          results: results, plan: plan, seen: run.cardPlan ?? plan,
+                                          preset: run.preset)
             }
         }
     }
@@ -2015,7 +2335,7 @@ class TransferViewModel: ObservableObject {
     /// Find the most recent TransferResult whose `destinationResults` contains the failed
     /// dest, and replace that entry with the repaired one. UI re-renders via
     /// @Published `results`.
-    private func patchDestResultToSuccess(_ repaired: DestResult) {
+    private func patchDestResultToSuccess(_ repaired: DestResult, answered: String?) {
         for resultIndex in results.indices.reversed() {
             if let destIdx = results[resultIndex].destinationResults
                 .firstIndex(where: { $0.destinationPath == repaired.destinationPath }) {
@@ -2026,8 +2346,12 @@ class TransferViewModel: ObservableObject {
                 if !stillFailing {
                     results[resultIndex].errorMessage = nil
                 }
+                results[resultIndex].warningMessage = BackupLogWriter.withoutWarning(
+                    answered, in: results[resultIndex].warningMessage)
                 let leftOut = Self.leftOutWarning(lastRun?.cardPlan, sources: lastRun?.sources ?? [])
-                for warning in [Self.unsealedWarning(repaired), leftOut].compactMap({ $0 }) {
+                for warning in [Self.unsealedWarning(repaired),
+                                Self.notRereadWarning(repaired.sourceNotRereadFiles),
+                                leftOut].compactMap({ $0 }) {
                     results[resultIndex].warningMessage = BackupLogWriter.mergeWarning(
                         results[resultIndex].warningMessage, warning)
                 }

@@ -2,7 +2,7 @@
 
 "Drops a `.metadata_never_index` marker on each source card and destination drive at backup start, so macOS stops indexing them mid-copy. Only external/removable volumes are affected — your internal disk is never touched. The marker is left in place." = "备份开始时，在每个源存储卡和目标硬盘上放置一个 `.metadata_never_index` 标记，使 macOS 在拷贝过程中不再为它们建立索引。只有外置或可移除宗卷会受影响 — 本机内置磁盘绝不会被改动。该标记会保留在原处。";
 "After a backup that writes a PDF report, the PDF and the checksum lists are also copied here, sorted by movie, then day, then drive. You can read them with the drives unplugged. Nothing is sent anywhere." = "每次写出 PDF 报告的备份完成后，PDF 和校验和清单也会复制到这里，按项目、拍摄日、硬盘依次排序。即使硬盘已拔出也可查看。不会向任何地方发送数据。";
-"Creates a demo movie with two made-up cards and two made-up drives, as folders on this Mac. The copy is real. “Stop the demo” removes everything." = "在本机创建一组演示项目：两张虚构存储卡和两块虚构硬盘，均为本机上的文件夹。拷贝是真实执行的。点击“停止演示”会删除所有演示数据。";
+"Creates a demo movie with two made-up cards and two made-up drives, as folders on this Mac. The copy is real. “Stop the demo” removes everything it made." = "在本机创建一组演示项目：两张虚构存储卡和两块虚构硬盘，均为本机上的文件夹。拷贝是真实执行的。点击“停止演示”会删除所有演示数据。";
 "Copying the contents puts every card's files in the same folder. If you copy several cards, their files will mix (C0001.MP4 exists on each card)." = "拷贝文件夹内容会把每张卡的文件放入同一个文件夹。如果同时拷贝多张卡，文件会混在一起（每张卡上都有 C0001.MP4）。";
 "A movie loads its folder settings and files this copy under it in history and the catalog. A change made here is for this copy only." = "项目会加载其文件夹设置，并在历史记录和素材目录中将此次拷贝归入该项目。此处所做的更改仅对本次拷贝生效。";
 "On: this movie creates folders and names files from its own settings. Off: it copies as is; its settings are kept aside." = "开启：项目按自己的设置创建文件夹并命名文件。关闭：按原样拷贝；项目设置会另行保留。";
@@ -711,7 +711,6 @@
 "This option removes any files in the destination that are not present in the source. It can permanently delete files if the destination contains extra data or if the wrong folder is selected.\n\nAre you sure you want to continue?" = "此选项会删除目标位置中不出现在来源里的任何文件。如果目标位置含有额外数据，或选错了文件夹，这可能会永久删除文件。\n\n确定要继续吗？";
 "Duplicate found" = "发现重复文件";
 "Apply to all duplicates in this transfer" = "应用于此次传输中的所有重复文件";
-"Apply to this file only" = "仅应用于此文件";
 "Apply to this file and the %lld after it" = "应用于此文件及其后的 %lld 个文件";
 "%lld files are already at the destination — file %lld of %lld:" = "%lld 个文件已在目标位置 — 第 %lld 个，共 %lld 个：";
 "Verify using hash list" = "使用哈希清单校验";
@@ -1003,7 +1002,9 @@
 "Some destinations may not have enough usable space right now: %@.\n\nFinder may show more free space than is immediately usable (local snapshots/caches). The backup may fail or be incomplete on these drives." = "部分目标位置目前可能没有足够的可用空间：%@。\n\n访达显示的空闲空间可能多于当前实际可用的空间（本地快照/缓存）。备份在这些硬盘上可能失败或不完整。";
 "Sound start: %@" = "录音起始值：%@";
 "Source and destination are the same: %@" = "来源与目标位置相同：%@";
-"Source corruption detected during copy — RAM or source drive issue. Retry recommended. (%@)" = "拷贝过程中检测到来源数据损坏 — 可能是内存或来源硬盘问题。建议重试。（%@）";
+"Source corruption detected during copy — RAM or source drive issue. Retry recommended. What was read first is kept beside the other clips, under a name ending in “.filmcan-doubtful”. (%@)" = "拷贝过程中检测到来源数据损坏 — 可能是内存或来源硬盘问题。建议重试。最先读到的内容保留在其他片段旁边，文件名以“.filmcan-doubtful”结尾。（%@）";
+"%@ changed on the source while it was copied. Copy it again once it is finished" = "%@ 在拷贝过程中于来源上发生了更改。请在它写入完成后重新拷贝";
+"%@ is no longer the same card: another one is mounted in its place" = "%@ 已不是原来那张卡：同一位置现在装载的是另一张";
 "Source does not exist: %@" = "来源不存在：%@";
 "Source not found: %@" = "未找到来源：%@";
 "Source unavailable. Repairing from sibling: %@." = "来源不可用。将从同级副本修复：%@。";
@@ -1021,6 +1022,7 @@
 "This copy ran at %@%@, slower than these drives allow. A shared hub, a long cable or a busy Mac may have held it back." = "本次拷贝速度为 %@%@，低于这些硬盘应能达到的速度。共用集线器、过长的线缆或 Mac 正忙都可能拖慢速度。";
 "This copy ran at %@%@. The slowest link was ‘%@’ (%@)." = "本次拷贝速度为 %@%@。最慢的环节是“%@”（%@）。";
 "This is a DIFFERENT card from the one already backed up under this name. Recommended: save it as “%@” so the two cards stay separate, each with its own checksums." = "这与已以该名称备份的卡不同。建议：将其另存为“%@”，以保持两张卡独立，各自拥有自己的校验和。";
+"The clips saved in this roll are no longer on the card: it was emptied and used again. Recommended: save it as “%@” so that the earlier clips stay as they are." = "此卷中保存的素材已不在卡上：这张卡已被清空并重新使用。建议：将其另存为“%@”，让之前的素材保持原样。";
 "This is not a FilmCan movie settings file." = "这不是 FilmCan 项目设置文件。";
 "This isn't on an ejectable volume." = "此项目不在可推出的宗卷上。";
 "This looks like the SAME card (matching volume “%@”). Recommended: Resume — only new or changed files are added to the existing roll." = "这看起来是同一张存储卡（宗卷“%@”匹配）。建议：续传 — 只将新增或变更的文件添加到现有卷中。";
@@ -1415,7 +1417,6 @@
 "Only %@ was checked. This older entry does not say where the lists of the other cards are." = "仅校验了 %@。这条较早的记录未说明其他存储卡的清单位置。";
 "This backup did not finish on %@: it is incomplete, and the files that were never copied are not in the list. Run the backup again to complete it." = "此备份在 %@ 上未完成：备份不完整，从未拷贝的文件不在清单中。请重新运行备份以完成。";
 "%@ files" = "%@ 个文件";
-"Apply to all duplicates in this backup" = "应用于此次备份中的所有重复文件";
 "Add counter names it %@" = "“添加计数器”会将其命名为 %@";
 "FilmCan is copying to or from this drive. Stop the copy first." = "FilmCan 正在从此硬盘拷贝或向其拷贝。请先停止拷贝。";
 "This card isn't backed up and verified" = "此存储卡尚未备份并校验";
@@ -1719,3 +1720,29 @@
 "The filters left %lld file of “%@” out of the backup." = "过滤规则使“%2$@”中的 %1$lld 个文件未纳入备份。";
 "The filters left %lld files of “%@” out of the backup." = "过滤规则使“%2$@”中的 %1$lld 个文件未纳入备份。";
 "Not everything was copied: %@ left out by the filters" = "并非全部已拷贝：过滤规则排除了 %@";
+"Waiting for the drive to answer…" = "正在等待硬盘响应…";
+"No file was found on %@: nothing of it was backed up. If it should hold clips, check the card before you format it." = "在 %@ 上未找到任何文件：该卡没有任何内容被备份。如果卡里本应有素材，请在格式化前检查这张卡。";
+"it says that %@ file(s) had already changed when the card was last checked: %@. FilmCan's copy matches the card as it is now" = "该记录显示，上次检查这张卡时已有 %@ 个文件发生了改变：%@。FilmCan 的副本与卡片当前内容一致";
+"The checksum list of %@ is now the one of a later backup: this backup can no longer be checked." = "%@ 的校验和清单现在属于之后的一次备份：无法再检查本次备份。";
+"Backed up on %@, not on %@" = "已备份到 %@，未备份到 %@";
+"%@ is backed up on %@, not on %@." = "%@ 已备份到 %@，未备份到 %@。";
+"Last backup: %@" = "上次备份：%@";
+"%@: the card's own ASC MHL history says that %@ file(s) had already changed when the card was last checked: %@." = "%@：该卡自带的 ASC MHL 历史记录显示，上次检查这张卡时已有 %@ 个文件发生了改变：%@。";
+"%@ written with Verification Off" = "%@ 个文件在校验关闭时写入";
+"%@ never copied to this drive" = "%@ 个文件从未拷贝到此硬盘";
+"the original backup did not finish or was not verified" = "原始备份未完成或未经校验";
+"Never copied to this drive" = "从未拷贝到此硬盘";
+"(another file with this name is already there)" = "（已存在同名的另一个文件）";
+"Not this card's clip: an earlier file with the same name" = "不是此卡的素材：同名的较早文件";
+"A different file with the same name is already there: %@" = "已存在同名但内容不同的文件：%@";
+"Left out of this backup: %@" = "未包含在本次备份中：%@";
+"Backed up" = "已备份";
+"Backed up, with a warning" = "已备份，但有警告";
+"Backed up, with an alert" = "已备份，但有严重提醒";
+"Last backup finished with an alert" = "上次备份已完成，但有严重提醒";
+"Last backup finished with a warning" = "上次备份已完成，但有警告";
+"%@ was copied only in part in %@. This run starts again in %@." = "%@ 在 %@ 中只拷贝了一部分。本次拷贝将在 %@ 中重新开始。";
+"Continued in %@, where this backup had started." = "已在 %@ 中继续，本次备份最初即在此处开始。";
+"Some copies in the demo drives are not from the demo. They were kept." = "演示硬盘中有些拷贝并非来自演示。它们已被保留。";
+"%lld file already on this drive was checked in Fast: only samples of it were read a second time on the card, and this Paranoid run did not compare it again. To compare all of it, turn on “Re-verify on resume” and run the backup again." = "此硬盘上已有的 %lld 个文件仅经过快速校验：“快速校验”只在存储卡上二次读取了抽样部分，本次“深度校验”没有重新比对。若要完整比对，请开启“续传时重新校验”并重新运行备份。";
+"%lld files already on this drive were checked in Fast: only samples of them were read a second time on the card, and this Paranoid run did not compare them again. To compare all of them, turn on “Re-verify on resume” and run the backup again." = "此硬盘上已有的 %lld 个文件仅经过快速校验：“快速校验”只在存储卡上二次读取了抽样部分，本次“深度校验”没有重新比对。若要完整比对，请开启“续传时重新校验”并重新运行备份。";

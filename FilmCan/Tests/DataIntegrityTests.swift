@@ -121,6 +121,8 @@ final class DataIntegrityTests: XCTestCase {
         try FileManager.default.createDirectory(at: card, withIntermediateDirectories: true)
         let clip = card.appendingPathComponent("clip.mov")
         try Data(repeating: 0xAB, count: 4096).write(to: clip)
+        // Still on the card: not a card emptied and used again.
+        try Data(repeating: 0xEF, count: 4096).write(to: card.appendingPathComponent("same.mov"))
 
         _ = try await DataIntegrityHarness.run(sources: [card.path], dest: dst.path)
 
@@ -203,7 +205,7 @@ final class DataIntegrityTests: XCTestCase {
     }
 
     /// Source corruption (Paranoid source re-read differs) is not a destination
-    /// fault: the file this run wrote is deleted, never quarantined.
+    /// fault: the file this run wrote leaves its name (kept as doubtful), never quarantined.
     func test_paranoid_sourceCorruption_leavesNeitherFinalNorQuarantine() async throws {
         let src = tempDir(); let dst = tempDir()
         defer {

@@ -15,10 +15,8 @@ enum UIStrings {
         static let title = L("Duplicate found")
         static let sourceLabel = L("Source")
         static let destinationLabel = L("Destination")
-        static let applyToAll = L("Apply to all duplicates in this backup")
         static func applyToRemaining(_ n: Int) -> String {
-            n == 1 ? L("Apply to this file only")
-                     : LF("Apply to this file and the %lld after it", n - 1)
+            LF("Apply to this file and the %lld after it", n - 1)
         }
         static func conflictCount(_ n: Int, current: Int) -> String {
             LF("%lld files are already at the destination — file %lld of %lld:", n, current, n)

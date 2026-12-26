@@ -219,6 +219,10 @@ actor ASCMHLWriter: MHLWriting {
             return (LF("it records another checksum than FilmCan read from the card for %@ file(s): %@. The card's files changed since that history was written; FilmCan's copy matches the card as it is now",
                        String(describing: disagree.count), list(disagree)), true)
         }
+        if !history.failedPaths.isEmpty {
+            return (LF("it says that %@ file(s) had already changed when the card was last checked: %@. FilmCan's copy matches the card as it is now",
+                       String(describing: history.failedPaths.count), list(history.failedPaths.sorted())), true)
+        }
         if !missing.isEmpty {
             return (LF("%@ file(s) it lists were not backed up with a checksum here: %@", String(describing: missing.count), list(missing)), false)
         }

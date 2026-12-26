@@ -212,7 +212,8 @@ struct TransferHistoryView: View {
         let innerInset: CGFloat = 13
         let stickerHeight: CGFloat = 31
         let bottomPadding = stickerHeight + 20
-        let outerStrokeColor = entry.success ? FilmCanTheme.brandGreen : FilmCanTheme.brandRed
+        let reserve = entry.reserve
+        let outerStrokeColor = entry.success ? color(for: reserve) : FilmCanTheme.brandRed
         return ZStack {
             RoundedRectangle(cornerRadius: FCHistoryCard.Source.outerRadius)
                 .fill(FCHistoryCard.outer)
@@ -276,7 +277,9 @@ struct TransferHistoryView: View {
             .frame(maxHeight: .infinity)
 
             if entry.success {
-                historySticker(text: historyDateLabel(entry.endedAt))
+                historySticker(text: historyDateLabel(entry.endedAt), color: color(for: reserve))
+                    .help(reserve?.text ?? "")
+                    .accessibilityHint(reserve?.text ?? "")
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .padding(.bottom, 0)
             } else {
@@ -412,14 +415,35 @@ struct TransferHistoryView: View {
         }
     }
 
+    /// Green only without a reserve.
+    private func color(for reserve: TransferHistoryEntry.Reserve?) -> Color {
+        switch reserve {
+        case .alert: return FilmCanTheme.brandRed
+        case .warning: return FilmCanTheme.brandOrange
+        case nil: return FilmCanTheme.brandGreen
+        }
+    }
+
+    private func symbol(success: Bool, reserve: TransferHistoryEntry.Reserve?) -> (name: String, label: String) {
+        guard success else { return ("xmark.circle.fill", L("Failed")) }
+        switch reserve {
+        case .alert: return ("exclamationmark.octagon.fill", L("Backed up, with an alert"))
+        case .warning: return ("exclamationmark.triangle.fill", L("Backed up, with a warning"))
+        case nil: return ("checkmark.circle.fill", L("Backed up"))
+        }
+    }
+
     private func historyListRow(_ entry: TransferHistoryEntry) -> some View {
         let isSuccess = entry.success
-        let color = isSuccess ? FilmCanTheme.brandGreen : FilmCanTheme.brandRed
+        let reserve = entry.reserve
+        let color = isSuccess ? color(for: reserve) : FilmCanTheme.brandRed
+        let icon = symbol(success: isSuccess, reserve: reserve)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Image(systemName: isSuccess ? "checkmark.circle.fill" : "xmark.circle.fill")
+                Image(systemName: icon.name)
                     .foregroundColor(color)
                     .font(.system(size: 12, weight: .semibold))
+                    .accessibilityLabel(icon.label)
                 Text(sourceLabelText(for: entry.sources))
                     .font(FCType.body)
                     .foregroundColor(color)
@@ -435,6 +459,13 @@ struct TransferHistoryView: View {
                 Text(LF("Repaired %@", String(describing: historyDateLabel(repaired))))
                     .font(FCType.meta)
                     .foregroundColor(FilmCanTheme.textSecondary)
+            }
+            if let reserve {
+                Text(reserve.text)
+                    .font(FCType.meta)
+                    .foregroundColor(color)
+                    .lineLimit(2)
+                    .help(reserve.text)
             }
             if !isSuccess, let error = entryErrorMessage(entry), !error.isEmpty {
                 Text(error.loc)
@@ -467,9 +498,7 @@ struct TransferHistoryView: View {
             }
             checking.remove(key)
             verificationStatusByDestination[key] = check.isConfirmed ? .success : .failure
-            if let configId = entry.configId {
-                transferViewModel.noteDataCheck(of: check.destination, confirmed: check.isConfirmed, for: configId)
-            }
+            transferViewModel.noteDataCheck(of: entry, destination: check.destination, confirmed: check.isConfirmed)
             verificationSheet = VerificationAlert(
                 lines: check.lines, checked: check.destination,
                 notChecked: entry.results.map(\.destination).filter { $0 != check.destination },
@@ -607,9 +636,14 @@ struct TransferHistoryView: View {
             ?? (result.success ? .success : .failure)
         let isVerifying = status == .verifying
         let isSuccess = status == .success
-        return Image(systemName: isSuccess ? "checkmark.circle.fill" : "xmark.circle.fill")
+        // A confirmed "Check data" does not lift what the run held back.
+        let reserve = result.reserve
+        let icon = symbol(success: isSuccess, reserve: reserve)
+        return Image(systemName: icon.name)
             .font(.system(size: 11, weight: .semibold))
-            .foregroundColor(isSuccess ? FilmCanTheme.brandGreen : FilmCanTheme.brandRed)
+            .foregroundColor(isSuccess ? color(for: reserve) : FilmCanTheme.brandRed)
+            .accessibilityLabel(icon.label)
+            .help(reserve?.text ?? "")
             .rotationEffect(.degrees(isVerifying ? 360 : 0))
             .animation(
                 isVerifying ? .linear(duration: 1).repeatForever(autoreverses: false) : .default,
@@ -680,7 +714,7 @@ struct TransferHistoryView: View {
         return formatter.string(from: date)
     }
 
-    private func historySticker(text: String) -> some View {
+    private func historySticker(text: String, color: Color) -> some View {
         Text(text.loc)
             .font(FCType.metaStrong)
             .lineLimit(1)
@@ -688,7 +722,7 @@ struct TransferHistoryView: View {
             .foregroundColor(FCHistoryCard.stickerText)
             .padding(.horizontal, 6)
             .frame(width: 100, height: 31)
-            .background(FilmCanTheme.brandGreen)
+            .background(color)
             .clipShape(TopRoundedRectangle(radius: FCRadius.card))
             .frame(maxWidth: .infinity, alignment: .center)
     }

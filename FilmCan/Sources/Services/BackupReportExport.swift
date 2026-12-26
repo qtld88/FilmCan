@@ -148,6 +148,9 @@ extension BackupReportWriter {
             var hasChecksumList: Bool
             var missingFiles: [String]
             var rechecked: Bool
+            var neverChecked: Int
+            var lacking: [String]
+            var originalUnproven: Bool
         }
 
         var schemaVersion = 1
@@ -228,7 +231,9 @@ extension BackupReportWriter {
             alert: report.alert,
             recreated: report.recreated.map {
                 ExportReport.Recreated(createdAt: $0.createdAt, hasChecksumList: $0.hasChecksumList,
-                                       missingFiles: $0.missingFiles, rechecked: $0.recheck != nil)
+                                       missingFiles: $0.missingFiles, rechecked: $0.recheck != nil,
+                                       neverChecked: $0.neverChecked, lacking: $0.lacking,
+                                       originalUnproven: $0.originalUnproven)
             },
             sources: report.sources,
             destinations: [.init(path: report.destinationPath, volumeName: report.destinationVolumeName)],

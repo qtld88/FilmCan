@@ -266,7 +266,7 @@ final class SourceHealthSurfaceTests: XCTestCase {
         reads.reset(roots: [root.path])
         do {
             _ = try await FanOutCopier.rereadHashDetached(
-                url: root.appendingPathComponent("C001.MOV"), chunkSz: 4096,
+                url: root.appendingPathComponent("C001.MOV"), chunkSz: 4096, dropCache: false,
                 sourceReads: reads, sourceRoot: root.path)
             XCTFail("a missing file cannot be re-read")
         } catch {}
@@ -283,7 +283,7 @@ final class SourceHealthSurfaceTests: XCTestCase {
         reads.reset(roots: [root.path])
         do {
             _ = try await FanOutCopier.rereadHashDetached(
-                url: root.appendingPathComponent("C001.MOV"), chunkSz: 4096,
+                url: root.appendingPathComponent("C001.MOV"), chunkSz: 4096, dropCache: false,
                 sourceReads: reads, sourceRoot: root.path)
             XCTFail("a missing file cannot be re-read")
         } catch {}

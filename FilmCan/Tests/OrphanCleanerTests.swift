@@ -13,7 +13,7 @@ final class OrphanCleanerTests: XCTestCase {
         try Data().write(to: dir.appendingPathComponent(active))
         try Data().write(to: dir.appendingPathComponent(stale))
 
-        await OrphanCleaner.shared.registerActive(active)
+        OrphanCleaner.shared.registerActive(active)
         await OrphanCleaner.shared.cleanOrphans(rollFolders: [dir], destRoots: [])
 
         XCTAssertTrue(FileManager.default.fileExists(
@@ -23,7 +23,7 @@ final class OrphanCleanerTests: XCTestCase {
             atPath: dir.appendingPathComponent(stale).path),
             "unregistered stale temp must be removed")
 
-        await OrphanCleaner.shared.unregisterActive(active)
+        OrphanCleaner.shared.unregisterActive(active)
     }
 
     /// Cleanup is scoped to the job's roll folders (recursive) plus a shallow pass

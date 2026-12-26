@@ -54,13 +54,13 @@ struct DuplicatePromptSheet: View {
                 conflictList
             }
 
-            Toggle(prompt.conflictCount > 1
-                   ? UIStrings.DuplicatePrompt.applyToRemaining(prompt.conflictCount - prompt.position)
-                   : UIStrings.DuplicatePrompt.applyToAll,
-                   isOn: $applyToAll)
-                .toggleStyle(.checkbox)
-                .tint(FilmCanTheme.toggleTint)
-                .controlSize(.small)
+            if hasFilesAfterThis {
+                Toggle(UIStrings.DuplicatePrompt.applyToRemaining(prompt.conflictCount - prompt.position),
+                       isOn: $applyToAll)
+                    .toggleStyle(.checkbox)
+                    .tint(FilmCanTheme.toggleTint)
+                    .controlSize(.small)
+            }
 
             counterRow
 
@@ -71,6 +71,8 @@ struct DuplicatePromptSheet: View {
         .background(FilmCanTheme.background)
         .interactiveDismissDisabled(true)
     }
+
+    private var hasFilesAfterThis: Bool { prompt.conflictCount - prompt.position > 1 }
 
     /// Every file in conflict, so the user knows what "apply to all" covers.
     private var conflictList: some View {
@@ -102,11 +104,11 @@ struct DuplicatePromptSheet: View {
         HStack(spacing: 12) {
             Button(UIStrings.DuplicatePrompt.cancelRun) { onCancel() }
             Spacer(minLength: 24)
-            Button(UIStrings.DuplicatePrompt.skip) { onDecision(.skip, applyToAll, nil) }
+            Button(UIStrings.DuplicatePrompt.skip) { onDecision(.skip, applyToAll && hasFilesAfterThis, nil) }
             Button(UIStrings.DuplicatePrompt.addCounter) {
-                onDecision(.increment, applyToAll, resolvedCounter)
+                onDecision(.increment, applyToAll && hasFilesAfterThis, resolvedCounter)
             }
-            Button(UIStrings.DuplicatePrompt.overwrite) { onDecision(.overwrite, applyToAll, nil) }
+            Button(UIStrings.DuplicatePrompt.overwrite) { onDecision(.overwrite, applyToAll && hasFilesAfterThis, nil) }
         }
         .buttonStyle(.bordered)
         .fixedSize(horizontal: false, vertical: true)

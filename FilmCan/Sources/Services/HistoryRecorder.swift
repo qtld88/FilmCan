@@ -26,7 +26,8 @@ final class HistoryRecorder {
         transferStartTime: Date?,
         retentionLimit: Int,
         shootMetadata: ShootMetadata? = nil,
-        mediaKinds: [String: SourceMediaKind]? = nil
+        mediaKinds: [String: SourceMediaKind]? = nil,
+        plan: RunPlan? = nil
     ) async -> RunContext {
         let start = results.map { $0.startTime }.min() ?? (transferStartTime ?? Date())
         let end = results.compactMap { $0.endTime }.max() ?? Date()
@@ -71,6 +72,17 @@ final class HistoryRecorder {
                 recordedResults[index].visibleFilesSkipped = max(0, visibleTotal - visibleTransferred)
             }
         }
+        var records = recordedResults.map { TransferResultRecord(from: $0) }
+        let lists = records.map(\.hashListPaths)
+        let samples = await Task.detached(priority: .utility) {
+            lists.map { HistoryDataCheck.samples(ofLists: $0) }
+        }.value
+        let leftOut = BackupReport.leftOutNames(plan, roots: sources)
+        for index in records.indices {
+            records[index].hashListSamples = samples[index]
+            records[index].leftOut = Array(leftOut.prefix(TransferResultRecord.leftOutLimit))
+            records[index].leftOutCount = leftOut.count
+        }
         var entry = TransferHistoryEntry(
             configId: config.id,
             configName: config.name,
@@ -79,7 +91,7 @@ final class HistoryRecorder {
             success: success,
             sources: sources,
             destinations: config.destinationPaths,
-            results: recordedResults.map { TransferResultRecord(from: $0) },
+            results: records,
             options: TransferOptionsSnapshot(config: config, presetName: presetName),
             hashListPath: backupHashPath,
             hashRoots: backupHashRoots

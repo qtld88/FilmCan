@@ -24,6 +24,7 @@ enum CardSealService {
                      entries: [CardSeal.Entry],
                      preset: OrganizationPreset?,
                      destinationsVerified: [String],
+                     destinationVolumes: [String: String] = [:],
                      mhlRef: String?) async throws {
         let seal = CardSeal(
             schemaVersion: CardSeal.currentSchemaVersion,
@@ -35,6 +36,7 @@ enum CardSealService {
             excludePatterns: preset?.excludePatterns ?? [],
             copyOnlyPatterns: preset?.copyOnlyPatterns ?? [],
             destinationsVerified: destinationsVerified,
+            destinationVolumes: destinationVolumes.isEmpty ? nil : destinationVolumes,
             mhlRef: mhlRef
         )
         defer { NotificationCenter.default.post(name: .filmCanCardSealChanged, object: nil) }
@@ -75,36 +77,85 @@ enum CardSealService {
     /// Takes back the seal of `source` when a data check found `destination` missing or
     /// holding other bytes for a file the seal covers. Removes FilmCan's own seal file
     /// and nothing else. Blocking: call off the main thread.
-    static func withdraw(source: URL, holding entries: [MHLEntry], destination: String) {
-        func covers(_ seal: CardSeal) -> Bool {
-            guard seal.destinationsVerified.contains(destination) else { return false }
-            let sealed = Dictionary(seal.entries.map { ($0.relPath, $0) }, uniquingKeysWith: { a, _ in a })
-            return entries.contains { e in
-                guard let s = sealed[e.relPath], e.size <= 0 || e.size == s.size else { return false }
-                guard let then = e.mtime else { return true }
-                let apart = abs(then - s.modified)
-                return apart % 3600 == 0 && apart <= 14 * 3600
-            }
+    static func withdraw(source: URL, holding entries: [MHLEntry], destination: String,
+                         defaults: UserDefaults = .standard) {
+        let damaged = entries.map {
+            PendingSealWithdrawals.Damaged(relPath: $0.relPath, size: $0.size, mtime: $0.mtime)
         }
+        let removed = remove(source: source) { covers($0, destination: destination, damaged: damaged) }
+        if removed.isEmpty { note(damaged, against: source, on: destination, defaults: defaults) }
+    }
+
+    /// A card found failing keeps no mark from an earlier backup. Blocking.
+    static func withdrawFailing(source: URL, entries: [CardSeal.Entry] = [],
+                                defaults: UserDefaults = .standard) {
+        let damaged = entries.map {
+            PendingSealWithdrawals.Damaged(relPath: $0.relPath, size: $0.size, mtime: $0.modified)
+        }
+        let removed = remove(source: source) { _ in true }
+        // The mark removed may be the one of another card, now at that path.
+        if !removed.contains(where: { covers($0, destination: nil, damaged: damaged) }) {
+            note(damaged, against: source, on: nil, defaults: defaults)
+        }
+    }
+
+    /// No mark of that card was there to remove (not plugged in, or another card at its
+    /// path): it is taken back when the card is read again.
+    private static func note(_ damaged: [PendingSealWithdrawals.Damaged], against source: URL,
+                             on destination: String?, defaults: UserDefaults) {
+        guard !damaged.isEmpty else { return }
+        PendingSealWithdrawals(defaults: defaults).add(
+            .init(source: standardized(source.path), destination: destination,
+                  date: Date(), damaged: damaged))
+    }
+
+    private static func covers(_ seal: CardSeal, destination: String?,
+                               damaged: [PendingSealWithdrawals.Damaged]) -> Bool {
+        if let destination, !seal.destinationsVerified.contains(destination) { return false }
+        let sealed = Dictionary(seal.entries.map { ($0.relPath, $0) }, uniquingKeysWith: { a, _ in a })
+        return damaged.contains { e in
+            guard let s = sealed[e.relPath], e.size <= 0 || e.size == s.size else { return false }
+            guard let then = e.mtime else { return true }
+            let apart = abs(then - s.modified)
+            return apart % 3600 == 0 && apart <= 14 * 3600
+        }
+    }
+
+    /// Removes the seals of `source` that match, in memory and on the card. Returns those
+    /// that are gone: a locked card keeps its file.
+    private static func remove(source: URL, where matches: (CardSeal) -> Bool) -> [CardSeal] {
         var changed = false
-        if let kept = unwritten.get(source.path), covers(kept) {
+        var removed: [CardSeal] = []
+        if let kept = unwritten.get(source.path), matches(kept) {
             unwritten.set(nil, for: source.path)
             changed = true
+            removed.append(kept)
         }
         let marker = markerURL(for: source)
-        if let onCard = readSeal(at: marker), covers(onCard) {
+        if let onCard = readSeal(at: marker), matches(onCard) {
             changed = true
-            do {
-                try FileManager.default.removeItem(at: marker)
-            } catch {
-                withdrawn.set(onCard.sealDate, for: source.path)
-                DebugLog.warn("Seal not removed from \(source.path): \(error)")
+            if removeMarker(marker, of: onCard, source: source) {
+                removed.append(onCard)
+            } else {
+                removed.removeAll()
             }
         }
         if changed {
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .filmCanCardSealChanged, object: nil)
             }
+        }
+        return removed
+    }
+
+    private static func removeMarker(_ marker: URL, of seal: CardSeal, source: URL) -> Bool {
+        do {
+            try FileManager.default.removeItem(at: marker)
+            return true
+        } catch {
+            withdrawn.set(seal.sealDate, for: source.path)
+            DebugLog.warn("Seal not removed from \(source.path): \(error)")
+            return false
         }
     }
 
@@ -115,19 +166,109 @@ enum CardSealService {
     static func sealIsOnlyInMemory(source: URL) -> Bool { unwritten.get(source.path) != nil }
 
     /// Current seal status of a source. Never throws; unreadable → `.none`.
-    static func evaluate(source: URL) async -> SealState {
+    /// `requiring`: the drives this backup should be on; a seal that lacks one is `.elsewhere`.
+    static func evaluate(source: URL, requiring: [String] = [],
+                         defaults: UserDefaults = .standard) async -> SealState {
+        let (state, seal) = await answering(source: source, defaults: defaults)
+        guard state == .sealed, let seal else { return state }
+        let verified = Set(seal.destinationsVerified.map(standardized))
+        let onAnotherDrive = await Task.detached { namesakes(of: seal, among: requiring) }.value
+        let missing = requiring.filter {
+            !verified.contains(standardized($0)) || onAnotherDrive.contains(standardized($0))
+        }
+        guard !missing.isEmpty else { return state }
+        let on = seal.destinationsVerified.filter { !onAnotherDrive.contains(standardized($0)) }
+        return on.isEmpty ? .none : .elsewhere(on: on, missing: missing)
+    }
+
+    /// The paths where another drive than the sealed one is mounted now. Blocking.
+    private static func namesakes(of seal: CardSeal, among paths: [String]) -> Set<String> {
+        let sealed = Dictionary((seal.destinationVolumes ?? [:]).map { (standardized($0.key), $0.value) },
+                                uniquingKeysWith: { a, _ in a })
+        return Set(paths.map(standardized).filter { path in
+            guard let was = sealed[path], let now = DriveUtilities.volumeUUID(for: path) else { return false }
+            return was != now
+        })
+    }
+
+    /// The seal that speaks for this card, on it or kept in memory, and what it says.
+    private static func answering(source: URL, defaults: UserDefaults) async -> (SealState, CardSeal?) {
+        applyPendingWithdrawals(to: source, defaults: defaults)
         var onCard = readSeal(at: markerURL(for: source))
         if let seal = onCard, seal.sealDate == withdrawn.get(source.path) { onCard = nil }
         let state = await evaluate(onCard, source: source)
-        guard state != .sealed, let kept = unwritten.get(source.path) else {
+        guard let kept = unwritten.get(source.path) else { return (state, onCard) }
+        if state == .sealed,
+           Set(kept.destinationsVerified).isSubset(of: onCard?.destinationsVerified ?? []) {
             // The seal on the card is the good one: the kept one belongs to an older state.
             unwritten.set(nil, for: source.path)
-            return state
+            return (state, onCard)
         }
         // Another card of the same name may be mounted there now: its own seal answers
         // unless the kept one really describes what is on it.
         let keptState = await evaluate(kept, source: source)
-        return keptState.describesCard || onCard == nil ? keptState : state
+        if state == .sealed, keptState != .sealed { return (state, onCard) }
+        return keptState.describesCard || onCard == nil ? (keptState, kept) : (state, onCard)
+    }
+
+    /// Takes back the seals older than a data check made while the card was away.
+    private static func applyPendingWithdrawals(to source: URL, defaults: UserDefaults) {
+        let store = PendingSealWithdrawals(defaults: defaults)
+        let path = standardized(source.path)
+        for note in store.load() where note.source == path {
+            func outdated(_ seal: CardSeal) -> Bool {
+                seal.sealDate < note.date
+                    && covers(seal, destination: note.destination, damaged: note.damaged)
+            }
+            var used = false
+            if let kept = unwritten.get(source.path), outdated(kept) {
+                unwritten.set(nil, for: source.path)
+                used = true
+            }
+            let marker = markerURL(for: source)
+            if let onCard = readSeal(at: marker), outdated(onCard) {
+                // A locked card keeps its file: the note stays for the next launch.
+                used = removeMarker(marker, of: onCard, source: source)
+            }
+            if used { store.remove(note) }
+        }
+    }
+
+    /// Drives an earlier seal of these same files vouches for: sealing again keeps them.
+    static func earlierDestinations(source: URL, covering entries: [CardSeal.Entry],
+                                    defaults: UserDefaults = .standard) async -> EarlierDrives {
+        let (state, seal) = await answering(source: source, defaults: defaults)
+        guard state == .sealed, let seal else { return EarlierDrives() }
+        let sealed = seal.entries.filter { !isRootHistory($0.relPath) && !isIndexingMarker($0) }
+        let planned = entries.filter { !isIndexingMarker($0) }
+        let sealedSizes = Dictionary(sealed.map { ($0.relPath, $0.size) }, uniquingKeysWith: { a, _ in a })
+        let plannedSizes = Dictionary(planned.map { ($0.relPath, $0.size) }, uniquingKeysWith: { a, _ in a })
+        guard sealedSizes == plannedSizes else { return EarlierDrives() }
+        return EarlierDrives(paths: seal.destinationsVerified, volumes: seal.destinationVolumes ?? [:])
+    }
+
+    struct EarlierDrives {
+        var paths: [String] = []
+        /// Volume UUID per path, where the seal knew it.
+        var volumes: [String: String] = [:]
+    }
+
+    /// Names of the drives these folders are on, for the badge and the eject question.
+    /// Reads the drives: call off the main thread.
+    /// Two folders of one drive go by their folder names.
+    static func driveLists(on: [String], missing: [String]) -> (on: String, missing: String) {
+        let names = (on: DestinationSpaceCheck.driveNames(on), missing: DestinationSpaceCheck.driveNames(missing))
+        let shared = !Set(names.on).isDisjoint(with: names.missing)
+        func list(_ paths: [String], _ drives: [String]) -> String {
+            (shared ? paths.map { ($0 as NSString).lastPathComponent } : drives).joined(separator: listSeparator)
+        }
+        return (list(on, names.on), list(missing, names.missing))
+    }
+
+    private static func standardized(_ path: String) -> String {
+        // macOS drops "/private" only from a path that exists: the card may be away.
+        let out = URL(fileURLWithPath: path).standardizedFileURL.path
+        return out.hasPrefix("/private/") ? String(out.dropFirst("/private".count)) : out
     }
 
     private static func evaluate(_ seal: CardSeal?, source: URL) async -> SealState {
@@ -220,20 +361,26 @@ enum CardSealService {
     /// A failing card ("Do not format this card") or a disconnected one is never
     /// declared backed up, whatever the destinations prove. A worn card still seals.
     static func healthRefusal(source: String, results: [TransferResult]) -> String? {
-        let wanted = URL(fileURLWithPath: source).resolvingSymlinksInPath().standardizedFileURL.path
-        var failing = false, disconnected = false
-        for result in results {
-            for (root, h) in result.sourceHealth
-            where root == source
-                || URL(fileURLWithPath: root).resolvingSymlinksInPath().standardizedFileURL.path == wanted {
-                if h.verdict == .unreliable { failing = true }
-                if h.disconnected { disconnected = true }
-            }
-        }
+        let failing = isFailing(source: source, results: results)
+        let disconnected = health(of: source, in: results).contains { $0.disconnected }
         let card = (source as NSString).lastPathComponent
         if failing { return LF("%@ is not sealed: the card is failing (do not format it)", String(describing: card)) }
         if disconnected { return LF("%@ is not sealed: the card was disconnected during the copy", String(describing: card)) }
         return nil
+    }
+
+    static func isFailing(source: String, results: [TransferResult]) -> Bool {
+        health(of: source, in: results).contains { $0.verdict == .unreliable }
+    }
+
+    private static func health(of source: String, in results: [TransferResult]) -> [SourceHealth] {
+        let wanted = URL(fileURLWithPath: source).resolvingSymlinksInPath().standardizedFileURL.path
+        return results.flatMap { result in
+            result.sourceHealth.filter { root, _ in
+                root == source
+                    || URL(fileURLWithPath: root).resolvingSymlinksInPath().standardizedFileURL.path == wanted
+            }.map(\.value)
+        }
     }
 
     /// Destinations whose successful result proves every planned file.

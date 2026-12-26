@@ -49,6 +49,18 @@ struct SourceHealth: Codable, Equatable, Sendable {
         files.sort()
     }
 
+    /// Adds what another reading of the same source saw.
+    mutating func add(_ other: SourceHealth) {
+        retriedReads += other.retriedReads
+        slowReads += other.slowReads
+        failedReads += other.failedReads
+        spotMismatches += other.spotMismatches
+        filesReadDifferently += other.filesReadDifferently
+        disconnected = disconnected || other.disconnected
+        other.files.forEach { note(file: $0) }
+        moreFiles = moreFiles || other.moreFiles
+    }
+
     /// `path` relative to `root`; the file name when it is not inside it.
     static func relative(_ path: String, root: String) -> String {
         let prefix = root.hasSuffix("/") ? root : root + "/"
@@ -110,6 +122,9 @@ final class SourceReads: @unchecked Sendable {
     /// Files with a retried, slow or failed read this run: their whole source is
     /// read again in Fast (a per-root count cannot say which file it was).
     private var anomalousPaths: Set<String> = []
+    /// What sat at each root when the run started, and the roots since replaced.
+    private var identities: [String: SourceRootIdentity] = [:]
+    private var replacedRoots: Set<String> = []
     #if DEBUG
     private var bytesByPath: [String: Int64] = [:]
     #endif
@@ -124,7 +139,10 @@ final class SourceReads: @unchecked Sendable {
 
     /// Forgets every count; each root starts `good`.
     func reset(roots: [String]) {
+        let found = roots.compactMap { root in SourceRootIdentity.of(root: root).map { (root, $0) } }
         lock.lock(); defer { lock.unlock() }
+        identities = Dictionary(found, uniquingKeysWith: { a, _ in a })
+        replacedRoots.removeAll()
         health = Dictionary(roots.map { ($0, SourceHealth()) }, uniquingKeysWith: { a, _ in a })
         anomalousPaths.removeAll()
         #if DEBUG
@@ -157,11 +175,27 @@ final class SourceReads: @unchecked Sendable {
         body(&health[root, default: SourceHealth()])
     }
 
+    /// True when another card or folder now sits at `root` (false when it is gone or was
+    /// never seen). The root then counts as disconnected. Ask only on a doubt.
+    func rootWasReplaced(_ root: String) -> Bool {
+        lock.lock()
+        let known = replacedRoots.contains(root)
+        let recorded = identities[root]
+        lock.unlock()
+        if known { return true }
+        guard let recorded, let now = SourceRootIdentity.of(root: root), recorded.isReplaced(by: now) else {
+            return false
+        }
+        lock.lock(); replacedRoots.insert(root); lock.unlock()
+        record(root: root) { $0.disconnected = true }
+        return true
+    }
+
     /// True for the errors a pulled card or unplugged drive gives, or when the
     /// source root is gone: retrying cannot help and says nothing about health.
     func isDisconnected(_ error: Swift.Error, root: String) -> Bool {
         if let posix = error as? POSIXError, [.ENXIO, .ENODEV].contains(posix.code) { return true }
-        return !root.isEmpty && !FileManager.default.fileExists(atPath: root)
+        return !root.isEmpty && (!FileManager.default.fileExists(atPath: root) || rootWasReplaced(root))
     }
 
     /// Reads up to `count` bytes of `fd` at `offset`; nil at end of file.

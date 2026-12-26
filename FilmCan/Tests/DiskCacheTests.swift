@@ -58,7 +58,7 @@ final class DiskCacheTests: XCTestCase {
 
         let clip = try writeUncached("clip.mov")
         XCTAssertEqual(try pages(clip).inMemory, 0)
-        _ = try await FanOutCopier.rereadHashDetached(url: clip, chunkSz: 64 * 1024)
+        _ = try await FanOutCopier.rereadHashDetached(url: clip, chunkSz: 64 * 1024, dropCache: false)
         XCTAssertEqual(try pages(clip).inMemory, 0,
                        "the re-read must come from the drive, not go through the memory of the Mac")
     }

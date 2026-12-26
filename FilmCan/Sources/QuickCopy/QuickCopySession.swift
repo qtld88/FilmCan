@@ -414,11 +414,17 @@ final class QuickCopySession: ObservableObject, Identifiable {
             // Typing changes the folders at every key.
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard !Task.isCancelled else { return }
+            let rolls = MediaCatalogStore.shared.rolls
             let held = await Task.detached(priority: .utility) {
-                DestinationSpaceCheck.manifestHeld(
-                    sources: key.sources, destinations: key.destinations,
-                    placement: .init(preset: key.preset, copyFolderContents: key.contents, date: key.date,
-                                     metadata: key.metadata, mediaKinds: key.kinds, rollNames: key.rollNames))
+                var placement = DestinationSpaceCheck.RunPlacement(
+                    preset: key.preset, copyFolderContents: key.contents, date: key.date,
+                    metadata: key.metadata, mediaKinds: key.kinds, rollNames: key.rollNames)
+                // A copy continued after midnight finds its files in the folder it started in.
+                if case .continueAt(let date, _) = EarlierFolderContinuation.decide(
+                    sources: key.sources, destinations: key.destinations, rolls: rolls,
+                    placement: placement, now: key.date) { placement.date = date }
+                return DestinationSpaceCheck.manifestHeld(
+                    sources: key.sources, destinations: key.destinations, placement: placement)
             }.value
             guard let self, self.heldKey == key else { return }
             self.heldOnDrive = held
@@ -480,6 +486,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
 
     func run() {
         guard phase == .setup else { return }
+        RollNameDrafts.flush()
         cardFacts = [:]   // another card may be mounted at the same place since
         reloadFilms()
         guard runBlocker == nil else { return }

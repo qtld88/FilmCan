@@ -133,3 +133,52 @@ struct NotRereadLedger: Equatable {
         try JSONEncoder().encode(stored).write(to: url, options: .atomic)
     }
 }
+
+/// Names Fast checked against samples of the card, never all of it. The proof stands as Fast
+/// gives it: nothing is copied or read again because of this list. A Paranoid run that skips
+/// such a file counts it in a warning, since it did not check it the Paranoid way.
+///
+/// Stored at `<roll folder>/.filmcan/sampled.json`. A roll written before FilmCan kept this
+/// list has none, and nothing is said about it.
+enum SampledLedger {
+    private struct Stored: Codable {
+        var schemaVersion: Int
+        var names: [String]
+    }
+
+    static let schemaVersion = 1
+
+    static func url(rollFolder: String) -> URL {
+        URL(fileURLWithPath: rollFolder, isDirectory: true)
+            .appendingPathComponent(FilmCanPaths.hidden, isDirectory: true)
+            .appendingPathComponent("sampled.json")
+    }
+
+    /// Nil: the file is there but cannot be read, so any name may be on it.
+    static func load(rollFolder: String) -> Set<String>? {
+        let url = url(rollFolder: rollFolder)
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        guard let data = try? Data(contentsOf: url),
+              let stored = try? JSONDecoder().decode(Stored.self, from: data),
+              stored.schemaVersion == schemaVersion
+        else { return nil }
+        return Set(stored.names)
+    }
+
+    /// Blocking, best effort. No name removes the file.
+    static func save(_ names: Set<String>, rollFolder: String) {
+        let url = url(rollFolder: rollFolder)
+        if names.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(Stored(schemaVersion: schemaVersion, names: names.sorted()))
+                .write(to: url, options: .atomic)
+        } catch {
+            DebugLog.warn("Sampled ledger not updated for \(rollFolder): \(error)")
+        }
+    }
+}

@@ -43,6 +43,8 @@ class BackupEditorViewModel: ObservableObject {
             storage.lastSourcePath = newValue.last
             let removed = Set(previous).subtracting(newValue)
             config.excludedSourcePaths.subtract(removed)
+            config.handPickedDayFolders.subtract(removed)
+            noteHandPicked(newValue.filter { !previous.contains($0) })
             forgetMediaKinds(for: removed)
             guessMediaKinds(for: newValue.filter { !previous.contains($0) })
             save()
@@ -78,6 +80,7 @@ class BackupEditorViewModel: ObservableObject {
     func addSource(_ path: String) {
         guard !path.isEmpty && !config.sourcePaths.contains(path) else { return }
         config.sourcePaths.append(path)
+        noteHandPicked([path])
         storage.lastSourcePath = path
         guessMediaKinds(for: [path])
         save()
@@ -88,10 +91,18 @@ class BackupEditorViewModel: ObservableObject {
         guard index < config.sourcePaths.count else { return }
         let path = config.sourcePaths.remove(at: index)
         config.excludedSourcePaths.remove(path)
+        config.handPickedDayFolders.remove(path)
         forgetMediaKinds(for: [path])
         save()
     }
     
+    /// Only for sources the user adds; auto-detection writes `config.sourcePaths` itself.
+    private func noteHandPicked(_ paths: [String]) {
+        config.handPickedDayFolders.formUnion(paths.filter {
+            DayFolderResolver.dayKey(($0 as NSString).lastPathComponent) != nil
+        })
+    }
+
     // Destinations
     var destinations: [String] {
         get { config.destinationPaths }
@@ -890,7 +901,8 @@ class BackupEditorViewModel: ObservableObject {
 
     private func keepingOnlyToday(_ sources: [String], volumePath: String, resolved: [String]) -> [String] {
         let days = resolved.filter { DayFolderResolver.dayKey(($0 as NSString).lastPathComponent) != nil }
-        return DayFolderResolver.replacingStaleDays(in: sources, volumePath: volumePath, fresh: days)
+        return DayFolderResolver.replacingStaleDays(in: sources, volumePath: volumePath, fresh: days,
+                                                    keeping: config.handPickedDayFolders)
     }
 
     private func resolveSubpathMatches(rootURL: URL, subpath: String) -> [String] {

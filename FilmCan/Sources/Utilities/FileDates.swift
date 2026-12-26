@@ -82,8 +82,9 @@ final class FolderDateLedger: @unchecked Sendable {
         }
     }
 
-    /// Dates every recorded folder from its source folder, deepest first.
-    func applyFolderDates(simulateFailure: Bool = false) {
+    /// Dates every recorded folder from its source folder, deepest first, except those
+    /// inside `except`.
+    func applyFolderDates(simulateFailure: Bool = false, except: [String] = []) {
         lock.lock()
         let snapshot = sourceByDestFolder
         lock.unlock()
@@ -92,7 +93,8 @@ final class FolderDateLedger: @unchecked Sendable {
             return a != b ? a > b : $0 > $1
         }
         for dest in ordered {
-            guard let source = snapshot[dest] else { continue }
+            guard let source = snapshot[dest],
+                  !except.contains(where: { dest == $0 || dest.hasPrefix($0 + "/") }) else { continue }
             copyDates(from: source, to: dest, simulateFailure: simulateFailure)
         }
     }

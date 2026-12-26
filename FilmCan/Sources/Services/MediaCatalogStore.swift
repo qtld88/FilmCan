@@ -99,31 +99,38 @@ final class MediaCatalogStore: ObservableObject {
     /// `mediaKinds` are the run's effective Camera/Sound tags (including the Sound
     /// auto-detect); without them the config's explicit tags are used.
     /// `repairedCards` (by source path, repairs only): when given, no source is read.
+    /// `unplanned`: destinations whose own pass never listed the cards; `plan` proves nothing there.
     func record(config: BackupConfiguration, sources: [String],
                 results: [TransferResult], runDate: Date,
                 plan: RunPlan? = nil, mediaKinds: [String: SourceMediaKind]? = nil,
-                repairedCards: [String: CardIdentity]? = nil) async {
+                repairedCards: [String: CardIdentity]? = nil,
+                unplanned: Set<String> = []) async {
         // sourcePath -> (copies, first successful roll folder)
         var copiesBySource: [String: [CatalogCopy]] = [:]
         var firstFolderBySource: [String: String] = [:]
         var order: [String] = []
 
         for result in results {
-            guard let dr = result.destinationResults.first else { continue }
+            guard let dr = result.destinationResults.first, dr.failureReason != .timeout else { continue }
+            let ownPlan = unplanned.contains(result.destination) ? nil : plan
             // A card already there in full wrote nothing, but this run proved it.
             let alreadyThere = dr.plannedRollFolders.filter {
-                dr.rollFolders[$0.key] == nil && Self.isProven(dr, sourcePath: $0.key, plan: plan)
+                dr.rollFolders[$0.key] == nil && Self.isProven(dr, sourcePath: $0.key, plan: ownPlan)
             }
             for (sourcePath, rollFolder) in dr.rollFolders.merging(alreadyThere, uniquingKeysWith: { a, _ in a }) {
                 let info = Self.volumeInfo(for: rollFolder)
+                let proven = Self.isProven(dr, sourcePath: sourcePath, plan: ownPlan)
+                let settled = proven || (result.success && dr.success)
                 let copy = CatalogCopy(
                     destVolumeUUID: info.uuid,
                     destVolumeName: info.name ?? dr.displayName,
                     rollFolderPath: rollFolder,
-                    verified: result.success && dr.success
-                        && Self.isProven(dr, sourcePath: sourcePath, plan: plan),
+                    verified: result.success && dr.success && proven,
                     date: runDate,
-                    flatRollFiles: dr.flatRollFiles[sourcePath]
+                    flatRollFiles: dr.flatRollFiles[sourcePath],
+                    finished: settled ? true : await Task.detached(priority: .utility) {
+                        Self.isFinished(dr, sourcePath: sourcePath, rollFolder: rollFolder, plan: ownPlan)
+                    }.value
                 )
                 if copiesBySource[sourcePath] == nil { order.append(sourcePath) }
                 copiesBySource[sourcePath, default: []].append(copy)
@@ -176,6 +183,21 @@ final class MediaCatalogStore: ObservableObject {
             rolls = MediaCatalog.merge(roll, into: rolls)
         }
         if !order.isEmpty { save() }
+    }
+
+    /// In a run that was stopped or failed: whether this card had already got all it was going
+    /// to get there. A clip left aside for its name was the user's choice, not a missing one.
+    nonisolated static func isFinished(_ dr: DestResult, sourcePath: String, rollFolder: String, plan: RunPlan?) -> Bool {
+        let planned = plan?.files(inRoot: sourcePath) ?? []
+        guard !planned.isEmpty else { return false }
+        let aside = Set(dr.conflictFiles[sourcePath] ?? [])
+        // Nothing is compared with Verification Off: a file under its name was copied whole.
+        if dr.verifyMode == .off {
+            return (dr.plannedRollFiles[sourcePath] ?? planned.map(\.relPath)).allSatisfy {
+                aside.contains($0) || FileManager.default.fileExists(atPath: (rollFolder as NSString).appendingPathComponent($0))
+            }
+        }
+        return planned.allSatisfy { aside.contains($0.relPath) || dr.verifiedSourcePaths.contains($0.sourcePath) }
     }
 
     /// True when `dr` holds a hash-compared copy of every planned file of `sourcePath`,
@@ -268,7 +290,7 @@ final class MediaCatalogStore: ObservableObject {
                 }
                 continue
             }
-            if rel.hasSuffix(FanOutCopier.quarantineSuffix) || rel.hasSuffix(FanOutCopier.replacedSuffix) { continue }
+            if FanOutCopier.isSetAside(rel) { continue }
             let values = try? url.resourceValues(forKeys: Set(keys))
             if values?.isDirectory == true { continue }
             files.append(CatalogFile(relPath: rel, size: Int64(values?.fileSize ?? 0)))

@@ -524,11 +524,50 @@ struct QuickCopyProgressView: View {
     }
 
     private func cardAccent(for destination: String) -> Color {
-        if worker.alreadyBackedUp != nil { return FilmCanTheme.brandGreen }
+        if let info = worker.alreadyBackedUp {
+            return color(QuickCopyResultText.alreadyBackedUp(warnings: info.warnings).tone)
+        }
         if let result = result(for: destination) {
-            return result.success ? FilmCanTheme.brandGreen : FilmCanTheme.brandRed
+            return color(text(for: result).tone)
         }
         return finished ? FilmCanTheme.brandRed : FilmCanTheme.brandYellow
+    }
+
+    private func text(for result: TransferResult) -> QuickCopyResultText {
+        QuickCopyResultText.of(result, verification: session.form.effectiveVerification,
+                               unreadableNote: worker.unreadableNote)
+    }
+
+    private func color(_ tone: QuickCopyResultText.Tone) -> Color {
+        switch tone {
+        case .good: return FilmCanTheme.brandGreen
+        case .warning: return FilmCanTheme.brandOrange
+        case .danger: return FilmCanTheme.brandRed
+        }
+    }
+
+    @ViewBuilder
+    private func headline(_ text: QuickCopyResultText) -> some View {
+        switch text.tone {
+        case .good:
+            Label(text.headline, systemImage: "checkmark.circle.fill").foregroundColor(FilmCanTheme.successText)
+        case .warning:
+            Label(text.headline, systemImage: "exclamationmark.triangle.fill").foregroundColor(FilmCanTheme.brandOrange)
+        case .danger:
+            Label(text.headline, systemImage: "exclamationmark.octagon.fill").foregroundColor(FilmCanTheme.dangerText)
+        }
+    }
+
+    @ViewBuilder
+    private func lines(_ text: QuickCopyResultText) -> some View {
+        ForEach(Array(text.lines.enumerated()), id: \.offset) { _, line in
+            if line.isAlert {
+                Label(line.text, systemImage: "exclamationmark.octagon.fill")
+                    .font(FCType.meta).foregroundColor(FilmCanTheme.dangerText)
+            } else {
+                Text(line.text).font(FCType.meta).foregroundColor(FilmCanTheme.brandOrange)
+            }
+        }
     }
 
     var body: some View {
@@ -637,9 +676,10 @@ struct QuickCopyProgressView: View {
                 .buttonStyle(.link)
                 .help("Open in Finder")
             }
-            if worker.alreadyBackedUp != nil {
-                Label("Already backed up — nothing to copy", systemImage: "checkmark.circle.fill")
-                    .foregroundColor(FilmCanTheme.successText)
+            if let info = worker.alreadyBackedUp {
+                let text = QuickCopyResultText.alreadyBackedUp(warnings: info.warnings)
+                headline(text)
+                lines(text)
             } else if let result = result(for: destination) {
                 resultRow(result)
             } else if finished {
@@ -658,34 +698,21 @@ struct QuickCopyProgressView: View {
 
     @ViewBuilder
     private func resultRow(_ result: TransferResult) -> some View {
+        let text = text(for: result)
         if result.success {
             VStack(alignment: .leading, spacing: 4) {
                 FanOutProgressBar(copyFraction: 1, verifyFraction: 1, status: .complete)
-                let verified = session.form.effectiveVerification != .off
-                if let left = worker.unreadableNote {
-                    Label((verified ? L("Copied and verified, but incomplete. ") : L("Copied, but incomplete. ")) + left,
-                          systemImage: "exclamationmark.triangle.fill")
-                        .foregroundColor(FilmCanTheme.brandOrange)
-                } else {
-                    Label(verified ? L("Copied and verified") : L("Copied"),
-                          systemImage: "checkmark.circle.fill")
-                        .foregroundColor(FilmCanTheme.successText)
-                }
+                headline(text)
                 Text(LFPlural(result.filesTransferred, "%lld file copied", "%lld files copied")
                      + (result.filesSkipped > 0
                         ? clauseSeparator + LF("%@ already there", String(describing: result.filesSkipped)) : ""))
                     .font(FCType.meta).foregroundColor(FilmCanTheme.textSecondary)
-                if let alert = result.alertMessage, !alert.isEmpty {
-                    Label(alert, systemImage: "exclamationmark.octagon.fill")
-                        .font(FCType.meta).foregroundColor(FilmCanTheme.dangerText)
-                }
-                if let warning = result.warningMessage {
-                    Text(warning.loc).font(FCType.meta).foregroundColor(FilmCanTheme.brandOrange)
-                }
+                lines(text)
             }
         } else {
-            Label(result.errorMessage ?? L("Failed"), systemImage: "xmark.circle.fill")
+            Label(text.headline, systemImage: "xmark.circle.fill")
                 .foregroundColor(FilmCanTheme.dangerText)
+            lines(text)
         }
     }
 

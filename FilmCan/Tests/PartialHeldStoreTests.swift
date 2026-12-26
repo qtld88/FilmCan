@@ -39,17 +39,26 @@ final class PartialHeldStoreTests: XCTestCase {
     }
 
     @MainActor
-    func test_newViewModel_restoresCredit_onTheSameDriveOnly() {
+    func test_newViewModel_restoresCredit_onTheSameDriveOnly() async throws {
         let defaults = freshDefaults()
         let film = UUID()
         let tmp = FileManager.default.temporaryDirectory.path
         let sameDrive = DriveUtilities.volumeUUID(for: tmp)
+        let card = URL(fileURLWithPath: tmp).appendingPathComponent("heldcard-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: card, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: card) }
+        try Data(count: 10).write(to: card.appendingPathComponent("a.mov"))
+        let date = try XCTUnwrap(card.appendingPathComponent("a.mov")
+            .resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        let witness = CardWitness(cards: [.init(source: card.path, isFolder: true, files: [
+            .init(relPath: "a.mov", size: 10, modified: Int64(date.timeIntervalSince1970))])])
         PartialHeldStore(defaults: defaults).save([
-            tmp: .init(bytes: 500, volumeId: sameDrive),
-            "/Volumes/Gone/x": .init(bytes: 700, volumeId: "UNPLUGGED"),
+            tmp: .init(bytes: 500, volumeId: sameDrive, witness: witness),
+            "/Volumes/Gone/x": .init(bytes: 700, volumeId: "UNPLUGGED", witness: witness),
         ], for: film)
 
         let vm = TransferViewModel(isBackgroundWorker: false, partialHeldStore: PartialHeldStore(defaults: defaults))
+        await vm.refreshCardWitnesses(for: film, selection: [card.path])
         let held = vm.partialHeldBytes(for: film)
         XCTAssertEqual(held[tmp], 500)
         // Unplugged drive keeps its credit until another drive is mounted there.

@@ -86,10 +86,12 @@ enum DayFolderResolver {
     }
 
     // Drops the volume root and older dated folders of the same card so yesterday is not copied again.
-    static func replacingStaleDays(in sources: [String], volumePath: String, fresh: [String]) -> [String] {
+    /// `keeping`: folders the user added, never dropped.
+    static func replacingStaleDays(in sources: [String], volumePath: String, fresh: [String],
+                                   keeping: Set<String> = []) -> [String] {
         guard !fresh.isEmpty else { return sources }
         var result = sources.filter { path in
-            if fresh.contains(path) { return true }
+            if fresh.contains(path) || keeping.contains(path) { return true }
             if path == volumePath { return false }
             guard path.hasPrefix(volumePath + "/") else { return true }
             return dayKey((path as NSString).lastPathComponent) == nil

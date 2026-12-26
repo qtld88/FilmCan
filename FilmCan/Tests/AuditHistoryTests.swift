@@ -164,6 +164,19 @@ final class AuditHistoryTests: XCTestCase {
         XCTAssertEqual(storage.transferHistory.first?.success, true)
     }
 
+    func test_recordRepair_dropsTheWarningTheRepairAnswered() throws {
+        let storage = ConfigurationStorage(baseDirectory: tmp)
+        let start = Date()
+        let kept = try XCTUnwrap(TransferViewModel.keptUnverifiedWarning(["a.mov"]))
+        var failed = TransferResultRecord(from: TransferResult(
+            configurationName: "Movie", destination: "/Volumes/B", startTime: start, success: false))
+        failed.warningMessage = kept + " Another note."
+        storage.appendHistory(entry(failed, sources: ["/Volumes/A001"]), retentionLimit: 10)
+        storage.recordRepair(destination: "/Volumes/B", startTime: start, filesHeld: 5, hashListPaths: [],
+                             verified: true, answeredWarning: kept)
+        XCTAssertEqual(storage.transferHistory.first?.results.first?.warningMessage, "Another note.")
+    }
+
     func test_recordRepair_anotherDriveStillFailed_keepsTheEntryFailed() {
         let storage = ConfigurationStorage(baseDirectory: tmp)
         let start = Date()

@@ -199,6 +199,8 @@ struct HistoryDataCheck: Equatable {
     var unread = 0
     /// Cards whose list could not be read.
     var unreadable: [String] = []
+    /// Cards whose list is now another backup's: nothing was checked for them.
+    var replaced: [String] = []
     /// The one card checked, when an older entry kept a single list for several cards.
     var onlyCard: String?
     /// "A001/clip.mov", for the files behind `mismatched` and `missing`.
@@ -207,7 +209,7 @@ struct HistoryDataCheck: Equatable {
     /// The drive refused the note that makes the next backup copy the different files again.
     var notNoted = false
 
-    var filesMatch: Bool { total > 0 && missing == 0 && mismatched == 0 && unread == 0 && unreadable.isEmpty }
+    var filesMatch: Bool { total > 0 && missing == 0 && mismatched == 0 && unread == 0 && unreadable.isEmpty && replaced.isEmpty }
     /// Green only when the backup itself succeeded: a list never names the files that failed.
     var isConfirmed: Bool { recordedSuccess && filesMatch }
 
@@ -216,6 +218,22 @@ struct HistoryDataCheck: Equatable {
         return [result.hashListPath ?? entry.hashListPath].compactMap { $0 }
     }
 
+    /// A simple list is named after the card, so a later backup of another one takes its
+    /// place: a few lines taken across it say whether it is still this backup's. Blocking.
+    static func samples(ofLists paths: [String]) -> [String: [String]] {
+        var samples: [String: [String]] = [:]
+        for path in paths where path.contains("/hashlists/") {
+            let entries = (HashListVerifier.readEntries(url: URL(fileURLWithPath: path)) ?? [])
+                .sorted { $0.relPath < $1.relPath }
+            guard !entries.isEmpty else { continue }
+            let n = min(5, entries.count)
+            samples[path] = (0..<n).map { sampleLine(entries[$0 * (entries.count - 1) / max(n - 1, 1)]) }
+        }
+        return samples
+    }
+
+    private static func sampleLine(_ e: MHLEntry) -> String { "\(e.relPath)|\(e.hash.lowercased())" }
+
     /// Blocking: call off the main thread.
     static func run(entry: TransferHistoryEntry, result: TransferResultRecord) -> HistoryDataCheck {
         var check = HistoryDataCheck(destination: result.destination, recordedSuccess: result.success)
@@ -223,6 +241,13 @@ struct HistoryDataCheck: Equatable {
         let roots = result.hashRoots.isEmpty ? entry.hashRoots : result.hashRoots
         var damaged: [MHLEntry] = []
         for path in lists {
+            // Before anything is read against it: another card's files are not damage.
+            if let kept = result.hashListSamples[path],
+               let now = HashListVerifier.readEntries(url: URL(fileURLWithPath: path)),
+               !Set(now.map(sampleLine)).isSuperset(of: kept) {
+                check.replaced.append(cardName(ofList: path))
+                continue
+            }
             guard let report = HashListVerifier.verify(hashListPath: path, rootsFallback: roots) else {
                 check.unreadable.append(cardName(ofList: path))
                 continue
@@ -278,6 +303,9 @@ struct HistoryDataCheck: Equatable {
         }
         if !unreadable.isEmpty {
             out.append(LF("The checksum list of %@ could not be read: nothing was checked there.", unreadable.joined(separator: listSeparator)))
+        }
+        if !replaced.isEmpty {
+            out.append(LF("The checksum list of %@ is now the one of a later backup: this backup can no longer be checked.", replaced.joined(separator: listSeparator)))
         }
         if let onlyCard {
             out.append(LF("Only %@ was checked. This older entry does not say where the lists of the other cards are.", String(describing: onlyCard)))

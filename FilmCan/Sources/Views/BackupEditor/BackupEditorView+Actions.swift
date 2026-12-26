@@ -21,6 +21,7 @@ extension BackupEditorView {
                        skipEarlierCopyWarning: Bool = false) {
         // A pre-run check is still reading the cards: a second click must not start twice.
         guard !isPreparingRun else { return }
+        RollNameDrafts.flush()
         // A repair writes to the drives too, and a run cleans up the files it leaves behind.
         guard transferViewModel.repairsRunning == 0 else {
             viewModel.validationMessage = L("A repair is still running. Run the backup once it is done.")
@@ -83,14 +84,24 @@ extension BackupEditorView {
         // roll-name change could point at another folder.
         let sources = viewModel.includedSourcePaths
         let destinations = viewModel.includedDestinationPaths
-        let placement = runPlacement
+        let asOfNow = runPlacement
         let skipCredit = viewModel.config.forceRecopy
         isPreparingRun = true
         Task { @MainActor in
+            // The space check needs what the cards hold now, grown files included.
+            await refreshPreview(bypassCache: true).value
+            // A copy continued after midnight finds its files in the folder it started in.
+            var placement = asOfNow
+            if case .continueAt(let date, _) = await TransferViewModel.earlierFolder(
+                sources: sources, destinations: destinations, rolls: MediaCatalogStore.shared.rolls,
+                placement: asOfNow, now: asOfNow.date) { placement.date = date }
             let manifest = skipCredit ? [:] : await Task.detached(priority: .userInitiated) {
                 DestinationSpaceCheck.manifestHeld(
                     sources: sources, destinations: destinations, placement: placement)
             }.value
+            // The credit counts only for cards that are still in.
+            await transferViewModel.refreshCardWitnesses(
+                for: viewModel.config.id, selection: viewModel.includedSourcePaths)
             isPreparingRun = false
             let insufficientSpaceDestinations = checkSpaceBeforeTransfer(manifestHeld: manifest)
             if !insufficientSpaceDestinations.isEmpty {
@@ -119,8 +130,10 @@ extension BackupEditorView {
         let keys = await CardFingerprint.keys(forSources: paths)
         let destinations = viewModel.includedDestinationPaths
         let placement = runPlacement
+        let checkingClips = viewModel.config.duplicatePolicy == .overwrite
         let own = await Task.detached(priority: .userInitiated) {
-            FanOutCopier.recognizedRollNames(sources: paths, destinations: destinations, placement: placement)
+            FanOutCopier.recognizedRollNames(sources: paths, destinations: destinations, placement: placement,
+                                             checkingClips: checkingClips)
         }.value
         let cards = planned.map { card in
             EarlierCopyWarning.Card(

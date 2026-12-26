@@ -19,6 +19,7 @@ enum RollIdentityRecommendation: String, Equatable {
     case resumeSameCard   // recorded UUID == current UUID — same physical card
     case newCard          // recorded UUID != current UUID (both known) — different card
     case unknown          // no prior identity, or a UUID is missing — can't be sure
+    case reusedCard       // same card, but none of the clips saved in this roll is on it any more
 }
 
 enum RollIdentityResolver {
@@ -33,7 +34,14 @@ enum RollIdentityResolver {
         if cur != rec { return .newCard }
         guard let recPath = recorded.sourcePath, !recPath.isEmpty,
               let curPath = currentPath, !curPath.isEmpty else { return .resumeSameCard }
-        return recPath == curPath ? .resumeSameCard : .newCard
+        return pathInVolume(recPath) == pathInVolume(curPath) ? .resumeSameCard : .newCard
+    }
+
+    /// The same card mounts as "Untitled" or "Untitled 1": only the path below the volume counts.
+    private static func pathInVolume(_ path: String) -> String {
+        let parts = (path as NSString).pathComponents.filter { $0 != "/" }
+        guard parts.count >= 2, parts[0] == "Volumes" else { return path }
+        return parts.dropFirst(2).joined(separator: "/")
     }
 
     /// Headless default when no UI handler is present: follow the recommendation,
@@ -41,7 +49,7 @@ enum RollIdentityResolver {
     static func defaultDecisionIsResume(_ r: RollIdentityRecommendation) -> Bool {
         switch r {
         case .resumeSameCard, .unknown: return true
-        case .newCard: return false
+        case .newCard, .reusedCard: return false
         }
     }
 }

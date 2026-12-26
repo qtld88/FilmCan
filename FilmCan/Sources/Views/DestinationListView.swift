@@ -479,8 +479,16 @@ struct DestinationListView: View {
             }
             }
 
+            if let caption = run.lastBackupCaption(for: destination.path, configId: configId) {
+                Text(caption)
+                    .font(FCType.metaStrong)
+                    .foregroundColor(FilmCanTheme.textSecondary)
+                    .padding(.leading, 28)
+            }
+
             if isFanOutActive {
-                if let destProg = progress.perDestProgress.sharedTimingRow(for: destination.path) {
+                if !run.hidesFinishedRow(for: destination.path, configId: configId),
+                   let destProg = progress.perDestProgress.sharedTimingRow(for: destination.path) {
                     InlineFanOutProgress(progress: destProg, showPill: true,
                                          multiDestination: progress.perDestProgress.count > 1)
                         .padding(.leading, 28)

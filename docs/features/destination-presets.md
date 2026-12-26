@@ -91,6 +91,8 @@ Result:
 
 **Note:** A file FilmCan already copied and listed is not a duplicate: a re-run skips it without asking. See [Hash Lists](./hash-lists.md).
 
+A copy that was changed on the backup drive (a corrected file, for example) and no longer has the length of the clip on the card is treated as a duplicate: your duplicate setting decides. Only a cut-off copy is copied again without asking. **Force re-copy** replaces a changed copy, and so does **Re-verify on resume** when its length is the same: it looks like a damaged copy.
+
 ---
 
 ## Custom Date
@@ -196,6 +198,8 @@ Résultat:
 | **Ask each time** | Montre la liste avant la copie et demande fichier par fichier ; **Apply to all** répond pour le reste |
 
 **Note :** un fichier déjà copié et listé par FilmCan n'est pas un doublon : une relance le saute sans poser de question. Voir [Listes de hachage](./hash-lists.md).
+
+Une copie modifiée sur le disque de sauvegarde (un fichier corrigé, par exemple) et qui n’a plus la longueur du clip de la carte est traitée comme un doublon : votre réglage des doublons décide. Seule une copie tronquée est recopiée sans question. **Force re-copy** remplace une copie modifiée, et **Re-verify on resume** aussi quand sa longueur est la même : elle ressemble à une copie abîmée.
 
 ---
 
@@ -303,6 +307,8 @@ Ergebnis:
 
 **Hinweis:** Eine Datei, die FilmCan bereits kopiert und gelistet hat, ist kein Duplikat: Ein neuer Lauf überspringt sie ohne Rückfrage. Siehe [Hash-Listen](./hash-lists.md).
 
+Eine Kopie, die auf dem Sicherungslaufwerk geändert wurde (zum Beispiel eine korrigierte Datei), und nicht mehr so lang ist wie der Clip auf der Karte, gilt als Duplikat: Ihre Duplikat-Einstellung entscheidet. Nur eine abgeschnittene Kopie wird ohne Rückfrage neu kopiert. **Force re-copy** ersetzt eine geänderte Kopie, **Re-verify on resume** ebenso, wenn ihre Länge gleich ist: Sie sieht wie eine beschädigte Kopie aus.
+
 ---
 
 ## Festes Datum
@@ -408,6 +414,8 @@ Resultado:
 | **Ask each time** | Muestra la lista antes de copiar y pregunta archivo por archivo; **Apply to all** responde al resto |
 
 **Nota:** Un archivo que FilmCan ya copió y anotó no es un duplicado: una nueva ejecución lo omite sin preguntar. Ver [Listas de hash](./hash-lists.md).
+
+Una copia modificada en el disco de respaldo (un archivo corregido, por ejemplo) y que ya no tiene la longitud del clip de la tarjeta se trata como duplicado: decide su ajuste de duplicados. Solo una copia cortada se vuelve a copiar sin preguntar. **Force re-copy** reemplaza una copia modificada, y **Re-verify on resume** también cuando su longitud es la misma: parece una copia dañada.
 
 ---
 

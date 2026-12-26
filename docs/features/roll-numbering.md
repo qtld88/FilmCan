@@ -17,6 +17,7 @@ card (volume) name: camera cards `A001, A002, A003…`, sound cards `S001, S002�
   starts, so a stopped backup resumes into the same roll folder.
 - A reformatted card has a new volume UUID and is treated as a new roll.
 - Two cards can never share a roll folder: a name collision still gets a `-2` suffix.
+- With duplicates set to **Overwrite**, a card emptied in the camera and used again does not go on in its earlier roll folder: FilmCan saves it in a new one with a `-2` suffix, and the app asks first, with that as the recommended answer. With the other settings it goes on in its folder, where the earlier clips are never replaced without your choice.
 - Flat files (not folders) are not numbered.
 - **Reset Numbering…** forgets the assignments, after a confirmation. Backups already made keep their folder names.
 
@@ -56,6 +57,7 @@ nom de la carte (du volume) : `A001, A002, A003…` pour les cartes caméra, `S0
   donc une sauvegarde arrêtée reprend dans le même dossier de roll.
 - Une carte reformatée a un nouvel UUID de volume et est traitée comme un nouveau roll.
 - Deux cartes ne peuvent jamais partager un dossier de roll : en cas de collision de nom, un suffixe `-2` est ajouté.
+- Avec les doublons réglés sur **Overwrite**, une carte vidée dans la caméra puis réutilisée ne continue pas dans son ancien dossier de roll : FilmCan l’enregistre dans un nouveau avec le suffixe `-2`, et l’application demande d’abord, avec ce choix recommandé. Avec les autres réglages, elle continue dans son dossier, où les anciens clips ne sont jamais remplacés sans votre choix.
 - Les fichiers seuls (pas des dossiers) ne sont pas numérotés.
 - **Reset Numbering…** oublie les attributions, après confirmation. Les sauvegardes déjà faites gardent leurs noms de dossier.
 
@@ -95,6 +97,7 @@ Karten- (Volume-)Namens: Kamerakarten `A001, A002, A003…`, Soundkarten `S001, 
   daher wird eine gestoppte Sicherung im selben Roll-Ordner fortgesetzt.
 - Eine neu formatierte Karte hat eine neue Volume-UUID und wird als neuer Roll behandelt.
 - Zwei Karten können nie einen Roll-Ordner teilen: Bei einer Namenskollision wird das Suffix `-2` angehängt.
+- Sind Duplikate auf **Overwrite** gestellt, wird eine in der Kamera geleerte und erneut benutzte Karte nicht in ihrem früheren Roll-Ordner fortgesetzt: FilmCan speichert sie in einem neuen mit dem Suffix `-2`, und die App fragt vorher, mit dieser Antwort als Empfehlung. Bei den anderen Einstellungen wird sie in ihrem Ordner fortgesetzt, wo frühere Clips nie ohne Ihre Wahl ersetzt werden.
 - Einzelne Dateien (keine Ordner) werden nicht nummeriert.
 - **Reset Numbering…** vergisst die Zuordnungen, nach einer Bestätigung. Bereits erstellte Sicherungen behalten ihre Ordnernamen.
 
@@ -134,6 +137,7 @@ nombre de la tarjeta (del volumen): `A001, A002, A003…` para las tarjetas de c
   así que un respaldo detenido se reanuda en la misma carpeta de roll.
 - Una tarjeta reformateada tiene un nuevo UUID de volumen y se trata como un roll nuevo.
 - Dos tarjetas nunca pueden compartir carpeta de roll: si hay una colisión de nombre, se añade el sufijo `-2`.
+- Con los duplicados en **Overwrite**, una tarjeta vaciada en la cámara y usada de nuevo no continúa en su carpeta de roll anterior: FilmCan la guarda en una nueva con el sufijo `-2`, y la aplicación pregunta antes, con esa respuesta como recomendada. Con los demás ajustes continúa en su carpeta, donde los clips anteriores nunca se reemplazan sin que usted lo elija.
 - Los archivos sueltos (no carpetas) no se numeran.
 - **Reset Numbering…** olvida las asignaciones, tras una confirmación. Los respaldos ya hechos conservan los nombres de sus carpetas.
 
