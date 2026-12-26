@@ -59,7 +59,8 @@ enum RunSubtitle {
     /// two-drive backup does not read as 6 separate folders.
     /// `forceRecopy`: every file is copied again, so the "skipped" sentence would lie.
     static func text(sourceCount: Int, driveCount: Int, newFoldersPerDrive: [Int], isRunning: Bool,
-                     dayMissing: Bool = false, forceRecopy: Bool = false) -> String {
+                     dayMissing: Bool = false, forceRecopy: Bool = false,
+                     duplicatePolicy: OrganizationPreset.DuplicatePolicy = .skip) -> String {
         if isRunning { return L("Backup in progress") }
         if sourceCount == 0 { return L("Add a card or a folder to copy") }
         if driveCount == 0 { return L("Add a drive to save to") }
@@ -68,7 +69,12 @@ enum RunSubtitle {
         let counts = newFoldersPerDrive.filter { $0 > 0 }
         guard let first = counts.first else {
             // Also true of an empty folder: nothing is new, nothing is there yet.
-            return L("Into existing folders: files already there are skipped")
+            switch duplicatePolicy {
+            case .skip: return L("Into existing folders: files already there are skipped")
+            case .overwrite: return L("Into existing folders: a different file of the same name is replaced")
+            case .increment: return L("Into existing folders: a different file of the same name is kept, the new one gets a counter")
+            case .ask, .verify: return L("Into existing folders: FilmCan asks about a different file of the same name")
+            }
         }
         let sameOnEveryDrive = counts.count == newFoldersPerDrive.count && counts.allSatisfy { $0 == first }
         if newFoldersPerDrive.count > 1 && sameOnEveryDrive {

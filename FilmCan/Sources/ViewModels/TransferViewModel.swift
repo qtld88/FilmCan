@@ -421,6 +421,11 @@ class TransferViewModel: ObservableObject {
             let promptsBefore = promptsAsked
             var passSeconds: [String: TimeInterval] = [:]
 
+            progress.copiesInTurn = copySequentially
+            if copySequentially, let first = destinations.first {
+                progress.perDestProgress = Self.rowsInTurn(progress.perDestProgress, starting: first)
+            }
+
             var perDestResults: [TransferResult] = []
             var groupPlans: [RunPlan?] = []
             var stoppedPlans: [RunPlan] = []
@@ -445,7 +450,12 @@ class TransferViewModel: ObservableObject {
                     }
                     continue
                 }
-                if group.count == 1 { currentDestination = group[0] }
+                if group.count == 1 {
+                    currentDestination = group[0]
+                    if copySequentially {
+                        progress.perDestProgress = Self.rowsInTurn(progress.perDestProgress, starting: group[0])
+                    }
+                }
                 let passStart = Date()
                 defer {
                     if group.count == 1 { passSeconds[group[0]] = Date().timeIntervalSince(passStart) }
@@ -471,7 +481,7 @@ class TransferViewModel: ObservableObject {
                         await Task.detached { SequentialCardHealth.list(unproven) }.value
                     }
                 }
-                relabelLostDrives(fanOutResult.destinationResults)
+                endRows(as: fanOutResult.destinationResults)
                 let exploded = explodeFanOutResult(fanOutResult, configName: activeConfig.name)
                 // If exploded is empty the fan-out threw before producing per-dest
                 // results (e.g. insufficient disk space): one failed result per
@@ -1685,17 +1695,32 @@ class TransferViewModel: ObservableObject {
         return result
     }
 
-    /// A destination that ended on a lost drive shows that cause on its card too, even
-    /// when its live re-read failed before the volume was gone.
-    private func relabelLostDrives(_ destResults: [DestResult]) {
-        for dr in destResults {
-            guard let reason = dr.failureReason, case .driveDisconnected = reason,
-                  let idx = progress.perDestProgress.firstIndex(where: { $0.id == dr.destinationPath })
-            else { continue }
-            progress.perDestProgress[idx].status = Self.mergedStatus(
-                previous: progress.perDestProgress[idx].status, incoming: .failed(reason))
-        }
+    private func endRows(as destResults: [DestResult]) {
+        progress.perDestProgress = Self.rows(progress.perDestProgress, endedAs: destResults)
         progress.syncFromPerDest()
+    }
+
+    /// A drive that ended on a failure shows it on its card, even when the engine had
+    /// nothing to say about it there: a Stop during a file it did not need, a lost drive
+    /// whose live re-read failed first.
+    nonisolated static func rows(_ rows: [DestProgress], endedAs results: [DestResult]) -> [DestProgress] {
+        rows.map { row in
+            guard let ended = results.first(where: { $0.destinationPath == row.id }), !ended.success,
+                  let reason = ended.failureReason else { return row }
+            var row = row
+            row.status = mergedStatus(previous: row.status, incoming: .failed(reason))
+            return row
+        }
+    }
+
+    /// One drive after the other: `next` gets ready, those after it wait.
+    nonisolated static func rowsInTurn(_ rows: [DestProgress], starting next: String) -> [DestProgress] {
+        rows.map { row in
+            guard row.status == .preparing || row.status == .pending else { return row }
+            var row = row
+            row.status = row.id == next ? .preparing : .pending
+            return row
+        }
     }
 
     /// Flip a waiting destination's card to "cancelled".

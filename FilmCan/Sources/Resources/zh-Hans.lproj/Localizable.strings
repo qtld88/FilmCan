@@ -373,7 +373,6 @@
 "Fast re-runs — only new/changed files are copied" = "快速重跑 — 只拷贝新增或变更的文件";
 "A file deleted from a destination is re-copied (presence is checked)" = "若目标位置的文件被删除，会重新拷贝（会检查文件是否存在）";
 "On (force re-copy)" = "开启（强制重新拷贝）";
-"Re-copies every file — guarantees a fresh copy" = "重新拷贝所有文件 — 保证得到一份全新的拷贝";
 "Slower — ignores the hash list entirely" = "较慢 — 完全忽略哈希清单";
 "With a {date} folder template, resuming on a different day re-copies into that day's folder (earlier files aren't matched)." = "使用 {date} 文件夹模板时，若在另一天续传，会重新拷贝到当天的文件夹（不会匹配之前的文件）。";
 "What FilmCan does with a file or folder that already exists at the destination." = "FilmCan 如何处理目标位置已存在的文件或文件夹。";
@@ -475,9 +474,7 @@
 "Tags a source as Sound (routed to Sound_Media under the Netflix preset) when its drive or folder name matches one of these patterns." = "当来源的硬盘或文件夹名称匹配这些模式时，将其标记为录音（在 Netflix 预设下写入 Sound_Media）。";
 "No need to flip each sound card to Sound by hand" = "无需手动将每张录音卡切换为“录音”";
 "A broad pattern could mis-tag a camera card as sound" = "宽泛的模式可能误把摄影机存储卡标记为录音";
-"A drive name, folder name, or substring. Wildcards (*) supported; matching is case-insensitive." = "硬盘名称、文件夹名称或其片段。支持通配符（*）；匹配不区分大小写。";
-"Sound recorders: `SOUND`, `MIXPRE*`, `ZOOM*`, `F8*`, `TASCAM*`." = "录音机：`SOUND`、`MIXPRE*`、`ZOOM*`、`F8*`、`TASCAM*`。";
-"A plain word like `SOUND` matches any volume/folder containing it." = "像 `SOUND` 这样的普通词会匹配任何包含它的宗卷或文件夹。";
+"Sound recorders: `SOUND*`, `MIXPRE*`, `ZOOM*`, `F8*`, `TASCAM*`." = "录音机：`SOUND*`、`MIXPRE*`、`ZOOM*`、`F8*`、`TASCAM*`。";
 "`{jour}` stands for the folder of the day: `688*/PROJECT/{jour}` or `688*/*/HAWAII/{jour}`. Recognised names: `26Y11M09`, `20261109`, `2026-11-09`, `261109`. No folder for today ⇒ the latest earlier day." = "`{jour}` 表示当天的文件夹：`688*/PROJECT/{jour}` 或 `688*/*/HAWAII/{jour}`。可识别的名称：`26Y11M09`、`20261109`、`2026-11-09`、`261109`。若今天没有对应文件夹 ⇒ 使用最近一个更早的日期。";
 "Copy only today's folder from sound cards" = "仅从录音卡拷贝当天的文件夹";
 "Sound cards are often never wiped and keep each day in a dated folder. When a sound card or sound folder is detected, FilmCan looks up to 3 levels down for a dated folder (26Y11M09, 20261109, 2026-11-09, 261109) and adds the folder of the day instead of the whole card." = "录音卡通常不会清空，每天的内容都保存在带日期的文件夹中。检测到录音卡或录音文件夹后，FilmCan 会向下查找最多 3 层，寻找日期文件夹（26Y11M09、20261109、2026-11-09、261109），并添加当天的文件夹，而非整张卡。";
@@ -632,7 +629,6 @@
 "Drop drives, folders, or files here. Drag to reorder the copy order." = "将硬盘、文件夹或文件拖到这里。拖动可调整拷贝顺序。";
 "Add one or more destinations. Drag to reorder destinations and remove any you do not need." = "添加一个或多个目标位置。拖动可调整目标位置顺序，也可移除不需要的目标位置。";
 "Drive Space + Flow" = "硬盘空间与数据流";
-"Vertical bars show used (light grey), backup (green), and free (dark grey) space. The flow lines show how much data moves from each source drive to each destination." = "竖条显示已用（浅灰）、备份（绿色）和可用（深灰）空间。流动线显示从每个来源硬盘到每个目标位置的数据量。";
 "Movie settings" = "项目设置";
 "Click the gear, next to History and Catalog, to open the movie's settings beside the cards and drives: copy and verification, sources, folder layout and logs. Each group opens or closes on its title." = "点击紧邻“历史”和“素材目录”的齿轮，可在卡片和硬盘旁打开项目设置：拷贝与校验、来源、文件夹结构和日志。每个分组可通过标题展开或收起。";
 "The history panel keeps every run, lets you resume stopped transfers, re-verify data, open logs, or reuse settings." = "历史面板保留每次运行，可续传已停止的传输、重新校验数据、打开日志或再次使用设置。";
@@ -1623,8 +1619,6 @@
 "Log location" = "日志位置";
 "Select log folder…" = "选择日志文件夹…";
 "Writes a log file for each backup with copy and verification details." = "为每次备份写入包含拷贝和校验详情的日志文件。";
-"The list of files comes from the checksum list, so it needs Fast check or Paranoid." = "文件列表来自校验和清单，因此需要快速校验或深度校验。";
-"With Verification off, the log records the status and counts only." = "校验关闭时，日志只记录状态和计数。";
 "How the log is named, inside its folder." = "日志在其文件夹内的命名方式。";
 "Example: `logs/transfer_{datetime}`." = "示例：`logs/transfer_{datetime}`。";
 "Netflix Ingest movies put logs in the Reports folder of the shoot day." = "Netflix 素材导入项目会将日志放在拍摄日的 Reports 文件夹中。";
@@ -1669,7 +1663,6 @@
 "Click the plus button to add a new movie tab. Each tab is one movie, with its own settings." = "点按加号按钮添加新的项目标签页。每个标签页对应一个项目，拥有自己的设置。";
 "Drop drives, folders, or files here. Drag to reorder them." = "将硬盘、文件夹或文件拖到这里。拖动可调整顺序。";
 "Click the sliders icon, next to History and Catalog, to open the movie's settings beside the cards and drives: copy and verification, sources, folder layout and logs. Each group opens or closes on its title." = "点按“历史”和“素材目录”旁的滑块图标，可在存储卡和硬盘旁打开项目设置：拷贝与校验、来源、文件夹结构和日志。点按标题可展开或收起每个分组。";
-"The history panel keeps every run: check data again, open logs, or start a movie from the same settings. To resume a stopped backup, press Run Now again." = "历史面板保留每次运行：可再次校验数据、打开日志，或使用相同设置新建项目。要续传已停止的备份，请再次按“立即运行”。";
 "Verified progress" = "校验进度";
 "Tab bar and side pane" = "标签栏和侧边面板";
 "Cards" = "卡片";
@@ -1805,3 +1798,20 @@
 "The webhook is on, but there is no address: nothing is sent." = "Webhook 已开启，但没有地址：不会发送任何消息。";
 "Line %@ is not sent: a header is written Name: value." = "第 %@ 行不会发送：标头的写法为 名称: 值。";
 "See FilmCan › Settings › Notifications." = "请查看 FilmCan › 设置 › 通知。";
+"Into existing folders: a different file of the same name is replaced" = "拷贝到已有文件夹：同名但内容不同的文件会被替换";
+"Into existing folders: a different file of the same name is kept, the new one gets a counter" = "拷贝到已有文件夹：同名但内容不同的文件会保留，新文件会加上编号";
+"Into existing folders: FilmCan asks about a different file of the same name" = "拷贝到已有文件夹：遇到同名但内容不同的文件时，FilmCan 会询问您";
+"Finished, not on every drive" = "已完成，但并非所有硬盘都成功";
+"Checking data" = "正在校验数据";
+"The card is full, so FilmCan could not write its backup mark on it." = "存储卡已满，因此 FilmCan 无法在其上写入备份标记。";
+"FilmCan could not write its backup mark on the card." = "FilmCan 无法在存储卡上写入备份标记。";
+"The log lists the files copied and those already there, whatever the verification." = "无论使用哪种校验方式，日志都会列出已拷贝的文件和原已存在的文件。";
+"It says how the copy was checked: Paranoid, Fast check or Off." = "日志会注明拷贝的校验方式：深度校验、快速校验或关闭。";
+"Vertical bars show used space, what will be copied and free space. Stripes mark what is already there; orange or red means space is short. The flow lines show how much goes from each card to each drive. In a narrow window this diagram is hidden." = "竖条显示已用空间、将要拷贝的内容和可用空间。条纹表示已存在的内容；橙色或红色表示空间不足。流动线显示从每张存储卡到每个硬盘的数据量。窗口较窄时不显示此图。";
+"The history panel keeps every run: check data again, open the report, or start a movie from the same settings. To resume a stopped backup, press Run Now again." = "历史面板保留每次运行：可再次校验数据、打开报告，或使用相同设置新建项目。要续传已停止的备份，请再次按“立即运行”。";
+"Re-copies every file FilmCan had backed up" = "重新拷贝 FilmCan 已备份的所有文件";
+"A file another app put there still follows “If a file already exists”" = "其他应用放入的文件仍遵循“如果文件已存在”的设置";
+"The full name of a drive, or a drive/folder path (Drive/Folder). Wildcards (*) are supported. Capital letters do not matter." = "硬盘的完整名称，或硬盘/文件夹路径（Drive/Folder）。支持通配符（*）。不区分大小写。";
+"A plain word matches that exact name only: `SOUND` does not match `SOUND_01`, `SOUND*` does." = "普通词仅匹配完全相同的名称：`SOUND` 不匹配 `SOUND_01`，`SOUND*` 则匹配。";
+"Has no effect when Include patterns are set: those decide alone." = "设置了“包含模式”时不起作用：仅由包含模式决定。";
+"When these are set, Copy-only patterns have no effect." = "设置后，“仅拷贝匹配模式”不起作用。";

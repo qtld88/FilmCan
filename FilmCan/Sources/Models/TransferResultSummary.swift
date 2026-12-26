@@ -11,13 +11,13 @@ struct TransferResultSummary {
     let logCreated: Bool
     let duration: TimeInterval?
 
-    init(result: TransferResult, counts: (transferred: Int, skipped: Int)? = nil) {
+    init(result: TransferResult) {
         destination = result.destination
         success = result.success
         errorMessage = result.errorMessage
         warningMessage = result.warningMessage
-        let transferred = counts?.transferred ?? (result.visibleFilesTransferred ?? result.filesTransferred)
-        let skipped = counts?.skipped ?? (result.visibleFilesSkipped ?? result.filesSkipped)
+        let transferred = result.visibleFilesTransferred ?? result.filesTransferred
+        let skipped = result.visibleFilesSkipped ?? result.filesSkipped
         filesTransferred = transferred
         filesSkipped = skipped
         bytesTransferred = result.bytesTransferred
@@ -25,13 +25,13 @@ struct TransferResultSummary {
         duration = result.duration
     }
 
-    init(record: TransferResultRecord, counts: (transferred: Int, skipped: Int)? = nil) {
+    init(record: TransferResultRecord) {
         destination = record.destination
         success = record.success
         errorMessage = record.errorMessage
         warningMessage = record.warningMessage
-        let transferred = counts?.transferred ?? (record.visibleFilesTransferred ?? record.filesTransferred)
-        let skipped = counts?.skipped ?? (record.visibleFilesSkipped ?? record.filesSkipped)
+        let transferred = record.visibleFilesTransferred ?? record.filesTransferred
+        let skipped = record.visibleFilesSkipped ?? record.filesSkipped
         filesTransferred = transferred
         filesSkipped = skipped
         bytesTransferred = record.bytesTransferred

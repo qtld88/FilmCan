@@ -661,8 +661,8 @@ struct SourceListView: View {
             case .sealed:
                 Label("Backed up & verified", systemImage: "checkmark.seal.fill")
                     .foregroundColor(.green)
-                if model.onlyInMemory {
-                    Text("The card is locked, so FilmCan could not write its backup mark on it.")
+                if let why = model.notOnCard {
+                    Text(why.sentence)
                         .foregroundColor(FilmCanTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -88,7 +88,8 @@ extension BackupEditorView {
         }
         let sentence = RunSubtitle.text(sourceCount: sources.count, driveCount: destinations.count,
                                         newFoldersPerDrive: perDrive, isRunning: false,
-                                        forceRecopy: viewModel.config.forceRecopy)
+                                        forceRecopy: viewModel.config.forceRecopy,
+                                        duplicatePolicy: viewModel.config.duplicatePolicy)
         guard ShootDayStepper.usesShootDay(options.preset), let notice = viewModel.shootDayNotice() else { return sentence }
         return notice + " · " + sentence
     }

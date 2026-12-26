@@ -146,6 +146,9 @@ struct FlowLinkView: View {
         })
     }
     
+    /// A drive that is not connected has no bar: nothing goes there.
+    static func drawsRibbon(to destination: FlowNode) -> Bool { (destination.totalBytes ?? 0) > 0 }
+
     private func destinationTotalThicknesses() -> [String: CGFloat] {
         return Dictionary(uniqueKeysWithValues: destinations.map { destination in
             let total = max(totalBytes, 1)
@@ -579,7 +582,7 @@ struct FlowLinkView: View {
             let fallbackStart = sourceCenters[source.id] ?? layout.sourcePositions[safe: sIndex] ?? size.height / 2
             let startY = layout.sourceBars[source.id]?.backupCenterY ?? fallbackStart
 
-            for (dIndex, destination) in destinations.enumerated() {
+            for (dIndex, destination) in destinations.enumerated() where Self.drawsRibbon(to: destination) {
                 let destTotal = layout.destTotalThicknesses[destination.id] ?? maxThickness * 0.2
                 let fallbackDestThickness = clamp(destTotal * CGFloat(sourceRatio), minThickness, maxThickness)
                 // No maxThickness cap here: the ribbon end must line up with the

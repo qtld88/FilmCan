@@ -48,7 +48,7 @@ Remove this history entry.
 
 ## Filter & Search
 
-- Filter by status (success, failed)
+- Filter by status (success, failed). A run you stopped shows **STOPPED**, and is listed with the failed ones
 - Search by source, destination, or backup name
 
 ---
@@ -115,7 +115,7 @@ Supprimez cette entrée d'historique.
 
 ## Filtrer et rechercher
 
-- Filtrer par statut (succès, échoué)
+- Filtrer par statut (succès, échoué). Une copie que vous avez arrêtée affiche **STOPPED** et figure avec les échecs
 - Rechercher par source, destination ou nom de backup
 
 ---
@@ -182,7 +182,7 @@ Entfernen Sie diesen Verlaufseintrag.
 
 ## Filtern und suchen
 
-- Nach Status filtern (erfolg, fehlgeschlagen)
+- Nach Status filtern (erfolg, fehlgeschlagen). Ein von Ihnen gestoppter Durchlauf zeigt **STOPPED** und steht bei den fehlgeschlagenen
 - Nach Quelle, Ziel oder Backup-Name suchen
 
 ---
@@ -249,7 +249,7 @@ Elimine esta entrada del historial.
 
 ## Filtrar y buscar
 
-- Filtrar por estado (éxito, fallido)
+- Filtrar por estado (éxito, fallido). Una copia que usted detuvo muestra **STOPPED** y figura con las fallidas
 - Buscar por origen, destino o nombre de backup
 
 ---

@@ -497,6 +497,14 @@ struct QuickCopyProgressView: View {
     private var finished: Bool { session.resultsComplete }
     private var fullyFinished: Bool { session.phase == .finished }
 
+    static func endTitle(_ results: [TransferResult]) -> String {
+        let failed = results.filter { !$0.success }
+        if failed.isEmpty { return L("Finished") }
+        if failed.count < results.count { return L("Finished, not on every drive") }
+        let stopped = failed.allSatisfy { $0.destinationResults.first?.failureReason == .userCancel }
+        return stopped ? L("Stopped") : L("Failed")
+    }
+
     private func result(for destination: String) -> TransferResult? {
         worker.results.last { $0.destination == destination }
     }
@@ -656,7 +664,7 @@ struct QuickCopyProgressView: View {
                     Text("Finalizing…").font(FilmCanFont.title(18))
                 }
             } else {
-                Text(fullyFinished ? "Finished" : (allActiveDestsVerifying ? "Verifying…" : "Copying…"))
+                Text(fullyFinished ? Self.endTitle(worker.results) : (allActiveDestsVerifying ? L("Verifying…") : L("Copying…")))
                     .font(FilmCanFont.title(18))
             }
             Spacer()

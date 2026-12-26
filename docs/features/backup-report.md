@@ -12,7 +12,7 @@ FilmCan can write a readable PDF for each destination after a backup, next to th
 - One section per roll: a row per file with a thumbnail, name, relative path, size, duration (video/audio), checksum and status. A checksum is shown only when the drive's ASC MHL list proves it (xxh128 entry of the same size; a damaged newest list falls back to the previous one). A file copied with Verification Off, missing from the list, or whose size changed shows no checksum and says why. A folder of more than 12 pictures or frames makes one row in the PDF; the CSV and the JSON list every file.
 - Card health: when a card needed retries, read slowly, gave different data when read twice, or was disconnected, a block under the header says so ("Failing card", "Worn card" or "Card disconnected"), with the facts and what to do. Nothing is printed when every card read cleanly. A run that stops on an error writes no report, so its card health then shows only in History and in notifications.
 
-The report lists everything in the roll folder on the drive, including files skipped on a resumed run. Hidden files and the `ascmhl/` folder are left out. XML sidecars and other non-media files are listed with their file icon.
+The report lists everything in the roll folder on the drive, including files skipped on a resumed run. Hidden files of the card are listed too; FilmCan's own files and the `ascmhl/` folder are left out. When the drive was gone before the report was written, the report lists what the run knows and says so. XML sidecars and other non-media files are listed with their file icon.
 
 **Sony camera values.** For a video clip `X.MP4` / `X.MXF` with Sony's `XM01.XML` (or `XM01.xml`) beside it in the roll folder on the drive, up to two lines under the stills give what the XML says: start timecode, camera and serial, ISO/EI, white balance, shutter, ND; then codec, resolution and frame rate (sensor rate when different), lens, focal length, iris, colour space / gamma. Read from the destination copy only (never the card), never written; an XML of 1 MiB or more, a link, or a file that is not Sony's NonRealTimeMeta gives no line. A report created later reads them the same way. Parser ported from AlphaReplica (GPL-3.0).
 
@@ -58,7 +58,7 @@ Under each roll in the Summary, the PDF prints the name of the roll's checksum l
 
 Next to every PDF, with the same name: `<name>_report.csv` and `<name>_report.json` (a report created later: `<roll>_report_recreated.csv` / `.json`). They are copied with the PDF to the reports folder on your Mac. Writing them is best effort: a failure is logged and never fails the report or the backup; an older CSV/JSON of the same name is deleted first, so a stale one never sits next to a new PDF.
 
-**CSV**: UTF-8, CRLF line ends, a header row, one row per file listed in the PDF, RFC 4180 quoting (a cell holding a comma, a quote or a line break is quoted, quotes doubled). Columns:
+**CSV**: UTF-8 with a byte order mark (so Excel shows accents), CRLF line ends, a header row, one row per file listed in the PDF, RFC 4180 quoting (a cell holding a comma, a quote or a line break is quoted, quotes doubled). Columns:
 
 | Column | Meaning |
 |--------|---------|
@@ -68,7 +68,7 @@ Next to every PDF, with the same name: `<name>_report.csv` and `<name>_report.js
 | `status` | What this backup says about the file: `Verified this run`, `Copied, not verified`, `From an earlier backup, checksum list`, `No checksum`. Empty in a report created later (that report never vouches for a file). |
 | `xxh128` | The checksum, only when the PDF shows one: an xxh128 entry in the drive's ASC MHL list, same size as the file, not written with Verification Off (and, after a re-read, matching). Empty otherwise. |
 | `destination` | The destination of this report (one report per destination). |
-| `note` | Why a file has no checksum: `Not in the checksum list`, `Size changed since the backup`, `Does not match the checksum list`, `Written with Verification Off: never checked`. Empty otherwise. |
+| `note` | Why a file has no checksum: `Not in the checksum list`, `Size changed since the backup`, `Does not match the checksum list`, `Never verified: written with Verification Off, or its check did not finish`, `Its check did not finish`, `Not checked by this backup`, `The drive could not be read when this report was written`. Empty otherwise. |
 
 File names come from cards: a CSV cell that a spreadsheet would run as a formula (starts with `=`, `+`, `-`, `@`, tab or CR) gets a leading `'`. The JSON always keeps the raw value.
 
@@ -119,6 +119,8 @@ A roll backed up without a report (or whose report was lost) can get one afterwa
 
 ## Good to know
 
+- A report never replaces another one: a second report of the same name gets a number (`_report 2.pdf`). After a **Retry** that completes a failed drive, a new report is written and the first one is kept.
+- Each drive can be ejected as soon as its own report is done. Ejecting earlier offers to finish the report without the remaining pictures.
 - Generated in the background after history and notifications; it never delays or fails the backup.
 - Only runs that copied something produce a report.
 - Checksums (xxh128) come from the roll's latest ASC MHL manifest. With the simple hidden hash list style, checksums are left blank.
@@ -139,7 +141,7 @@ FilmCan peut écrire un PDF lisible pour chaque destination après une sauvegard
 - Une section par roll : une ligne par fichier avec une vignette, le nom, le chemin relatif, la taille, la durée (vidéo/audio) et la somme de contrôle. Une somme de contrôle n'est affichée que si la liste ASC MHL du disque la prouve (entrée xxh128 de même taille ; si la dernière liste est abîmée, la précédente sert). Un fichier copié avec Verification Off, absent de la liste ou dont la taille a changé n'affiche pas de somme de contrôle et dit pourquoi. Un dossier de plus de 12 images occupe une seule ligne du PDF ; le CSV et le JSON listent chaque fichier.
 - Santé de la carte : si une carte a demandé des nouvelles tentatives, a lu lentement, a donné des données différentes à deux lectures ou a été déconnectée, un bloc sous l'en-tête le dit (« Failing card », « Worn card » ou « Card disconnected »), avec les faits et la marche à suivre. Rien n'est imprimé quand toutes les cartes se sont lues sans accroc. Une exécution qui s'arrête sur une erreur n'écrit pas de rapport : la santé de la carte n'apparaît alors que dans History et dans les notifications.
 
-Le rapport liste tout ce qui se trouve dans le dossier du roll sur le disque, y compris les fichiers sautés lors d'une reprise. Les fichiers cachés et le dossier `ascmhl/` sont exclus. Les fichiers annexes XML et les autres fichiers non média sont listés avec leur icône de fichier.
+Le rapport liste tout ce qui se trouve dans le dossier du roll sur le disque, y compris les fichiers sautés lors d'une reprise. Les fichiers cachés de la carte sont listés aussi ; ceux de FilmCan et le dossier `ascmhl/` sont exclus. Si le disque n'était plus là au moment du rapport, le rapport liste ce que la copie sait et le dit. Les fichiers annexes XML et les autres fichiers non média sont listés avec leur icône de fichier.
 
 **Valeurs caméra Sony.** Pour un clip vidéo `X.MP4` / `X.MXF` avec le `XM01.XML` (ou `XM01.xml`) de Sony à côté dans le dossier du roll sur le disque, jusqu'à deux lignes sous les vignettes donnent ce que dit le XML : timecode de départ, caméra et numéro de série, ISO/EI, balance des blancs, obturateur, ND ; puis codec, résolution et cadence (cadence capteur si différente), objectif, focale, diaphragme, espace colorimétrique / gamma. Lues uniquement dans la copie de destination (jamais la carte), jamais modifiées ; un XML de 1 Mo ou plus, un lien, ou un fichier qui n'est pas du NonRealTimeMeta de Sony ne donne aucune ligne. Un rapport créé plus tard les lit de la même façon. Analyseur porté depuis AlphaReplica (GPL-3.0).
 
@@ -185,7 +187,7 @@ Sous chaque roll du Résumé, le PDF imprime le nom de la liste de sommes de con
 
 À côté de chaque PDF, avec le même nom : `<nom>_report.csv` et `<nom>_report.json` (rapport créé plus tard : `<roll>_report_recreated.csv` / `.json`). Ils sont copiés avec le PDF dans le dossier des rapports sur votre Mac. Leur écriture est au mieux : un échec est consigné dans le journal et ne fait jamais échouer le rapport ni la sauvegarde ; un ancien CSV/JSON du même nom est d'abord supprimé, pour qu'un fichier périmé ne reste jamais à côté d'un nouveau PDF.
 
-**CSV** : UTF-8, fins de ligne CRLF, une ligne d'en-tête, une ligne par fichier listé dans le PDF, guillemets RFC 4180 (une cellule contenant une virgule, un guillemet ou un saut de ligne est entre guillemets, les guillemets doublés). Colonnes :
+**CSV** : UTF-8 avec marque d'ordre des octets (pour qu'Excel affiche les accents), fins de ligne CRLF, une ligne d'en-tête, une ligne par fichier listé dans le PDF, guillemets RFC 4180 (une cellule contenant une virgule, un guillemet ou un saut de ligne est entre guillemets, les guillemets doublés). Colonnes :
 
 | Colonne | Signification |
 |---------|---------------|
@@ -195,7 +197,7 @@ Sous chaque roll du Résumé, le PDF imprime le nom de la liste de sommes de con
 | `status` | Ce que cette sauvegarde dit du fichier : `Verified this run`, `Copied, not verified`, `From an earlier backup, checksum list`, `No checksum`. Vide dans un rapport créé plus tard (un tel rapport ne se porte jamais garant d'un fichier). |
 | `xxh128` | La somme de contrôle, seulement quand le PDF en montre une : une entrée xxh128 dans la liste ASC MHL du disque, de même taille que le fichier, non écrite avec Verification Off (et, après une relecture, concordante). Vide sinon. |
 | `destination` | La destination de ce rapport (un rapport par destination). |
-| `note` | Pourquoi un fichier n'a pas de somme de contrôle : `Not in the checksum list`, `Size changed since the backup`, `Does not match the checksum list`, `Written with Verification Off: never checked`. Vide sinon. |
+| `note` | Pourquoi un fichier n'a pas de somme de contrôle : `Not in the checksum list`, `Size changed since the backup`, `Does not match the checksum list`, `Never verified: written with Verification Off, or its check did not finish`, `Its check did not finish`, `Not checked by this backup`, `The drive could not be read when this report was written`. Vide sinon. |
 
 Les noms de fichiers viennent des cartes : une cellule CSV qu'un tableur exécuterait comme une formule (commence par `=`, `+`, `-`, `@`, tabulation ou CR) reçoit un `'` initial. Le JSON garde toujours la valeur brute.
 
@@ -246,6 +248,8 @@ Un roll sauvegardé sans rapport (ou dont le rapport a été perdu) peut en rece
 
 ## Bon à savoir
 
+- Un rapport n'en remplace jamais un autre : un deuxième rapport du même nom reçoit un numéro (`_report 2.pdf`). Après un **Retry** qui complète un disque en échec, un nouveau rapport est écrit et le premier est gardé.
+- Chaque disque peut être éjecté dès que son propre rapport est fini. Une éjection plus tôt propose de finir le rapport sans les images restantes.
 - Généré en arrière-plan après l'historique et les notifications ; il ne retarde jamais la sauvegarde et ne la fait jamais échouer.
 - Seules les exécutions qui ont copié quelque chose produisent un rapport.
 - Les sommes de contrôle (xxh128) viennent du dernier manifeste ASC MHL du roll. Avec le style de liste de hachage simple cachée, les sommes de contrôle restent vides.
@@ -266,7 +270,7 @@ FilmCan kann nach einer Sicherung für jedes Ziel ein lesbares PDF schreiben, ne
 - Ein Abschnitt pro Roll: eine Zeile pro Datei mit Vorschaubild, Name, relativem Pfad, Größe, Dauer (Video/Audio) und Prüfsumme. Eine Prüfsumme wird nur gezeigt, wenn die ASC-MHL-Liste des Laufwerks sie belegt (xxh128-Eintrag gleicher Größe; ist die neueste Liste beschädigt, gilt die vorherige). Eine Datei, die mit Verification Off kopiert wurde, in der Liste fehlt oder deren Größe sich geändert hat, zeigt keine Prüfsumme und nennt den Grund. Ein Ordner mit mehr als 12 Bildern belegt eine einzige Zeile im PDF; CSV und JSON führen jede Datei auf.
 - Kartenzustand: Wenn eine Karte Wiederholungen brauchte, langsam las, bei zwei Lesevorgängen unterschiedliche Daten lieferte oder getrennt wurde, sagt ein Block unter dem Kopfbereich es („Failing card“, „Worn card“ oder „Card disconnected“), mit den Fakten und dem, was zu tun ist. Wenn jede Karte sauber gelesen wurde, wird nichts gedruckt. Ein Durchlauf, der mit einem Fehler endet, schreibt keinen Bericht; der Kartenzustand erscheint dann nur in History und in den Benachrichtigungen.
 
-Der Bericht listet alles im Roll-Ordner auf dem Laufwerk auf, auch Dateien, die bei einem fortgesetzten Durchlauf übersprungen wurden. Versteckte Dateien und der Ordner `ascmhl/` bleiben außen vor. XML-Sidecars und andere Nicht-Mediendateien werden mit ihrem Dateisymbol aufgeführt.
+Der Bericht listet alles im Roll-Ordner auf dem Laufwerk auf, auch Dateien, die bei einem fortgesetzten Durchlauf übersprungen wurden. Versteckte Dateien der Karte werden ebenfalls aufgeführt; FilmCans eigene Dateien und der Ordner `ascmhl/` bleiben außen vor. War das Laufwerk beim Schreiben des Berichts nicht mehr da, listet er auf, was der Durchlauf weiß, und sagt das. XML-Sidecars und andere Nicht-Mediendateien werden mit ihrem Dateisymbol aufgeführt.
 
 **Sony-Kamerawerte.** Liegt neben einem Videoclip `X.MP4` / `X.MXF` im Roll-Ordner auf dem Laufwerk Sonys `XM01.XML` (oder `XM01.xml`), geben bis zu zwei Zeilen unter den Vorschaubildern wieder, was die XML sagt: Start-Timecode, Kamera und Seriennummer, ISO/EI, Weißabgleich, Verschluss, ND; dann Codec, Auflösung und Bildrate (Sensor-Bildrate, wenn abweichend), Objektiv, Brennweite, Blende, Farbraum / Gamma. Gelesen wird nur die Kopie am Ziel (nie die Karte), geschrieben wird nie etwas; eine XML ab 1 MiB, ein Link oder eine Datei, die kein Sony-NonRealTimeMeta ist, ergibt keine Zeile. Ein später erstellter Bericht liest sie genauso. Der Parser stammt aus AlphaReplica (GPL-3.0).
 
@@ -312,7 +316,7 @@ Unter jedem Roll in der Zusammenfassung druckt das PDF den Namen der Prüfsummen
 
 Neben jedem PDF, mit demselben Namen: `<Name>_report.csv` und `<Name>_report.json` (später erstellter Bericht: `<Roll>_report_recreated.csv` / `.json`). Sie werden mit dem PDF in den Berichtsordner auf Ihrem Mac kopiert. Das Schreiben erfolgt nach bestem Bemühen: Ein Fehler wird protokolliert und lässt weder den Bericht noch die Sicherung fehlschlagen; eine ältere CSV/JSON gleichen Namens wird zuvor gelöscht, damit nie eine veraltete Datei neben einem neuen PDF liegt.
 
-**CSV**: UTF-8, CRLF-Zeilenenden, eine Kopfzeile, eine Zeile pro im PDF aufgeführter Datei, RFC-4180-Anführungszeichen (eine Zelle mit Komma, Anführungszeichen oder Zeilenumbruch steht in Anführungszeichen, enthaltene Anführungszeichen werden verdoppelt). Spalten:
+**CSV**: UTF-8 mit Byte Order Mark (damit Excel Umlaute zeigt), CRLF-Zeilenenden, eine Kopfzeile, eine Zeile pro im PDF aufgeführter Datei, RFC-4180-Anführungszeichen (eine Zelle mit Komma, Anführungszeichen oder Zeilenumbruch steht in Anführungszeichen, enthaltene Anführungszeichen werden verdoppelt). Spalten:
 
 | Spalte | Bedeutung |
 |--------|-----------|
@@ -322,7 +326,7 @@ Neben jedem PDF, mit demselben Namen: `<Name>_report.csv` und `<Name>_report.jso
 | `status` | Was dieses Backup über die Datei sagt: `Verified this run`, `Copied, not verified`, `From an earlier backup, checksum list`, `No checksum`. Leer in einem später erstellten Bericht (ein solcher Bericht bürgt nie für eine Datei). |
 | `xxh128` | Die Prüfsumme, nur wenn das PDF eine zeigt: ein xxh128-Eintrag in der ASC-MHL-Liste des Laufwerks, gleiche Größe wie die Datei, nicht mit Verification Off geschrieben (und nach einem erneuten Lesen übereinstimmend). Sonst leer. |
 | `destination` | Das Ziel dieses Berichts (ein Bericht pro Ziel). |
-| `note` | Warum eine Datei keine Prüfsumme hat: `Not in the checksum list`, `Size changed since the backup`, `Does not match the checksum list`, `Written with Verification Off: never checked`. Sonst leer. |
+| `note` | Warum eine Datei keine Prüfsumme hat: `Not in the checksum list`, `Size changed since the backup`, `Does not match the checksum list`, `Never verified: written with Verification Off, or its check did not finish`, `Its check did not finish`, `Not checked by this backup`, `The drive could not be read when this report was written`. Sonst leer. |
 
 Dateinamen stammen von Karten: Eine CSV-Zelle, die eine Tabellenkalkulation als Formel ausführen würde (beginnt mit `=`, `+`, `-`, `@`, Tabulator oder CR), erhält ein vorangestelltes `'`. Das JSON behält immer den Rohwert.
 
@@ -373,6 +377,8 @@ Ein Roll, der ohne Bericht gesichert wurde (oder dessen Bericht verloren ging), 
 
 ## Gut zu wissen
 
+- Ein Bericht ersetzt nie einen anderen: Ein zweiter Bericht mit demselben Namen bekommt eine Nummer (`_report 2.pdf`). Nach einem **Retry**, der ein fehlgeschlagenes Laufwerk vervollständigt, wird ein neuer Bericht geschrieben und der erste behalten.
+- Jedes Laufwerk kann ausgeworfen werden, sobald sein eigener Bericht fertig ist. Wird es früher ausgeworfen, bietet FilmCan an, den Bericht ohne die restlichen Bilder abzuschließen.
 - Wird nach Verlauf und Benachrichtigungen im Hintergrund erzeugt; es verzögert die Sicherung nie und lässt sie nie fehlschlagen.
 - Nur Durchläufe, die etwas kopiert haben, erzeugen einen Bericht.
 - Die Prüfsummen (xxh128) stammen aus dem neuesten ASC-MHL-Manifest des Rolls. Beim einfachen versteckten Hash-Listen-Stil bleiben die Prüfsummen leer.
@@ -393,7 +399,7 @@ FilmCan puede escribir un PDF legible para cada destino tras un respaldo, junto 
 - Una sección por roll: una fila por archivo con miniatura, nombre, ruta relativa, tamaño, duración (vídeo/audio) y suma de comprobación. Una suma de comprobación solo se muestra cuando la lista ASC MHL de la unidad la prueba (entrada xxh128 del mismo tamaño; si la última lista está dañada, se usa la anterior). Un archivo copiado con Verification Off, ausente de la lista o cuyo tamaño cambió no muestra suma de comprobación y dice por qué. Una carpeta con más de 12 imágenes ocupa una sola fila del PDF; el CSV y el JSON incluyen cada archivo.
 - Salud de la tarjeta: si una tarjeta necesitó reintentos, leyó con lentitud, dio datos distintos en dos lecturas o se desconectó, un bloque bajo la cabecera lo dice («Failing card», «Worn card» o «Card disconnected»), con los hechos y lo que hay que hacer. No se imprime nada cuando todas las tarjetas se leyeron sin problemas. Una ejecución que se detiene por un error no escribe informe; la salud de la tarjeta solo aparece entonces en History y en las notificaciones.
 
-El informe lista todo lo que hay en la carpeta del roll en la unidad, incluidos los archivos omitidos en una ejecución reanudada. Los archivos ocultos y la carpeta `ascmhl/` se excluyen. Los archivos auxiliares XML y otros archivos que no son medios se listan con su icono de archivo.
+El informe lista todo lo que hay en la carpeta del roll en la unidad, incluidos los archivos omitidos en una ejecución reanudada. Los archivos ocultos de la tarjeta también se listan; los de FilmCan y la carpeta `ascmhl/` se excluyen. Si la unidad ya no estaba al escribir el informe, este lista lo que la copia sabe y lo dice. Los archivos auxiliares XML y otros archivos que no son medios se listan con su icono de archivo.
 
 **Valores de cámara Sony.** Para un clip de vídeo `X.MP4` / `X.MXF` con el `XM01.XML` (o `XM01.xml`) de Sony al lado, en la carpeta del roll en la unidad, hasta dos líneas bajo las miniaturas dan lo que dice el XML: timecode inicial, cámara y número de serie, ISO/EI, balance de blancos, obturador, ND; luego códec, resolución y velocidad de fotogramas (la del sensor si es distinta), objetivo, distancia focal, diafragma, espacio de color / gamma. Se leen solo de la copia en el destino (nunca de la tarjeta) y nunca se escriben; un XML de 1 MiB o más, un enlace o un archivo que no es NonRealTimeMeta de Sony no da ninguna línea. Un informe creado más tarde los lee igual. El analizador está portado de AlphaReplica (GPL-3.0).
 
@@ -439,7 +445,7 @@ Bajo cada roll del Resumen, el PDF imprime el nombre de la lista de sumas de com
 
 Junto a cada PDF, con el mismo nombre: `<nombre>_report.csv` y `<nombre>_report.json` (informe creado más tarde: `<roll>_report_recreated.csv` / `.json`). Se copian con el PDF a la carpeta de informes de su Mac. Escribirlos es de mejor esfuerzo: un fallo se registra y nunca hace fallar el informe ni el respaldo; un CSV/JSON anterior con el mismo nombre se borra antes, para que nunca quede uno obsoleto junto a un PDF nuevo.
 
-**CSV**: UTF-8, fines de línea CRLF, una fila de encabezado, una fila por archivo listado en el PDF, comillas RFC 4180 (una celda con coma, comillas o salto de línea va entrecomillada, con las comillas duplicadas). Columnas:
+**CSV**: UTF-8 con marca de orden de bytes (para que Excel muestre los acentos), fines de línea CRLF, una fila de encabezado, una fila por archivo listado en el PDF, comillas RFC 4180 (una celda con coma, comillas o salto de línea va entrecomillada, con las comillas duplicadas). Columnas:
 
 | Columna | Significado |
 |---------|-------------|
@@ -449,7 +455,7 @@ Junto a cada PDF, con el mismo nombre: `<nombre>_report.csv` y `<nombre>_report.
 | `status` | Lo que este respaldo dice del archivo: `Verified this run`, `Copied, not verified`, `From an earlier backup, checksum list`, `No checksum`. Vacío en un informe creado más tarde (ese informe nunca avala un archivo). |
 | `xxh128` | La suma de comprobación, solo cuando el PDF muestra una: una entrada xxh128 en la lista ASC MHL de la unidad, del mismo tamaño que el archivo, no escrita con Verification Off (y, tras una relectura, coincidente). Vacía en otro caso. |
 | `destination` | El destino de este informe (un informe por destino). |
-| `note` | Por qué un archivo no tiene suma de comprobación: `Not in the checksum list`, `Size changed since the backup`, `Does not match the checksum list`, `Written with Verification Off: never checked`. Vacía en otro caso. |
+| `note` | Por qué un archivo no tiene suma de comprobación: `Not in the checksum list`, `Size changed since the backup`, `Does not match the checksum list`, `Never verified: written with Verification Off, or its check did not finish`, `Its check did not finish`, `Not checked by this backup`, `The drive could not be read when this report was written`. Vacía en otro caso. |
 
 Los nombres de archivo vienen de las tarjetas: una celda CSV que una hoja de cálculo ejecutaría como fórmula (empieza por `=`, `+`, `-`, `@`, tabulador o CR) recibe un `'` inicial. El JSON conserva siempre el valor sin modificar.
 
@@ -500,6 +506,8 @@ Un roll respaldado sin informe (o cuyo informe se perdió) puede recibir uno des
 
 ## Conviene saber
 
+- Un informe nunca reemplaza a otro: un segundo informe del mismo nombre recibe un número (`_report 2.pdf`). Después de un **Retry** que completa una unidad fallida, se escribe un informe nuevo y se conserva el primero.
+- Cada unidad puede expulsarse en cuanto termina su propio informe. Si se expulsa antes, FilmCan propone terminar el informe sin las imágenes restantes.
 - Se genera en segundo plano después del historial y las notificaciones; nunca retrasa ni hace fallar el respaldo.
 - Solo las ejecuciones que copiaron algo generan un informe.
 - Las sumas de comprobación (xxh128) proceden del último manifiesto ASC MHL del roll. Con el estilo de lista de hash simple oculta, las sumas de comprobación quedan en blanco.

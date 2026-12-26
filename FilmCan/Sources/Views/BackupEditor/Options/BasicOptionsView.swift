@@ -254,8 +254,9 @@ struct BasicOptionsView: View {
                                      "Fast re-runs — only new/changed files are copied"],
                               bad: ["A file deleted from a destination is re-copied (presence is checked)"]),
                         .init("On (force re-copy)",
-                              good: ["Re-copies every file — guarantees a fresh copy"],
-                              bad: ["Slower — ignores the checksum list entirely"])
+                              good: ["Re-copies every file FilmCan had backed up"],
+                              bad: ["Slower — ignores the checksum list entirely",
+                                    "A file another app put there still follows “If a file already exists”"])
                     ],
                     notes: ["With a {date} folder template, resuming on a different day re-copies into that day's folder (earlier files aren't matched)."]
                 ),

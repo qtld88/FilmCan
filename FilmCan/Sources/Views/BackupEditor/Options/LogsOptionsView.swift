@@ -65,8 +65,8 @@ struct LogsOptionsView: View {
             pros: ["Useful for audit trails and handoff notes", "Helps troubleshoot copy issues"],
             cons: ["Creates extra files"],
             notes: [
-                "The list of files comes from the checksum list, so it needs Fast check or Paranoid.",
-                "With Verification off, the log records the status and counts only."
+                "The log lists the files copied and those already there, whatever the verification.",
+                "It says how the copy was checked: Paranoid, Fast check or Off."
             ]
         )
     }

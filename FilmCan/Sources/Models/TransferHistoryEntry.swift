@@ -100,6 +100,8 @@ struct TransferResultRecord: Codable, Identifiable {
     var leftOut: [String] = []
     var leftOutCount: Int = 0
     static let leftOutLimit = 50
+    /// The user stopped this drive's copy.
+    var stopped = false
 }
 
 extension TransferHistoryEntry {
@@ -129,12 +131,24 @@ extension TransferHistoryEntry {
         }
     }
 
+    /// Not done because the user stopped it, and for no other reason.
+    var wasStopped: Bool {
+        let undone = results.filter { !$0.success }
+        return !success && !undone.isEmpty && undone.allSatisfy(\.wasStopped)
+    }
+
     /// Nil for a failed entry, which is already red.
     var reserve: Reserve? { success ? Reserve.of(results) : nil }
 }
 
 extension TransferResultRecord {
     var reserve: TransferHistoryEntry.Reserve? { success ? .of([self]) : nil }
+
+    /// Entries written before `stopped` was kept only have the sentence.
+    var wasStopped: Bool {
+        !success && (stopped || errorMessage == "Cancelled by user"
+                     || errorMessage == DestFailureReason.userCancel.displayMessage)
+    }
 
     fileprivate var leftOutText: String? {
         guard leftOutCount > 0 else { return nil }
@@ -230,7 +244,7 @@ extension TransferResultRecord {
         case id, destination, success, errorMessage, warningMessage, alertMessage, filesTransferred, filesSkipped, bytesTransferred
         case totalBytes, startTime, endTime, logFilePath, hashListPath, hashRoots
         case visibleFilesTransferred, visibleFilesSkipped, wasPaused, wasVerified
-        case organizationPresetName, duplicatePolicy, duplicateHits, sourceHealth, leftOut, leftOutCount
+        case organizationPresetName, duplicatePolicy, duplicateHits, sourceHealth, leftOut, leftOutCount, stopped
     }
 
     init(from decoder: Decoder) throws {
@@ -265,6 +279,7 @@ extension TransferResultRecord {
         reportProblem = try c.decodeIfPresent(String.self, forKey: .reportProblem)
         leftOut = try c.decodeIfPresent([String].self, forKey: .leftOut) ?? []
         leftOutCount = try c.decodeIfPresent(Int.self, forKey: .leftOutCount) ?? 0
+        stopped = try c.decodeIfPresent(Bool.self, forKey: .stopped) ?? false
     }
 
     func encode(to encoder: Encoder) throws {
@@ -299,6 +314,7 @@ extension TransferResultRecord {
         try c.encodeIfPresent(reportProblem, forKey: .reportProblem)
         if !leftOut.isEmpty { try c.encode(leftOut, forKey: .leftOut) }
         if leftOutCount > 0 { try c.encode(leftOutCount, forKey: .leftOutCount) }
+        if stopped { try c.encode(stopped, forKey: .stopped) }
     }
 
     init(from result: TransferResult) {
@@ -325,6 +341,7 @@ extension TransferResultRecord {
         duplicatePolicy = result.duplicatePolicy?.rawValue
         duplicateHits = result.duplicateHits
         sourceHealth = result.sourceHealth
+        stopped = !result.success && result.destinationResults.first?.failureReason == .userCancel
     }
 }
 

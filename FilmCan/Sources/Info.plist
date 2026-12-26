@@ -36,7 +36,7 @@
 	<key>NSUserNotificationsUsageDescription</key>
 	<string>FilmCan sends notifications when backups complete or encounter errors, so you can work on other tasks without watching the transfer.</string>
 	<key>NSRemovableVolumesUsageDescription</key>
-	<string>FilmCan reads your camera cards and writes verified copies to your backup drives. Nothing leaves your Mac.</string>
+	<string>FilmCan reads your camera cards and writes verified copies to your backup drives. Nothing leaves your Mac unless you turn on phone notifications or a webhook.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>FilmCan copies and verifies files on the network drives you pick as a source or a destination.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
