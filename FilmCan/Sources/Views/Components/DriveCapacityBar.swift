@@ -16,7 +16,10 @@ struct DriveCapacityInfo {
     let freePercent: Int
     let usedOtherBytes: Int64
     let heldBytes: Int64
+    /// Part of `neededBytes` that fits, as drawn.
     let toCopyBytes: Int64
+    /// What the run has to write there, also when it does not fit.
+    let neededBytes: Int64
     let freeAfterBytes: Int64
     let usedColor: Color
     let freeColor: Color
@@ -56,6 +59,7 @@ struct DriveCapacityInfo {
         usedOtherBytes = usedOther
         self.heldBytes = held
         toCopyBytes = toCopy
+        neededBytes = stillNeeded
         freeAfterBytes = freeAfter
         usedColor = FCCapacity.used
         freeColor = FCCapacity.free

@@ -37,6 +37,8 @@ struct SourceListView: View {
     var isIncluded: (String) -> Bool = { _ in true }
     var setIncluded: (([String], Bool) -> Void)? = nil
     var isSelectionLocked: Bool = false
+    /// The cards of the copy under way; empty without one.
+    var runningSources: [String] = []
     /// The ticked destinations of the movie: what each card should be backed up on.
     var requiredDestinations: [String] = []
 
@@ -182,9 +184,11 @@ struct SourceListView: View {
                             Button("Remove drive from this movie") {
                                 removeDriveGroup(summary.id)
                             }
+                            .disabled(isSelectionLocked)
                             Button("Remove and eject drive from this movie") {
                                 removeAndEjectDriveGroup(summary.id, paths: summary.paths)
                             }
+                            .disabled(isSelectionLocked)
                             Button("Eject drive") {
                                 ejectDriveGroup(paths: summary.paths)
                             }
@@ -254,6 +258,8 @@ struct SourceListView: View {
     private func mediaKindToggle(path: String, kind: SourceMediaKind,
                                  set: @escaping (String, SourceMediaKind) -> Void) -> some View {
         CameraSoundSwitch(kind: kind) { set(path, $0) }
+            .disabled(isSelectionLocked)
+            .opacity(isSelectionLocked ? 0.5 : 1)
     }
 
     @ViewBuilder
@@ -345,6 +351,12 @@ struct SourceListView: View {
                         .help(source.path)
                 }
 
+                if RunSubtitle.joinsNextCopy([source.path].filter(isIncluded), running: isSelectionLocked ? runningSources : []) {
+                    Text("Added during the copy: used from the next one")
+                        .font(FCType.metaStrong)
+                        .foregroundColor(FilmCanTheme.brandOrange)
+                }
+
                 CardSealBadge(sourcePath: source.path,
                               requiring: requiredDestinations,
                               isCopying: isSelectionLocked && isIncluded(source.path),
@@ -365,10 +377,13 @@ struct SourceListView: View {
         .contentShape(Rectangle())
         .contextMenu {
             if let setCardRole {
+                Group {
                 Button("Camera card") { setCardRole(source.path, .camera) }
                 Button("Sound card") { setCardRole(source.path, .sound) }
                 Button("Not a card") { setCardRole(source.path, .notACard) }
                 Button("Reset recognition") { setCardRole(source.path, nil) }
+                }
+                .disabled(isSelectionLocked)
                 Divider()
             }
             Button("Choose a Folder on This Drive…") {
@@ -379,9 +394,11 @@ struct SourceListView: View {
             Button("Remove source from this movie") {
                 removeSource(source.path)
             }
+            .disabled(isSelectionLocked)
             Button("Remove and eject source from this movie") {
                 removeAndEjectSource(source.path)
             }
+            .disabled(isSelectionLocked)
         }
         .overlay(
             dragPayload == "path:\(source.path)" ?

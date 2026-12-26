@@ -48,6 +48,11 @@ enum ShootDayStepper {
 }
 
 enum RunSubtitle {
+    /// Listed while a copy runs that does not include them.
+    static func joinsNextCopy(_ paths: [String], running: [String]) -> Bool {
+        !running.isEmpty && paths.contains { !running.contains($0) }
+    }
+
     /// One short sentence saying what pressing Run will do, or what is missing.
     /// `newFoldersPerDrive` holds one count per included drive. When every drive
     /// gets the same folders the sentence says so ("3 folders per drive"), so a

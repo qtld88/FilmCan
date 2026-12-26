@@ -55,6 +55,8 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
     /// Transient: source path -> roll name for the current run. Filled by
     /// `TransferViewModel`; deliberately NOT in CodingKeys (never persisted).
     var runRollNames: [String: String] = [:]
+    /// Made by a Quick Copy window, for one copy. Never persisted either.
+    var isQuickCopy = false
     /// Sources/destinations kept in the list but left out of the backup (unchecked).
     var excludedSourcePaths: Set<String> = []
     /// Card (`FilmDriveDetector.cardWitness`) each source was unticked for: another card

@@ -17,6 +17,8 @@ extension TransferViewModel {
         var signatures: [String: CardSignature] = [:]
         /// Folder sources only, and only when asked (roll numbers or shoot days counted).
         var clipKeys: [String: [String]] = [:]
+        /// Destinations only.
+        var volumeIds: [String: String] = [:]
         /// Every path, keyed by drive (`DriveUtilities.summary(for:).id`).
         var capacity: [String: DriveCapacitySnapshot] = [:]
         /// Destinations only: IOKit drive facts (`DriveSpeedClassifier.info(for:)`).
@@ -64,6 +66,7 @@ extension TransferViewModel {
         }
         for path in destinations where probe.driveInfo[path] == nil {
             probe.driveInfo[path] = DriveSpeedClassifier.info(for: path)
+            probe.volumeIds[path] = DriveUtilities.volumeUUID(for: path)
         }
         return probe
     }

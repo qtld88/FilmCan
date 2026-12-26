@@ -628,6 +628,7 @@ extension QuickCopyFormModel {
     func makeConfiguration() -> BackupConfiguration {
         var c = BackupConfiguration()
         c.name = recordName
+        c.isQuickCopy = true
         c.sourcePaths = items.map(\.path)
         c.destinationPaths = destinations
         c.sourceMediaKinds = Dictionary(items.map { ($0.path, $0.kind) }, uniquingKeysWith: { first, _ in first })

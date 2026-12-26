@@ -92,7 +92,7 @@ final class QuickCopySession: ObservableObject, Identifiable {
         form.savedPresets = storage.organizationPresets
         // Quick Copy keeps its own "last used" keys — never the main app's lastUsedConfigId.
         let remembered = (defaults.stringArray(forKey: Self.lastDestinationsKey) ?? [])
-            .filter { FileManager.default.fileExists(atPath: $0) }
+            .filter(Self.isWorthKeeping)
         form.destinations = remembered
         form.savedFilms = storage.configurations
         form.shootDay = { film in
@@ -412,6 +412,12 @@ final class QuickCopySession: ObservableObject, Identifiable {
         form.items.append(contentsOf: added)
         loadSizes(for: added)
         Task { [weak self] in await self?.checkCards() }
+    }
+
+    /// Not for a folder deleted from a drive that is there. An unplugged drive stays, "Not connected".
+    nonisolated static func isWorthKeeping(_ path: String) -> Bool {
+        let exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+        return exists(path) || DestinationSpaceCheck.existingFolder(for: path, fileExists: exists) == nil
     }
 
     private nonisolated static func isDirectory(_ path: String) -> Bool {

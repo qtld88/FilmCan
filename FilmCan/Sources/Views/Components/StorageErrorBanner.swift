@@ -8,6 +8,9 @@ struct StorageErrorBanner: View {
     let saveError: String?
     /// False when the unreadable file was set aside by an earlier launch: saving works again.
     var savingIsBlocked = true
+    /// Files read from an earlier save, or a list that could not be saved.
+    var notices: [String] = []
+    @State private var dismissed: [String] = []
 
     /// A load failure blocks `save()` for the rest of the session; a save failure may
     /// clear itself on the next successful write.
@@ -17,12 +20,11 @@ struct StorageErrorBanner: View {
         isBlocking
             ? (savingIsBlocked ? "FilmCan has stopped saving your settings"
                                : "Some of your settings were lost")
-            : "Your last change could not be saved"
+            : saveError != nil ? "Your last change could not be saved" : "A FilmCan file needs your attention"
     }
 
     private var details: [String] {
-        [loadError, saveError]
-            .compactMap { $0 }
+        ([loadError, saveError].compactMap { $0 } + notices.filter { !dismissed.contains($0) })
             .flatMap { $0.components(separatedBy: "\n") }
             .filter { !$0.isEmpty }
     }
@@ -49,6 +51,10 @@ struct StorageErrorBanner: View {
                     }
                 }
                 Spacer(minLength: 0)
+                if loadError == nil, saveError == nil {
+                    Button("OK") { dismissed += notices }
+                        .controlSize(.small)
+                }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

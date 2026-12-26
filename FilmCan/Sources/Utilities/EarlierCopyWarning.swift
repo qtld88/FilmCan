@@ -22,7 +22,9 @@ enum EarlierCopyWarning {
             for hit in card.earlier where hit.roll.rollName != card.plannedName {
                 let name = hit.roll.rollName
                 let latest = hit.roll.copies.map(\.date).max() ?? hit.roll.firstBackedUp
-                let drives = hit.roll.copies.map(\.destVolumeName)
+                let drives = hit.roll.copies.map {
+                    $0.isComplete ? $0.destVolumeName : LF("%@, some files missing", $0.destVolumeName)
+                }
                 if let m = merged[name] {
                     merged[name] = (m.drives + drives, max(m.latest, latest),
                                     max(m.matching, hit.matchingClips), max(m.total, hit.cardClips))

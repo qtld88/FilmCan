@@ -120,7 +120,7 @@ struct BackupListView: View {
             }
             Button("Cancel", role: .cancel) { deleteCandidate = nil }
         } message: {
-            Text("Its settings, folder layout and drive rules are removed. This cannot be undone. Files already copied stay on the drives.")
+            Text("Its settings, folder layout and drive rules are removed. This cannot be undone. Files already copied stay on the drives. Its history moves to History › No movie.")
         }
     }
 

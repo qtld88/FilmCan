@@ -20,6 +20,11 @@ extension BackupEditorView {
                 refreshToken: driveRefreshCounter
             )
         }
+        // Lists read before a run say nothing of what it wrote.
+        .onChange(of: transferViewModel.isTransferActive(for: viewModel.config.id)) { _ in
+            manifestHeldBytes = nil
+            refreshCatalogCredit()
+        }
     }
 
     /// This movie's own run, not the one of another movie copying at the same time.
@@ -130,6 +135,7 @@ extension BackupEditorView {
                 isIncluded: { viewModel.isSourceIncluded($0) },
                 setIncluded: { viewModel.setSourcesIncluded($0, $1) },
                 isSelectionLocked: transferViewModel.isTransferActive(for: viewModel.config.id),
+                runningSources: run.currentSources,
                 requiredDestinations: viewModel.includedDestinationPaths
             )
             .frame(maxWidth: .infinity)
@@ -159,7 +165,7 @@ extension BackupEditorView {
                 footerView: nil,
                 isTourHighlighted: appState.activeTourTargetId == "destinationPanel",
                 requiredBytes: includedRequiredBytes,
-                catalogHeldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
+                heldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
                 recopiesAll: viewModel.config.forceRecopy,
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
@@ -236,6 +242,7 @@ extension BackupEditorView {
                 isIncluded: { viewModel.isSourceIncluded($0) },
                 setIncluded: { viewModel.setSourcesIncluded($0, $1) },
                 isSelectionLocked: transferViewModel.isTransferActive(for: viewModel.config.id),
+                runningSources: run.currentSources,
                 requiredDestinations: viewModel.includedDestinationPaths
             )
             .frame(maxWidth: .infinity)
@@ -267,7 +274,7 @@ extension BackupEditorView {
                 footerView: nil,
                 isTourHighlighted: appState.activeTourTargetId == "destinationPanel",
                 requiredBytes: includedRequiredBytes,
-                catalogHeldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
+                heldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
                 recopiesAll: viewModel.config.forceRecopy,
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
@@ -323,9 +330,11 @@ extension BackupEditorView {
         }
     }
 
-    /// What the drives already hold of this job by the Catalog or by their checksum lists.
+    /// What the drives already hold of this job.
     var storedCopyCredit: [String: Int64] {
-        DestinationSpaceCheck.mergingHeld(catalogHeldBytes, manifestHeldBytes)
+        DestinationSpaceCheck.credit(manifest: manifestHeldBytes,
+                                     partial: transferViewModel.partialHeldBytes(for: viewModel.config.id),
+                                     catalog: catalogHeldBytes)
     }
 
     /// Where the next run will place each source: the same preset, shoot tokens, day,
@@ -401,7 +410,8 @@ extension BackupEditorView {
                     held = DestinationSpaceCheck.catalogHeld(
                         cards: cards, destinations: destinations, rolls: rolls,
                         volumeUUID: { DriveUtilities.volumeUUID(for: $0) },
-                        folderExists: { FileManager.default.fileExists(atPath: $0) })
+                        folderExists: { FileManager.default.fileExists(atPath: $0) },
+                        plannedFolder: placement.rollFolder)
                 }
                 return (held, continued, readsManifests ? DestinationSpaceCheck.manifestHeld(
                     sources: sources, destinations: destinations, placement: placement) : nil)
@@ -410,7 +420,7 @@ extension BackupEditorView {
             guard !Task.isCancelled, isCurrent() else { return }
             catalogHeldBytes = held
             if readsManifests, viewModel.continuedFolderDate != continued { viewModel.continuedFolderDate = continued }
-            if let manifest { manifestHeldBytes = manifest }
+            manifestHeldBytes = manifest
         }
     }
 
@@ -441,8 +451,7 @@ extension BackupEditorView {
                 // (excludes Trash, other files on the volume), not the whole-drive
                 // used space. Fall back to drive-used only if content hasn't been
                 // measured yet (e.g. preview still loading on a root volume).
-                let contentSize = previewInfo.sourceSizes[source] ?? 0
-                if contentSize > 0 {
+                if let contentSize = previewInfo.sourceSizes[source] {
                     sizes[summary.id] = (sizes[summary.id] ?? 0) + contentSize
                 } else if summary.isRoot,
                           (sizes[summary.id] ?? 0) == 0,
@@ -474,12 +483,14 @@ extension BackupEditorView {
             var order: [String] = []
             // Same credit as the Save To bar: a stopped run's verified part, or a card
             // the Catalog shows there. Force Recopy needs everything again.
-            let credit = viewModel.config.forceRecopy ? [:] : DestinationSpaceCheck.mergingHeld(
-                transferViewModel.partialHeldBytes(for: viewModel.config.id), storedCopyCredit)
+            let credit = viewModel.config.forceRecopy ? [:] : storedCopyCredit
+            var places: [String: Int64] = [:]
             for destination in viewModel.includedDestinationPaths {
                 let cached = DriveInfoCache.shared.info(for: destination)
                 let summary = cached.summary
-                held[summary.id] = max(held[summary.id] ?? 0, credit[destination] ?? 0)
+                let need = DestinationSpaceCheck.DriveNeed(requiredBytes: includedRequiredBytes, held: [credit[destination] ?? 0])
+                held[summary.id, default: 0] += need.held
+                places[summary.id, default: 0] += 1
                 if available[summary.id] == nil {
                     order.append(summary.id)
                     if transferViewModel.isTransferActive(for: viewModel.config.id),
@@ -500,7 +511,8 @@ extension BackupEditorView {
                     sizeBytes: 0,
                     totalBytes: totals[id],
                     availableBytes: available[id] ?? 0,
-                    heldBytes: held[id] ?? 0
+                    heldBytes: held[id] ?? 0,
+                    copies: places[id] ?? 1
                 )
             }
         }

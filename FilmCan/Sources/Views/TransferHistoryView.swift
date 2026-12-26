@@ -14,6 +14,8 @@ struct TransferHistoryView: View {
     @State private var statusFilter: HistoryStatusFilter = .all
     @State private var deleteCandidate: TransferHistoryEntry? = nil
     @State private var sortOption: HistorySortOption = .mostRecent
+    /// The copies filed under no movie, instead of the selected movie's.
+    @State private var showsWithoutMovie = false
     @State private var historyCounts: [UUID: HistoryCounts] = [:]
 
     var body: some View {
@@ -31,6 +33,16 @@ struct TransferHistoryView: View {
                     }
                     .toggleStyle(.checkbox)
                     .controlSize(.mini)
+                }
+
+                if showsWithoutMovie || hasEntriesWithoutMovie {
+                    Picker("", selection: $showsWithoutMovie) {
+                        Text("This movie").tag(false)
+                        Text("No movie").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .help("No movie: Quick Copies made without a movie, and backups of deleted movies")
                 }
 
                 HStack(spacing: 6) {
@@ -360,7 +372,10 @@ struct TransferHistoryView: View {
         sortSourceItems(filteredSourceItems)
     }
 
+    private var hasEntriesWithoutMovie: Bool { !appState.storage.historyWithoutMovie.isEmpty }
+
     private var baseHistoryEntries: [TransferHistoryEntry] {
+        if showsWithoutMovie { return appState.storage.historyWithoutMovie }
         guard let selectedId = appState.selectedConfigId else { return [] }
         return appState.storage.transferHistory.filter { $0.configId == selectedId }
     }
@@ -379,6 +394,9 @@ struct TransferHistoryView: View {
         if appState.storage.transferHistory.isEmpty {
             return "No backups yet"
         }
+        if showsWithoutMovie {
+            return baseHistoryEntries.isEmpty ? "No copy without a movie." : "Nothing matches the search or filters."
+        }
         if appState.selectedConfigId == nil {
             return "Select a movie to see its history."
         }
@@ -388,27 +406,31 @@ struct TransferHistoryView: View {
     }
 
     private var canClearHistory: Bool {
-        return appState.selectedConfigId != nil && !baseHistoryEntries.isEmpty
+        return (showsWithoutMovie || appState.selectedConfigId != nil) && !baseHistoryEntries.isEmpty
     }
 
     private var clearHistoryLabel: String {
-        "Clear This Movie\u{2019}s History"
+        showsWithoutMovie ? "Clear History Without a Movie" : "Clear This Movie\u{2019}s History"
     }
 
     private var clearHistoryConfirmLabel: String {
-        "Clear This Movie\u{2019}s History"
+        showsWithoutMovie ? "Clear History Without a Movie" : "Clear This Movie\u{2019}s History"
     }
 
     private var clearHistoryHelp: String {
-        return "Remove history entries for the selected movie."
+        return showsWithoutMovie ? "Remove the history entries that belong to no movie."
+            : "Remove history entries for the selected movie."
     }
 
     private var clearHistoryWarning: String {
-        L("This will delete all history entries for the selected backup. The last run status will be cleared.")
+        if showsWithoutMovie { return L("This will delete the history of Quick Copies made without a movie and of deleted movies. No file is deleted.") }
+        return L("This will delete all history entries for the selected backup. The last run status will be cleared.")
     }
 
     private func performClearHistory() {
-        if let selectedId = appState.selectedConfigId {
+        if showsWithoutMovie {
+            appState.storage.clearHistoryWithoutMovie()
+        } else if let selectedId = appState.selectedConfigId {
             appState.storage.clearHistory(for: selectedId)
             transferViewModel.clearVerifiedDestinations(for: selectedId)
             transferViewModel.clearLastRun(for: selectedId)

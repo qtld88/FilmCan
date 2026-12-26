@@ -11,6 +11,17 @@ enum MainWindowTarget {
 
     static func register(_ window: NSWindow) { windows.add(window) }
 
+    /// Opens one more main window. Set by the File menu, which outlives the windows.
+    static var openNew: (() -> Void)?
+
+    /// A main window on screen or in the Dock; a closed one is not.
+    static var open: NSWindow? {
+        guard let window = frontmost, window.isVisible || window.isMiniaturized else {
+            return NSApp.windows.first { windows.contains($0) && $0.isMiniaturized }
+        }
+        return window
+    }
+
     static var frontmost: NSWindow? {
         NSApp.orderedWindows.first { windows.contains($0) && $0.isVisible }
             ?? NSApp.windows.first { windows.contains($0) }

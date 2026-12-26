@@ -87,7 +87,7 @@ enum RollNumberer {
 }
 
 @MainActor
-final class RollNumberingStore {
+final class RollNumberingStore: ObservableObject {
     static let shared = RollNumberingStore()
 
     struct ConfigState: Codable, Equatable {
@@ -202,20 +202,32 @@ final class RollNumberingStore {
     nonisolated static let forgottenKeyPrefix = "forgotten|"
     nonisolated static func isForgottenKey(_ key: String) -> Bool { key.hasPrefix(forgottenKeyPrefix) }
 
+    /// Why the numbers are not the ones saved last, or could not be saved.
+    @Published private(set) var notice: String?
+    private var saveFailed = false
+
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else { return }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        states = (try? decoder.decode([String: ConfigState].self, from: data)) ?? [:]
+        let read = SavedFile.read([String: ConfigState].self, at: fileURL,
+                                  what: L("The roll numbers and shoot days"), decoder: decoder)
+        states = read.value ?? [:]
+        notice = read.notice
     }
 
     private func save() {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(states) else { return }
-        try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: fileURL, options: .atomic)
+        do {
+            try SavedFile.write(try encoder.encode(states), to: fileURL)
+            if saveFailed { notice = nil }
+            saveFailed = false
+        } catch {
+            DebugLog.warn("Roll numbers save failed: \(error)")
+            notice = SavedFile.notSavedNotice(L("The roll numbers and shoot days"), error)
+            saveFailed = true
+        }
     }
 }
 

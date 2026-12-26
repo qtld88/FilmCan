@@ -24,6 +24,8 @@ struct CatalogCopy: Codable, Equatable {
     var destDeviceID: String? = nil
     /// The copy sits on the card's own device: it protects nothing.
     var onSourceDrive: Bool? = nil
+    /// Its drive was connected and files of the roll were gone from it.
+    var erased: Bool? = nil
 
     var isComplete: Bool { missingFiles?.isEmpty ?? true }
 
@@ -80,7 +82,7 @@ struct CatalogRoll: Codable, Identifiable, Equatable {
     /// Number of drives holding a verified copy of every file of the roll. A file that
     /// reached fewer drives than the others sets the count.
     var verifiedDriveCount: Int {
-        let verified = copies.filter { $0.verified && $0.onSourceDrive != true }
+        let verified = copies.filter { $0.verified && $0.onSourceDrive != true && $0.erased != true }
         let drives = Set(verified.map(\.deviceKey))
         let lacking = Set(verified.flatMap { $0.missingFiles ?? [] })
         guard !lacking.isEmpty else { return drives.count }
@@ -276,7 +278,7 @@ enum MediaCatalog {
         // Only verified copies count: a failed run whose files were removed holds
         // nothing on any drive (QA 2026-12-11, owner: no warning for it).
         for var roll in rolls where roll.mediaKind == mediaKind {
-            roll.copies = roll.copies.filter(\.verified)
+            roll.copies = roll.copies.filter { $0.verified && $0.erased != true }
             guard !roll.copies.isEmpty else { continue }
             // A drive that lacks the newest clips is not named as holding the card.
             let complete = roll.copies.filter(\.isComplete)

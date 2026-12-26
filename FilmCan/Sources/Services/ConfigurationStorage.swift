@@ -11,6 +11,8 @@ class ConfigurationStorage: ObservableObject {
     @Published var transferHistory: [TransferHistoryEntry] = []
     @Published private(set) var lastSaveError: String?
     @Published private(set) var lastLoadError: String?
+    /// Files read from the save before, because the last one was damaged.
+    @Published private(set) var restoredNotices: [String] = []
     /// Set when a file existed but could not be decoded. Blocks `save()` so a
     /// recoverable file is never overwritten with an empty set behind the user's back.
     @Published private(set) var saveIsBlocked = false
@@ -242,7 +244,8 @@ class ConfigurationStorage: ObservableObject {
             type: [BackupConfiguration].self,
             primaryURL: configFileURL,
             backupURL: configBackupFileURL,
-            decoder: decoder
+            decoder: decoder,
+                what: L("Your movies")
         ) {
             configurations = loadedConfigs
             configsLoaded = true
@@ -259,7 +262,8 @@ class ConfigurationStorage: ObservableObject {
                 type: [OrganizationPreset].self,
                 primaryURL: presetsFileURL,
                 backupURL: presetsBackupFileURL,
-                decoder: decoder
+                decoder: decoder,
+                what: L("Folder and naming settings")
             ) {
                 organizationPresets = loadedPresets
             } else if fileManager.fileExists(atPath: presetsFileURL.path) {
@@ -278,7 +282,8 @@ class ConfigurationStorage: ObservableObject {
                 type: [TransferHistoryEntry].self,
                 primaryURL: historyFileURL,
                 backupURL: historyBackupFileURL,
-                decoder: decoder
+                decoder: decoder,
+                what: L("Your history")
             ) {
                 transferHistory = loadedHistory
             } else if fileManager.fileExists(atPath: historyFileURL.path) {
@@ -327,7 +332,8 @@ class ConfigurationStorage: ObservableObject {
         type: T.Type,
         primaryURL: URL,
         backupURL: URL,
-        decoder: JSONDecoder
+        decoder: JSONDecoder,
+        what: String
     ) -> T? {
         if let data = try? Data(contentsOf: primaryURL),
            let decoded = try? decoder.decode(T.self, from: data) {
@@ -335,6 +341,11 @@ class ConfigurationStorage: ObservableObject {
         }
         if let data = try? Data(contentsOf: backupURL),
            let decoded = try? decoder.decode(T.self, from: data) {
+            if fileManager.fileExists(atPath: primaryURL.path) {
+                // Moved away, so that the next save does not replace the good copy with it.
+                SavedFile.setAside(primaryURL, as: "damaged")
+                restoredNotices.append(SavedFile.restoredNotice(what))
+            }
             return decoded
         }
         return nil
@@ -616,6 +627,18 @@ class ConfigurationStorage: ObservableObject {
 
     func clearHistory(for configId: UUID) {
         transferHistory.removeAll { $0.configId == configId }
+        save()
+    }
+
+    /// Quick Copies made without a movie, and the backups of movies deleted since.
+    var historyWithoutMovie: [TransferHistoryEntry] {
+        let movies = Set(configurations.map(\.id))
+        return transferHistory.filter { !($0.configId.map(movies.contains) ?? false) }
+    }
+
+    func clearHistoryWithoutMovie() {
+        let gone = Set(historyWithoutMovie.map(\.id))
+        transferHistory.removeAll { gone.contains($0.id) }
         save()
     }
 

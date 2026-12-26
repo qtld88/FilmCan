@@ -615,6 +615,7 @@ struct QuickCopyProgressView: View {
         .sheet(isPresented: unreadablePromptBinding) {
             UnreadableFilesSheet(
                 paths: worker.pendingUnreadableFiles,
+                sources: worker.promptSources,
                 onContinue: { worker.resolveUnreadable(proceed: true) },
                 onCancel: { worker.resolveUnreadable(proceed: false) }
             )

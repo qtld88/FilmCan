@@ -23,7 +23,7 @@ struct BackupEditorView: View {
     @State var catalogHeldBytes: [String: Int64] = [:]
     @State var catalogCreditTask: Task<Void, Never>?
     /// Files the checksum list on each destination already proves (`manifestHeld`).
-    @State var manifestHeldBytes: [String: Int64] = [:]
+    @State var manifestHeldBytes: [String: Int64]? = nil
     @State var isEditingName = false
     @FocusState var isNameFocused: Bool
     @State var optionsAvailableWidth: CGFloat = 0
@@ -135,7 +135,8 @@ struct BackupEditorView: View {
         )
     }
 
-    var body: some View {
+    /// Apart from `body`: one chain is too long for the compiler to type-check.
+    private var editorWithPrompts: some View {
         GeometryReader { proxy in
             editorContent(proxy: proxy)
         }
@@ -153,6 +154,7 @@ struct BackupEditorView: View {
         .sheet(item: duplicatePromptBinding) { prompt in
             DuplicatePromptSheet(
                 prompt: prompt,
+                movie: transferViewModel.promptMovie,
                 onDecision: { action, applyToAll, counterTemplate in
                     transferViewModel.submitDuplicateResolution(
                         action: action,
@@ -166,7 +168,7 @@ struct BackupEditorView: View {
             )
         }
         .sheet(item: rollIdentityPromptBinding) { prompt in
-            RollIdentitySheet(prompt: prompt) { isResume in
+            RollIdentitySheet(prompt: prompt, movie: transferViewModel.promptMovie) { isResume in
                 transferViewModel.submitRollIdentity(isResume: isResume)
             }
         }
@@ -180,6 +182,8 @@ struct BackupEditorView: View {
         .sheet(isPresented: unreadablePromptBinding) {
             UnreadableFilesSheet(
                 paths: transferViewModel.pendingUnreadableFiles,
+                movie: transferViewModel.promptMovie,
+                sources: transferViewModel.promptSources,
                 onContinue: { transferViewModel.resolveUnreadable(proceed: true) },
                 onCancel: { transferViewModel.resolveUnreadable(proceed: false) }
             )
@@ -205,6 +209,10 @@ struct BackupEditorView: View {
         } message: {
             Text(duplicateNameWarningMessage.loc)
         }
+    }
+
+    var body: some View {
+        editorWithPrompts
         .onAppear(perform: editorDidAppear)
         .onChange(of: viewModel.sourcePaths) { _ in refreshPreview() }
         .onChange(of: viewModel.config.excludedSourcePaths) { _ in refreshPreview() }

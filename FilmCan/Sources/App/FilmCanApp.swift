@@ -145,6 +145,7 @@ private struct NewWindowMenuItems: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        let _ = MainWindowTarget.openNew = { openWindow(id: MainWindowTarget.sceneId) }
         Divider()
         Button("New Window") {
             QuickCopyCoordinator.shared.userOpenedMainWindow()

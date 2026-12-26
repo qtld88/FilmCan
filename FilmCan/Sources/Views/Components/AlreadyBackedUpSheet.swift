@@ -26,6 +26,7 @@ struct AlreadyBackedUpInfo: Identifiable {
     var warnings: [String] = []
     /// The movie of the run: a drive found wrong by "Verify data" loses its mark there.
     var configId: UUID? = nil
+    var movie: String? = nil
 }
 
 /// Result of "Verify data".
@@ -75,6 +76,7 @@ struct AlreadyBackedUpSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            PromptMovieLine(movie: info.movie, cards: info.sources.map { ($0 as NSString).lastPathComponent })
             HStack(spacing: 8) {
                 let doubted = result.map { !$0.allMatch } ?? false
                 Image(systemName: doubted ? "exclamationmark.circle.fill" : "checkmark.circle.fill")

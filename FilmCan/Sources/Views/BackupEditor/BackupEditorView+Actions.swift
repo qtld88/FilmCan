@@ -214,6 +214,9 @@ extension BackupEditorView {
             FanOutCopier.recognizedRollNames(sources: paths, destinations: destinations, placement: placement,
                                              checkingClips: checkingClips)
         }.value
+        await catalog.checkCopies(of: Set(planned.flatMap {
+            catalog.earlierCopies(ofClipKeys: keys[$0.path] ?? [], mediaKind: $0.kind).map(\.roll.id)
+        }))
         let cards = planned.map { card in
             EarlierCopyWarning.Card(
                 plannedName: own[card.path] ?? card.name,
@@ -276,7 +279,7 @@ extension BackupEditorView {
             driveRefreshCounter &+= 1
             if force { forcedRefreshCounter &+= 1 }
             if includePreview {
-                transferViewModel.clearLastRun(for: viewModel.config.id)
+                transferViewModel.clearLastRun(for: viewModel.config.id, keepingFailures: true)
             }
         }
     }
@@ -310,10 +313,7 @@ extension BackupEditorView {
             destinations: viewModel.includedDestinationPaths,
             requiredBytes: requiredBytes,
             probe: DestinationSpaceCheck.liveProbe,
-            held: viewModel.config.forceRecopy ? manifestHeld : DestinationSpaceCheck.mergingHeld(
-                DestinationSpaceCheck.mergingHeld(
-                    transferViewModel.heldBytes(for: viewModel.config.id), catalogHeldBytes),
-                manifestHeld),
+            held: manifestHeld,
             promised: DestinationSpaceCheck.livePromised)
     }
 

@@ -55,12 +55,12 @@ struct CatalogView: View {
         }
         .frame(minWidth: paneWidth == nil ? 560 : 0, minHeight: 360)
         .background(FilmCanTheme.background)
-        .onAppear { mounted = store.mountedVolumeUUIDs() }
+        .onAppear { refreshDrives() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
-            mounted = store.mountedVolumeUUIDs()
+            refreshDrives()
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in
-            mounted = store.mountedVolumeUUIDs()
+            refreshDrives()
         }
         .alert("Forget this roll?", isPresented: Binding(
             get: { rollToForget != nil },
@@ -82,6 +82,12 @@ struct CatalogView: View {
         } message: {
             Text(reportFailure ?? "")
         }
+    }
+
+    private func refreshDrives() {
+        mounted = store.mountedVolumeUUIDs()
+        guard !TransferViewModel.shared.hasActiveTransfers() else { return }
+        Task { await store.checkCopies() }
     }
 
     private var searchField: some View {
@@ -270,15 +276,15 @@ struct CatalogView: View {
                         .strokeBorder(FilmCanTheme.textSecondary, lineWidth: 1)
                         .background(Circle().fill(isMounted(copy) ? FilmCanTheme.textPrimary : Color.clear))
                         .frame(width: 7, height: 7)
-                    Text(copy.destVolumeName)
+                    Text(copy.erased == true ? LF("%@: files gone", copy.destVolumeName) : copy.destVolumeName)
                         .font(FCType.metaStrong)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .foregroundColor(FilmCanTheme.textPrimary)
+                        .foregroundColor(copy.erased == true ? FilmCanTheme.dangerText : FilmCanTheme.textPrimary)
                 }
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
-                .background(copy.verified && copy.isComplete ? FilmCanTheme.brandGreen.opacity(0.25) : FilmCanTheme.card)
+                .background(copy.verified && copy.isComplete && copy.erased != true ? FilmCanTheme.brandGreen.opacity(0.25) : FilmCanTheme.card)
                 .cornerRadius(6)
                 .contentShape(Rectangle())
                 }
@@ -291,6 +297,9 @@ struct CatalogView: View {
 
     private func chipHelp(_ copy: CatalogCopy, connected: Bool) -> String {
         let base = connected ? LF("Reveal on %@", String(describing: copy.destVolumeName)) : LF("%@ not connected", String(describing: copy.destVolumeName))
+        if copy.erased == true {
+            return base + sentenceSeparator + L("Files of this roll were erased or moved on this drive. It no longer counts as a copy.")
+        }
         guard let missing = copy.missingFiles?.count, missing > 0 else { return base }
         return base + sentenceSeparator + LFPlural(missing, "%lld file of this roll is not on this drive.",
                                                    "%lld files of this roll are not on this drive.")
