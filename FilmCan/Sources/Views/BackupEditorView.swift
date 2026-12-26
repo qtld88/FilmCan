@@ -26,14 +26,11 @@ struct BackupEditorView: View {
     @State var isEditingName = false
     @FocusState var isNameFocused: Bool
     @State var optionsAvailableWidth: CGFloat = 0
-    @State var showSpaceWarning = false
-    @State var spaceWarningMessage = ""
     @State var showDuplicateNameWarning = false
     @State var duplicateNameWarningMessage = ""
-    @State var showEarlierCopyWarning = false
-    @State var earlierCopyWarningMessage = ""
-    /// True while the Run checks read the cards off the main thread.
-    @State var isPreparingRun = false
+    @ObservedObject var preparation = RunPreparation.shared
+    /// True while the Run checks read the cards off the main thread, or wait for an answer.
+    var isPreparingRun: Bool { preparation.isPreparing(viewModel.config.id) }
     @State var showSettingsExport = false
     @State var settingsExportDocument = JSONExportDocument(data: Data())
     /// Which groups of the movie settings panel are open (see `MovieSettingsSections`).
@@ -193,7 +190,7 @@ struct BackupEditorView: View {
             NetflixValidationSheet(
                 info: info,
                 onAutoFix: { netflixValidation = nil; autoFixNetflixNames() },
-                onRunAnyway: { netflixValidation = nil; startTransfer(skipNetflixValidation: true) },
+                onRunAnyway: { netflixValidation = nil; continueRun(after: .netflixNames) },
                 onCancel: { netflixValidation = nil }
             )
         }
@@ -202,27 +199,13 @@ struct BackupEditorView: View {
         } message: {
             Text(viewModel.validationMessage.loc)
         }
-        .alert(UIStrings.Alerts.insufficientSpaceTitle, isPresented: $showSpaceWarning) {
-            Button(UIStrings.Alerts.insufficientSpaceCancel.loc, role: .cancel) {}
-            Button(UIStrings.Alerts.insufficientSpaceContinue.loc, role: .destructive) {
-                beginTransfer()
-            }
-        } message: {
-            Text(spaceWarningMessage.loc)
-        }
+        .modifier(RunQuestionAlert(question: preparation.question(selected: viewModel.config.id),
+                                   onCancel: preparation.cancel, onAnswer: answer))
         .alert("Sources with the same name", isPresented: $showDuplicateNameWarning) {
             Button("Cancel", role: .cancel) {}
-            Button("Continue") { startTransfer(skipDuplicateNameWarning: true) }
+            Button("Continue") { continueRun(after: .sameNames) }
         } message: {
             Text(duplicateNameWarningMessage.loc)
-        }
-        .alert("Card already copied under another name", isPresented: $showEarlierCopyWarning) {
-            Button("Cancel", role: .cancel) {}
-            Button("Copy Anyway") {
-                startTransfer(skipDuplicateNameWarning: true, skipEarlierCopyWarning: true)
-            }
-        } message: {
-            Text(earlierCopyWarningMessage.loc)
         }
         .onAppear(perform: editorDidAppear)
         .onChange(of: viewModel.sourcePaths) { _ in refreshPreview() }
@@ -323,7 +306,7 @@ struct BackupEditorView: View {
               AppState.shared.runRequest == viewModel.config.id else { return }
         AppState.shared.runRequest = nil
         guard !transferViewModel.isTransferActive(for: viewModel.config.id) else { return }
-        startTransfer()
+        if preparation.takeResume(viewModel.config.id) { prepareRun() } else { startTransfer() }
     }
 
     @ViewBuilder

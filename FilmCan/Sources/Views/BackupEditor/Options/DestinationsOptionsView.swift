@@ -274,7 +274,8 @@ struct DestinationAutoDetectSection: View {
                             get: { viewModel.destinationAutoDetectPatterns },
                             set: { viewModel.destinationAutoDetectPatterns = $0 }
                         ),
-                        showsTitle: false
+                        showsTitle: false,
+                        draft: viewModel.ruleDraft("destination")
                     )
                 }
                 .optionsIndented()

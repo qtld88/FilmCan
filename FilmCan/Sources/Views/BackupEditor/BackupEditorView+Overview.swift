@@ -54,12 +54,19 @@ extension BackupEditorView {
     /// The sentence under Run Now. A running copy re-renders this view on every
     /// progress tick, so it touches no disk then: the sentence only says a copy runs.
     func runSubtitle() -> String {
+        if isPreparingRun { return RunSubtitle.preparing }
         let destinations = viewModel.config.includedDestinationPaths
         if transferViewModel.isTransferActive(for: viewModel.config.id) {
             return RunSubtitle.text(sourceCount: 1, driveCount: destinations.count,
                                     newFoldersPerDrive: [], isRunning: true)
         }
-        let sources = subtitleSources
+        let listed = subtitleSources
+        let sources = listed.filter { FileManager.default.fileExists(atPath: $0.path) }
+        let missing = listed.filter { source in !sources.contains { $0.path == source.path } }
+            .map { ($0.path as NSString).lastPathComponent }
+        if !missing.isEmpty, !destinations.isEmpty, !isShootDayMissing {
+            return RunSubtitle.notConnected(missing, others: sources.count)
+        }
         guard !sources.isEmpty, !destinations.isEmpty else {
             return RunSubtitle.text(sourceCount: sources.count, driveCount: destinations.count,
                                     newFoldersPerDrive: [], isRunning: false)
@@ -279,7 +286,8 @@ extension BackupEditorView {
 
     /// Per-card sizes cover every listed source; the totals only the checked ones.
     @discardableResult
-    func refreshPreview(bypassCache: Bool = false) -> Task<Void, Never> {
+    /// Returns the bytes to copy.
+    func refreshPreview(bypassCache: Bool = false) -> Task<Int64, Never> {
         let sources = viewModel.sourcePaths
         let included = viewModel.includedSourcePaths
         let preset = previewOrganizationPreset
@@ -290,6 +298,7 @@ extension BackupEditorView {
             if included.count != sources.count {
                 (bytes, files, folders, _, _) = PreviewCalculator.calculateTotalsAndSizes(for: included, preset: preset)
             }
+            let total = bytes
             await MainActor.run {
                 // Another refresh started meanwhile with other cards or filters.
                 guard viewModel.sourcePaths == sources, viewModel.includedSourcePaths == included,
@@ -303,6 +312,7 @@ extension BackupEditorView {
                 previewInfo.isLoading = false
                 refreshCatalogCredit()
             }
+            return total
         }
     }
 

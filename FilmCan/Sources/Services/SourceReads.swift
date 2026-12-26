@@ -255,6 +255,20 @@ final class SourceReads: @unchecked Sendable {
         throw lastError
     }
 
+    /// A file the user may not read, or that is gone since the plan.
+    static func saysNothingOfTheCard(_ error: Swift.Error) -> Bool {
+        [CocoaError.Code.fileReadNoPermission, .fileReadNoSuchFile, .fileNoSuchFile].contains((error as? CocoaError)?.code)
+    }
+
+    /// The card is there but refuses to open one of its files.
+    func recordRefusedOpen(path: String, root: String) {
+        record(root: root) { h in
+            h.failedReads += 1
+            h.note(file: SourceHealth.relative(path, root: root))
+        }
+        lock.lock(); anomalousPaths.insert(path); lock.unlock()
+    }
+
     /// Sleeps in short slices so Stop is honoured within ~50 ms. Throws
     /// `CancellationError` only when the user stopped (checked before and after).
     /// A cancelled Swift task without a Stop is not a reason to give up on a read:

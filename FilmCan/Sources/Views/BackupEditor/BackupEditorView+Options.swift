@@ -424,6 +424,7 @@ extension BackupEditorView {
                 }
             }
             .buttonStyle(FCPrimaryButtonStyle())
+            .disabled(isPreparingRun)
             .help(runSubtitle)
         }
     }

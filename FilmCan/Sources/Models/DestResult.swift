@@ -57,6 +57,8 @@ struct DestResult: Equatable {
     /// shown as errors, apart from the harmless `historyNotes`. Also a file Fast kept
     /// without a second card read that the card now reads differently.
     var historyErrors: [String] = []
+    /// The source roots those disagreements are about.
+    var historyErrorRoots: Set<String> = []
     /// Fast: roll-relative names of files whose second card read failed (read error or
     /// card gone) while the destination re-read matched the copy-time hash. Kept, with a note.
     var sourceNotRereadFiles: [String] = []

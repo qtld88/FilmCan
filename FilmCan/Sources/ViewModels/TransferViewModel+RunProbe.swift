@@ -9,6 +9,8 @@ extension TransferViewModel {
     struct RunProbe {
         /// Sources only.
         var isDirectory: [String: Bool] = [:]
+        /// Sources that are not there.
+        var missing: Set<String> = []
         /// Sources only: `RollNumberer.cardKey(forPath:)`.
         var cardKeys: [String: String] = [:]
         /// Sources only, and only when asked (roll numbering on): camera card signature.
@@ -40,6 +42,7 @@ extension TransferViewModel {
         let fm = FileManager.default
         for path in sources {
             var isDir: ObjCBool = false
+            if !fm.fileExists(atPath: path) { probe.missing.insert(path) }
             probe.isDirectory[path] = fm.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
             probe.cardKeys[path] = RollNumberer.cardKey(forPath: path)
             if detectCameras, let signature = CameraCardDetector.detect(rootPath: path) {

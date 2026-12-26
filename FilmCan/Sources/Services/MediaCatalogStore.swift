@@ -100,6 +100,9 @@ final class MediaCatalogStore: ObservableObject {
     /// auto-detect); without them the config's explicit tags are used.
     /// `repairedCards` (by source path, repairs only): when given, no source is read.
     /// `unplanned`: destinations whose own pass never listed the cards; `plan` proves nothing there.
+    /// The device behind a path (a test gives its own).
+    var physicalDrive: PhysicalDrive.Lookup = PhysicalDrive.lookup
+
     func record(config: BackupConfiguration, sources: [String],
                 results: [TransferResult], runDate: Date,
                 plan: RunPlan? = nil, mediaKinds: [String: SourceMediaKind]? = nil,
@@ -121,6 +124,11 @@ final class MediaCatalogStore: ObservableObject {
                 let info = Self.volumeInfo(for: rollFolder)
                 let proven = Self.isProven(dr, sourcePath: sourcePath, plan: ownPlan)
                 let settled = proven || (result.success && dr.success)
+                let drive = physicalDrive
+                let (device, onSource) = await Task.detached(priority: .utility) {
+                    let key = drive(rollFolder)
+                    return (key.flatMap { PhysicalDrive.isLasting($0) ? $0 : nil }, key != nil && key == drive(sourcePath))
+                }.value
                 let copy = CatalogCopy(
                     destVolumeUUID: info.uuid,
                     destVolumeName: info.name ?? dr.displayName,
@@ -130,7 +138,9 @@ final class MediaCatalogStore: ObservableObject {
                     flatRollFiles: dr.flatRollFiles[sourcePath],
                     finished: settled ? true : await Task.detached(priority: .utility) {
                         Self.isFinished(dr, sourcePath: sourcePath, rollFolder: rollFolder, plan: ownPlan)
-                    }.value
+                    }.value,
+                    destDeviceID: device,
+                    onSourceDrive: onSource ? true : nil
                 )
                 if copiesBySource[sourcePath] == nil { order.append(sourcePath) }
                 copiesBySource[sourcePath, default: []].append(copy)

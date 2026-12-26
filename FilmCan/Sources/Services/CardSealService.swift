@@ -362,11 +362,18 @@ enum CardSealService {
     /// declared backed up, whatever the destinations prove. A worn card still seals.
     static func healthRefusal(source: String, results: [TransferResult]) -> String? {
         let failing = isFailing(source: source, results: results)
+        let alert = hasAlert(source: source, results: results)
         let disconnected = health(of: source, in: results).contains { $0.disconnected }
         let card = (source as NSString).lastPathComponent
         if failing { return LF("%@ is not sealed: the card is failing (do not format it)", String(describing: card)) }
         if disconnected { return LF("%@ is not sealed: the card was disconnected during the copy", String(describing: card)) }
+        if alert { return LF("%@ is not sealed: its files do not match an earlier record of them", String(describing: card)) }
         return nil
+    }
+
+    /// A red alert about this card: its own history, or an earlier copy, says otherwise.
+    static func hasAlert(source: String, results: [TransferResult]) -> Bool {
+        results.contains { $0.destinationResults.contains { $0.historyErrorRoots.contains(source) } }
     }
 
     static func isFailing(source: String, results: [TransferResult]) -> Bool {

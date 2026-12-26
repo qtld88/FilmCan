@@ -140,6 +140,8 @@ class TransferViewModel: ObservableObject {
     var _testAdjustConfig: ((inout FanOutCopier.Configuration) -> Void)?
     #endif
     private var isPausingAll: Bool = false
+    /// The device behind a path (a test gives its own).
+    var physicalDrive: PhysicalDrive.Lookup = PhysicalDrive.lookup
     private var activeServices: [TransferService] = []
     private var duplicatePromptCancelled: Bool = false
     private var destinationProgressCancellables: [String: AnyCancellable] = [:]
@@ -245,6 +247,12 @@ class TransferViewModel: ObservableObject {
         // movie's Run, which goes to a concurrent worker) sees this one as started.
         activeConfigId = included.id
         isTransferring = true
+        // Reset here only: a Stop pressed while the drives are read below must stay.
+        isCancellingAll = false
+        shouldCancelCurrentOnly = false
+        cancelledDestinations = []
+        currentService = nil
+        activeServices = []
         if !isBackgroundWorker {
             activeTransferConfigIds.insert(included.id)
             finishedRuns[included.id] = nil
@@ -256,7 +264,13 @@ class TransferViewModel: ObservableObject {
                                         detectCameras: included.rollNumbering.enabled)
         // Roll numbers and the shoot day are fixed before anything else reads the config,
         // and saved before the copy starts, so a cancelled run resumes into the same roll.
-        let activeConfig = applyRollNumberingAndDay(to: included, movie: recordAs?.id ?? included.id, probe: probe)
+        // A card that is not there is left out and named in the result; the others are copied.
+        var running = included
+        let notConnected = included.sourcePaths.filter { probe.missing.contains($0) }
+        if notConnected.count < included.sourcePaths.count {
+            running.sourcePaths.removeAll { notConnected.contains($0) }
+        }
+        let activeConfig = applyRollNumberingAndDay(to: running, movie: recordAs?.id ?? included.id, probe: probe)
             .withGenericRollNames(keyFor: { probe.cardKey(for: $0) })
             .withRollNameFallbacks(rollNameFallbacks)
         self.config = activeConfig
@@ -299,16 +313,11 @@ class TransferViewModel: ObservableObject {
         activeSourceByDestination.removeAll()
         clearProgressObservers()
         currentDestinationIndex = 0
-        isCancellingAll = false
         isPausingAll = false
-        shouldCancelCurrentOnly = false
-        cancelledDestinations = []
         currentSources = activeConfig.sourcePaths
         currentDestination = ""
         allDestinations = activeConfig.destinationPaths
         isParallelRun = activeConfig.runInParallel
-        activeServices = []
-        currentService = nil
         duplicates.reset()
         duplicatePromptCancelled = false
 
@@ -468,6 +477,18 @@ class TransferViewModel: ObservableObject {
                 }
             }
 
+            if running.sourcePaths.count < included.sourcePaths.count {
+                let names = notConnected.map { ($0 as NSString).lastPathComponent }.joined(separator: listSeparator)
+                let warning = LF("Not connected when the backup started, so not copied: %@", names)
+                for i in perDestResults.indices where perDestResults[i].success {
+                    perDestResults[i].warningMessage = BackupLogWriter.mergeWarning(
+                        perDestResults[i].warningMessage, warning)
+                    if let j = results.firstIndex(where: { $0.id == perDestResults[i].id }) {
+                        results[j].warningMessage = perDestResults[i].warningMessage
+                    }
+                }
+            }
+
             for i in perDestResults.indices {
                 guard let note = Self.folderNote(continuation, destination: perDestResults[i].destination)
                 else { continue }
@@ -479,6 +500,23 @@ class TransferViewModel: ObservableObject {
             }
 
             if CardSealService.isSealable(configId: activeConfig.id) {
+                let drive = physicalDrive
+                let onOwnDrive = await Task.detached(priority: .utility) {
+                    sources.filter {
+                        PhysicalDrive.holdsOriginalAndCopies(original: $0, copies: destinations, lookup: drive)
+                    }
+                }.value
+                if !onOwnDrive.isEmpty {
+                    let names = onOwnDrive.map { ($0 as NSString).lastPathComponent }.joined(separator: listSeparator)
+                    let warning = LF("The copy of %@ is on the same drive as the original: if that drive fails or is erased, both are lost. It is not marked as backed up. Copy it to another drive too.", names)
+                    for i in perDestResults.indices where perDestResults[i].success {
+                        perDestResults[i].warningMessage = BackupLogWriter.mergeWarning(
+                            perDestResults[i].warningMessage, warning)
+                        if let j = results.firstIndex(where: { $0.id == perDestResults[i].id }) {
+                            results[j].warningMessage = perDestResults[i].warningMessage
+                        }
+                    }
+                }
                 await sealVerifiedSources(
                     sources: sources,
                     plannedDestinations: destinations,
@@ -838,7 +876,8 @@ class TransferViewModel: ObservableObject {
                                      seen: RunPlan,
                                      preset: OrganizationPreset?) async {
         // Before any other rule: a run that failed seals nothing, and must still unmark.
-        for source in sources where CardSealService.isFailing(source: source, results: results) {
+        for source in sources where CardSealService.isFailing(source: source, results: results)
+            || CardSealService.hasAlert(source: source, results: results) {
             let entries = CardSealService.entries(of: seen, source: source)
             await Task.detached {
                 CardSealService.withdrawFailing(source: URL(fileURLWithPath: source), entries: entries)
@@ -873,12 +912,23 @@ class TransferViewModel: ObservableObject {
             let entries = CardSealService.entries(of: plan, source: source)
             let earlier = await CardSealService.earlierDestinations(
                 source: URL(fileURLWithPath: source), covering: entries)
+            let copies = Set(verified).union(earlier.paths).sorted()
+            let drive = physicalDrive
+            if await Task.detached(priority: .utility, operation: {
+                PhysicalDrive.holdsOriginalAndCopies(original: source, copies: copies, lookup: drive)
+            }).value {
+                DebugLog.warn("\(source) is not sealed: its only copy is on its own drive")
+                await Task.detached {
+                    CardSealService.withdrawFailing(source: URL(fileURLWithPath: source), entries: entries)
+                }.value
+                continue
+            }
             do {
                 try await CardSealService.seal(
                     source: URL(fileURLWithPath: source),
                     entries: entries,
                     preset: preset,
-                    destinationsVerified: Set(verified).union(earlier.paths).sorted(),
+                    destinationsVerified: copies,
                     destinationVolumes: earlier.volumes.filter { !verified.contains($0.key) }
                         .merging(volumes) { $1 },
                     mhlRef: mhlRef
@@ -1470,7 +1520,7 @@ class TransferViewModel: ObservableObject {
             // Flat rolls ("Copy folder contents only") of several cards share one folder
             // and one manifest: verify each folder once, with the old per-card ascmhl/
             // of rolls written before the fix merged in (newest place wins).
-            var flatEntriesByFolder: [String: [String: MHLEntry]] = [:]
+            var flatEntriesByFolder: [String: [String: (entry: MHLEntry, listed: Date)]] = [:]
             var seenFolders = Set<String>()
             for src in info.sources {
                 let isDir = dirSources.contains(src)
@@ -1502,10 +1552,14 @@ class TransferViewModel: ObservableObject {
                     for lists in [rollFolder, legacy].map({
                         ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: FanOutCopier.ascMHLDir(rollFolder: $0))
                     }) + [simple] {
-                        guard let entries = lists.lazy.compactMap({ HashListVerifier.readEntries(url: $0) }).first
-                        else { continue }
+                        guard let (list, entries) = lists.lazy.compactMap({ url in
+                            HashListVerifier.readEntries(url: url).map { (url, $0) }
+                        }).first else { continue }
                         read = true
-                        for e in entries where merged[e.relPath] == nil { merged[e.relPath] = e }
+                        let listed = HashListVerifier.modified(list)
+                        for e in entries where merged[e.relPath].map({ $0.listed < listed }) ?? true {
+                            merged[e.relPath] = (e, listed)
+                        }
                     }
                     if !read { unread.append(rootName) }
                     flatEntriesByFolder[rollFolder] = merged
@@ -1522,7 +1576,7 @@ class TransferViewModel: ObservableObject {
                 }
             }
             for (folder, entries) in flatEntriesByFolder {
-                if let report = HashListVerifier.verify(entries: Array(entries.values), base: folder) {
+                if let report = HashListVerifier.verify(entries: entries.values.map(\.entry), base: folder) {
                     add(report, base: folder, dest: dest)
                 }
             }

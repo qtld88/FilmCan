@@ -13,12 +13,45 @@ extension BackupEditorView {
     func autoFixNetflixNames() {
         viewModel.netflixRollNameFixes = NetflixNameValidator.fixedRollNames(
             sources: viewModel.includedSourcePaths)
-        startTransfer(skipNetflixValidation: true)
+        continueRun(after: .netflixNames)
     }
 
-    func startTransfer(skipNetflixValidation: Bool = false,
-                       skipDuplicateNameWarning: Bool = false,
-                       skipEarlierCopyWarning: Bool = false) {
+    func continueRun(after step: RunPreparation.Step) {
+        preparation.note(step, answeredFor: viewModel.config.id)
+        prepareRun()
+    }
+
+    func startTransfer() {
+        guard !isPreparingRun else { return }
+        preparation.startOver(viewModel.config.id)
+        prepareRun()
+    }
+
+    /// Goes on with a question's answer, in the movie's own editor: the one that asked may
+    /// have closed, and its settings may have changed since.
+    func answer(_ question: RunPreparation.Question, addingFolders: Bool = false) {
+        guard preparation.goOn(question) else { return }
+        guard question.configId == viewModel.config.id else {
+            if addingFolders { BackupEditorViewModel.addFolders(question.folders, to: question.configId) }
+            preparation.resumeLater(question.configId)
+            appState.selectedConfigId = question.configId
+            appState.runRequest = question.configId
+            return
+        }
+        if addingFolders { viewModel.addSoundFolders(question.folders) }
+        prepareRun()
+    }
+
+    private func isAnswered(_ step: RunPreparation.Step) -> Bool {
+        preparation.isAnswered(step, for: viewModel.config.id)
+    }
+
+    private func ask(_ step: RunPreparation.Step, _ message: String, folders: [String] = []) {
+        preparation.ask(.init(configId: viewModel.config.id, movie: viewModel.config.name, step: step,
+                              message: message, folders: folders))
+    }
+
+    func prepareRun() {
         // A pre-run check is still reading the cards: a second click must not start twice.
         guard !isPreparingRun else { return }
         RollNameDrafts.flush()
@@ -35,7 +68,7 @@ extension BackupEditorView {
             return
         }
 
-        if !skipNetflixValidation && isNetflixPresetSelected {
+        if !isAnswered(.netflixNames) && isNetflixPresetSelected {
             // Names as they will be written: an auto-fix already chosen counts.
             let fixes = viewModel.netflixRollNameFixes
             let rolls = viewModel.includedSourcePaths.map { fixes[$0] ?? ($0 as NSString).lastPathComponent }
@@ -50,7 +83,7 @@ extension BackupEditorView {
         // (DJI, DJI-2) so they never merge. Netflix has its own stricter validator, so
         // only warn here for the other presets. Informational — the engine handles it
         // regardless; this just lets the user rename instead if they prefer.
-        if !skipDuplicateNameWarning && !isNetflixPresetSelected {
+        if !isAnswered(.sameNames) && !isNetflixPresetSelected {
             if let message = duplicateSourceNameWarning() {
                 duplicateNameWarningMessage = message
                 showDuplicateNameWarning = true
@@ -61,21 +94,35 @@ extension BackupEditorView {
         // A card already copied under another roll name (typo, Untitled vs Untitled_01):
         // found by its clips in the Catalog, whatever drive or folder name it got.
         // The clips are read off the main thread; the next steps wait for the answer.
-        if !skipEarlierCopyWarning, needsEarlierCopyCheck {
-            isPreparingRun = true
-            Task { @MainActor in
-                let message = await earlierCopyWarning()
-                isPreparingRun = false
-                if let message {
-                    earlierCopyWarningMessage = message
-                    showEarlierCopyWarning = true
+        preparation.begin(viewModel.config.id)
+        Task { @MainActor in
+            if !isAnswered(.previousDay) {
+                let folders = await previousDayFolders()
+                if !folders.isEmpty {
+                    ask(.previousDay, Self.previousDayMessage(folders), folders: folders)
                     return
                 }
-                checkSpaceThenBegin()
             }
-            return
+            if !isAnswered(.earlierCopy), needsEarlierCopyCheck, let message = await earlierCopyWarning() {
+                ask(.earlierCopy, message)
+                return
+            }
+            checkSpaceThenBegin()
         }
-        checkSpaceThenBegin()
+    }
+
+    private func previousDayFolders() async -> [String] {
+        let sources = viewModel.includedSourcePaths.filter { viewModel.mediaKind(for: $0) == .sound }
+        let listed = viewModel.sourcePaths
+        let rolls = MediaCatalogStore.shared.rolls
+        return await Task.detached(priority: .userInitiated) {
+            PreviousDaySound.folders(sources: sources, listed: listed, rolls: rolls)
+        }.value
+    }
+
+    static func previousDayMessage(_ folders: [String]) -> String {
+        LF("The sound recorder also holds yesterday's folder, with takes that no finished backup holds:\n\n%@\n\nAdd it to this backup?",
+           folders.map { "• " + $0 }.joined(separator: "\n"))
     }
 
     private func checkSpaceThenBegin() {
@@ -86,10 +133,9 @@ extension BackupEditorView {
         let destinations = viewModel.includedDestinationPaths
         let asOfNow = runPlacement
         let skipCredit = viewModel.config.forceRecopy
-        isPreparingRun = true
         Task { @MainActor in
             // The space check needs what the cards hold now, grown files included.
-            await refreshPreview(bypassCache: true).value
+            let bytesToCopy = await refreshPreview(bypassCache: true).value
             // A copy continued after midnight finds its files in the folder it started in.
             var placement = asOfNow
             if case .continueAt(let date, _) = await TransferViewModel.earlierFolder(
@@ -102,13 +148,14 @@ extension BackupEditorView {
             // The credit counts only for cards that are still in.
             await transferViewModel.refreshCardWitnesses(
                 for: viewModel.config.id, selection: viewModel.includedSourcePaths)
-            isPreparingRun = false
-            let insufficientSpaceDestinations = checkSpaceBeforeTransfer(manifestHeld: manifest)
-            if !insufficientSpaceDestinations.isEmpty {
-                spaceWarningMessage = buildSpaceWarningMessage(insufficientSpaceDestinations)
-                showSpaceWarning = true
-                return
+            if !isAnswered(.space) {
+                let short = checkSpaceBeforeTransfer(requiredBytes: bytesToCopy, manifestHeld: manifest)
+                if !short.isEmpty {
+                    ask(.space, buildSpaceWarningMessage(short))
+                    return
+                }
             }
+            preparation.end(viewModel.config.id)
             beginTransfer()
         }
     }
@@ -220,19 +267,21 @@ extension BackupEditorView {
     func beginTransfer() {
         let fixes = viewModel.netflixRollNameFixes
         viewModel.netflixRollNameFixes = [:]
+        // Deleted while its cards were being checked.
+        guard appState.storage.configurations.contains(where: { $0.id == viewModel.config.id }) else { return }
         Task {
             await transferViewModel.startTransfer(config: viewModel.config, rollNameFallbacks: fixes)
         }
     }
 
-    func checkSpaceBeforeTransfer(manifestHeld: [String: Int64] = [:]) -> [(destination: String, needed: Int64, available: Int64, writableNow: Int64)] {
+    func checkSpaceBeforeTransfer(requiredBytes: Int64, manifestHeld: [String: Int64] = [:]) -> [(destination: String, needed: Int64, available: Int64, writableNow: Int64)] {
         // Checked, mounted destinations only; several on one drive add up. Warns when
         // the job won't fit in what's writable RIGHT NOW (statfs, excludes purgeable) —
         // the real ENOSPC risk, whether the drive is full or only looks free because
         // of local snapshots.
         DestinationSpaceCheck.shortfalls(
             destinations: viewModel.includedDestinationPaths,
-            requiredBytes: previewInfo.totalBytes,
+            requiredBytes: requiredBytes,
             probe: DestinationSpaceCheck.liveProbe,
             held: viewModel.config.forceRecopy ? [:] : DestinationSpaceCheck.mergingHeld(
                 DestinationSpaceCheck.mergingHeld(

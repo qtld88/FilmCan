@@ -69,13 +69,20 @@ enum HashListVerifier {
         guard let newestASC = readable(ASCMHLChain.manifestFilesNewestFirst(ascmhlDir: asc)) else { return readable(simple) }
         let own = SimpleMHLWriter.listURL(destRoot: destination, rollFolder: rollFolder,
                                           rollName: (rollFolder as NSString).lastPathComponent).path
-        if let ownSimple = readable(simple.filter { $0.path == own }), modified(ownSimple) > modified(newestASC) {
+        // A renamed roll's list keeps the card's name, inside the roll folder.
+        let isDestination = URL(fileURLWithPath: rollFolder).path == URL(fileURLWithPath: destination).path
+        let inRoll = SimpleMHLWriter.listURL(destRoot: rollFolder, rollFolder: rollFolder, rollName: "x")
+            .deletingLastPathComponent().path
+        let owned = simple.filter {
+            $0.path == own || (!isDestination && $0.deletingLastPathComponent().path == inRoll)
+        }.sorted { modified($0) > modified($1) }
+        if let ownSimple = readable(owned), modified(ownSimple) > modified(newestASC) {
             return ownSimple
         }
         return newestASC
     }
 
-    private static func modified(_ url: URL) -> Date {
+    static func modified(_ url: URL) -> Date {
         (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date ?? .distantPast
     }
 

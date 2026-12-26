@@ -73,7 +73,8 @@ struct SourceOptionsView: View {
                             get: { viewModel.sourceAutoDetectPatterns },
                             set: { viewModel.sourceAutoDetectPatterns = $0 }
                         ),
-                        showsTitle: false
+                        showsTitle: false,
+                        draft: viewModel.ruleDraft("source")
                     )
                 }
                 .optionsIndented()
@@ -118,7 +119,8 @@ struct SourceOptionsView: View {
                             get: { viewModel.soundAutoDetectPatterns },
                             set: { viewModel.soundAutoDetectPatterns = $0 }
                         ),
-                        showsTitle: false
+                        showsTitle: false,
+                        draft: viewModel.ruleDraft("sound")
                     )
                 }
                 .optionsIndented()

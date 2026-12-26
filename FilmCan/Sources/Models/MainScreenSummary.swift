@@ -79,6 +79,15 @@ enum RunSubtitle {
         return LF("%@ will be created", String(describing: noun))
     }
 
+    static let preparing = L("Checking the cards and drives…")
+
+    /// Run copies the cards that are there; the others are named before the click.
+    static func notConnected(_ names: [String], others: Int) -> String {
+        let list = names.prefix(3).joined(separator: listSeparator)
+            + (names.count > 3 ? LF(", and %@ more", String(names.count - 3)) : "")
+        return others == 0 ? LF("Not connected: %@", list) : LF("Not connected, will not be copied: %@", list)
+    }
+
     static let dayMissingSubtitle = L("Set the shoot day first")
     static let dayMissingMessage = L("This movie's folders or file names use the shoot day, but no day is set. Set it with the arrows next to the movie name, or in Movie settings › Destinations › Naming.")
 

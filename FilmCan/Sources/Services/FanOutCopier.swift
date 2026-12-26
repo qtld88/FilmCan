@@ -89,6 +89,7 @@ struct DestResultBuilder {
     var historyNotes: [String] = []
     /// See `DestResult.historyErrors`.
     var historyErrors: [String] = []
+    var historyErrorRoots: Set<String> = []
     /// See `DestResult.sourceNotRereadFiles`.
     var sourceNotRereadFiles: [String] = []
     /// See `DestResult.keptUnverifiedFiles`.
@@ -104,7 +105,8 @@ struct DestResultBuilder {
         if !historyNotes.contains(note) { historyNotes.append(note) }
     }
 
-    mutating func addHistoryError(_ note: String) {
+    mutating func addHistoryError(_ note: String, root: String) {
+        historyErrorRoots.insert(root)
         if !historyErrors.contains(note) { historyErrors.append(note) }
     }
 
@@ -222,6 +224,7 @@ struct DestResultBuilder {
             bytesPlanned: bytesPlanned,
             historyNotes: historyNotes,
             historyErrors: historyErrors,
+            historyErrorRoots: historyErrorRoots,
             sourceNotRereadFiles: sourceNotRereadFiles.sorted(),
             keptUnverifiedFiles: keptUnverifiedFiles.sorted(),
             conflictFiles: conflictFiles
@@ -1230,9 +1233,13 @@ actor FanOutCopier {
         cardHistoryByRoot: [String: CardHistory] = [:],
         plannedRelPathsByRoot: [String: Set<String>] = [:],
         closingByDest: [String: Set<String>] = [:]
-    ) throws -> (writers: [String: [String: any MHLWriting]], notes: [String: [String]], alarms: [String: [String]]) {
+    ) throws -> (writers: [String: [String: any MHLWriting]], notes: [String: [String]], alarms: [String: [(root: String, text: String)]]) {
         var notes: [String: [String]] = [:]
-        var alarms: [String: [String]] = [:]
+        var alarms: [String: [(root: String, text: String)]] = [:]
+        func addAlarm(_ destPath: String, _ root: String, _ history: CardHistory) {
+            alarms[destPath, default: []] += CardHistoryPlanner.failedClipsAlarm(root: root, history: history)
+                .map { (root, $0) }
+        }
         // Netflix delivery always needs ASC MHL; otherwise honor the config style.
         let isNetflix = config.organizationPreset?.name == OrganizationPreset.netflixIngestName
         let style: HashListStyle = writesASCMHL ? .ascMHL : .simpleHidden
@@ -1281,7 +1288,7 @@ actor FanOutCopier {
                         case .success(let plan): cardImport = plan
                         case .failure(let refusal):
                             notes[destCfg.destPath, default: []].append(CardHistoryPlanner.note(root: src, reason: refusal.reason))
-                            alarms[destCfg.destPath, default: []] += CardHistoryPlanner.failedClipsAlarm(root: src, history: history)
+                            addAlarm(destCfg.destPath, src, history)
                         }
                     }
                     if let shared = ascWriterByFolder[rollFolder] {
@@ -1296,7 +1303,7 @@ actor FanOutCopier {
                     if directoryRoots.contains(rootName), let history = cardHistoryByRoot[src] {
                         notes[destCfg.destPath, default: []].append(CardHistoryPlanner.note(
                             root: src, reason: L("this backup writes the simple hidden hash list, not ASC MHL")))
-                        alarms[destCfg.destPath, default: []] += CardHistoryPlanner.failedClipsAlarm(root: src, history: history)
+                        addAlarm(destCfg.destPath, src, history)
                     }
                     writer = try SimpleMHLWriter(destRoot: destCfg.destPath, rollFolder: rollFolder, rollName: rootName,
                                                  unverifiedReason: unverifiedReason)
@@ -2050,7 +2057,7 @@ actor FanOutCopier {
                             } else {
                                 let note = LF("%@ reads differently on the card than the backed-up copy: the card is not sealed. To copy it again, turn on “Force re-copy” and run the backup again.", String(describing: name))
                                 DebugLog.error(note)
-                                builders[dest.destPath]?.addHistoryError(note)
+                                builders[dest.destPath]?.addHistoryError(note, root: f.rootPath)
                             }
                             continue
                         }
@@ -2252,6 +2259,13 @@ actor FanOutCopier {
                             builders[dest.destPath]?.markManifestUnsealed(error.localizedDescription)
                         }
                     }
+                    // The movie switched from the simple list: nothing is written again for files
+                    // already there, and the delivery would miss its list without a word.
+                    if ASCMHLChain.manifestFilesOnDisk(ascmhlDir: Self.ascMHLDir(rollFolder: rollFolder)).isEmpty,
+                       !HashListVerifier.simpleLists(rollName: rootName, rollFolder: rollFolder,
+                                                     destination: dest.destPath).isEmpty {
+                        builders[dest.destPath]?.addHistoryNote(LF("No ASC MHL list was written for %@: every file was already there, recorded in FilmCan's own list. To get the ASC MHL list, turn on “Force re-copy” and run the backup again.", rootName))
+                    }
                     if isOpenByFolder[rollFolder] == true {
                         closingByDest[dest.destPath, default: []].insert(rootName)
                     }
@@ -2341,7 +2355,10 @@ actor FanOutCopier {
             for note in notes { DebugLog.warn(note); builders[destPath]?.addHistoryNote(note) }
         }
         for (destPath, alarms) in planAlarms {
-            for alarm in alarms { DebugLog.error(alarm); builders[destPath]?.addHistoryError(alarm) }
+            for alarm in alarms {
+                DebugLog.error(alarm.text)
+                builders[destPath]?.addHistoryError(alarm.text, root: alarm.root)
+            }
         }
         // Seed each writer with the destination's prior entries so a resumed run
         // appends rather than truncating. Carry the real file size (not 0), and
@@ -2753,6 +2770,13 @@ actor FanOutCopier {
                         }
                         try await closingList(destPath) { try await writer.seal() }
                         sealed = true
+                        if let asc = writer as? ASCMHLWriter {
+                            for name in await asc.unlistableNames() {
+                                let note = LF("%@ has an invisible character in its name that a checksum list cannot hold. It was copied, but it is not in the list and the card is not marked as backed up. Rename it, then run the backup again.", MHLEntry.printable(name))
+                                DebugLog.warn(note)
+                                builders[destPath]?.addHistoryNote(note)
+                            }
+                        }
                     }
                 } catch {
                     // Don't fail the whole run on a manifest-finalize error, but never
@@ -2760,6 +2784,11 @@ actor FanOutCopier {
                     // failure must be diagnosable in release builds AND surfaced to the
                     // operator (the copy verified; only the manifest is missing).
                     DebugLog.error("MHL \(partial ? "partial-finalize" : "seal") failed for \(rootName) at \(destPath): \(error.localizedDescription)")
+                    if error is ASCMHLWriter.UnreadableList {
+                        for f in allPlannedFiles where f.rootName == rootName {
+                            builders[destPath]?.verifiedSourcePaths.remove(PlannedSourceFile.proofKey(f.absPath))
+                        }
+                    }
                     if !partial {
                         builders[destPath]?.markManifestUnsealed(error.localizedDescription)
                     }
@@ -2770,7 +2799,7 @@ actor FanOutCopier {
                     let note = CardHistoryPlanner.note(root: rootPathsByName[rootName] ?? rootName, problem: problem)
                     if problem.disagrees {
                         DebugLog.error(note)
-                        builders[destPath]?.addHistoryError(note)
+                        builders[destPath]?.addHistoryError(note, root: rootPathsByName[rootName] ?? rootName)
                     } else {
                         DebugLog.warn(note)
                         builders[destPath]?.addHistoryNote(note)
@@ -2810,6 +2839,13 @@ actor FanOutCopier {
             }).sorted()
         }
         unlistUntouchedCopies()
+        if writesASCMHL {
+            for f in allPlannedFiles where !MHLEntry.canBeListed(f.relPath) {
+                for dest in config.destinations {
+                    builders[dest.destPath]?.verifiedSourcePaths.remove(PlannedSourceFile.proofKey(f.absPath))
+                }
+            }
+        }
         persistUnverifiedLedgers(existingMHLByDest: existingMHLByDest)
         persistNotRereadLedgers()
         for (dest, note) in sampledSkipNotes { builders[dest]?.addHistoryNote(note) }
@@ -3808,7 +3844,15 @@ actor FanOutCopier {
                           size: sourceLogicalSize)
             : nil
         do {
-            let sourceHandle = try FileHandle(forReadingFrom: sourceURL)
+            let sourceHandle: FileHandle
+            do {
+                sourceHandle = try FileHandle(forReadingFrom: sourceURL)
+            } catch {
+                if !SourceReads.saysNothingOfTheCard(error), !sourceReads.isDisconnected(error, root: rootPath) {
+                    sourceReads.recordRefusedOpen(path: sourcePath, root: rootPath)
+                }
+                throw error
+            }
             // F_NOCACHE: the source is read once and never re-read on this path
             // (paranoid verify uses its own handle), so caching it is pure waste —
             // without this, copying a multi-hundred-GB source fills the unified

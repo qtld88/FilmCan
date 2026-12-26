@@ -119,6 +119,29 @@ class BackupEditorViewModel: ObservableObject {
         refreshGenericCards()
     }
     
+    /// Dated sound folders the user agreed to add: they stay when the day changes.
+    func addSoundFolders(_ paths: [String]) {
+        for path in paths where !config.sourcePaths.contains(path) {
+            config.sourcePaths.append(path)
+            noteHandPicked([path])
+            tag(path, .sound)
+        }
+        save()
+    }
+
+    /// The same for a movie that is not on screen.
+    static func addFolders(_ paths: [String], to configId: UUID) {
+        guard let config = AppState.shared.storage.configurations.first(where: { $0.id == configId }) else { return }
+        BackupEditorViewModel(config: config).addSoundFolders(paths)
+    }
+
+    /// Rules typed but not applied yet, by field.
+    @Published var ruleDrafts: [String: String] = [:]
+
+    func ruleDraft(_ field: String) -> Binding<String?> {
+        Binding(get: { self.ruleDrafts[field] }, set: { self.ruleDrafts[field] = $0 })
+    }
+
     func removeSource(at index: Int) {
         guard index < config.sourcePaths.count else { return }
         let path = config.sourcePaths.remove(at: index)
@@ -1164,13 +1187,14 @@ class BackupEditorViewModel: ObservableObject {
         let fm = FileManager.default
         
         // Validate sources exist and are accessible
-        for src in config.includedSourcePaths {
-            if !fm.fileExists(atPath: src) {
-                validationMessage = LF("Source does not exist: %@", String(describing: src))
-                showValidationError = true
-                return false
-            }
-            
+        // A card that is not plugged in is left out (the Run button says so): the others go on.
+        let connected = config.includedSourcePaths.filter { fm.fileExists(atPath: $0) }
+        guard !connected.isEmpty else {
+            validationMessage = LF("Source does not exist: %@", config.includedSourcePaths.joined(separator: listSeparator))
+            showValidationError = true
+            return false
+        }
+        for src in connected {
             // Check if source is readable
             if !fm.isReadableFile(atPath: src) {
                 validationMessage = LF("Permission denied: Cannot read source %@", String(describing: (src as NSString).lastPathComponent))
