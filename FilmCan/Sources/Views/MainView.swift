@@ -182,6 +182,7 @@ struct MainView: View {
                     savingIsBlocked: storage.saveIsBlocked,
                     notices: storage.restoredNotices + [catalogStore.notice, rollStore.notice].compactMap { $0 }
                 )
+                DeliveryProblemBanner()
             }
         }
     }

@@ -9,6 +9,8 @@ enum NotificationSummaryBuilder {
         let messageBody: String
         let fields: [String: String]
         let allSuccess: Bool
+        /// A success with something to look at on the card.
+        let needsAttention: Bool
         let wasPaused: Bool
     }
 
@@ -42,18 +44,38 @@ enum NotificationSummaryBuilder {
 
     /// "Rushes on SSD_A": two drives often hold a folder of the same name, so the drive
     /// is always said. A drive picked as a whole, or a folder outside /Volumes, is its name.
-    static func placeName(_ path: String) -> String {
-        let folder = (path as NSString).lastPathComponent
+    /// `others`: the places named in the same message; two that would read the same also get
+    /// the folder above ("Day 1/Camera on SSD_A").
+    static func placeName(_ path: String, among others: [String] = []) -> String {
+        let own = place(path)
+        let twins = others.map(place).filter { $0.parts != own.parts }
+        for depth in 1...max(own.parts.count, 1) {
+            let name = own.name(depth)
+            if !twins.contains(where: { $0.name(depth) == name }) { return name }
+        }
+        return own.name(1)
+    }
+
+    private struct Place {
+        let parts: [String]
+        let drive: String?
+        func name(_ depth: Int) -> String {
+            let folder = parts.suffix(depth).joined(separator: "/")
+            return drive.map { LF("%@ on %@", folder, $0) } ?? folder
+        }
+    }
+
+    private static func place(_ path: String) -> Place {
         let parts = (path as NSString).standardizingPath.split(separator: "/").map(String.init)
-        guard parts.count > 2, parts[0] == "Volumes" else { return folder }
-        return LF("%@ on %@", String(describing: folder), String(describing: parts[1]))
+        guard parts.count > 2, parts[0] == "Volumes" else { return Place(parts: parts, drive: nil) }
+        return Place(parts: Array(parts.dropFirst(2)), drive: parts[1])
     }
 
     /// Names of the cards, with their drive when two of them share a folder name.
     static func sourceNames(_ sources: [String]) -> [String] {
         let short = sources.map { ($0 as NSString).lastPathComponent }
         return zip(sources, short).map { path, name in
-            short.filter { $0 == name }.count > 1 ? placeName(path) : name
+            short.filter { $0 == name }.count > 1 ? placeName(path, among: sources) : name
         }
     }
 
@@ -65,9 +87,10 @@ enum NotificationSummaryBuilder {
 
     /// Replaces each absolute path in a sentence by its last component. Engine errors
     /// carry the whole path; a message leaves the Mac, so it names the file only.
+    /// Chinese puts a full-width sign, or nothing, before the path.
     static func withoutFolders(_ text: String) -> String {
         text.replacingOccurrences(
-            of: #"(^|[\s"“(])/(?:[^/\n"]*[^/\n"\s]/)+([^/\s"])"#,
+            of: #"(^|[\s"“”‘(：（「『【《，。、；]|(?<=\p{Han})(?=/(?:Volumes|Users)/))/(?:[^/\n"]*[^/\n"\s]/)+([^/\s"])"#,
             with: "$1$2", options: .regularExpression)
     }
 
@@ -91,6 +114,11 @@ enum NotificationSummaryBuilder {
         return lines
     }
 
+    /// A lock screen shows the title and cuts the text: the title says there is more to read.
+    static func doneStatus(checkCard: Bool, warnings: Bool) -> String {
+        checkCard ? L("Done, check the card.") : warnings ? L("Done, with warnings.") : L("Done.")
+    }
+
     /// Build the per-destination summary from already-resolved totals.
     static func destinationSummary(
         sources: [String],
@@ -108,11 +136,14 @@ enum NotificationSummaryBuilder {
         let isCancelled = message.contains("cancelled") || message.contains(L("cancelled").lowercased())
         let allSuccess = result.success && !isCancelled
         let sourceName = joinedNames(sourceNames(sources))
-        let destinationName = placeName(result.destination)
+        let destinationName = placeName(result.destination, among: config.destinationPaths)
         let bytesText = FilmCanFormatters.bytes(totalBytes, style: .decimal)
         let durationText = Self.durationString(durations: result.duration.map { [$0] } ?? []) ?? L("0s")
         func outgoing(_ text: String) -> String { fullPaths ? text : withoutFolders(text) }
         let reserves = Self.reserves(result: result, ignoredUnreadable: ignoredUnreadable, ignoredLinks: ignoredLinks).map(outgoing)
+
+        let cardHealth = SourceHealthNotice.messageLine(for: result.sourceHealth)
+        let alert = result.alertMessage.flatMap { $0.isEmpty ? nil : outgoing($0) }
 
         let backupAction: String
         let backupStatus: String
@@ -131,7 +162,7 @@ enum NotificationSummaryBuilder {
             backupDetails = outgoing(result.errorMessage ?? L("Backup failed."))
             outcome = ("could not be backed up to {destination}", " (failed after {duration})")
         } else {
-            backupStatus = L("Done.")
+            backupStatus = doneStatus(checkCard: cardHealth != nil || alert != nil, warnings: !reserves.isEmpty)
             if result.isAlreadyAtDestination {
                 backupAction = L("already in place")
                 outcome = ("was already in place at {destination}", "")
@@ -147,8 +178,6 @@ enum NotificationSummaryBuilder {
             }
         }
 
-        let cardHealth = SourceHealthNotice.messageLine(for: result.sourceHealth)
-        let alert = result.alertMessage.flatMap { $0.isEmpty ? nil : outgoing($0) }
         // Always said, whatever the template: a card that did not read cleanly, a card
         // history that disagrees, and what this copy does not prove.
         let always = [cardHealth, alert].compactMap { $0 } + reserves
@@ -194,7 +223,7 @@ enum NotificationSummaryBuilder {
 
         // The webhook's separate fields: every drive of the run stays listed there.
         var fields = words
-        fields["{destinations}"] = quotedNames(config.destinationPaths.map(placeName))
+        fields["{destinations}"] = quotedNames(config.destinationPaths.map { placeName($0, among: config.destinationPaths) })
         if fullPaths {
             fields["{source}"] = sources.first ?? ""
             fields["{destination}"] = result.destination
@@ -228,6 +257,7 @@ enum NotificationSummaryBuilder {
             messageBody: messageBody,
             fields: fields,
             allSuccess: allSuccess,
+            needsAttention: allSuccess && (cardHealth != nil || alert != nil),
             wasPaused: wasPaused
         )
     }

@@ -338,18 +338,18 @@ final class AuditQuickCopyTests: XCTestCase {
     // MARK: NOT-12
 
     func test_NOT12_quitWaitsForTheMessages_butNotForever() {
-        PendingMessages.begin()
+        PendingMessages.begin(.webhook)
         let sent = expectation(description: "sent")
         var messageLeft = false
         PendingMessages.whenSent(timeout: 5) { XCTAssertTrue(messageLeft); sent.fulfill() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { messageLeft = true; PendingMessages.end() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { messageLeft = true; PendingMessages.end(.webhook) }
         wait(for: [sent], timeout: 4)
 
-        PendingMessages.begin()
+        PendingMessages.begin(.webhook)
         let gaveUp = expectation(description: "gave up")
         PendingMessages.whenSent(timeout: 0.2) { gaveUp.fulfill() }
         wait(for: [gaveUp], timeout: 3)
-        PendingMessages.end()
+        PendingMessages.end(.webhook)
     }
 
     // MARK: QCK-08

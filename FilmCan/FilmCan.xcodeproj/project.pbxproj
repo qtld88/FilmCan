@@ -153,6 +153,7 @@
 		631FB4F10F8D72E1F5C5DA4A /* RereadProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80DD344286EE0B943C0F5733 /* RereadProgressTests.swift */; };
 		63E38C3BDB1BF4219250EFFF /* StreamingHasher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A206C11337F2DF884AF7C3C /* StreamingHasher.swift */; };
 		63FFD96CEAF608C299F8CFA8 /* ASCMHLConformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31E297808A920BE36CE33E0B /* ASCMHLConformanceTests.swift */; };
+		64A8991DC2320A618B528119 /* MessageDeliveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ECFAFA8662273B8FF40F897 /* MessageDeliveryTests.swift */; };
 		653423D7F91DC7F921B8713F /* RecognitionPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DE863A538198FD3BD6AD287 /* RecognitionPageTests.swift */; };
 		65CBD0FB0B5729A94C62E049 /* LogFileNamer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB4BE7FDB8F045263D4E2883 /* LogFileNamer.swift */; };
 		674AE49C84847850AF5D5754 /* DriveNotConnectedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 948AC189C9ABDB32220135E9 /* DriveNotConnectedTests.swift */; };
@@ -184,6 +185,7 @@
 		758D9B61FF4D7D2957C91D48 /* FolderPickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73ADE475D714D7F1D3C0550D /* FolderPickTests.swift */; };
 		75F20BB5BE48A513C05B946A /* NewMovieChoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = B132E5AD66757FC5F3900DCA /* NewMovieChoice.swift */; };
 		76FFAC074FCE73E27D1D935B /* MediaCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C12EAE285D77C1BCB10BD3E /* MediaCatalogTests.swift */; };
+		77D1A5CD730C43E5999B465E /* DeliveryProblemBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66AF8FE75B8E2C71BB5B350B /* DeliveryProblemBanner.swift */; };
 		7802B6BFE8D3301E9B5A90AB /* GenericRollNameScannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65C074242FE3C149F988D2F /* GenericRollNameScannerTests.swift */; };
 		78374BB9D8017F5AE51C815B /* SpotCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = F753EAE5EDDF2342266091A8 /* SpotCheck.swift */; };
 		7873981E67C3503E27E09804 /* AppFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = F25F2886E9D3F6531966D3A0 /* AppFolders.swift */; };
@@ -575,6 +577,7 @@
 		660FFCAF1DAA02D397B9E70C /* MediaKindGuesser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaKindGuesser.swift; sourceTree = "<group>"; };
 		662CED5129BF5917D1C9F5B1 /* QuickCopySessionDropTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCopySessionDropTests.swift; sourceTree = "<group>"; };
 		6684937CC713EF74824A856C /* FolderTreeBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderTreeBuilder.swift; sourceTree = "<group>"; };
+		66AF8FE75B8E2C71BB5B350B /* DeliveryProblemBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeliveryProblemBanner.swift; sourceTree = "<group>"; };
 		6794CD2A43286C823FE41E30 /* LogsOptionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsOptionsView.swift; sourceTree = "<group>"; };
 		68D90641C9B9019E8312A23E /* OrganizationPreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrganizationPreset.swift; sourceTree = "<group>"; };
 		69275D7B8B574E36B94814D5 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
@@ -587,6 +590,7 @@
 		6D1A5B5BDD573D20E4EF6A03 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		6E8A3C6FB74EC378DA1663BF /* ReportRecreation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportRecreation.swift; sourceTree = "<group>"; };
 		6EBD5C28EBC49FAA57C115B6 /* RecognitionGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecognitionGuide.swift; sourceTree = "<group>"; };
+		6ECFAFA8662273B8FF40F897 /* MessageDeliveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageDeliveryTests.swift; sourceTree = "<group>"; };
 		6EF10AE61547544C9B2C1351 /* FolderStructureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderStructureTests.swift; sourceTree = "<group>"; };
 		707689DF7DE40F74BF21BA8F /* OverwriteSafetyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverwriteSafetyTests.swift; sourceTree = "<group>"; };
 		70FD8E64CAAA6D73C16A99FF /* RunQuestionAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunQuestionAlert.swift; sourceTree = "<group>"; };
@@ -1130,6 +1134,7 @@
 				00DF8834730959507FCF5FD1 /* ManualSourceMediaKindTests.swift */,
 				7C12EAE285D77C1BCB10BD3E /* MediaCatalogTests.swift */,
 				BBC8A7CB042F41713E3170A4 /* MediaKindGuesserTests.swift */,
+				6ECFAFA8662273B8FF40F897 /* MessageDeliveryTests.swift */,
 				47D2A112F945F989A5E2A3A3 /* MHLAppendFailureTests.swift */,
 				D5DEA0246D51FEB546D543EE /* NetflixNameValidatorTests.swift */,
 				FA912365575B6BB6724929CD /* NetflixPresetTests.swift */,
@@ -1208,6 +1213,7 @@
 				A00BE60DE15265BA3F27886D /* AlreadyBackedUpSheet.swift */,
 				99EEF061FAA5D33F284585FD /* CameraSoundSwitch.swift */,
 				E5139E5ED5DB6FA972F2A695 /* CardSealBadgeModel.swift */,
+				66AF8FE75B8E2C71BB5B350B /* DeliveryProblemBanner.swift */,
 				7E5364C1CCBEA47F790397BF /* DemoBanner.swift */,
 				D773D04FCBCF041D69410417 /* DriveCapacityBar.swift */,
 				48C583503DA9F0D6D588B741 /* DriveFlushBanner.swift */,
@@ -1617,6 +1623,7 @@
 				D9262ABBB0FCFE6FBBCFE151 /* ManualSourceMediaKindTests.swift in Sources */,
 				76FFAC074FCE73E27D1D935B /* MediaCatalogTests.swift in Sources */,
 				915B3C4E4F7A8E4ECED56839 /* MediaKindGuesserTests.swift in Sources */,
+				64A8991DC2320A618B528119 /* MessageDeliveryTests.swift in Sources */,
 				B78B3C4D3E7FDF4D5F69F570 /* NetflixNameValidatorTests.swift in Sources */,
 				E913256E07143EBE91685672 /* NetflixPresetTests.swift in Sources */,
 				0B6DEAC3522E2426A725B5C5 /* NotificationSummaryBuilderTests.swift in Sources */,
@@ -1733,6 +1740,7 @@
 				80465E2BF9D26F728D517D83 /* DayFolderResolver.swift in Sources */,
 				EC5874CE48288D04FD140DD1 /* DebugLog.swift in Sources */,
 				E899FC2861C89B39CCA30A36 /* DefaultExcludes.swift in Sources */,
+				77D1A5CD730C43E5999B465E /* DeliveryProblemBanner.swift in Sources */,
 				F96EB5C11C53781BB060C4DF /* DemoBanner.swift in Sources */,
 				2FA02E97B025A34C03A61BB3 /* DemoMode.swift in Sources */,
 				05C1815F305360A2754E289B /* DemoSession.swift in Sources */,

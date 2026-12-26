@@ -1794,3 +1794,14 @@
 "Remove the history entries that belong to no movie." = "删除不属于任何影片的历史记录。";
 "This will delete the history of Quick Copies made without a movie and of deleted movies. No file is deleted." = "这将删除未选择影片的快速拷贝以及已删除影片的历史记录。不会删除任何文件。";
 "%@ free" = "%@ 可用";
+
+"Done, check the card." = "已完成，请检查存储卡。";
+"Done, with warnings." = "已完成，但有警告。";
+"Sent, but the server did not answer in time." = "已发送，但服务器未及时响应。";
+"HTTP %@: this address sends to another one, so the message was not delivered. Enter the final address." = "HTTP %@：此地址会跳转到另一个地址，因此消息未送达。请输入最终地址。";
+"The last backup message was sent (%@), but the server did not answer in time." = "上一条备份消息已发送（%@），但服务器未及时响应。";
+"FilmCan was closed before the message left." = "消息发出之前 FilmCan 已关闭。";
+"Phone notifications are on, but there is no address: nothing is sent." = "手机通知已开启，但没有地址：不会发送任何消息。";
+"The webhook is on, but there is no address: nothing is sent." = "Webhook 已开启，但没有地址：不会发送任何消息。";
+"Line %@ is not sent: a header is written Name: value." = "第 %@ 行不会发送：标头的写法为 名称: 值。";
+"See FilmCan › Settings › Notifications." = "请查看 FilmCan › 设置 › 通知。";
