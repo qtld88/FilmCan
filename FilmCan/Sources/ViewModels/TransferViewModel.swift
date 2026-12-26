@@ -533,7 +533,7 @@ class TransferViewModel: ObservableObject {
                !perDestResults.isEmpty, perDestResults.allSatisfy({ $0.success }),
                (perDestResults.map(\.bytesTransferred).max() ?? 0) >= SpeedNote.minBytes {
                 let results = perDestResults.map { (path: $0.destination, bytes: $0.bytesTransferred, success: $0.success) }
-                let rereads = activeConfig.engineOptions.verificationMode == .paranoid
+                let rereads = activeConfig.engineOptions.verificationMode != .off
                 let sequential = copySequentially
                 let seconds = passSeconds
                 let configId = activeConfig.id

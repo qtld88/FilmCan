@@ -2680,7 +2680,7 @@ actor FanOutCopier {
                             filesTotalByDest: filesTotalByDest,
                             skippedByDest: skippedByDest,
                             channelCapacity: channelCapacity,
-                            chunkSz: chunkSz,
+                            chunkSz: Constants.chunkBytes(chunkSz, forFileOf: file.logicalSize),
                             rootName: file.rootName,
                             rootPath: file.rootPath,
                             relPath: file.relPath,

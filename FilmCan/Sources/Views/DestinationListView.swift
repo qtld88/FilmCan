@@ -25,6 +25,7 @@ struct DestinationListView: View {
     var requiredBytes: Int64 = 0
     /// Bytes of this job each destination holds per the Catalog (survives a relaunch).
     var catalogHeldBytes: [String: Int64] = [:]
+    @ObservedObject private var presence = PathPresence.shared
     /// “Force re-copy”: nothing counts as already there.
     var recopiesAll = false
     var organizationPreset: OrganizationPreset? = nil
@@ -544,10 +545,9 @@ struct DestinationListView: View {
 
     private var treeSources: [FolderTreeBuilder.Source] {
         sourcePaths.map { path in
-            var isDir: ObjCBool = false
-            FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
-            return FolderTreeBuilder.Source(path: path, isDirectory: isDir.boolValue, kind: mediaKind(path),
-                                       rollName: isDir.boolValue ? rollName(path) : nil)
+            let isFolder = presence.kind(path) ?? .folder == .folder
+            return FolderTreeBuilder.Source(path: path, isDirectory: isFolder, kind: mediaKind(path),
+                                            rollName: isFolder ? rollName(path) : nil)
         }
     }
 
@@ -561,6 +561,7 @@ struct DestinationListView: View {
         o.date = todayClock.today
         o.metadata = shootMetadata
         o.mediaIndexPreset = organizationPreset
+        o.pathExists = { [presence] in presence.exists($0) }
         return o
     }
 

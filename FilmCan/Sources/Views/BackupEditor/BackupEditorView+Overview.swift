@@ -16,6 +16,7 @@ extension BackupEditorView {
                 viewModel: viewModel,
                 transferViewModel: transferViewModel,
                 bytesToCopy: includedRequiredBytes,
+                heldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
                 refreshToken: driveRefreshCounter
             )
         }
@@ -28,11 +29,10 @@ extension BackupEditorView {
 
     private var subtitleSources: [FolderTreeBuilder.Source] {
         viewModel.includedSourcePaths.map { path in
-            var isDir: ObjCBool = false
-            FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
+            let isFolder = presence.kind(path) ?? .folder == .folder
             return FolderTreeBuilder.Source(
-                path: path, isDirectory: isDir.boolValue, kind: viewModel.mediaKind(for: path),
-                rollName: isDir.boolValue ? viewModel.rollNameOverride(for: path) : nil)
+                path: path, isDirectory: isFolder, kind: viewModel.mediaKind(for: path),
+                rollName: isFolder ? viewModel.rollNameOverride(for: path) : nil)
         }
     }
 
@@ -48,6 +48,7 @@ extension BackupEditorView {
         o.date = TodayClock.shared.today
         o.metadata = previewShootMetadata
         o.mediaIndexPreset = preset
+        o.pathExists = { [presence] in presence.exists($0) }
         return o
     }
 
@@ -61,7 +62,7 @@ extension BackupEditorView {
                                     newFoldersPerDrive: [], isRunning: true)
         }
         let listed = subtitleSources
-        let sources = listed.filter { FileManager.default.fileExists(atPath: $0.path) }
+        let sources = listed.filter { presence.exists($0.path) }
         let missing = listed.filter { source in !sources.contains { $0.path == source.path } }
             .map { ($0.path as NSString).lastPathComponent }
         if !missing.isEmpty, !destinations.isEmpty, !isShootDayMissing {

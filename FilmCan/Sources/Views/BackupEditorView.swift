@@ -44,6 +44,8 @@ struct BackupEditorView: View {
     @State var netflixValidation: NetflixValidationInfo?
     @State var lastDriveRefresh: Date = .distantPast
     @State var driveScanGate = DriveScanGate()
+    @State var isScanningDrives = false
+    @ObservedObject var presence = PathPresence.shared
     @State var driveRefreshCounter: Int = 0
     @State var forcedRefreshCounter: Int = 0
     @ObservedObject private var driveCache = DriveInfoCache.shared
@@ -102,12 +104,7 @@ struct BackupEditorView: View {
         DispatchQueue.main.async { optionsReady = true }
         refreshPreview()
         DriveInfoCache.shared.prime(viewModel.sourcePaths + viewModel.destinations)
-        viewModel.refreshAutoDetectedSources()
-        viewModel.refreshMediaKinds()
-        viewModel.refreshAutoDetectedSoundSources()
-        viewModel.refreshAutoDetectedCards()
-        viewModel.refreshAutoDetectedDestinations()
-        viewModel.refreshGenericCards()
+        scanDrives()
         viewModel.enforceCustomEngineDefaultsIfNeeded()
     }
 

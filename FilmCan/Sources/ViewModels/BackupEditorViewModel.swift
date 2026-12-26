@@ -73,7 +73,7 @@ class BackupEditorViewModel: ObservableObject {
         for path in paths {
             config.excludedSourcePaths.insert(path)
             config.excludedSourceCards[path] = FileManager.default.fileExists(atPath: path)
-                ? FilmDriveDetector.cardWitness(path, key: cardKey(path)) : nil
+                ? witness(path) : nil
         }
     }
 
@@ -81,7 +81,7 @@ class BackupEditorViewModel: ObservableObject {
     private func refreshUntickedCards() {
         let before = config
         for path in config.excludedSourcePaths where FileManager.default.fileExists(atPath: path) {
-            let witness = FilmDriveDetector.cardWitness(path, key: cardKey(path))
+            let witness = witness(path)
             if let known = config.excludedSourceCards[path], known != witness {
                 tickSources([path])
             } else {
@@ -489,14 +489,44 @@ class BackupEditorViewModel: ObservableObject {
     /// A drive was mounted or ejected. Auto-detect may leave the source list as it was
     /// (a new "Untitled" card mounts at the same path as the one ejected), but the card
     /// under a path can be a different one: its roll name is looked up again.
-    func drivesDidChange() {
+    func drivesDidChange() { apply(nil) }
+
+    /// Reads the drives off the main thread, then applies the rules. False when a drive did
+    /// not answer: the lists stay as they are.
+    @discardableResult
+    func refreshDrives(within seconds: TimeInterval = 20) async -> Bool {
+        for _ in 0..<3 {
+            let mounted = DriveScanGate.mountSignature()
+            guard let scan = await DriveScan.read(film: config, lookedAt: guessedCards, within: seconds) else { return false }
+            // A drive that came or went meanwhile: what was read is not what is there.
+            guard mounted == DriveScanGate.mountSignature() else { continue }
+            apply(scan)
+            return true
+        }
+        return false
+    }
+
+    private var scan: DriveScan?
+
+    func apply(_ scan: DriveScan?) {
+        self.scan = scan
+        defer { self.scan = nil }
         refreshUntickedCards()
         refreshAutoDetectedSources()
         refreshMediaKinds()
         refreshAutoDetectedSoundSources()
         refreshAutoDetectedCards()
         refreshAutoDetectedDestinations()
+        if let scan { cardCache.merge(scan.signatures) { $1 } }
         refreshGenericCards()
+    }
+
+    private func witness(_ path: String) -> String {
+        scan?.witnesses[path] ?? FilmDriveDetector.cardWitness(path, key: cardKey(path))
+    }
+
+    private func isRefused(_ volume: URL) -> Bool {
+        scan.map { $0.refused.contains(volume.path) } ?? isRefusedCard(volume)
     }
 
     /// Fills missing names (folder mode) and raises the contents-mode warning when needed.
@@ -566,7 +596,7 @@ class BackupEditorViewModel: ObservableObject {
     /// A choice already saved for that card is kept.
     private func guessMediaKinds(for added: [String]) {
         for path in added where config.sourceMediaKinds[path] == nil {
-            if MediaKindGuesser.guess(path: path) == .sound { tag(path, .sound) }
+            if (scan?.guesses[path] ?? MediaKindGuesser.guess(path: path)) == .sound { tag(path, .sound) }
         }
     }
 
@@ -592,7 +622,7 @@ class BackupEditorViewModel: ObservableObject {
     func refreshMediaKinds() {
         let before = config
         for path in config.sourcePaths where FileManager.default.fileExists(atPath: path) {
-            let key = cardKey(path)
+            let key = scan?.keys[path] ?? cardKey(path)
             guard config.sourceMediaKinds[path] != nil else {
                 // Listed by an earlier version, or added by a name rule: look once per card.
                 if guessedCards.updateValue(key, forKey: path) != key { guessMediaKinds(for: [path]) }
@@ -780,7 +810,7 @@ class BackupEditorViewModel: ObservableObject {
             let path = volumeURL.path
             if config.destinationPaths.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) { continue }
             if sources.contains(path) && !config.soundDayFolderAutoDetect { continue }
-            guard let role = FilmDriveDetector.detectedCardRole(path), role != .notACard else { continue }
+            guard let role = scan?.roles[path] ?? FilmDriveDetector.detectedCardRole(path), role != .notACard else { continue }
             if role != .sound || !config.soundDayFolderAutoDetect, FolderPick.hasDeeperPick(under: path, in: sources) { continue }
             let added = role == .sound ? soundDayPaths(path) : [path]
             let updated = keepingOnlyToday(sources + added.filter { !sources.contains($0) },
@@ -823,7 +853,7 @@ class BackupEditorViewModel: ObservableObject {
 
         var updated = config.sourcePaths
         let volumeURLs = volumes ?? mountedExternalVolumes()
-        for volumeURL in volumeURLs where !isRefusedCard(volumeURL) {
+        for volumeURL in volumeURLs where !isRefused(volumeURL) {
             let volumeName = volumeURL.lastPathComponent
             var found: [String] = []
             for rule in rules {
@@ -860,7 +890,7 @@ class BackupEditorViewModel: ObservableObject {
         var kinds = config.sourceMediaKinds
         var changed = false
         let volumeURLs = volumes ?? mountedExternalVolumes()
-        for volumeURL in volumeURLs where !isRefusedCard(volumeURL) {
+        for volumeURL in volumeURLs where !isRefused(volumeURL) {
             let volumeName = volumeURL.lastPathComponent
             var found: [String] = []
             for rule in rules {
@@ -943,7 +973,7 @@ class BackupEditorViewModel: ObservableObject {
     }
 
     private func mountedExternalVolumes() -> [URL] {
-        FilmDriveDetector.mountedExternalVolumes()
+        scan?.volumes ?? FilmDriveDetector.mountedExternalVolumes()
     }
 
     private func splitRule(_ rule: String) -> (String, String) {
@@ -956,7 +986,7 @@ class BackupEditorViewModel: ObservableObject {
 
     private func soundDayPaths(_ path: String) -> [String] {
         guard config.soundDayFolderAutoDetect else { return [path] }
-        let days = DayFolderResolver.findDayFolders(in: path)
+        let days = scan?.days[path] ?? DayFolderResolver.findDayFolders(in: path)
         return days.isEmpty ? [path] : days
     }
 
@@ -967,7 +997,8 @@ class BackupEditorViewModel: ObservableObject {
     }
 
     private func resolveSubpathMatches(rootURL: URL, subpath: String) -> [String] {
-        FilmDriveDetector.resolveSubpathMatches(rootURL: rootURL, subpath: subpath)
+        scan?.folders[DriveScan.folderKey(rootURL, subpath)]
+            ?? FilmDriveDetector.resolveSubpathMatches(rootURL: rootURL, subpath: subpath)
     }
 
     var organizationPresets: [OrganizationPreset] {
@@ -1161,16 +1192,19 @@ class BackupEditorViewModel: ObservableObject {
     }
 
     // Validation
-    func validate() -> Bool {
-        refreshUntickedCards()
-        if config.sourceAutoDetectEnabled {
-            refreshAutoDetectedSources()
-        }
-        if config.soundAutoDetectEnabled {
-            refreshAutoDetectedSoundSources()
-        }
-        if config.cardAutoDetectEnabled {
-            refreshAutoDetectedCards()
+    /// `drivesAreFresh`: `refreshDrives` was just called.
+    func validate(drivesAreFresh: Bool = false) -> Bool {
+        if !drivesAreFresh {
+            refreshUntickedCards()
+            if config.sourceAutoDetectEnabled {
+                refreshAutoDetectedSources()
+            }
+            if config.soundAutoDetectEnabled {
+                refreshAutoDetectedSoundSources()
+            }
+            if config.cardAutoDetectEnabled {
+                refreshAutoDetectedCards()
+            }
         }
         if config.includedSourcePaths.isEmpty {
             validationMessage = L("Please add at least one source file or folder")

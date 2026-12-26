@@ -61,8 +61,34 @@ extension BackupEditorView {
             viewModel.showValidationError = true
             return
         }
-        guard viewModel.validate() else { return }
+        let movie = viewModel.config.id
+        preparation.begin(movie)
+        Task { @MainActor in
+            await viewModel.refreshDrives()
+            preparation.end(movie)
+            guard appState.storage.configurations.contains(where: { $0.id == movie }) else { return }
+            checkSettingsThenPrepare()
+        }
+    }
+
+    /// These questions show in the movie's own editor, which another movie may have closed
+    /// while the drives were read.
+    private func isOnScreen() -> Bool {
+        let movie = viewModel.config.id
+        guard appState.selectedConfigId != movie else { return true }
+        preparation.resumeLater(movie)
+        appState.selectedConfigId = movie
+        appState.runRequest = movie
+        return false
+    }
+
+    private func checkSettingsThenPrepare() {
+        guard viewModel.validate(drivesAreFresh: true) else {
+            if !isOnScreen() { viewModel.showValidationError = false }
+            return
+        }
         if isShootDayMissing {
+            guard isOnScreen() else { return }
             viewModel.validationMessage = RunSubtitle.dayMissingMessage
             viewModel.showValidationError = true
             return
@@ -74,6 +100,7 @@ extension BackupEditorView {
             let rolls = viewModel.includedSourcePaths.map { fixes[$0] ?? ($0 as NSString).lastPathComponent }
             let issues = NetflixNameValidator.validate(rollNames: rolls)
             if !issues.isEmpty {
+                guard isOnScreen() else { return }
                 netflixValidation = NetflixValidationInfo(issues: issues)
                 return
             }
@@ -85,6 +112,7 @@ extension BackupEditorView {
         // regardless; this just lets the user rename instead if they prefer.
         if !isAnswered(.sameNames) && !isNetflixPresetSelected {
             if let message = duplicateSourceNameWarning() {
+                guard isOnScreen() else { return }
                 duplicateNameWarningMessage = message
                 showDuplicateNameWarning = true
                 return
@@ -253,14 +281,25 @@ extension BackupEditorView {
             if includePreview {
                 refreshPreview(bypassCache: force)
             }
-            if driveScanGate.shouldScan(signature: DriveScanGate.mountSignature(), now: now, force: force) {
-                viewModel.drivesDidChange()
+            if !isScanningDrives,
+               driveScanGate.shouldScan(signature: DriveScanGate.mountSignature(), now: now, force: force) {
+                scanDrives()
             }
             driveRefreshCounter &+= 1
             if force { forcedRefreshCounter &+= 1 }
             if includePreview {
                 transferViewModel.clearLastRun(for: viewModel.config.id)
             }
+        }
+    }
+
+    /// One scan at a time: behind a silent drive, more would only pile up.
+    func scanDrives() {
+        guard !isScanningDrives else { return }
+        isScanningDrives = true
+        Task { @MainActor in
+            await viewModel.refreshDrives()
+            isScanningDrives = false
         }
     }
 

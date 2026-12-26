@@ -859,8 +859,6 @@
 "%@ folders" = "%@ 个文件夹";
 "%@ folders per drive will be created" = "每块硬盘将创建 %@ 个文件夹";
 "%@ from an earlier backup" = "%@ 个来自更早的备份";
-"%@ h" = "%@ 小时";
-"%@ h %@ min" = "%@ 小时 %@ 分钟";
 "%@ hash list(s) could not be read." = "%@ 个哈希清单无法读取。";
 "%@ item(s) could not be read and will be skipped:" = "%@ 个项目无法读取，将被跳过：";
 "%@ items" = "%@ 项";
@@ -898,7 +896,8 @@
 "A roll named “%@” already exists" = "已存在名为“%@”的卷";
 "Add a card or a folder to copy" = "请添加要拷贝的存储卡或文件夹";
 "Add a drive to save to" = "请添加要保存到的硬盘";
-"All drives are written at the same time, so the copy goes at the speed of the slowest (%@). Copying to %@ first gives you a first checked copy in about %@ instead of %@. The card is then read once per drive, so the whole copy takes longer." = "所有硬盘同时写入，因此拷贝速度取决于最慢的那块（%@）。先拷贝到 %@，约 %@ 就能得到第一份已校验的拷贝，而不是 %@。随后每块硬盘都会重新读取一次存储卡，因此整体拷贝时间会更长。";
+"All drives are written at the same time, so the copy goes at the speed of the slowest (%@). Copying to %@ first gives you a first checked copy sooner. The card is then read once per drive, so the whole copy takes longer." = "所有硬盘同时写入，因此拷贝速度取决于最慢的那块（%@）。先拷贝到 %@，可以更早得到第一份已校验的拷贝。随后每块硬盘都会重新读取一次存储卡，因此整体拷贝时间会更长。";
+"All drives are written at the same time, so the copy goes at the speed of the slowest (%@). Copying to %@ first gives you a first copy sooner. The card is then read once per drive, so the whole copy takes longer." = "所有硬盘同时写入，因此拷贝速度取决于最慢的那块（%@）。先拷贝到 %@，可以更早得到第一份拷贝。随后每块硬盘都会重新读取一次存储卡，因此整体拷贝时间会更长。";
 "AllSucceeded" = "全部成功";
 "AnyFailed" = "有失败";
 "Backed up %@" = "备份于 %@";
@@ -939,7 +938,8 @@
 "Digits: %@" = "位数：%@";
 "Done." = "完成。";
 "Drive not connected (%@)" = "硬盘未连接（%@）";
-"Drives are copied one at a time, in the Save To order. Copying to %@ first gives you a first checked copy %@." = "硬盘按“保存到”的顺序逐个拷贝。先拷贝到 %@，可%@得到第一份已校验的拷贝。";
+"Drives are copied one at a time, in the Save To order. Copying to %@ first gives you a first checked copy sooner." = "硬盘按“保存到”的顺序逐个拷贝。先拷贝到 %@，可以更早得到第一份已校验的拷贝。";
+"Drives are copied one at a time, in the Save To order. Copying to %@ first gives you a first copy sooner." = "硬盘按“保存到”的顺序逐个拷贝。先拷贝到 %@，可以更早得到第一份拷贝。";
 "Dry Run: %@" = "试运行：%@";
 "Existing roll came from “%@”%@" = "现有卷来自“%@”%@";
 "F_FULLFSYNC enabled — prevents metadata loss on unsafe eject" = "已启用 F_FULLFSYNC — 可防止不安全推出导致的数据丢失";
@@ -1039,7 +1039,6 @@
 "Waiting for %@/%@" = "等待 %@/%@";
 "We can't confirm whether this is the same card (no identity was recorded, or the card has no stable ID). Resume if it's the same card; otherwise save it as “%@” to keep them separate." = "我们无法确认这是否为同一张卡（未记录身份，或该卡没有稳定 ID）。如果是同一张卡请续传；否则请另存为“%@”以保持独立。";
 "Write failed: %@" = "写入失败：%@";
-"about %@ sooner" = "提前约 %@";
 "already in place" = "已在目标位置";
 "and %@ more" = "以及另外 %@ 个";
 "and this run's manifest was not added to any chain." = "本次运行的清单未加入任何哈希链。";
@@ -1054,7 +1053,6 @@
 "hard drive" = "机械硬盘";
 "network drive" = "网络硬盘";
 "quit FilmCan and check ~/Library/Application Support/FilmCan before continuing." = "请退出 FilmCan 并检查 ~/Library/Application Support/FilmCan 后再继续。";
-"sooner" = "提前";
 "true" = "是";
 "{bytes} ({files} files) from {source} has been {backupAction} to {destination} in {duration}.\n{backupDetails}" = "{source}：{bytes}（{files} 个文件）{backupAction}到 {destination}，用时 {duration}。\n{backupDetails}";
 "{source}'s backup to {destinations} for {movie} : {backupStatus}" = "{source} 备份到 {destinations}（项目：{movie}）：{backupStatus}";
@@ -1077,7 +1075,6 @@
 
 "%@ is %@× slower than %@. Consider removing slow destinations for this transfer." = "%1$@ 比 %3$@ 慢 %2$@ 倍。考虑在本次传输中移除较慢的目标位置。";
 
-"%@ min" = "%@ 分钟";
 
 "%@ shows %@ free, but only %@ is usable right now.\n\nThe rest is held by local snapshots, caches, or files macOS hasn't released. Finder can \"copy\" same-disk files instantly by sharing data (a clone), but a backup must write real, independent bytes — so it needs real free space.\n\nThe backup may fail partway. To free space: empty the Trash, run Disk Utility → First Aid, or `tmutil thinlocalsnapshots / 0 4` — or back up to another drive." = "%1$@ 显示有 %2$@ 可用，但目前只有 %3$@ 可以实际写入。\n\n其余空间被本地快照、缓存或 macOS 尚未释放的文件占用。访达可以通过共享数据（克隆）在瞬间“拷贝”同一磁盘上的文件，但备份必须写入真正独立的字节 — 因此需要实际可用的空闲空间。\n\n备份可能会在中途失败。要释放空间：清倒废纸篓，运行“磁盘工具 → 急救”，或执行 `tmutil thinlocalsnapshots / 0 4` — 也可以备份到另一块硬盘。";
 
@@ -1137,7 +1134,6 @@
 
 "%lld rolls are on one drive only. Copy them to a second drive before formatting the card." = "%lld 个卷仅存在于一块硬盘上。请在格式化存储卡之前将其拷贝到第二块硬盘。";
 
-"1 min" = "1 分钟";
 
 "All %lld file are already present at %@. Nothing was copied." = "全部 %lld 个文件已存在于 %@。未拷贝任何内容。";
 
@@ -1185,7 +1181,6 @@
 
 "Verified %lld files — all match." = "已验证 %lld 个文件 — 全部一致。";
 
-"a minute" = "约 1 分钟";
 
 "cancelled" = "用户已取消";
 
@@ -1767,3 +1762,8 @@
 "%@ did not pass the check, not counted as copied: %@. Run again to copy them." = "%@未通过校验，不计为已拷贝：%@。请重新运行以拷贝它们。";
 "Another backup is still copying to %@ and needs %@ there.\n\nThis backup needs: %@\nUsable now: %@\nMissing once both are done: %@\n\nThe backups may fail or be incomplete." = "另一个备份仍在拷贝到 %@，还需要 %@。\n\n此备份需要：%@\n当前可用：%@\n两个备份完成时还缺：%@\n\n备份可能会失败或不完整。";
 "The backup stopped early: no report was written." = "备份提前停止：未生成报告。";
+"What kind of drive is ‘%@’?" = "“%@”是哪种硬盘？";
+"This drive does not say. The answer only sets the pace of the copy, and is asked once." = "这块硬盘没有提供此信息。您的回答只用于调整拷贝节奏，只询问一次。";
+"SSD" = "SSD";
+"Hard drive" = "机械硬盘";
+"I don’t know" = "我不知道";

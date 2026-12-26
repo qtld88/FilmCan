@@ -27,6 +27,7 @@ enum ASCMHLReader {
     static func parseModificationDate(_ raw: String) -> Int64? {
         let s = raw.trimmingCharacters(in: .whitespaces)
         if let epoch = Int64(s) { return epoch }
+        if let seconds = standardDate(s) { return seconds }
         let plain = ISO8601DateFormatter()
         plain.formatOptions = [.withInternetDateTime]
         if let d = plain.date(from: s) { return Int64(d.timeIntervalSince1970.rounded(.down)) }
@@ -42,6 +43,42 @@ enum ASCMHLReader {
             if let d = local.date(from: s) { return Int64(d.timeIntervalSince1970.rounded(.down)) }
         }
         return nil
+    }
+
+    /// `2026-12-26T14:03:09Z` or `…+01:00`, the usual form. A list has thousands of them,
+    /// and a date formatter for each is slow. nil: anything else, read the long way.
+    static func standardDate(_ s: String) -> Int64? {
+        let c = Array(s.utf8)
+        guard c.count == 20 || c.count == 25 else { return nil }
+        func number(_ at: Int, _ length: Int) -> Int? {
+            var value = 0
+            for digit in c[at..<(at + length)] {
+                guard (48...57).contains(digit) else { return nil }
+                value = value * 10 + Int(digit - 48)
+            }
+            return value
+        }
+        func has(_ mark: Character, _ at: Int) -> Bool { c[at] == mark.asciiValue }
+        guard has("-", 4), has("-", 7), has("T", 10), has(":", 13), has(":", 16),
+              let year = number(0, 4), let month = number(5, 2), let day = number(8, 2),
+              let hour = number(11, 2), let minute = number(14, 2), let second = number(17, 2),
+              year >= 1900, (1...12).contains(month), (1...31).contains(day),
+              hour < 24, minute < 60, second < 60 else { return nil }
+        var offset = 0
+        if c.count == 20 {
+            guard has("Z", 19) else { return nil }
+        } else {
+            guard has("+", 19) || has("-", 19), has(":", 22),
+                  let hours = number(20, 2), let minutes = number(23, 2), hours < 24, minutes < 60 else { return nil }
+            offset = (hours * 3600 + minutes * 60) * (has("-", 19) ? -1 : 1)
+        }
+        var parts = tm()
+        parts.tm_year = Int32(year - 1900); parts.tm_mon = Int32(month - 1); parts.tm_mday = Int32(day)
+        parts.tm_hour = Int32(hour); parts.tm_min = Int32(minute); parts.tm_sec = Int32(second)
+        let seconds = timegm(&parts)
+        // 31 February becomes March: not a date.
+        guard parts.tm_mday == Int32(day), parts.tm_mon == Int32(month - 1) else { return nil }
+        return Int64(seconds) - Int64(offset)
     }
 
     static func read(url: URL) throws -> [Entry] {

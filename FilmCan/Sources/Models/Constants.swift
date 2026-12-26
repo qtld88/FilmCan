@@ -105,6 +105,13 @@ enum Constants {
         }
     }
 
+    /// A whole chunk is reserved for each read: no more than the file needs, in whole
+    /// MiB (the size of a spot check window).
+    static func chunkBytes(_ chunk: Int, forFileOf size: Int64) -> Int {
+        let mib: Int64 = 1 << 20
+        return Int(min(Int64(chunk), max(1, (size + mib - 1) / mib) * mib))
+    }
+
     static func chunkBytes(forSlowestDest dest: SlowestDestClass) -> Int {
         switch dest {
         case .nvmeLocal: return 16 * 1024 * 1024
