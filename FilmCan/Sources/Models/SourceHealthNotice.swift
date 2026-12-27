@@ -17,7 +17,7 @@ struct SourceHealthNotice: Equatable {
     var title: String {
         switch level {
         case .failing: return L("Failing card")
-        case .worn: return L("Worn card")
+        case .worn: return L("Check card")
         case .disconnected: return L("Card disconnected")
         }
     }
@@ -28,9 +28,21 @@ struct SourceHealthNotice: Equatable {
             .sorted { ($0.level, $0.card) < ($1.level, $1.card) }
     }
 
-    /// One line for a notification: "Failing card A001: …". Nil when every card was good.
+    /// The most serious notice of each source, over every drive of the run.
+    static func bySource(_ results: [TransferResult]) -> [String: SourceHealthNotice] {
+        results.flatMap(\.sourceHealth).reduce(into: [:]) { found, item in
+            guard let new = notice(card: (item.key as NSString).lastPathComponent, item.value) else { return }
+            if let known = found[item.key], known.level < new.level { return }
+            found[item.key] = new
+        }
+    }
+
+    /// "Failing card A001: …"
+    var line: String { LF("%@ %@: %@", title, card, sentence) }
+
+    /// One line for a notification. Nil when every card was good.
     static func messageLine(for health: [String: SourceHealth]) -> String? {
-        let lines = notices(for: health).map { LF("%@ %@: %@", $0.title, $0.card, $0.sentence) }
+        let lines = notices(for: health).map(\.line)
         return lines.isEmpty ? nil : lines.joined(separator: " ")
     }
 
@@ -76,7 +88,7 @@ struct SourceHealthNotice: Equatable {
         case .failing:
             sentence += L("Do not format this card. Copy it again, with another card reader if you can.")
         case .worn:
-            sentence += L("Every read worked in the end. Stop using this card when you can.")
+            sentence += L("Every read worked in the end. The card or the card reader may be the cause. Try another reader to find out.")
         case .disconnected:
             sentence += L("The card was disconnected during the copy. Reconnect it and run the backup again.")
         }

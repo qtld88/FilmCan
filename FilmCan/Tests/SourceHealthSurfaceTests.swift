@@ -96,11 +96,18 @@ final class SourceHealthSurfaceTests: XCTestCase {
             $0.retriedReads = 3; $0.slowReads = 1; $0.note(file: "C001.MOV")
         }).first)
         XCTAssertEqual(n.level, .worn)
-        XCTAssertEqual(n.title, "Worn card")
+        XCTAssertEqual(n.title, "Check card")
         XCTAssertEqual(n.card, "A001")
         XCTAssertTrue(n.sentence.contains("3 reads worked only after a retry"), n.sentence)
         XCTAssertTrue(n.sentence.contains("1 read took more than 5 seconds"), n.sentence)
         XCTAssertEqual(n.files, ["C001.MOV"])
+    }
+
+    /// Slow reads do not say which of the two is at fault.
+    func test_notices_slowReads_doNotBlameTheCardAlone() throws {
+        let n = try XCTUnwrap(SourceHealthNotice.notices(for: health { $0.slowReads = 9 }).first)
+        XCTAssertEqual(n.sentence, "9 reads took more than 5 seconds. Every read worked in the end. "
+                       + "The card or the card reader may be the cause. Try another reader to find out.")
     }
 
     func test_notices_unreliable_failingCard() throws {
@@ -325,19 +332,24 @@ final class SourceHealthSurfaceTests: XCTestCase {
 
     // MARK: - Destination card in the app
 
-    func test_destinationWarning_addsCardHealth_once() {
-        var r = TransferResult(configurationName: "P", destination: "/d1", startTime: Date())
-        XCTAssertNil(TransferViewModel.DestinationPresentation.warningText(for: r))
-        r.warningMessage = "Manifest not sealed."
-        XCTAssertEqual(TransferViewModel.DestinationPresentation.warningText(for: r), "Manifest not sealed.")
-        r.sourceHealth = health { $0.filesReadDifferently = 1 }
-        let text = TransferViewModel.DestinationPresentation.warningText(for: r) ?? ""
-        XCTAssertTrue(text.hasPrefix("Manifest not sealed."), text)
-        XCTAssertTrue(text.contains("Failing card A001"), text)
-        r.warningMessage = nil
-        XCTAssertEqual(TransferViewModel.DestinationPresentation.warningText(for: r),
-                       SourceHealthNotice.messageLine(for: r.sourceHealth))
-        XCTAssertNil(r.warningMessage, "never written into the result: the PDF would print it twice")
+    /// The card's trouble is said once, on the card it is about, not on every drive.
+    func test_cardHealth_isShownOnTheSource_notOnTheDrives() {
+        func result(_ dest: String, _ change: (inout SourceHealth) -> Void) -> TransferResult {
+            var r = TransferResult(configurationName: "P", destination: dest, startTime: Date())
+            r.warningMessage = "Manifest not sealed."
+            r.sourceHealth = health(change)
+            return r
+        }
+        let vm = TransferViewModel()
+        XCTAssertTrue(vm.sourceNotices(for: nil).isEmpty)
+        vm.results = [result("/d1") { $0.slowReads = 3 }, result("/d2") { $0.filesReadDifferently = 1 }]
+
+        for r in vm.results {
+            XCTAssertEqual(TransferViewModel.DestinationPresentation.warningText(for: r), "Manifest not sealed.")
+            let text = QuickCopyResultText.of(r, verification: .fast, unreadableNote: nil)
+            XCTAssertEqual(text.lines.map(\.text), ["Manifest not sealed."])
+        }
+        XCTAssertEqual(vm.sourceNotices(for: nil).mapValues(\.title), [card: "Failing card"], "the most serious one")
     }
 
     // MARK: - Report
@@ -354,7 +366,7 @@ final class SourceHealthSurfaceTests: XCTestCase {
 
         r.sourceHealth = health { $0.slowReads = 3 }
         XCTAssertEqual(BackupReport.build(result: r, config: config, appVersion: "1")
-            .sourceHealthNotices.map(\.title), ["Worn card"])
+            .sourceHealthNotices.map(\.title), ["Check card"])
     }
 
     func test_report_rendersTheBlock() throws {
@@ -427,9 +439,9 @@ final class SourceHealthSurfaceTests: XCTestCase {
         r.sourceHealth = health { $0.retriedReads = 1 }
         let s = NotificationSummaryBuilder.destinationSummary(
             sources: [card], config: config, result: r, totalFiles: 1, totalBytes: 1, settings: settings)
-        XCTAssertTrue(s.body.contains("Worn card A001"), s.body)
-        XCTAssertTrue(s.messageBody.contains("Worn card A001"), s.messageBody)
-        XCTAssertTrue(s.fields["{cardHealth}"]?.contains("Worn card") == true)
+        XCTAssertTrue(s.body.contains("Check card A001"), s.body)
+        XCTAssertTrue(s.messageBody.contains("Check card A001"), s.messageBody)
+        XCTAssertTrue(s.fields["{cardHealth}"]?.contains("Check card") == true)
 
         r.sourceHealth = [card: SourceHealth()]
         let clean = NotificationSummaryBuilder.destinationSummary(

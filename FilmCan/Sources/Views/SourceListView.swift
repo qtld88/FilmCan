@@ -39,6 +39,8 @@ struct SourceListView: View {
     var isSelectionLocked: Bool = false
     /// The cards of the copy under way; empty without one.
     var runningSources: [String] = []
+    /// Source path → what the last run says of that card's reads.
+    var healthNotices: [String: SourceHealthNotice] = [:]
     /// The ticked destinations of the movie: what each card should be backed up on.
     var requiredDestinations: [String] = []
 
@@ -63,6 +65,9 @@ struct SourceListView: View {
                     driveBlocks
                 }
                 
+                // A card taken off the list since still has its trouble said.
+                SourceNoticeList(notices: healthNotices.filter { !sources.contains($0.key) }.map(\.value))
+
                 // Add button (always visible)
                 if !sources.isEmpty {
                     Button(action: addSource) {
@@ -362,6 +367,10 @@ struct SourceListView: View {
                               isCopying: isSelectionLocked && isIncluded(source.path),
                               refreshToken: refreshToken,
                               forcedRefreshToken: forcedRefreshToken)
+
+                if let notice = healthNotices[source.path] {
+                    SourceNoticeList(notices: [notice], namesCard: false)
+                }
             }
 
             Spacer()

@@ -236,7 +236,7 @@ final class ReportHonestyTests: XCTestCase {
         let r = try XCTUnwrap(vm.results.first)
         XCTAssertTrue(r.success, "scene"); XCTAssertEqual(r.sourceHealth.values.map(\.verdict), [.unreliable], "scene")
         let text = QuickCopyResultText.of(r, verification: .fast, unreadableNote: nil)
-        let shown = text.lines.map(\.text).joined(separator: " / ")
+        let shown = vm.sourceNotices(for: nil).values.map { $0.title + " " + $0.sentence }.joined(separator: " / ")
         XCTAssertTrue(shown.lowercased().contains("format") || shown.lowercased().contains("failing"), shown)
         XCTAssertNotEqual(text.tone, .good)
     }

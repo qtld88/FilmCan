@@ -303,7 +303,7 @@ enum BackupReportWriter {
         clip.note == nil && clip.status != .copiedNotVerified ? .darkGray : .orange
     }
 
-    /// A tinted box: "Failing card" in red, "Worn card" / "Card disconnected" in amber,
+    /// A tinted box: "Failing card" in red, "Check card" / "Card disconnected" in amber,
     /// one sentence with what happened, then the files concerned.
     private static func healthBlock(_ notice: SourceHealthNotice, on page: Page, y start: CGFloat,
                                     width: CGFloat, maxY: CGFloat, red: NSColor) -> CGFloat {

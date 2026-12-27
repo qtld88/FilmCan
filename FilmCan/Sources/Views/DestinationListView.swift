@@ -941,7 +941,7 @@ struct DestinationListView: View {
     }
 
     /// What the user must know about a finished destination: a card history that
-    /// disagrees (red), an unwritten checksum list, a worn card.
+    /// disagrees (red), an unwritten checksum list.
     @ViewBuilder
     private func resultNotes(_ presentation: TransferViewModel.DestinationPresentation) -> some View {
         if let alert = presentation.alertMessage {

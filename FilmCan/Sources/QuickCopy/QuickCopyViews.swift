@@ -584,6 +584,7 @@ struct QuickCopyProgressView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     header
                     if !fullyFinished { DriveFlushBanner(activeDests: worker.progress.perDestProgress) }
+                    SourceNoticeList(notices: Array(worker.sourceNotices(for: nil).values))
                     ForEach(destinations, id: \.self) { destination in
                         destinationCard(destination)
                     }

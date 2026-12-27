@@ -22,7 +22,7 @@ struct AlreadyBackedUpInfo: Identifiable {
     /// Destination → source → the roll folder the engine used there. A card whose name was
     /// taken by another one sits in "A001-2", which the names above do not say.
     var rollFolders: [String: [String: String]] = [:]
-    /// What the run still has to say (a checksum list that could not be written, a worn card).
+    /// What the run still has to say (a checksum list that could not be written).
     var warnings: [String] = []
     /// Clips the card would not give, left out with the user's consent ("A001/C003.MOV").
     var leftOut: [String] = []

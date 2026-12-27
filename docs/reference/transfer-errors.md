@@ -77,7 +77,7 @@ Warnings:
 Shown in History, on the destination card, in notifications and in the PDF report:
 
 - `Failing card <name>`: some reads failed every try, or a file gave different data when read twice. FilmCan never seals this card. Do not format it. Copy it again, with another card reader if you can.
-- `Worn card <name>`: every read worked in the end, but some needed a retry or took more than 5 seconds. The card is still sealed. Stop using it when you can.
+- `Check card <name>`: every read worked in the end, but some needed a retry or took more than 5 seconds. The card is still sealed. The card or the card reader may be the cause: try another reader to find out.
 - `Card disconnected <name>`: the card was pulled out during the copy. Reconnect it and run the backup again; the copy resumes. The card is not sealed.
 - `The card could not be read a second time for <N> file(s)`: Fast kept the copy because the destination matched the checksum read during the copy, but the card could not be read again to confirm. The file is listed as not re-read (warning). The card is sealed only once a later run, with the card connected, reads it again and it matches. If it then reads differently, a red alert follows.
 - `<card>: the card's own ASC MHL history (its ascmhl folder) was not continued: <reason>` (warning): the media was backed up and verified as usual, and the destination's history starts with FilmCan's own hash list. No action needed unless you want the card's history carried over.
@@ -174,7 +174,7 @@ Avertissements :
 Affichés dans l'historique, sur la carte de destination, dans les notifications et dans le rapport PDF :
 
 - `Failing card <nom>` : des lectures ont échoué à chaque essai, ou un fichier a donné des données différentes à deux lectures. FilmCan ne scelle jamais cette carte. Ne la formatez pas. Copiez-la de nouveau, avec un autre lecteur de cartes si possible.
-- `Worn card <nom>` : chaque lecture a fini par réussir, mais certaines ont demandé un nouvel essai ou ont duré plus de 5 secondes. La carte est quand même scellée. Cessez de l'utiliser dès que possible.
+- `Check card <nom>` : chaque lecture a fini par réussir, mais certaines ont demandé un nouvel essai ou ont duré plus de 5 secondes. La carte est quand même scellée. La carte ou le lecteur peut être en cause : essayez un autre lecteur pour le savoir.
 - `Card disconnected <nom>` : la carte a été retirée pendant la copie. Reconnectez-la et relancez le backup ; la copie reprend. La carte n'est pas scellée.
 - `The card could not be read a second time for <N> file(s)` : Fast a gardé la copie car la destination correspondait au checksum lu pendant la copie, mais la carte n'a pas pu être relue pour confirmer. Le fichier est listé comme non relu (avertissement). La carte n'est scellée qu'une fois qu'une sauvegarde suivante, carte branchée, le relit et qu'il correspond. S'il se lit alors différemment, une alerte rouge suit.
 - `<card>: the card's own ASC MHL history (its ascmhl folder) was not continued: <raison>` (avertissement) : le média a été sauvegardé et vérifié comme d'habitude, et l'historique de la destination commence avec la liste de hash propre de FilmCan. Aucune action nécessaire, sauf si vous voulez reprendre l'historique de la carte.
@@ -271,7 +271,7 @@ Warnungen:
 Angezeigt im Verlauf, auf der Zielkarte, in Benachrichtigungen und im PDF-Bericht:
 
 - `Failing card <Name>`: Einige Lesevorgänge scheiterten bei jedem Versuch, oder eine Datei lieferte beim zweimaligen Lesen unterschiedliche Daten. FilmCan versiegelt diese Karte nie. Formatieren Sie sie nicht. Kopieren Sie sie erneut, wenn möglich mit einem anderen Kartenleser.
-- `Worn card <Name>`: Am Ende gelang jeder Lesevorgang, aber einige brauchten einen neuen Versuch oder dauerten über 5 Sekunden. Die Karte wird trotzdem versiegelt. Hören Sie auf, sie zu verwenden, sobald es geht.
+- `Check card <Name>`: Am Ende gelang jeder Lesevorgang, aber einige brauchten einen neuen Versuch oder dauerten über 5 Sekunden. Die Karte wird trotzdem versiegelt. Ursache kann die Karte oder der Kartenleser sein: Probieren Sie einen anderen Leser aus.
 - `Card disconnected <Name>`: Die Karte wurde während des Kopierens abgezogen. Verbinden Sie sie wieder und starten Sie das Backup erneut; das Kopieren wird fortgesetzt. Die Karte wird nicht versiegelt.
 - `The card could not be read a second time for <N> file(s)`: Fast hat die Kopie behalten, weil das Ziel mit der beim Kopieren gelesenen Prüfsumme übereinstimmte, die Karte aber nicht erneut zur Bestätigung gelesen werden konnte. Die Datei ist als nicht erneut gelesen aufgeführt (Warnung). Die Karte wird erst versiegelt, wenn ein späterer Lauf mit angeschlossener Karte sie erneut liest und sie übereinstimmt. Liest sie sich dann anders, folgt ein roter Alarm.
 - `<card>: the card's own ASC MHL history (its ascmhl folder) was not continued: <Grund>` (Warnung): Die Medien wurden wie gewohnt gesichert und verifiziert, und die Historie des Ziels beginnt mit der eigenen Hash-Liste von FilmCan. Keine Aktion nötig, außer Sie möchten die Historie der Karte übernehmen.
@@ -368,7 +368,7 @@ Advertencias:
 Se muestran en el historial, en la tarjeta de destino, en las notificaciones y en el informe PDF:
 
 - `Failing card <nombre>`: algunas lecturas fallaron en cada intento, o un archivo dio datos distintos al leerse dos veces. FilmCan nunca sella esta tarjeta. No la formatee. Cópiela de nuevo, con otro lector de tarjetas si puede.
-- `Worn card <nombre>`: todas las lecturas acabaron funcionando, pero algunas necesitaron un reintento o tardaron más de 5 segundos. La tarjeta se sella igualmente. Deje de usarla en cuanto pueda.
+- `Check card <nombre>`: todas las lecturas acabaron funcionando, pero algunas necesitaron un reintento o tardaron más de 5 segundos. La tarjeta se sella igualmente. La causa puede ser la tarjeta o el lector: pruebe otro lector para saberlo.
 - `Card disconnected <nombre>`: la tarjeta se extrajo durante la copia. Vuelva a conectarla y ejecute el backup de nuevo; la copia se reanuda. La tarjeta no se sella.
 - `The card could not be read a second time for <N> file(s)`: Fast conservó la copia porque el destino coincidía con el checksum leído durante la copia, pero la tarjeta no se pudo leer de nuevo para confirmarlo. El archivo se lista como no releído (aviso). La tarjeta solo se sella cuando una copia posterior, con la tarjeta conectada, lo vuelve a leer y coincide. Si entonces se lee distinto, sigue una alerta roja.
 - `<card>: the card's own ASC MHL history (its ascmhl folder) was not continued: <motivo>` (aviso): los medios se copiaron y verificaron como siempre, y el historial del destino empieza con la lista de hash propia de FilmCan. No hace falta hacer nada, salvo que quiera trasladar el historial de la tarjeta.

@@ -128,7 +128,7 @@ struct BackupReport: Equatable {
     var appVersion: String
     /// Set when the report was created after the backup, from what is on the drive.
     var recreated: Recreated? = nil
-    /// Cards that did not read cleanly during the run ("Failing card", "Worn card").
+    /// Cards that did not read cleanly during the run ("Failing card", "Check card").
     var sourceHealthNotices: [SourceHealthNotice] = []
     /// The run's verification mode. Nil for a report made after the fact.
     var verifyMode: VerifyMode? = nil

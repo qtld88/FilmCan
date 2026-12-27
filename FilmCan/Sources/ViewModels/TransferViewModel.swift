@@ -1090,6 +1090,14 @@ class TransferViewModel: ObservableObject {
         return holdingByConfig[configId]?[witness]?.contradicted == false
     }
 
+    /// Source path → what the last run says of that card. Another card now in its place
+    /// does not get it.
+    func sourceNotices(for configId: UUID?) -> [String: SourceHealthNotice] {
+        if let configId, let witness = runWitnessByConfig[configId],
+           holdingByConfig[configId]?[witness]?.contradicted == true { return [:] }
+        return SourceHealthNotice.bySource(results)
+    }
+
     /// A destination that succeeded for something else than what is selected now, or on
     /// another drive than the one now there, is not shown as done.
     func hidesFinishedRow(for destination: String, configId: UUID?) -> Bool {
@@ -2139,7 +2147,7 @@ class TransferViewModel: ObservableObject {
     /// mismatch" (the re-read can fail a moment before the volume disappears).
     nonisolated static func mergedStatus(previous: DestStatus, incoming: DestStatus) -> DestStatus {
         switch previous {
-        case .failed(.verify), .failed(.ioError):
+        case .failed(.verify), .failed(.ioError), .failed(.notAllowed):
             // What a lost drive looks like before it is known to be gone.
             if case .failed(.driveDisconnected) = incoming { return incoming }
             return previous

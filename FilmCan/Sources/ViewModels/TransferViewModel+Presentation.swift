@@ -31,10 +31,8 @@ extension TransferViewModel {
         }
 
         static func warningText(for result: TransferResult?) -> String? {
-            guard let result else { return nil }
-            let parts = [result.warningMessage, SourceHealthNotice.messageLine(for: result.sourceHealth)]
-                .compactMap { $0 }.filter { !$0.isEmpty }
-            return parts.isEmpty ? nil : parts.joined(separator: " ")
+            guard let w = result?.warningMessage, !w.isEmpty else { return nil }
+            return w
         }
     }
 

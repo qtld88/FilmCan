@@ -94,9 +94,9 @@ For detailed error codes, see [Transfer Errors Reference](./reference/transfer-e
 
 ## Card Health
 
-**Failing card / Worn card**
+**Failing card / Check card**
 - Failing: some reads failed every try or gave different data twice. Do not format the card. Copy it again, with another card reader if you can. FilmCan never seals it.
-- Worn: every read worked in the end, but some needed retries or were slow. The backup is fine and the card is sealed. Stop using the card when you can.
+- Check card: every read worked in the end, but some needed retries or were slow. The backup is fine and the card is sealed. The card or the card reader may be the cause: try another reader to find out.
 
 **Card disconnected**
 - The card was pulled out or lost power during the copy. Reconnect it (try another port or reader) and run the backup again; it resumes where it stopped.
@@ -214,9 +214,9 @@ Pour les codes d’erreur détaillés, voir [Référence des erreurs de transfer
 
 ## Santé de la carte
 
-**Failing card / Worn card**
+**Failing card / Check card**
 - Failing : des lectures ont échoué à chaque essai ou donné deux fois des données différentes. Ne formatez pas la carte. Copiez-la de nouveau, avec un autre lecteur si possible. FilmCan ne la scelle jamais.
-- Worn : chaque lecture a fini par réussir, mais certaines ont demandé des essais ou étaient lentes. Le backup est bon et la carte est scellée. Cessez d'utiliser la carte dès que possible.
+- Check card : chaque lecture a fini par réussir, mais certaines ont demandé des essais ou étaient lentes. Le backup est bon et la carte est scellée. La carte ou le lecteur peut être en cause : essayez un autre lecteur pour le savoir.
 
 **Card disconnected**
 - La carte a été retirée ou a perdu l'alimentation pendant la copie. Reconnectez-la (essayez un autre port ou lecteur) et relancez le backup ; il reprend là où il s'est arrêté.
@@ -334,9 +334,9 @@ Detaillierte Fehlercodes finden Sie unter [Übertragungsfehler-Referenz](./refer
 
 ## Kartenzustand
 
-**Failing card / Worn card**
+**Failing card / Check card**
 - Failing: Einige Lesevorgänge scheiterten bei jedem Versuch oder lieferten zweimal unterschiedliche Daten. Formatieren Sie die Karte nicht. Kopieren Sie sie erneut, wenn möglich mit einem anderen Kartenleser. FilmCan versiegelt sie nie.
-- Worn: Am Ende gelang jeder Lesevorgang, aber einige brauchten Wiederholungen oder waren langsam. Das Backup ist in Ordnung und die Karte wird versiegelt. Hören Sie auf, die Karte zu verwenden, sobald es geht.
+- Check card: Am Ende gelang jeder Lesevorgang, aber einige brauchten Wiederholungen oder waren langsam. Das Backup ist in Ordnung und die Karte wird versiegelt. Ursache kann die Karte oder der Kartenleser sein: Probieren Sie einen anderen Leser aus.
 
 **Card disconnected**
 - Die Karte wurde während des Kopierens abgezogen oder verlor die Stromversorgung. Verbinden Sie sie wieder (versuchen Sie einen anderen Port oder Leser) und starten Sie das Backup erneut; es wird dort fortgesetzt, wo es stoppte.
@@ -454,9 +454,9 @@ Para códigos de error detallados, consulte [Referencia de errores de transferen
 
 ## Estado de la tarjeta
 
-**Failing card / Worn card**
+**Failing card / Check card**
 - Failing: algunas lecturas fallaron en cada intento o dieron dos veces datos distintos. No formatee la tarjeta. Cópiela de nuevo, con otro lector si puede. FilmCan nunca la sella.
-- Worn: todas las lecturas acabaron funcionando, pero algunas necesitaron reintentos o fueron lentas. El backup está bien y la tarjeta se sella. Deje de usar la tarjeta en cuanto pueda.
+- Check card: todas las lecturas acabaron funcionando, pero algunas necesitaron reintentos o fueron lentas. El backup está bien y la tarjeta se sella. La causa puede ser la tarjeta o el lector: pruebe otro lector para saberlo.
 
 **Card disconnected**
 - La tarjeta se extrajo o perdió la alimentación durante la copia. Vuelva a conectarla (pruebe otro puerto o lector) y ejecute el backup de nuevo; se reanuda donde se detuvo.

@@ -209,6 +209,9 @@ final class HonestOutcomeTests: XCTestCase {
         XCTAssertEqual(TransferViewModel.mergedStatus(previous: .failed(.ioError("The file couldn’t be saved.")),
                                                       incoming: .failed(.driveDisconnected("A"))),
                        .failed(.driveDisconnected("A")))
+        XCTAssertEqual(TransferViewModel.mergedStatus(previous: .failed(.notAllowed("You don’t have permission.")),
+                                                      incoming: .failed(.driveDisconnected("A"))),
+                       .failed(.driveDisconnected("A")))
     }
 
     /// A list that was never written is not shown next to the failed drive.

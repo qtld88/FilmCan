@@ -137,6 +137,7 @@ extension BackupEditorView {
                 setIncluded: { viewModel.setSourcesIncluded($0, $1) },
                 isSelectionLocked: transferViewModel.isTransferActive(for: viewModel.config.id),
                 runningSources: run.currentSources,
+                healthNotices: run.sourceNotices(for: viewModel.config.id),
                 requiredDestinations: viewModel.includedDestinationPaths
             )
             .frame(maxWidth: .infinity)
@@ -244,6 +245,7 @@ extension BackupEditorView {
                 setIncluded: { viewModel.setSourcesIncluded($0, $1) },
                 isSelectionLocked: transferViewModel.isTransferActive(for: viewModel.config.id),
                 runningSources: run.currentSources,
+                healthNotices: run.sourceNotices(for: viewModel.config.id),
                 requiredDestinations: viewModel.includedDestinationPaths
             )
             .frame(maxWidth: .infinity)
