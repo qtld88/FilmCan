@@ -13,6 +13,8 @@ enum DestinationSpaceCheck {
         let needed: Int64
         let available: Int64
         let writableNow: Int64
+        /// Of `writableNow`, what other running copies will still take there.
+        var promised: Int64 = 0
     }
 
     /// What a destination's drive says right now.
@@ -29,7 +31,8 @@ enum DestinationSpaceCheck {
     static func shortfalls(destinations: [String],
                            requiredBytes: Int64,
                            probe: (String) -> Probe?,
-                           held: [String: Int64] = [:]) -> [Shortfall] {
+                           held: [String: Int64] = [:],
+                           promised: (_ volumeKey: String) -> Int64 = { _ in 0 }) -> [Shortfall] {
         guard requiredBytes > 0 else { return [] }
 
         var order: [String] = []
@@ -52,10 +55,11 @@ enum DestinationSpaceCheck {
             let needed = group.paths.reduce(Int64(0)) { $0 + max(0, requiredBytes - (held[$1] ?? 0)) }
             let available = group.probe.available ?? 0
             let writableNow = group.probe.writableNow ?? available
-            guard needed > writableNow else { continue }
+            let others = promised(key)
+            guard needed > writableNow - others else { continue }
             for path in group.paths {
                 result.append(Shortfall(destination: path, needed: needed,
-                                        available: available, writableNow: writableNow))
+                                        available: available, writableNow: writableNow, promised: others))
             }
         }
         return result
@@ -88,13 +92,14 @@ enum DestinationSpaceCheck {
     /// the credit survives a relaunch. A card counts in full at a destination only when
     /// a verified copy of every one of its clips sits in a roll folder under that
     /// destination, on the same drive (volume UUID), and the folder still exists. Any
-    /// new clip, other card, other folder or other drive gives no credit, so the next
+    /// new clip, other card, other folder (`plannedFolder`) or other drive gives no credit, so the next
     /// day's card on the same movie is still checked.
     static func catalogHeld(cards: [CardToCredit],
                             destinations: [String],
                             rolls: [CatalogRoll],
                             volumeUUID: (String) -> String?,
-                            folderExists: (String) -> Bool) -> [String: Int64] {
+                            folderExists: (String) -> Bool,
+                            plannedFolder: ((_ card: String, _ destination: String) -> String?)? = nil) -> [String: Int64] {
         var held: [String: Int64] = [:]
         for dest in destinations {
             guard let uuid = volumeUUID(dest) else { continue }
@@ -110,8 +115,11 @@ enum DestinationSpaceCheck {
                     else { return false }
                     return roll.copies.contains { copy in
                         let folder = (copy.rollFolderPath as NSString).standardizingPath
-                        return copy.verified && copy.destVolumeUUID == uuid
-                            && folder.hasPrefix(prefix) && folderExists(folder)
+                        guard copy.verified, copy.isComplete, copy.erased != true, copy.destVolumeUUID == uuid,
+                              folder.hasPrefix(prefix), folderExists(folder) else { return false }
+                        // The run writes the card again when it goes to another folder.
+                        guard let plannedFolder else { return true }
+                        return plannedFolder(card.path, dest).map { ($0 as NSString).standardizingPath } == folder
                     }
                 }
                 if holds { bytes += card.bytes }
@@ -129,6 +137,16 @@ enum DestinationSpaceCheck {
         var metadata: ShootMetadata = .empty
         var mediaKinds: [String: SourceMediaKind] = [:]
         var rollNames: [String: String] = [:]
+
+        /// The roll folder this run gives a folder source at a destination.
+        func rollFolder(of source: String, at destination: String) -> String? {
+            let assigned = rollNames[source].flatMap(OrganizationTemplate.rollNameAsWritten)
+            return FanOutCopier.resolveRollFolder(
+                destRoot: destination, rootName: assigned ?? (source as NSString).lastPathComponent,
+                rootPath: source, isDirectoryRoot: true, preset: preset, copyFolderContents: copyFolderContents,
+                date: date, metadata: metadata, mediaKind: mediaKinds[source] ?? .camera,
+                rollNameIsAssigned: assigned != nil)
+        }
     }
 
     /// Bytes of the job each destination already holds according to the checksum list
@@ -203,6 +221,26 @@ enum DestinationSpaceCheck {
         let countedSize: Int64
     }
 
+    /// The credit shown before a run. A checksum list read just now (`manifest`) says what the
+    /// run will skip; without it, what earlier runs and the Catalog know.
+    static func credit(manifest: [String: Int64]?, partial: [String: Int64], catalog: [String: Int64]) -> [String: Int64] {
+        manifest ?? mergingHeld(partial, catalog)
+    }
+
+    /// Two places on one drive each get their own copy.
+    struct DriveNeed: Equatable {
+        var toCopy: Int64 = 0
+        var held: Int64 = 0
+
+        init(requiredBytes: Int64, held: [Int64]) {
+            for bytes in held {
+                let there = min(max(bytes, 0), requiredBytes)
+                self.held += there
+                toCopy += requiredBytes - there
+            }
+        }
+    }
+
     /// Two credits for the same job: the larger one per destination.
     static func mergingHeld(_ a: [String: Int64], _ b: [String: Int64]) -> [String: Int64] {
         a.merging(b) { max($0, $1) }
@@ -242,6 +280,11 @@ enum DestinationSpaceCheck {
         let fm = FileManager.default
         guard let folder = existingFolder(for: path, fileExists: { fm.fileExists(atPath: $0) }) else { return nil }
         return (try? URL(fileURLWithPath: folder).resourceValues(forKeys: [.volumeNameKey]))?.volumeName
+    }
+
+    /// What the copies running now have still to write on that drive.
+    static func livePromised(_ volumeKey: String) -> Int64 {
+        SpacePromises.shared.bytes(onVolume: volumeKey) { liveProbe($0)?.volumeKey }
     }
 
     /// The real drive, as the editor sees it now.

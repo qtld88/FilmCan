@@ -187,15 +187,16 @@ final class ReportArchiveTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: base.path))
     }
 
-    func testCopyReplacesAnOlderCopyAndLeavesNoTempFile() throws {
+    func testCopyKeepsAnOlderReportOfTheSameNameAndLeavesNoTempFile() throws {
         let (result, pdf) = try makeResult()
         let folder = tmp.appendingPathComponent("out")
         try write("old", to: folder.appendingPathComponent("transfer_20261111_report.pdf"))
         ReportArchive.copy(pdfPath: pdf.path, hashLists: ReportArchive.hashLists(for: result), into: folder)
-        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("transfer_20261111_report.pdf")), "%PDF")
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("transfer_20261111_report.pdf")), "old")
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("transfer_20261111_report 2.pdf")), "%PDF")
         let names = try fm.contentsOfDirectory(atPath: folder.path)
         XCTAssertFalse(names.contains { $0.hasSuffix(".tmp") })
-        XCTAssertEqual(names.count, 3)
+        XCTAssertEqual(names.count, 4)
     }
 
     func testCopyWithNothingToCopyCreatesNoFolder() {

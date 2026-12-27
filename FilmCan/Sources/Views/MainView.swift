@@ -16,6 +16,7 @@ struct MainView: View {
     @ObservedObject private var transferViewModel = TransferViewModel.shared
     @ObservedObject private var storage = ConfigurationStorage.shared
     @ObservedObject private var catalogStore = MediaCatalogStore.shared
+    @ObservedObject private var rollStore = RollNumberingStore.shared
     @State private var rightPane: RightPane = .history
     @State private var demoError: String?
     /// What "Stop the demo" left on the demo drives because it is not from the demo.
@@ -178,8 +179,10 @@ struct MainView: View {
                 StorageErrorBanner(
                     loadError: storage.lastLoadError,
                     saveError: storage.lastSaveError,
-                    savingIsBlocked: storage.saveIsBlocked
+                    savingIsBlocked: storage.saveIsBlocked,
+                    notices: storage.restoredNotices + [catalogStore.notice, rollStore.notice].compactMap { $0 }
                 )
+                DeliveryProblemBanner()
             }
         }
     }

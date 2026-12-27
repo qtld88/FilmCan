@@ -114,11 +114,28 @@ enum ReportArchive {
         var problem: String?
     }
 
-    /// Copies the PDF and the checksum lists into `folder`, replacing same-named files.
+    private static let lock = NSLock()
+
+    /// Copies the PDF and the checksum lists into `folder`. Another report or list of the same
+    /// name stays: the new one gets a number, the same one for the PDF, its CSV and its JSON.
     /// Never throws: a file that cannot be copied is skipped, logged and named in `problem`.
     @discardableResult
     static func copy(pdfPath: String?, hashLists: [(roll: String, url: URL)], into folder: URL,
                      fileManager fm: FileManager = .default) -> Outcome {
+        func isFree(_ source: URL, _ name: String) -> Bool {
+            let target = folder.appendingPathComponent(name).path
+            return !fm.fileExists(atPath: target) || fm.contentsEqual(atPath: target, andPath: source.path)
+        }
+        /// "A001.pdf", then "A001 2.pdf", …
+        func numbered(_ sources: [(source: URL, name: String)]) -> [(source: URL, name: String)] {
+            let choices = (1...999).lazy.map { n in
+                sources.map { item -> (source: URL, name: String) in
+                    let name = item.name as NSString
+                    return n == 1 ? item : (item.source, "\(name.deletingPathExtension) \(n).\(name.pathExtension)")
+                }
+            }
+            return choices.first { $0.allSatisfy { isFree($0.source, $0.name) } } ?? sources
+        }
         var items: [(source: URL, name: String)] = []
         if let pdfPath, fm.fileExists(atPath: pdfPath) {
             let url = URL(fileURLWithPath: pdfPath)
@@ -127,9 +144,10 @@ enum ReportArchive {
             for companion in BackupReportWriter.companionURLs(forPDF: url) where fm.fileExists(atPath: companion.path) {
                 items.append((companion, companion.lastPathComponent))
             }
+            items = numbered(items)
         }
         for list in hashLists where fm.fileExists(atPath: list.url.path) {
-            items.append((list.url, hashListFileName(roll: list.roll, original: list.url.lastPathComponent)))
+            items += numbered([(list.url, hashListFileName(roll: list.roll, original: list.url.lastPathComponent))])
         }
         var out = Outcome()
         guard !items.isEmpty else { return out }
@@ -226,6 +244,8 @@ enum ReportArchive {
         let base = baseURL(defaults: defaults)
         let target = folder(base: base, film: config.name, day: config.day,
                             date: result.startTime, drive: driveName(for: result))
+        // Two reports written at once never take the same folder or name.
+        lock.lock(); defer { lock.unlock() }
         do {
             let own = try claim(target, for: result.destinationResults.first?.destinationPath ?? result.destination)
             return copy(pdfPath: pdfPath, hashLists: hashLists(for: result, style: config.hashListStyle), into: own)

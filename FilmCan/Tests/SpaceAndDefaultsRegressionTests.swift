@@ -44,6 +44,14 @@ final class SpaceAndDefaultsRegressionTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(optimistic + slack, importantUsage)
         }
     }
+    func test_chunk_neverLargerThanTheFileNeeds() {
+        let mib = 1 << 20
+        XCTAssertEqual(Constants.chunkBytes(16 * mib, forFileOf: 0), mib)
+        XCTAssertEqual(Constants.chunkBytes(16 * mib, forFileOf: 512 << 10), mib)
+        XCTAssertEqual(Constants.chunkBytes(16 * mib, forFileOf: Int64(3 * mib + 1)), 4 * mib)
+        XCTAssertEqual(Constants.chunkBytes(16 * mib, forFileOf: 1 << 40), 16 * mib)
+    }
+
     // MARK: - verify run-ahead depth
 
     func test_verifyRunAhead_rotationalClassesSerialiseByDefault() {

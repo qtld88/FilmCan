@@ -22,10 +22,21 @@ struct AlreadyBackedUpInfo: Identifiable {
     /// Destination → source → the roll folder the engine used there. A card whose name was
     /// taken by another one sits in "A001-2", which the names above do not say.
     var rollFolders: [String: [String: String]] = [:]
-    /// What the run still has to say (a checksum list that could not be written, a worn card).
+    /// What the run still has to say (a checksum list that could not be written).
     var warnings: [String] = []
+    /// Clips the card would not give, left out with the user's consent ("A001/C003.MOV").
+    var leftOut: [String] = []
     /// The movie of the run: a drive found wrong by "Verify data" loses its mark there.
     var configId: UUID? = nil
+    var movie: String? = nil
+
+    /// Every reserve, the clips left out first and by name.
+    var reserves: [String] {
+        guard !leftOut.isEmpty else { return warnings }
+        let names = leftOut.prefix(5).joined(separator: listSeparator)
+            + (leftOut.count > 5 ? LF(", and %@ more", "\(leftOut.count - 5)") : "")
+        return [LeftOutItem.note(leftOut) + " " + names] + warnings
+    }
 }
 
 /// Result of "Verify data".
@@ -75,16 +86,20 @@ struct AlreadyBackedUpSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            PromptMovieLine(movie: info.movie, cards: info.sources.map { ($0 as NSString).lastPathComponent })
             HStack(spacing: 8) {
                 let doubted = result.map { !$0.allMatch } ?? false
-                Image(systemName: doubted ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                    .foregroundColor(doubted ? FilmCanTheme.brandRed : FilmCanTheme.brandGreen)
+                let incomplete = !info.leftOut.isEmpty
+                Image(systemName: doubted || incomplete ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .foregroundColor(doubted ? FilmCanTheme.brandRed : incomplete ? FilmCanTheme.brandOrange : FilmCanTheme.brandGreen)
                     .font(.title2)
-                Text("Already backed up")
+                Text(incomplete ? "Already backed up, except what could not be read" : "Already backed up")
                     .font(.headline)
             }
 
-            Text(LFPlural(info.fileCount,
+            Text(!info.leftOut.isEmpty
+                 ? LF("%@ already present at %@. Nothing was copied.", UIStrings.files(info.fileCount), destNames)
+                 : LFPlural(info.fileCount,
                           "All %lld file are already present at %@. Nothing was copied.",
                           "All %lld files are already present at %@. Nothing was copied.",
                           String(describing: destNames)))
@@ -92,7 +107,7 @@ struct AlreadyBackedUpSheet: View {
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            ForEach(info.warnings, id: \.self) { warning in
+            ForEach(info.reserves, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle")
                     .font(.callout)
                     .foregroundColor(FilmCanTheme.textSecondary)

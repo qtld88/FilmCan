@@ -173,7 +173,7 @@ final class AuditHistoryTests: XCTestCase {
         failed.warningMessage = kept + " Another note."
         storage.appendHistory(entry(failed, sources: ["/Volumes/A001"]), retentionLimit: 10)
         storage.recordRepair(destination: "/Volumes/B", startTime: start, filesHeld: 5, hashListPaths: [],
-                             verified: true, answeredWarning: kept)
+                             verified: true, answeredWarnings: [kept])
         XCTAssertEqual(storage.transferHistory.first?.results.first?.warningMessage, "Another note.")
     }
 

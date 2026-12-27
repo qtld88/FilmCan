@@ -169,7 +169,19 @@ enum DriveUtilities {
            cap > 0 {
             return Int64(cap)
         }
-        return nil
+        return isFull(path) ? 0 : nil
+    }
+
+    /// A network share may say 0 for "unknown": only a local drive is believed.
+    private static func isFull(_ path: String) -> Bool {
+        guard (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == true,
+              let attrs = try? FileManager.default.attributesOfFileSystem(forPath: path) else { return false }
+        return isFull(size: attrs[.systemSize] as? Int64, free: attrs[.systemFreeSize] as? Int64)
+    }
+
+    static func isFull(size: Int64?, free: Int64?) -> Bool {
+        guard let size, let free else { return false }
+        return size > 0 && free <= 0
     }
 
     /// Bytes writable RIGHT NOW without macOS reclaiming anything — `statfs`
@@ -182,7 +194,7 @@ enum DriveUtilities {
            cap > 0 {
             return cap
         }
-        return nil
+        return isFull(path) ? 0 : nil
     }
 
     static func isExFAT(path: String) -> Bool {

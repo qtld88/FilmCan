@@ -7,7 +7,7 @@ extension BackupEditorViewModel {
     private func resolvedPreview(for source: String) -> OrganizationTemplate.ResolvedDestination? {
         guard let preset = runPreset, let destination = destinations.first else { return nil }
         return OrganizationTemplate.resolve(
-            preset: preset, sourcePath: source, destinationRoot: destination, counter: 0, date: Date(),
+            preset: preset, sourcePath: source, destinationRoot: destination, counter: 0, date: previewFolderDate,
             metadata: ShootMetadata(config: previewConfig), mediaKind: mediaKind(for: source))
     }
 
@@ -23,6 +23,9 @@ extension BackupEditorViewModel {
 
     func renamePreview() -> String {
         if rollNumbering.enabled { return L("Not used for cards: their rolls are numbered automatically.") }
+        if let source = sourcePaths.first, !copyFolderContents, let given = rollNameOverride(for: source) {
+            return LF("%@ becomes %@", (source as NSString).lastPathComponent, given)
+        }
         guard let source = sourcePaths.first, let resolved = resolvedPreview(for: source) else {
             return Self.previewNeedsDrives
         }
@@ -33,7 +36,7 @@ extension BackupEditorViewModel {
     func logPreview() -> String {
         guard !sourcePaths.isEmpty, let destination = destinations.first else { return Self.previewNeedsDrives }
         return Self.shown(BackupLogWriter.plannedLogPath(
-            config: previewConfig, destination: destination, sources: sourcePaths, preset: runPreset))
+            config: previewConfig, destination: destination, sources: sourcePaths, preset: runPreset, folderDate: previewFolderDate))
     }
 
     /// A path as the user knows it: from the drive's name down.

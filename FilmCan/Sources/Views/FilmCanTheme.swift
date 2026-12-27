@@ -136,7 +136,7 @@ enum FCCapacity {
     static let used = Color(hex: 0x8A8A8E)
     static let toCopyOpacity = 0.6
     /// Bytes of this job already verified on the drive: striped green.
-    static let alreadyThere = FilmCanTheme.brandGreen
+    static var alreadyThere: Color { FilmCanTheme.brandGreen }
 
     /// "Already there" is striped green; "to copy" is solid in the space verdict
     /// colour. Same pattern in the Save To bar, the flow ribbons and the vertical

@@ -28,7 +28,7 @@ Duplicate handling happens during transfer based on your **If a file already exi
 
 ## Card health
 
-While copying, FilmCan also checks how the card reads. A read that fails is retried, and a card that needs retries, reads slowly or gives different data twice is reported as **Worn card** or **Failing card**. A card pulled out mid-copy is reported as **Card disconnected**. A failing or disconnected card is never sealed. See [Copy Engine](./copy-engines.md) for the details and [Transfer Errors](../reference/transfer-errors.md) for what to do.
+While copying, FilmCan also checks how the card reads. A read that fails is retried, and a card that needs retries, reads slowly or gives different data twice is reported as **Check card** or **Failing card**. A card pulled out mid-copy is reported as **Card disconnected**. A failing or disconnected card is never sealed. See [Copy Engine](./copy-engines.md) for the details and [Transfer Errors](../reference/transfer-errors.md) for what to do.
 
 ---
 
@@ -74,7 +74,7 @@ La gestion des doublons se fait pendant le transfert en fonction de votre **If a
 
 ## Santé de la carte
 
-Pendant la copie, FilmCan observe aussi la lecture de la carte. Une lecture qui échoue est retentée, et une carte qui demande des essais, lit lentement ou donne deux fois des données différentes est signalée comme **Worn card** ou **Failing card**. Une carte retirée en pleine copie est signalée comme **Card disconnected**. Une carte défaillante ou déconnectée n'est jamais scellée. Voir [Copy Engine](./copy-engines.md) pour le détail et [Transfer Errors](../reference/transfer-errors.md) pour savoir quoi faire.
+Pendant la copie, FilmCan observe aussi la lecture de la carte. Une lecture qui échoue est retentée, et une carte qui demande des essais, lit lentement ou donne deux fois des données différentes est signalée comme **Check card** ou **Failing card**. Une carte retirée en pleine copie est signalée comme **Card disconnected**. Une carte défaillante ou déconnectée n'est jamais scellée. Voir [Copy Engine](./copy-engines.md) pour le détail et [Transfer Errors](../reference/transfer-errors.md) pour savoir quoi faire.
 
 ---
 
@@ -120,7 +120,7 @@ Duplikatbehandlung erfolgt während der Übertragung basierend auf Ihrer **If a 
 
 ## Kartenzustand
 
-Beim Kopieren prüft FilmCan auch, wie sich die Karte lesen lässt. Ein fehlgeschlagener Lesevorgang wird wiederholt, und eine Karte, die Wiederholungen braucht, langsam liest oder zweimal unterschiedliche Daten liefert, wird als **Worn card** oder **Failing card** gemeldet. Eine mitten im Kopieren abgezogene Karte wird als **Card disconnected** gemeldet. Eine fehlerhafte oder getrennte Karte wird nie versiegelt. Details siehe [Copy Engine](./copy-engines.md), was zu tun ist siehe [Transfer Errors](../reference/transfer-errors.md).
+Beim Kopieren prüft FilmCan auch, wie sich die Karte lesen lässt. Ein fehlgeschlagener Lesevorgang wird wiederholt, und eine Karte, die Wiederholungen braucht, langsam liest oder zweimal unterschiedliche Daten liefert, wird als **Check card** oder **Failing card** gemeldet. Eine mitten im Kopieren abgezogene Karte wird als **Card disconnected** gemeldet. Eine fehlerhafte oder getrennte Karte wird nie versiegelt. Details siehe [Copy Engine](./copy-engines.md), was zu tun ist siehe [Transfer Errors](../reference/transfer-errors.md).
 
 ---
 
@@ -166,7 +166,7 @@ El manejo de duplicados ocurre durante la transferencia según su **If a file al
 
 ## Estado de la tarjeta
 
-Durante la copia, FilmCan también comprueba cómo se lee la tarjeta. Una lectura que falla se reintenta, y una tarjeta que necesita reintentos, lee despacio o da datos distintos dos veces se indica como **Worn card** o **Failing card**. Una tarjeta extraída en plena copia se indica como **Card disconnected**. Una tarjeta defectuosa o desconectada nunca se sella. Ver [Copy Engine](./copy-engines.md) para los detalles y [Transfer Errors](../reference/transfer-errors.md) para saber qué hacer.
+Durante la copia, FilmCan también comprueba cómo se lee la tarjeta. Una lectura que falla se reintenta, y una tarjeta que necesita reintentos, lee despacio o da datos distintos dos veces se indica como **Check card** o **Failing card**. Una tarjeta extraída en plena copia se indica como **Card disconnected**. Una tarjeta defectuosa o desconectada nunca se sella. Ver [Copy Engine](./copy-engines.md) para los detalles y [Transfer Errors](../reference/transfer-errors.md) para saber qué hacer.
 
 ---
 

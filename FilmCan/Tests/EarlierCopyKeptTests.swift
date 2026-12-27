@@ -204,7 +204,8 @@ final class EarlierCopyKeptTests: XCTestCase {
         var cfg = try config("CARD", ["d"], .paranoid)
         cfg.duplicatePolicy = .overwrite
         cfg._testCorruptSourceRereadFileNames = ["a.mov"]
-        do { _ = try await run(cfg); XCTFail("corruption stops the run") } catch FanOutCopier.Error.sourceCorruption {}
+        let failed = try await run(cfg)
+        XCTAssertFalse(failed[0].success)
         XCTAssertEqual(data("d/CARD/a.mov"), other)
         XCTAssertEqual(asides("d"), [])
     }

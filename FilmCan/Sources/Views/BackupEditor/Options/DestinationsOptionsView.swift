@@ -212,7 +212,7 @@ private struct RenameTextField: View {
 
     var body: some View {
         TokenFields(fields: [.init(title: nil, placeholder: "{filename}{ext}", text: $text,
-                                   preview: viewModel.renamePreview())],
+                                   preview: viewModel.renamePreview(), known: OrganizationTemplate.fileTokens)],
                     tokens: tokens)
     }
 }
@@ -274,7 +274,8 @@ struct DestinationAutoDetectSection: View {
                             get: { viewModel.destinationAutoDetectPatterns },
                             set: { viewModel.destinationAutoDetectPatterns = $0 }
                         ),
-                        showsTitle: false
+                        showsTitle: false,
+                        draft: viewModel.ruleDraft("destination")
                     )
                 }
                 .optionsIndented()

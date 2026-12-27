@@ -140,7 +140,68 @@ final class SpeedAdviceTests: XCTestCase {
                                            bytesToCopy: 0, mode: .automatic).isEmpty)
     }
 
+    func test_slowCard_isTheBrake_noOrderAdvice() {
+        let advices = SpeedAdvisor.advices(sources: [card("A001", bus: .usb2)],
+                                           destinations: [hdd("LaCie"), ssd("T7")],
+                                           bytesToCopy: 200 * gb, mode: .automatic)
+        XCTAssertEqual(advices.map(\.kind), [.usb2])
+    }
+
+    func test_verificationOff_neverPromisesACheckedCopy() {
+        for mode in [DestinationCopyMode.automatic, .sequential] {
+            let off = SpeedAdvisor.advices(sources: [], destinations: [hdd("LaCie"), ssd("T7")],
+                                           bytesToCopy: 200 * gb, mode: mode, verifies: false)
+            XCTAssertEqual(off.count, 1)
+            XCTAssertFalse(off[0].detail.contains("checked"), off[0].detail)
+        }
+    }
+
+    func test_nearlyFull_countsOnlyWhatIsNotThereYet() {
+        let t7 = ssd("T7", capacity: 1000 * gb, available: 110 * gb)
+        func kinds(_ held: Int64) -> [SpeedAdvice.Kind] {
+            SpeedAdvisor.advices(sources: [], destinations: [t7], bytesToCopy: 100 * gb, mode: .automatic,
+                                 heldBytes: [t7.path: held]).map(\.kind)
+        }
+        XCTAssertEqual(kinds(0), [.nearlyFullSSD])
+        XCTAssertEqual(kinds(95 * gb), [])
+        XCTAssertEqual(kinds(100 * gb), [])
+    }
+
+    func test_hub_onlyWhenPluggingOneElsewhereHelps() {
+        func hubAdvice(_ sources: [SpeedDrive], _ dests: [SpeedDrive], _ mode: DestinationCopyMode) -> Bool {
+            SpeedAdvisor.advices(sources: sources, destinations: dests, bytesToCopy: 200 * gb, mode: mode)
+                .contains { $0.kind == .sharedHub }
+        }
+        var a = card("A001", hub: 5), b = card("B001", hub: 5)
+        a.usbDeviceID = 1; b.usbDeviceID = 1
+        XCTAssertFalse(hubAdvice([a, b], [ssd("T7")], .automatic), "two cards of one reader")
+        let pair = [ssd("T7", hub: 5), ssd("X10", hub: 5)]
+        XCTAssertTrue(hubAdvice([], pair, .parallel))
+        XCTAssertFalse(hubAdvice([], pair, .sequential), "they never write together")
+        XCTAssertTrue(hubAdvice([card("A001", hub: 5)], [ssd("T7", hub: 5), ssd("X10")], .sequential))
+    }
+
+    func test_dismissed_comesBackAfterAMonth() {
+        let suite = "filmcan.tests.speedAdviceMonth"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let store = SpeedAdviceDismissals(defaults: UserDefaults(suiteName: suite)!)
+        let advice = SpeedAdvisor.advices(sources: [], destinations: [hdd("LaCie"), ssd("T7")],
+                                          bytesToCopy: 200 * gb, mode: .automatic)[0]
+        let now = Date()
+        store.dismiss(advice, now: now)
+        XCTAssertEqual(store.keys(now: now.addingTimeInterval(29 * 86400)), [advice.dismissKey])
+        XCTAssertTrue(store.keys(now: now.addingTimeInterval(31 * 86400)).isEmpty)
+    }
+
     // MARK: - After the copy
+
+    func test_note_unknownCard_hardDriveIsNotBlamed() {
+        var reader = card("A001")
+        reader.info.isSSD = false
+        let run = SpeedRunMeasure(sources: [reader], destinations: [dest(hdd("LaCie"), gb: 100)],
+                                  sequential: false, wallSeconds: 1800, rereads: true, cancelled: false)
+        XCTAssertNil(SpeedNote.sentence(for: run))
+    }
 
     private func dest(_ drive: SpeedDrive, gb count: Int64, seconds: TimeInterval = 0,
                       success: Bool = true) -> SpeedRunMeasure.Dest {

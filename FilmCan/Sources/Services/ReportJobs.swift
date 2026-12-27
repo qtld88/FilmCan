@@ -9,21 +9,43 @@ final class ReportJobs {
     static let shared = ReportJobs()
 
     private(set) var running = 0
-    private var leases: [UUID: UUID] = [:]
+    /// Per job, the lease of each destination whose report is not written yet.
+    private var leases: [UUID: [String: UUID]] = [:]
+    private var pictures: [UUID: [String: () -> Void]] = [:]
     /// Called each time the last running report ends.
     var onIdle: (() -> Void)?
 
     func begin(destinations: [String]) -> UUID {
         let token = UUID()
-        leases[token] = VolumesInUse.shared.acquire(paths: destinations)
+        leases[token] = Dictionary(uniqueKeysWithValues: Set(destinations).map {
+            ($0, VolumesInUse.shared.acquire(paths: [$0], forReport: true))
+        })
         PowerAssertion.shared.acquire(reason: "FilmCan backup report in progress")
         running += 1
         return token
     }
 
+    /// Writes the report of one destination, then lets go of that drive only.
+    func write<T: Sendable>(_ destination: String, of token: UUID,
+                            _ work: @escaping @Sendable () async -> T) async -> T {
+        let task = Task.detached(priority: .utility, operation: work)
+        pictures[token, default: [:]][destination] = { task.cancel() }
+        let written = await task.value
+        pictures[token]?[destination] = nil
+        if let lease = leases[token]?.removeValue(forKey: destination) { VolumesInUse.shared.release(lease) }
+        return written
+    }
+
+    /// The reports of these volumes end with the pictures they already have.
+    func finishWithoutPictures(on roots: [String]) {
+        for (destination, stop) in pictures.values.flatMap({ $0 })
+        where VolumesInUse.volumeRoot(for: destination).map(roots.contains) ?? false { stop() }
+    }
+
     func end(_ token: UUID) {
-        guard let lease = leases.removeValue(forKey: token) else { return }
-        VolumesInUse.shared.release(lease)
+        guard let left = leases.removeValue(forKey: token) else { return }
+        pictures[token] = nil
+        left.values.forEach(VolumesInUse.shared.release)
         PowerAssertion.shared.release()
         running -= 1
         if running == 0 { onIdle?() }

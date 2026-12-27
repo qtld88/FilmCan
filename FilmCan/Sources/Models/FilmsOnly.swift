@@ -170,8 +170,9 @@ enum FilmStarter {
     static func nextName(existing: [String]) -> String {
         let taken = Set(existing)
         var number = existing.count + 1
-        while taken.contains("Movie \(number)") { number += 1 }
-        return "Movie \(number)"
+        func name() -> String { LF("Movie %@", String(number)) }
+        while taken.contains(name()) { number += 1 }
+        return name()
     }
 }
 

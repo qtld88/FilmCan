@@ -8,7 +8,7 @@ enum RecognitionGuide {
     /// One sentence per thing FilmCan looks at.
     static let signals: [String] = [
         L("FilmCan reads the names of the folders and files a camera writes on its card. It never opens the clips."),
-        L("It looks at external drives only, in the first folder levels of each drive, and skips hidden files."),
+        L("It looks at external drives and at the Mac's own card slot, in the first folder levels of each drive, and skips hidden files."),
         L("A drive with WAV files and no video is taken for a sound recorder."),
         L("When card detection is on for a movie, a recognized card is added to its Copy From. Nothing is copied until you start the backup."),
         L("When you correct a card (right-click it in Copy From), FilmCan remembers your answer for that drive."),

@@ -21,13 +21,16 @@ enum FilmDriveDetector {
                        volumes: [URL] = mountedExternalVolumes(),
                        pathExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
                        cardRole: (String) -> CardRole? = detectedCardRole,
+                       cardKey: (String) -> String = { RollNumberer.cardKey(forPath: $0) },
+                       isRefusedCard: (URL) -> Bool = isRefusedCard,
                        today: Date = Date()) -> Detected {
         var result = Detected()
 
         var destinations = film.includedDestinationPaths.filter(pathExists)
         if film.destinationAutoDetectEnabled {
             for path in matchingPaths(rules: film.destinationAutoDetectPatterns, volumes: volumes, today: today)
-            where !destinations.contains(path) {
+            where !destinations.contains(path) && !film.excludedDestinationPaths.contains(path)
+                && !FolderPick.hasDeeperPick(under: path, in: film.destinationPaths) {
                 destinations.append(path)
             }
         }
@@ -36,8 +39,12 @@ enum FilmDriveDetector {
         func isOnDestination(_ path: String) -> Bool {
             destinations.contains { $0 == path || $0.hasPrefix(path + "/") || path.hasPrefix($0 + "/") }
         }
+        let unticked = film.excludedSourcePaths.filter { path in
+            guard let known = film.excludedSourceCards[path], pathExists(path) else { return true }
+            return known == cardWitness(path, key: cardKey(path))
+        }
         func add(_ path: String, _ kind: SourceMediaKind?) {
-            guard !isOnDestination(path), !film.excludedSourcePaths.contains(path) else { return }
+            guard !isOnDestination(path), !unticked.contains(path) else { return }
             if let index = result.sources.firstIndex(where: { $0.path == path }) {
                 if result.sources[index].kind == nil, let kind {
                     result.sources[index] = .init(path: path, kind: kind)
@@ -47,11 +54,13 @@ enum FilmDriveDetector {
             result.sources.append(.init(path: path, kind: kind))
         }
 
-        for path in film.includedSourcePaths where pathExists(path) {
+        for path in film.sourcePaths where pathExists(path) {
             add(path, film.sourceMediaKinds[path])
         }
+        let cards = volumes.filter { !isRefusedCard($0) }
         if film.sourceAutoDetectEnabled {
-            for path in matchingPaths(rules: film.sourceAutoDetectPatterns, volumes: volumes, today: today) {
+            for path in matchingPaths(rules: film.sourceAutoDetectPatterns, volumes: cards, today: today)
+            where !FolderPick.hasDeeperPick(under: path, in: result.sources.map(\.path)) {
                 add(path, film.sourceMediaKinds[path])
             }
         }
@@ -61,13 +70,15 @@ enum FilmDriveDetector {
             return days.isEmpty ? [path] : days
         }
         if film.soundAutoDetectEnabled {
-            for path in matchingPaths(rules: film.soundAutoDetectPatterns, volumes: volumes, today: today) {
+            for path in matchingPaths(rules: film.soundAutoDetectPatterns, volumes: cards, today: today) {
                 for day in soundPaths(path) { add(day, .sound) }
             }
         }
         if film.cardAutoDetectEnabled {
             for volume in volumes {
                 guard let role = cardRole(volume.path), role != .notACard else { continue }
+                if role != .sound || !film.soundDayFolderAutoDetect,
+                   FolderPick.hasDeeperPick(under: volume.path, in: result.sources.map(\.path)) { continue }
                 if role == .sound {
                     for day in soundPaths(volume.path) { add(day, .sound) }
                 } else {
@@ -151,15 +162,35 @@ enum FilmDriveDetector {
         return paths
     }
 
+    /// Drives the user said are not a card: no source rule adds them back.
+    static func isRefusedCard(_ volume: URL) -> Bool {
+        FanOutCopier.sourceVolumeUUID(volume.path).flatMap { CardRoleOverrides.role(forVolumeUUID: $0) } == .notACard
+    }
+
+    /// Tells the card at `path` from another one mounted there. A card without a volume
+    /// identifier is known by its first clip.
+    static func cardWitness(_ path: String, key: String) -> String {
+        guard key.hasPrefix("nouuid|") else { return key }
+        return key + "|" + (CardFingerprint.keys(forSource: path).first ?? "")
+    }
+
+    /// The card slot of a Mac is on an internal bus, but what sits in it can be taken out.
+    static func isCardOrDrive(isInternal: Bool?, isRemovable: Bool?, isEjectable: Bool?) -> Bool {
+        isInternal != true || isRemovable == true || isEjectable == true
+    }
+
+    /// External drives, and cards in the Mac's own slot.
     static func mountedExternalVolumes() -> [URL] {
         let volumesURL = URL(fileURLWithPath: "/Volumes", isDirectory: true)
         let fm = FileManager.default
-        guard let entries = try? fm.contentsOfDirectory(at: volumesURL, includingPropertiesForKeys: [.volumeIsInternalKey], options: [.skipsHiddenFiles]) else {
+        let keys: Set<URLResourceKey> = [.volumeIsInternalKey, .volumeIsRemovableKey, .volumeIsEjectableKey]
+        guard let entries = try? fm.contentsOfDirectory(at: volumesURL, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]) else {
             return []
         }
         return entries.filter { url in
-            let values = try? url.resourceValues(forKeys: [.volumeIsInternalKey])
-            return values?.volumeIsInternal != true
+            let values = try? url.resourceValues(forKeys: keys)
+            return isCardOrDrive(isInternal: values?.volumeIsInternal, isRemovable: values?.volumeIsRemovable,
+                                 isEjectable: values?.volumeIsEjectable)
         }
     }
 

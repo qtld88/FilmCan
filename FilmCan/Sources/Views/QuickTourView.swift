@@ -304,7 +304,7 @@ extension QuickTourStep {
         ),
         QuickTourStep(
             title: "Drive Space + Flow",
-            message: "Vertical bars show used (light grey), backup (green), and free (dark grey) space. The flow lines show how much data moves from each source drive to each destination.",
+            message: "Vertical bars show used space, what will be copied and free space. Stripes mark what is already there; orange or red means space is short. The flow lines show how much goes from each card to each drive. In a narrow window this diagram is hidden.",
             targetId: "capacityBars",
             placement: .bottom,
             requirement: .none
@@ -318,7 +318,7 @@ extension QuickTourStep {
         ),
         QuickTourStep(
             title: "History",
-            message: "The history panel keeps every run: check data again, open logs, or start a movie from the same settings. To resume a stopped backup, press Run Now again.",
+            message: "The history panel keeps every run: check data again, open the report, or start a movie from the same settings. To resume a stopped backup, press Run Now again.",
             targetId: "historyPanel",
             placement: .leading,
             requirement: .none

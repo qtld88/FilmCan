@@ -314,7 +314,7 @@ The QR code opens `https://www.filmcan.eu/phone/`. That page is only online once
 |---|-------------------|----------|-------|
 | M1 | A movie whose folder template uses `{day}` (e.g. Netflix Ingest). | `‹ Day02 ›` next to the title. A movie without `{day}`: no stepper at all. Double-click the title to rename it: the stepper stays next to the title while you type. | ☑ |
 | M2 | Click `›`, then `‹`. | The day changes in the stepper and in the Save To folder preview, in one click. Movie settings › Destinations › Naming › Shoot day shows the same day. | ☑ |
-| M3 | Turn on the automatic day counter, click `›`. | The "Shoot day" field in Movie settings › Destinations › Naming changes at once; the next calendar day's first backup advances from it. | ☑ |
+| M3 | Turn on the automatic day counter, click `›`. | The "Shoot day" field in Movie settings › Destinations › Naming changes at once; the next shoot day (12 h without a copy, or 8 h and a new date) advances from it. | ☑ |
 | M4 | Type a text-only day ("Pickups") in Movie settings › Destinations › Naming › Shoot day. | The stepper shows it with both arrows greyed. | ☑ |
 | M5 | 1 card, 2 drives, ready to copy. | No summary line above the columns: the header row is followed directly by Copy From / Save To. | ☑ |
 | M6 | 3 cards, 2 drives. | Everything fits without scrolling at 1280 × 800; the flow links between the columns are where they were. | ☑ |
@@ -473,8 +473,8 @@ Before the first launch of this build, keep a copy of `configs.json` and `preset
 
 | # | Check (real .app, phone notifications on) | Expected | Pass? |
 |---|-------------------|----------|-------|
-| SH1 | Start a Fast backup of a card, pull the card (or its reader) in the middle of the copy. | "Card disconnected" in the destination card, in the history record, in the PDF (when the run ends; a run that stops with an error writes no PDF), in the Mac notification and in the ntfy message. Never "good". | ☐ |
-| SH2 | A known-bad card or reader, if one is available. Back up in Fast. | "Worn card" or "Failing card" with the file names, in the same places as SH1. A "Failing card" or "Card disconnected" card gets no seal badge (a worn one does). | ☐ |
+| SH1 | Start a Fast backup of a card, pull the card (or its reader) in the middle of the copy. | "Card disconnected" on the source card (Copy From), once, in the history record, in the PDF (when the run ends; a run that stops with an error writes no PDF), in the Mac notification and in the ntfy message. Never "good". | ☐ |
+| SH2 | A known-bad card or reader, if one is available. Back up in Fast. | "Check card" or "Failing card" with the file names, in the same places as SH1. A "Failing card" or "Card disconnected" card gets no seal badge (a "Check card" one does). | ☐ |
 | SH2b | Fast backup of a card; pull the card during the final verification (bar near 100 %, after the clip copied). | The copied clip stays on the drive with a note "card could not be re-read"; card shown "Card disconnected"; no seal badge. The roll's `.filmcan/not-reread.json` lists the clip (Finder: Cmd+Shift+.). | ☐ |
 | SH2c | After SH2b, plug the card back and run the same backup again. | Nothing is recopied; the clip is re-read from the card; `not-reread.json` no longer lists it; the card gets its seal badge. | ☐ |
 | SH2d | After H2b, open the copy log of that run. | An `Alert:` line names the clip whose card history disagrees. | ☐ |

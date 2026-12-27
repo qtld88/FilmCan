@@ -218,10 +218,8 @@ final class DataIntegrityTests: XCTestCase {
 
         var cfg = QuarantineHarness.config(card: card, dest: dst, mode: .paranoid)
         cfg._testCorruptSourceRereadFileNames = ["clip.mov"]
-        do {
-            _ = try await FanOutCopier(config: cfg).run()
-            XCTFail("source corruption must throw")
-        } catch FanOutCopier.Error.sourceCorruption {}
+        let results = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(results.first?.success, false)
 
         let final = dst.appendingPathComponent("A001/clip.mov").path
         XCTAssertFalse(FileManager.default.fileExists(atPath: final))

@@ -29,6 +29,7 @@ actor ASCMHLWriter: MHLWriting {
     private var entries: [MHLEntry] = []
     private var indexByRelPath: [String: Int] = [:]
     private var finalized = false
+    private var unlistable: [String] = []
     private var pace: MHLSavePace
     private let creationDate: String
     /// Unchained FilmCan partial generations this one replaces (same number).
@@ -100,14 +101,36 @@ actor ASCMHLWriter: MHLWriting {
         // with: they were not hashed again by this generation.
         // A name listed twice (another tool's list) counts once: the first, as on resume.
         var seen = Set(indexByRelPath.keys)
-        let fresh = existing.filter { seen.insert($0.relPath).inserted }
-            .map { e -> MHLEntry in var c = e; c.isCarried = true; return c }
+        let fresh = existing.filter { MHLEntry.canBeListed($0.relPath) && seen.insert($0.relPath).inserted }
+            .map { e -> MHLEntry in
+                var c = e
+                c.isCarried = true
+                // A simple list records no size.
+                if c.size <= 0 { c.size = sizeOnDisk(e.relPath) ?? c.size }
+                return c
+            }
         entries = fresh + entries
         indexByRelPath = Dictionary(uniqueKeysWithValues: entries.enumerated().map { ($1.relPath, $0) })
     }
 
+    private func sizeOnDisk(_ relPath: String) -> Int64? {
+        let path = rollFolder.appendingPathComponent(relPath).path
+        return ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.int64Value
+    }
+
+    /// Files of this generation whose name XML cannot hold: one would make the whole list unreadable.
+    func unlistableNames() -> [String] { unlistable }
+
+    struct UnreadableList: LocalizedError {
+        var errorDescription: String? { L("the list could not be read back after it was written") }
+    }
+
     func append(relPath: String, size: Int64, hash: String, mtime: Int64?) async throws {
         guard !finalized else { return }
+        guard MHLEntry.canBeListed(relPath) else {
+            if !unlistable.contains(relPath) { unlistable.append(relPath) }
+            return
+        }
         let entry = MHLEntry(relPath: relPath, size: size, hash: hash, mtime: mtime)
         if let i = indexByRelPath[relPath] {
             entries[i] = entry            // re-copied this run: the fresh hash replaces the seeded one
@@ -171,6 +194,8 @@ actor ASCMHLWriter: MHLWriting {
             try render()
             let data = try Data(contentsOf: manifestURL)
             finalized = true
+            guard let readBack = try? ASCMHLReader.read(data: data), readBack.count == entries.count
+            else { throw UnreadableList() }
             try ASCMHLChain.append(ascmhlDir: ascmhlDir, sequence: sequence,
                                    manifestFileName: manifestFileName, manifestData: data,
                                    preceding: preceding)

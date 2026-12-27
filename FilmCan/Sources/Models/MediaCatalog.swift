@@ -20,12 +20,21 @@ struct CatalogCopy: Codable, Equatable {
     /// The run ended there without a stop or a failure, whatever the verification. Nil:
     /// recorded before this was kept.
     var finished: Bool? = nil
+    /// The device, when it can be known again later: two partitions of it are one drive.
+    var destDeviceID: String? = nil
+    /// The copy sits on the card's own device: it protects nothing.
+    var onSourceDrive: Bool? = nil
+    /// Its drive was connected and files of the roll were gone from it.
+    var erased: Bool? = nil
 
     var isComplete: Bool { missingFiles?.isEmpty ?? true }
 
     /// Two copies are the same drive when their UUIDs match; without UUIDs fall back to
     /// the volume root of the path. Never compare by volume name ("Untitled" × 2).
     var driveKey: String { destVolumeUUID ?? CatalogCopy.volumeRoot(of: rollFolderPath) }
+
+    /// What fails together: the device, or the volume when the device is not known.
+    var deviceKey: String { destDeviceID ?? driveKey }
 
     static func volumeRoot(of path: String) -> String {
         let comps = (path as NSString).pathComponents
@@ -73,11 +82,11 @@ struct CatalogRoll: Codable, Identifiable, Equatable {
     /// Number of drives holding a verified copy of every file of the roll. A file that
     /// reached fewer drives than the others sets the count.
     var verifiedDriveCount: Int {
-        let verified = copies.filter(\.verified)
-        let drives = Set(verified.map(\.driveKey))
+        let verified = copies.filter { $0.verified && $0.onSourceDrive != true && $0.erased != true }
+        let drives = Set(verified.map(\.deviceKey))
         let lacking = Set(verified.flatMap { $0.missingFiles ?? [] })
         guard !lacking.isEmpty else { return drives.count }
-        let missingByCopy = verified.map { ($0.driveKey, Set($0.missingFiles ?? [])) }
+        let missingByCopy = verified.map { ($0.deviceKey, Set($0.missingFiles ?? [])) }
         return lacking.map { path in
             Set(missingByCopy.filter { !$0.1.contains(path) }.map(\.0)).count
         }.min() ?? drives.count
@@ -139,13 +148,14 @@ struct CatalogClipHit: Identifiable, Equatable {
 }
 
 enum MediaCatalog {
-    /// Merge `incoming` into `rolls`. Same `identityKey` ⇒ union files (by relPath, newest
+    /// Merge `incoming` into `rolls`. Same `identityKey`, unless no clip is common (a card
+    /// formatted and filled again) ⇒ union files (by relPath, newest
     /// size wins) and upsert copies by `driveKey` (newest wins). Otherwise append.
     /// A roll of the same project holding the very same clips (another roll name, another
     /// drive, folder or content copy) is the same card and merges too.
     static func merge(_ incoming: CatalogRoll, into rolls: [CatalogRoll]) -> [CatalogRoll] {
         var result = rolls
-        guard let idx = result.firstIndex(where: { $0.identityKey == incoming.identityKey })
+        guard let idx = result.lastIndex(where: { $0.identityKey == incoming.identityKey && !sharesNoClip($0, incoming) })
                 ?? result.firstIndex(where: { $0.isSameProject(as: incoming) && sameCard($0, incoming) })
         else {
             result.append(incoming)
@@ -180,6 +190,11 @@ enum MediaCatalog {
         roll.firstBackedUp = min(roll.firstBackedUp, incoming.firstBackedUp)
         result[idx] = roll
         return result
+    }
+
+    private static func sharesNoClip(_ a: CatalogRoll, _ b: CatalogRoll) -> Bool {
+        guard let ka = a.clipKeys, let kb = b.clipKeys, !ka.isEmpty, !kb.isEmpty else { return false }
+        return CardFingerprint.matchingClipCount(ka, kb) == 0
     }
 
     /// The files of the merged roll that neither side recorded on that drive. When both
@@ -263,7 +278,7 @@ enum MediaCatalog {
         // Only verified copies count: a failed run whose files were removed holds
         // nothing on any drive (QA 2026-12-11, owner: no warning for it).
         for var roll in rolls where roll.mediaKind == mediaKind {
-            roll.copies = roll.copies.filter(\.verified)
+            roll.copies = roll.copies.filter { $0.verified && $0.erased != true }
             guard !roll.copies.isEmpty else { continue }
             // A drive that lacks the newest clips is not named as holding the card.
             let complete = roll.copies.filter(\.isComplete)

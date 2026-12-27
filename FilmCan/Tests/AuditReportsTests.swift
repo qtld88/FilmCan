@@ -292,7 +292,9 @@ final class AuditReportsTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: XCTUnwrap(a.written.first)), "one")
         XCTAssertEqual(try String(contentsOf: XCTUnwrap(b.written.first)), "two")
         // The next run of the first one goes back to its own folder.
-        XCTAssertEqual(try archive("Master", "three").written.first?.path, a.written.first?.path)
+        let next = try XCTUnwrap(archive("Master", "three").written.first)
+        XCTAssertEqual(next.deletingLastPathComponent().path, a.written.first?.deletingLastPathComponent().path)
+        XCTAssertEqual(try String(contentsOf: XCTUnwrap(a.written.first)), "one", "the first report stays")
     }
 
     // MARK: PDF-09, SET-04

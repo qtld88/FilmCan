@@ -14,6 +14,8 @@ final class VolumesInUse: ObservableObject, @unchecked Sendable {
     private var leases: [UUID: [String]] = [:]
     /// Per lease, the other volumes of the same disks: ejecting one takes them all.
     private var neighbours: [UUID: Set<String>] = [:]
+    /// Leases of a report: no copy runs there any more.
+    private var reports: Set<UUID> = []
 
     /// `/Volumes/X` for any path on a mounted external/network volume; nil for the boot disk.
     static func volumeRoot(for path: String) -> String? {
@@ -42,11 +44,12 @@ final class VolumesInUse: ObservableObject, @unchecked Sendable {
         }
     }
 
-    func acquire(paths: [String]) -> UUID {
+    func acquire(paths: [String], forReport: Bool = false) -> UUID {
         let roots = Array(Set(paths.compactMap(Self.volumeRoot(for:))))
         let token = UUID()
         lock.lock()
         leases[token] = roots
+        if forReport { reports.insert(token) }
         for root in roots { counts[root, default: 0] += 1 }
         lock.unlock()
         notifyChange()
@@ -65,6 +68,7 @@ final class VolumesInUse: ObservableObject, @unchecked Sendable {
         lock.lock()
         let roots = leases.removeValue(forKey: token) ?? []
         neighbours[token] = nil
+        reports.remove(token)
         for root in roots {
             let left = (counts[root] ?? 1) - 1
             counts[root] = left > 0 ? left : nil
@@ -86,6 +90,14 @@ final class VolumesInUse: ObservableObject, @unchecked Sendable {
         return counts[root] != nil || neighbours.values.contains { $0.contains(root) }
     }
 
+    /// Held, and only by a report that is still being written.
+    func isOnlyWritingReport(path: String) -> Bool {
+        guard let root = Self.volumeRoot(for: path) else { return false }
+        lock.lock(); defer { lock.unlock() }
+        let holders = leases.filter { $0.value.contains(root) || neighbours[$0.key]?.contains(root) == true }.map(\.key)
+        return !holders.isEmpty && reports.isSuperset(of: holders)
+    }
+
     var busyRoots: [String] {
         lock.lock(); defer { lock.unlock() }
         return Array(counts.keys)
@@ -100,6 +112,12 @@ final class VolumesInUse: ObservableObject, @unchecked Sendable {
 /// Finder's Force Eject is not covered.
 enum FinderEjectGuard {
     static let busyMessage = L("FilmCan is copying to or from this drive. Stop the copy first.")
+    static let reportMessage = L("The copy is finished, but FilmCan is still writing its report from this drive. To eject now, use the eject button in FilmCan.")
+
+    /// Why `path` cannot be ejected.
+    static func reason(for path: String) -> String {
+        VolumesInUse.shared.isOnlyWritingReport(path: path) ? reportMessage : busyMessage
+    }
 
     private static var session: DASession?
     private static let queue = DispatchQueue(label: "com.filmcan.app.eject-guard")
@@ -112,26 +130,28 @@ enum FinderEjectGuard {
     }
 
     private static let approval: DADiskUnmountApprovalCallback = { disk, _ in
-        guard isBusy(disk) else { return nil }
-        let dissenter = DADissenterCreate(kCFAllocatorDefault, DAReturn(kDAReturnBusy), busyMessage as CFString)
+        guard let root = busyRoot(of: disk) else { return nil }
+        let dissenter = DADissenterCreate(kCFAllocatorDefault, DAReturn(kDAReturnBusy), reason(for: root) as CFString)
         return Unmanaged.passRetained(dissenter)
     }
 
-    private static func isBusy(_ disk: DADisk) -> Bool {
+    /// The volume that keeps `disk` from being ejected; one being copied comes before a report.
+    private static func busyRoot(of disk: DADisk) -> String? {
         let busy = VolumesInUse.shared.busyRoots
-        guard !busy.isEmpty else { return false }
+        guard !busy.isEmpty else { return nil }
         let description = DADiskCopyDescription(disk) as? [CFString: Any]
         if let url = description?[kDADiskDescriptionVolumePathKey] as? URL {
-            return VolumesInUse.shared.isBusy(path: url.path)
+            return VolumesInUse.shared.isBusy(path: url.path) ? url.path : nil
         }
         // Whole-disk unmount (no volume path): busy if any busy volume lives on it.
-        guard let session, let bsdName = bsdName(disk) else { return false }
-        return busy.contains { root in
+        guard let session, let bsdName = bsdName(disk) else { return nil }
+        let onDisk = busy.filter { root in
             guard let volumeDisk = DADiskCreateFromVolumePath(
                       kCFAllocatorDefault, session, URL(fileURLWithPath: root) as CFURL),
                   let whole = DADiskCopyWholeDisk(volumeDisk) else { return false }
             return self.bsdName(whole) == bsdName || self.bsdName(volumeDisk) == bsdName
         }
+        return onDisk.first { !VolumesInUse.shared.isOnlyWritingReport(path: $0) } ?? onDisk.first
     }
 
     private static func bsdName(_ disk: DADisk) -> String? {
@@ -214,8 +234,17 @@ enum VolumeEjectFlow {
         }
         let others = await Task.detached { DriveEjector.volumesOnSameDisk(as: root) }.value.filter { $0 != root }
         let roots = [root] + others
-        if roots.contains(where: VolumesInUse.shared.isBusy(path:)) {
-            return .failed(FinderEjectGuard.busyMessage)
+        func held() -> [String] { roots.filter(VolumesInUse.shared.isBusy(path:)) }
+        if !held().isEmpty {
+            guard held().allSatisfy(VolumesInUse.shared.isOnlyWritingReport(path:)) else {
+                return .failed(FinderEjectGuard.busyMessage)
+            }
+            guard await confirm(L("The report of this backup is still being written"),
+                                L("The copy itself is finished. Eject now: FilmCan ends the report without its remaining pictures, which takes a few seconds."),
+                                button: L("Eject")) else { return .cancelled }
+            ReportJobs.shared.finishWithoutPictures(on: roots)
+            for _ in 0..<150 where !held().isEmpty { try? await Task.sleep(nanoseconds: 200_000_000) }
+            guard held().isEmpty else { return .failed(FinderEjectGuard.reason(for: held().first ?? root)) }
         }
         let onDisk = cards.filter { VolumesInUse.volumeRoot(for: $0).map(roots.contains) ?? false }
         let unsealed = await unsealedStates(among: onDisk, on: roots, requiring: requiring)
@@ -241,9 +270,7 @@ enum VolumeEjectFlow {
                                 button: L("Eject All")) else { return .cancelled }
         }
         // A copy may have started while a question was on screen.
-        if roots.contains(where: VolumesInUse.shared.isBusy(path:)) {
-            return .failed(FinderEjectGuard.busyMessage)
-        }
+        if let busy = held().first { return .failed(FinderEjectGuard.reason(for: busy)) }
         switch await DriveEjector.eject(volumeURL: URL(fileURLWithPath: root)) {
         case .success:
             return .ejected

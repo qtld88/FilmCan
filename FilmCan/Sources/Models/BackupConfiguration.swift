@@ -55,8 +55,13 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
     /// Transient: source path -> roll name for the current run. Filled by
     /// `TransferViewModel`; deliberately NOT in CodingKeys (never persisted).
     var runRollNames: [String: String] = [:]
+    /// Made by a Quick Copy window, for one copy. Never persisted either.
+    var isQuickCopy = false
     /// Sources/destinations kept in the list but left out of the backup (unchecked).
     var excludedSourcePaths: Set<String> = []
+    /// Card (`FilmDriveDetector.cardWitness`) each source was unticked for: another card
+    /// that mounts at the same path arrives ticked.
+    var excludedSourceCards: [String: String] = [:]
     /// Day folders the user added: auto-detection never swaps them for today's.
     var handPickedDayFolders: Set<String> = []
     var excludedDestinationPaths: Set<String> = []
@@ -165,6 +170,7 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
         sourcePaths = try c.decodeIfPresent([String].self, forKey: .sourcePaths) ?? []
         excludedSourcePaths = try c.decodeIfPresent(Set<String>.self, forKey: .excludedSourcePaths) ?? []
+        excludedSourceCards = try c.decodeIfPresent([String: String].self, forKey: .excludedSourceCards) ?? [:]
         handPickedDayFolders = try c.decodeIfPresent(Set<String>.self, forKey: .handPickedDayFolders) ?? []
         excludedDestinationPaths = try c.decodeIfPresent(Set<String>.self, forKey: .excludedDestinationPaths) ?? []
     }
@@ -209,6 +215,7 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
         try c.encode(dayAutoAdvance, forKey: .dayAutoAdvance)
         try c.encode(cardAutoDetectEnabled, forKey: .cardAutoDetectEnabled)
         try c.encode(excludedSourcePaths.sorted(), forKey: .excludedSourcePaths)
+        try c.encode(excludedSourceCards, forKey: .excludedSourceCards)
         try c.encode(handPickedDayFolders.sorted(), forKey: .handPickedDayFolders)
         try c.encode(excludedDestinationPaths.sorted(), forKey: .excludedDestinationPaths)
         try c.encode(destinationAutoDetectEnabled, forKey: .destinationAutoDetectEnabled)
@@ -251,7 +258,7 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
         case cameraFolderTemplate, soundFolderTemplate
         case rollNumbering, genericRollNames, dayAutoAdvance, cardAutoDetectEnabled
         case destinationAutoDetectEnabled, destinationAutoDetectPatterns
-        case excludedSourcePaths, excludedDestinationPaths, handPickedDayFolders
+        case excludedSourcePaths, excludedSourceCards, excludedDestinationPaths, handPickedDayFolders
         case logFileNameTemplate, reportEnabled
         case selectedOrganizationPresetId, organizationReuseByDestination, copyFolderContents, forceRecopy
         case duplicatePolicy, duplicateCounterTemplate, reVerifyExistingOnResume
@@ -276,6 +283,7 @@ struct BackupConfiguration: Codable, Identifiable, Equatable {
         copy.sourcePaths = includedSourcePaths
         copy.destinationPaths = includedDestinationPaths
         copy.excludedSourcePaths = []
+        copy.excludedSourceCards = [:]
         copy.excludedDestinationPaths = []
         return copy
     }

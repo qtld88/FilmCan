@@ -51,15 +51,18 @@ actor SiblingDestSource {
         return nil
     }
 
-    func copyFromSibling(fileName: String, from sourcePath: String, to destPath: String, expectedHash: String, requiresFullFsync: Bool, chunkSize: Int = 4 * 1024 * 1024) async throws {
+    func copyFromSibling(fileName: String, from sourcePath: String, to destPath: String, expectedHash: String, requiresFullFsync: Bool, chunkSize: Int = 4 * 1024 * 1024, control: RepairControl? = nil) async throws {
         // Registered before the file exists, as in `DestWriter`: a run that starts on this
         // drive meanwhile sweeps the unregistered temps of its folders.
         let tempName = DestWriter.tempName(for: (destPath as NSString).lastPathComponent)
         OrphanCleaner.shared.registerActive(tempName)
         do {
             try copy(fileName: fileName, from: sourcePath, to: destPath, tempName: tempName,
-                     expectedHash: expectedHash, requiresFullFsync: requiresFullFsync, chunkSize: chunkSize)
+                     expectedHash: expectedHash, requiresFullFsync: requiresFullFsync, chunkSize: chunkSize, control: control)
         } catch {
+            // Nothing of a failed copy stays on the drive.
+            try? FileManager.default.removeItem(
+                atPath: ((destPath as NSString).deletingLastPathComponent as NSString).appendingPathComponent(tempName))
             OrphanCleaner.shared.unregisterActive(tempName)
             throw error
         }
@@ -67,7 +70,7 @@ actor SiblingDestSource {
     }
 
     private func copy(fileName: String, from sourcePath: String, to destPath: String, tempName: String,
-                      expectedHash: String, requiresFullFsync: Bool, chunkSize: Int) throws {
+                      expectedHash: String, requiresFullFsync: Bool, chunkSize: Int, control: RepairControl?) throws {
         let fm = FileManager.default
         guard fm.fileExists(atPath: sourcePath) else {
             throw Error.noSiblingFound(fileName)
@@ -95,8 +98,10 @@ actor SiblingDestSource {
         // file size and crash under memory pressure.
         while try autoreleasepool(invoking: {
             guard let data = try srcHandle.read(upToCount: chunkSize), !data.isEmpty else { return false }
+            try control?.checkStop()
             try destHandle.write(contentsOf: data)
             hasher.update(data: data)
+            control?.add(Int64(data.count), of: fileName)
             return true
         }) {}
         // exFAT/USB/SD destinations (often the drive that just failed) don't honor

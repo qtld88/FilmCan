@@ -324,6 +324,7 @@ struct NotificationsSettingsView: View {
     @State private var webhookTestResult: NtfyOutcome?
     @AppStorage(DeliveryLog.key(.webhook)) private var webhookFailure: String = ""
     @AppStorage(DeliveryLog.key(.ntfy)) private var ntfyFailure: String = ""
+    @AppStorage(DeliveryLog.unansweredKey(.webhook)) private var webhookUnanswered: String = ""
     @AppStorage(PhonePush.DefaultsKey.topic) private var phoneTopic: String = ""
     /// Own server / own topic instead of the QR code. Loaded in `onAppear` because an
     /// absent preference has a meaning (`PhonePush.mode`).
@@ -333,6 +334,15 @@ struct NotificationsSettingsView: View {
     private var ntfyTarget: PhonePush.Target? {
         PhonePush.target(
             mode: useCustomServer ? .custom : .simple, topic: phoneTopic, customURL: ntfyURL)
+    }
+
+    private var missingAddress: [DeliveryLog.Channel: String] {
+        DeliveryLog.missingAddress(ntfyEnabled: ntfyEnabled, ntfyURL: ntfyTarget?.url ?? "",
+                                   webhookEnabled: webhookEnabled, webhookURL: webhookURL)
+    }
+
+    private func isBadAddress(_ url: String) -> Bool {
+        !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !WebhookService.isAllowedURL(url)
     }
 
     private var useCustomServerBinding: Binding<Bool> {
@@ -442,7 +452,8 @@ struct NotificationsSettingsView: View {
                         .disabled(!ntfyEnabled || ntfyTesting || ntfyTarget == nil)
                     if let outcome = ntfyTestResult { testResult(outcome, outcome.userMessage) }
                 }
-                if ntfyEnabled, !ntfyFailure.isEmpty { warning(ntfyFailure) }
+                if let missing = missingAddress[.ntfy] { warning(missing) }
+                else if ntfyEnabled, !ntfyFailure.isEmpty { warning(ntfyFailure) }
                 Text(useCustomServer
                      ? L("FilmCan sends a message to your own ntfy address (see Own ntfy server) when a backup finishes or fails.")
                      : L("FilmCan sends a message to your phone when a backup finishes or fails. No account needed: it uses the free ntfy app and a private channel name that only this Mac and your phone know."))
@@ -458,6 +469,7 @@ struct NotificationsSettingsView: View {
                 TextField("Topic URL", text: $ntfyURL)
                     .textFieldStyle(.roundedBorder)
                     .disabled(!ntfyEnabled || !useCustomServer)
+                if ntfyEnabled, useCustomServer, isBadAddress(ntfyURL) { warning(WebhookService.addressRule) }
                 SecureField("Bearer token", text: $ntfyBearerToken)
                     .textFieldStyle(.roundedBorder)
                     .disabled(!ntfyEnabled || !useCustomServer)
@@ -492,10 +504,8 @@ struct NotificationsSettingsView: View {
                     .textFieldStyle(.roundedBorder)
                     .disabled(!webhookEnabled)
                     .onChange(of: webhookURL) { _ in webhookTestResult = nil }
-                if webhookEnabled, !webhookURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                   !WebhookService.isAllowedURL(webhookURL) {
-                    warning(WebhookService.addressRule)
-                }
+                if webhookEnabled, isBadAddress(webhookURL) { warning(WebhookService.addressRule) }
+                if let missing = missingAddress[.webhook] { warning(missing) }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Custom headers")
                     Text("One per line, for example: Authorization: Bearer <token>")
@@ -513,6 +523,9 @@ struct NotificationsSettingsView: View {
                                 .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
                         )
                         .disabled(!webhookEnabled)
+                    if let line = WebhookService.ignoredHeaderLines(in: webhookHeaders).first {
+                        warning(LF("Line %@ is not sent: a header is written Name: value.", "\(line)"))
+                    }
                     secretProblem("webhookHeaders")
                 }
                 Toggle(isOn: $webhookIncludeFullPaths) {
@@ -527,6 +540,7 @@ struct NotificationsSettingsView: View {
                     if let outcome = webhookTestResult { testResult(outcome, outcome.webhookMessage) }
                 }
                 if webhookEnabled, !webhookFailure.isEmpty { warning(webhookFailure) }
+                if webhookEnabled, !webhookUnanswered.isEmpty { warning(webhookUnanswered) }
             } header: {
                 Text("Webhook")
             } footer: {

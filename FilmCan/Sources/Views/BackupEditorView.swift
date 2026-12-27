@@ -21,19 +21,17 @@ struct BackupEditorView: View {
     @State var previewInfo = PreviewInfo()
     /// Bytes of this job each destination holds per the Catalog (survives a relaunch).
     @State var catalogHeldBytes: [String: Int64] = [:]
+    @State var catalogCreditTask: Task<Void, Never>?
     /// Files the checksum list on each destination already proves (`manifestHeld`).
-    @State var manifestHeldBytes: [String: Int64] = [:]
+    @State var manifestHeldBytes: [String: Int64]? = nil
     @State var isEditingName = false
     @FocusState var isNameFocused: Bool
     @State var optionsAvailableWidth: CGFloat = 0
-    @State var showSpaceWarning = false
-    @State var spaceWarningMessage = ""
     @State var showDuplicateNameWarning = false
     @State var duplicateNameWarningMessage = ""
-    @State var showEarlierCopyWarning = false
-    @State var earlierCopyWarningMessage = ""
-    /// True while the Run checks read the cards off the main thread.
-    @State var isPreparingRun = false
+    @ObservedObject var preparation = RunPreparation.shared
+    /// True while the Run checks read the cards off the main thread, or wait for an answer.
+    var isPreparingRun: Bool { preparation.isPreparing(viewModel.config.id) }
     @State var showSettingsExport = false
     @State var settingsExportDocument = JSONExportDocument(data: Data())
     /// Which groups of the movie settings panel are open (see `MovieSettingsSections`).
@@ -47,6 +45,8 @@ struct BackupEditorView: View {
     @State var netflixValidation: NetflixValidationInfo?
     @State var lastDriveRefresh: Date = .distantPast
     @State var driveScanGate = DriveScanGate()
+    @State var isScanningDrives = false
+    @ObservedObject var presence = PathPresence.shared
     @State var driveRefreshCounter: Int = 0
     @State var forcedRefreshCounter: Int = 0
     @ObservedObject private var driveCache = DriveInfoCache.shared
@@ -105,12 +105,7 @@ struct BackupEditorView: View {
         DispatchQueue.main.async { optionsReady = true }
         refreshPreview()
         DriveInfoCache.shared.prime(viewModel.sourcePaths + viewModel.destinations)
-        viewModel.refreshAutoDetectedSources()
-        viewModel.refreshMediaKinds()
-        viewModel.refreshAutoDetectedSoundSources()
-        viewModel.refreshAutoDetectedCards()
-        viewModel.refreshAutoDetectedDestinations()
-        viewModel.refreshGenericCards()
+        scanDrives()
         viewModel.enforceCustomEngineDefaultsIfNeeded()
     }
 
@@ -140,7 +135,8 @@ struct BackupEditorView: View {
         )
     }
 
-    var body: some View {
+    /// Apart from `body`: one chain is too long for the compiler to type-check.
+    private var editorWithPrompts: some View {
         GeometryReader { proxy in
             editorContent(proxy: proxy)
         }
@@ -158,6 +154,7 @@ struct BackupEditorView: View {
         .sheet(item: duplicatePromptBinding) { prompt in
             DuplicatePromptSheet(
                 prompt: prompt,
+                movie: transferViewModel.promptMovie,
                 onDecision: { action, applyToAll, counterTemplate in
                     transferViewModel.submitDuplicateResolution(
                         action: action,
@@ -171,7 +168,7 @@ struct BackupEditorView: View {
             )
         }
         .sheet(item: rollIdentityPromptBinding) { prompt in
-            RollIdentitySheet(prompt: prompt) { isResume in
+            RollIdentitySheet(prompt: prompt, movie: transferViewModel.promptMovie) { isResume in
                 transferViewModel.submitRollIdentity(isResume: isResume)
             }
         }
@@ -185,6 +182,8 @@ struct BackupEditorView: View {
         .sheet(isPresented: unreadablePromptBinding) {
             UnreadableFilesSheet(
                 paths: transferViewModel.pendingUnreadableFiles,
+                movie: transferViewModel.promptMovie,
+                sources: transferViewModel.promptSources,
                 onContinue: { transferViewModel.resolveUnreadable(proceed: true) },
                 onCancel: { transferViewModel.resolveUnreadable(proceed: false) }
             )
@@ -193,7 +192,7 @@ struct BackupEditorView: View {
             NetflixValidationSheet(
                 info: info,
                 onAutoFix: { netflixValidation = nil; autoFixNetflixNames() },
-                onRunAnyway: { netflixValidation = nil; startTransfer(skipNetflixValidation: true) },
+                onRunAnyway: { netflixValidation = nil; continueRun(after: .netflixNames) },
                 onCancel: { netflixValidation = nil }
             )
         }
@@ -202,28 +201,18 @@ struct BackupEditorView: View {
         } message: {
             Text(viewModel.validationMessage.loc)
         }
-        .alert(UIStrings.Alerts.insufficientSpaceTitle, isPresented: $showSpaceWarning) {
-            Button(UIStrings.Alerts.insufficientSpaceCancel.loc, role: .cancel) {}
-            Button(UIStrings.Alerts.insufficientSpaceContinue.loc, role: .destructive) {
-                beginTransfer()
-            }
-        } message: {
-            Text(spaceWarningMessage.loc)
-        }
+        .modifier(RunQuestionAlert(question: preparation.question(selected: viewModel.config.id),
+                                   onCancel: preparation.cancel, onAnswer: answer))
         .alert("Sources with the same name", isPresented: $showDuplicateNameWarning) {
             Button("Cancel", role: .cancel) {}
-            Button("Continue") { startTransfer(skipDuplicateNameWarning: true) }
+            Button("Continue") { continueRun(after: .sameNames) }
         } message: {
             Text(duplicateNameWarningMessage.loc)
         }
-        .alert("Card already copied under another name", isPresented: $showEarlierCopyWarning) {
-            Button("Cancel", role: .cancel) {}
-            Button("Copy Anyway") {
-                startTransfer(skipDuplicateNameWarning: true, skipEarlierCopyWarning: true)
-            }
-        } message: {
-            Text(earlierCopyWarningMessage.loc)
-        }
+    }
+
+    var body: some View {
+        editorWithPrompts
         .onAppear(perform: editorDidAppear)
         .onChange(of: viewModel.sourcePaths) { _ in refreshPreview() }
         .onChange(of: viewModel.config.excludedSourcePaths) { _ in refreshPreview() }
@@ -323,7 +312,7 @@ struct BackupEditorView: View {
               AppState.shared.runRequest == viewModel.config.id else { return }
         AppState.shared.runRequest = nil
         guard !transferViewModel.isTransferActive(for: viewModel.config.id) else { return }
-        startTransfer()
+        if preparation.takeResume(viewModel.config.id) { prepareRun() } else { startTransfer() }
     }
 
     @ViewBuilder

@@ -5,6 +5,7 @@ import SwiftUI
 /// "-N" roll) pre-selected, while letting the user override.
 struct RollIdentitySheet: View {
     let prompt: RollIdentityPrompt
+    var movie: String?
     /// `true` to resume into the existing roll, `false` to save as a new roll.
     let onDecision: (_ isResume: Bool) -> Void
 
@@ -14,6 +15,7 @@ struct RollIdentitySheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            PromptMovieLine(movie: movie)
             Text(LF("A roll named “%@” already exists", String(describing: prompt.rollName)))
                 .font(.headline)
             Text(explanation.loc)

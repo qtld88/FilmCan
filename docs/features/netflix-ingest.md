@@ -69,7 +69,7 @@ hashes, and ASC MHL, it just lands under `Sound_Media/` instead of `Camera_Media
   sound card resolves to `…/Sound_Media/<SoundRoll>/` (with its own `ascmhl/`, verify
   and resume), a sibling of the camera media in the same shoot-day root.
 - **Movie settings › Source › Add sound drives by name**: drive/folder name patterns (e.g.
-  `SOUND`, `MIXPRE*`, `ZOOM*`) auto-add matching drives and tag them Sound.
+  `SOUND*`, `MIXPRE*`, `ZOOM*`) auto-add matching drives and tag them Sound.
 - **Movie settings › Destinations › Folder layout**: both **Folders for cards, as text** and **Folders for
   sound** are editable (defaults `…/Camera_Media/{cameraFormat}` and
   `…/Sound_Media`).
@@ -185,7 +185,7 @@ hachages et ASC MHL, il se retrouve juste sous `Sound_Media/` au lieu de `Camera
   carte son se résout en `…/Sound_Media/<SoundRoll>/` (avec son propre `ascmhl/`, vérification
   et reprise), un frère des médias caméra dans la même racine jour de tournage.
 - **Movie settings › Source › Add sound drives by name** : les modèles de noms de disque/dossier (par ex.
-  `SOUND`, `MIXPRE*`, `ZOOM*`) ajoutent automatiquement les disques correspondants et les marquent comme Son.
+  `SOUND*`, `MIXPRE*`, `ZOOM*`) ajoutent automatiquement les disques correspondants et les marquent comme Son.
 - **Movie settings › Destinations › Folder layout** : **Folders for cards, as text** et **Folders for
   sound** sont tous deux modifiables (par défaut `…/Camera_Media/{cameraFormat}` et
   `…/Sound_Media`).
@@ -300,7 +300,7 @@ Hashes und ASC MHL, es landet nur unter `Sound_Media/` statt `Camera_Media/`.
   Sound-Karte in `…/Sound_Media/<SoundRoll>/` aufgelöst wird (mit seinem eigenen `ascmhl/`, Verifizierung
   und Fortsetzen), ein Nebeneinander der Kameramedia in der gleichen Drehtags-Wurzel.
 - **Movie settings › Source › Add sound drives by name** : Muster für Laufwerk-/Ordnernamen (z. B.
-  `SOUND`, `MIXPRE*`, `ZOOM*`) fügen automatisch entsprechende Laufwerke hinzu und kennzeichnen sie als Sound.
+  `SOUND*`, `MIXPRE*`, `ZOOM*`) fügen automatisch entsprechende Laufwerke hinzu und kennzeichnen sie als Sound.
 - **Movie settings › Destinations › Folder layout** : Beide **Folders for cards, as text** und **Folders for
   sound** sind bearbeitbar (Standard `…/Camera_Media/{cameraFormat}` und
   `…/Sound_Media`).
@@ -416,7 +416,7 @@ hashes y ASC MHL, solo se guardan bajo `Sound_Media/` en lugar de `Camera_Media/
   tarjeta de sonido se resuelve en `…/Sound_Media/<SoundRoll>/` (con su propio `ascmhl/`, verificación
   y reanudación), un hermano de los medios de cámara en la misma raíz de día de rodaje.
 - **Movie settings › Source › Add sound drives by name** : patrones de nombres de unidad/carpeta (por ejemplo,
-  `SOUND`, `MIXPRE*`, `ZOOM*`) añaden automáticamente unidades coincidentes y las etiquetan como Sonido.
+  `SOUND*`, `MIXPRE*`, `ZOOM*`) añaden automáticamente unidades coincidentes y las etiquetan como Sonido.
 - **Movie settings › Destinations › Folder layout** : tanto **Folders for cards, as text** como **Folders for
   sound** son editables (por defecto `…/Camera_Media/{cameraFormat}` y
   `…/Sound_Media`).

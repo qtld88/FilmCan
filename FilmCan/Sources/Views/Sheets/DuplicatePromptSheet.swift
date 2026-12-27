@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DuplicatePromptSheet: View {
     let prompt: DuplicatePrompt
+    var movie: String?
     let onDecision: (OrganizationPreset.DuplicatePolicy, Bool, String?) -> Void
     let onCancel: () -> Void
     @State private var applyToAll: Bool = false
@@ -9,10 +10,12 @@ struct DuplicatePromptSheet: View {
 
     init(
         prompt: DuplicatePrompt,
+        movie: String? = nil,
         onDecision: @escaping (OrganizationPreset.DuplicatePolicy, Bool, String?) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.prompt = prompt
+        self.movie = movie
         self.onDecision = onDecision
         self.onCancel = onCancel
         _counterTemplate = State(initialValue: prompt.counterTemplate)
@@ -20,6 +23,7 @@ struct DuplicatePromptSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            PromptMovieLine(movie: movie)
             Text(UIStrings.DuplicatePrompt.title.loc)
                 .font(FilmCanFont.title(18))
                 .foregroundColor(FilmCanTheme.textPrimary)

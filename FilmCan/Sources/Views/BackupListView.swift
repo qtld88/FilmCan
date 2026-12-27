@@ -120,7 +120,7 @@ struct BackupListView: View {
             }
             Button("Cancel", role: .cancel) { deleteCandidate = nil }
         } message: {
-            Text("Its settings, folder layout and drive rules are removed. This cannot be undone. Files already copied stay on the drives.")
+            Text("Its settings, folder layout and drive rules are removed. This cannot be undone. Files already copied stay on the drives. Its history moves to History › No movie.")
         }
     }
 
@@ -148,6 +148,30 @@ struct BackupListView: View {
         let name = deleteCandidate?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return LF("Delete \u{201C}%@\u{201D}?", name.isEmpty ? L("Untitled Movie") : name)
     }
+}
+
+/// The sign on a movie's tab: how its last backup ended.
+enum MovieTabStatus {
+    static func of(_ entry: TransferHistoryEntry) -> (icon: String, color: Color, label: String) {
+        guard entry.success else {
+            return entry.wasStopped
+                ? ("stop.circle.fill", entry.undoneColor, L("Last backup was stopped"))
+                : ("exclamationmark.triangle.fill", entry.undoneColor, L("Last backup did not finish"))
+        }
+        switch entry.reserve {
+        case .alert:
+            return ("exclamationmark.octagon.fill", FilmCanTheme.brandRed, L("Last backup finished with an alert"))
+        case .warning:
+            return ("exclamationmark.triangle.fill", FilmCanTheme.brandOrange, L("Last backup finished with a warning"))
+        case nil:
+            return ("checkmark", FilmCanTheme.brandGreen.opacity(0.8), L("Last backup succeeded"))
+        }
+    }
+}
+
+extension TransferHistoryEntry {
+    /// Orange for a stop the user asked for, red for a failure.
+    var undoneColor: Color { wasStopped ? FilmCanTheme.brandOrange : FilmCanTheme.brandRed }
 }
 
 private struct MovieTabButton: View {
@@ -295,18 +319,7 @@ private struct MovieTabButton: View {
         if isActiveTransfer {
             return ("arrow.down.circle.fill", FilmCanTheme.brandGreen, L("Copying"))
         }
-        guard let lastEntry else { return nil }
-        guard lastEntry.success else {
-            return ("exclamationmark.triangle.fill", FilmCanTheme.brandRed, L("Last backup did not finish"))
-        }
-        switch lastEntry.reserve {
-        case .alert:
-            return ("exclamationmark.octagon.fill", FilmCanTheme.brandRed, L("Last backup finished with an alert"))
-        case .warning:
-            return ("exclamationmark.triangle.fill", FilmCanTheme.brandOrange, L("Last backup finished with a warning"))
-        case nil:
-            return ("checkmark", FilmCanTheme.brandGreen.opacity(0.8), L("Last backup succeeded"))
-        }
+        return lastEntry.map(MovieTabStatus.of)
     }
 
     private var activeTransferProgress: Double {

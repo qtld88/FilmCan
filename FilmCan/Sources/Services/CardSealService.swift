@@ -50,8 +50,36 @@ enum CardSealService {
             withdrawn.set(nil, for: source.path)
         } catch {
             withdrawn.set(nil, for: source.path)
-            unwritten.set(seal, for: source.path)
+            unwritten.set(seal, for: source.path, because: UnwrittenReason(error))
             throw error
+        }
+    }
+
+    /// What kept the mark off the card.
+    enum UnwrittenReason: CaseIterable {
+        case locked, full, other
+
+        init(_ error: Error) {
+            let error = error as NSError
+            switch (error.domain, error.code) {
+            case (NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue),
+                 (NSPOSIXErrorDomain, Int(ENOSPC)), (NSPOSIXErrorDomain, Int(EDQUOT)):
+                self = .full
+            case (NSCocoaErrorDomain, CocoaError.fileWriteVolumeReadOnly.rawValue),
+                 (NSCocoaErrorDomain, CocoaError.fileWriteNoPermission.rawValue),
+                 (NSPOSIXErrorDomain, Int(EROFS)), (NSPOSIXErrorDomain, Int(EACCES)), (NSPOSIXErrorDomain, Int(EPERM)):
+                self = .locked
+            default:
+                self = (error.userInfo[NSUnderlyingErrorKey] as? Error).map(UnwrittenReason.init) ?? .other
+            }
+        }
+
+        var sentence: String {
+            switch self {
+            case .locked: return L("The card is locked, so FilmCan could not write its backup mark on it.")
+            case .full: return L("The card is full, so FilmCan could not write its backup mark on it.")
+            case .other: return L("FilmCan could not write its backup mark on the card.")
+            }
         }
     }
 
@@ -60,8 +88,12 @@ enum CardSealService {
     private final class Unwritten: @unchecked Sendable {
         private let lock = NSLock()
         private var seals: [String: CardSeal] = [:]
+        private var reasons: [String: UnwrittenReason] = [:]
         func get(_ path: String) -> CardSeal? { lock.withLock { seals[path] } }
-        func set(_ seal: CardSeal?, for path: String) { lock.withLock { seals[path] = seal } }
+        func reason(_ path: String) -> UnwrittenReason? { lock.withLock { seals[path] == nil ? nil : reasons[path] } }
+        func set(_ seal: CardSeal?, for path: String, because reason: UnwrittenReason? = nil) {
+            lock.withLock { seals[path] = seal; reasons[path] = reason }
+        }
     }
     private static let unwritten = Unwritten()
 
@@ -164,6 +196,7 @@ enum CardSealService {
     }
 
     static func sealIsOnlyInMemory(source: URL) -> Bool { unwritten.get(source.path) != nil }
+    static func whySealIsOnlyInMemory(source: URL) -> UnwrittenReason? { unwritten.reason(source.path) }
 
     /// Current seal status of a source. Never throws; unreadable → `.none`.
     /// `requiring`: the drives this backup should be on; a seal that lacks one is `.elsewhere`.
@@ -362,11 +395,18 @@ enum CardSealService {
     /// declared backed up, whatever the destinations prove. A worn card still seals.
     static func healthRefusal(source: String, results: [TransferResult]) -> String? {
         let failing = isFailing(source: source, results: results)
+        let alert = hasAlert(source: source, results: results)
         let disconnected = health(of: source, in: results).contains { $0.disconnected }
         let card = (source as NSString).lastPathComponent
         if failing { return LF("%@ is not sealed: the card is failing (do not format it)", String(describing: card)) }
         if disconnected { return LF("%@ is not sealed: the card was disconnected during the copy", String(describing: card)) }
+        if alert { return LF("%@ is not sealed: its files do not match an earlier record of them", String(describing: card)) }
         return nil
+    }
+
+    /// A red alert about this card: its own history, or an earlier copy, says otherwise.
+    static func hasAlert(source: String, results: [TransferResult]) -> Bool {
+        results.contains { $0.destinationResults.contains { $0.historyErrorRoots.contains(source) } }
     }
 
     static func isFailing(source: String, results: [TransferResult]) -> Bool {

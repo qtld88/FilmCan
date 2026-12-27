@@ -13,12 +13,9 @@ enum LogFolderNamer {
 
         let expanded = (trimmed as NSString).expandingTildeInPath
 
-        let formatterDate = DateFormatter()
-        formatterDate.dateFormat = "yyyyMMdd"
-        let formatterTime = DateFormatter()
-        formatterTime.dateFormat = "HHmmss"
-        let formatterDateTime = DateFormatter()
-        formatterDateTime.dateFormat = "yyyyMMdd-HHmmss"
+        let formatterDate = NameDate.formatter("yyyyMMdd")
+        let formatterTime = NameDate.formatter("HHmmss")
+        let formatterDateTime = NameDate.formatter("yyyyMMdd-HHmmss")
 
         let dateStr = formatterDate.string(from: date)
         let timeStr = formatterTime.string(from: date)
@@ -57,7 +54,7 @@ enum LogFolderNamer {
 
         var resolved = expanded.replacingOccurrences(of: "\\", with: "/")
         for (token, value) in tokenValues {
-            resolved = resolved.replacingOccurrences(of: token, with: value)
+            resolved = resolved.replacingOccurrences(of: token, with: LogFileNamer.sanitizePathComponent(value) ?? "")
         }
 
         return sanitizePath(resolved)
@@ -75,19 +72,10 @@ enum LogFolderNamer {
         return isAbsolute ? "/" + joined : joined
     }
 
+    /// The folder the user typed or picked is used as it is.
     private static func sanitizePathComponent(_ name: String) -> String? {
         if name == "." || name == ".." { return nil }
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_. ()")
-        var result = ""
-        result.reserveCapacity(name.count)
-        for scalar in name.unicodeScalars {
-            if allowed.contains(scalar) {
-                result.append(Character(scalar))
-            } else {
-                result.append("_")
-            }
-        }
-        let trimmed = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
 
@@ -95,8 +83,7 @@ enum LogFolderNamer {
         let fm = FileManager.default
         let attrs = try? fm.attributesOfItem(atPath: path)
         let date = attrs?[attribute] as? Date
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyyMMdd"
+        let formatter = NameDate.formatter("yyyyMMdd")
         return date.map { formatter.string(from: $0) } ?? formatter.string(from: Date())
     }
 

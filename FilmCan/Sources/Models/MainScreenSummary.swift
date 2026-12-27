@@ -48,22 +48,33 @@ enum ShootDayStepper {
 }
 
 enum RunSubtitle {
+    /// Listed while a copy runs that does not include them.
+    static func joinsNextCopy(_ paths: [String], running: [String]) -> Bool {
+        !running.isEmpty && paths.contains { !running.contains($0) }
+    }
+
     /// One short sentence saying what pressing Run will do, or what is missing.
     /// `newFoldersPerDrive` holds one count per included drive. When every drive
     /// gets the same folders the sentence says so ("3 folders per drive"), so a
     /// two-drive backup does not read as 6 separate folders.
     /// `forceRecopy`: every file is copied again, so the "skipped" sentence would lie.
     static func text(sourceCount: Int, driveCount: Int, newFoldersPerDrive: [Int], isRunning: Bool,
-                     dayMissing: Bool = false, forceRecopy: Bool = false) -> String {
+                     dayMissing: Bool = false, forceRecopy: Bool = false,
+                     duplicatePolicy: OrganizationPreset.DuplicatePolicy = .skip) -> String {
         if isRunning { return L("Backup in progress") }
         if sourceCount == 0 { return L("Add a card or a folder to copy") }
         if driveCount == 0 { return L("Add a drive to save to") }
         if dayMissing { return dayMissingSubtitle }
-        if forceRecopy { return L("Every file is copied again") }
+        if forceRecopy { return L("Every file is copied again, except files another app put there") }
         let counts = newFoldersPerDrive.filter { $0 > 0 }
         guard let first = counts.first else {
             // Also true of an empty folder: nothing is new, nothing is there yet.
-            return L("Into existing folders: files already there are skipped")
+            switch duplicatePolicy {
+            case .skip: return L("Into existing folders: files already there are skipped")
+            case .overwrite: return L("Into existing folders: a different file of the same name is replaced")
+            case .increment: return L("Into existing folders: a different file of the same name is kept, the new one gets a counter")
+            case .ask, .verify: return L("Into existing folders: FilmCan asks about a different file of the same name")
+            }
         }
         let sameOnEveryDrive = counts.count == newFoldersPerDrive.count && counts.allSatisfy { $0 == first }
         if newFoldersPerDrive.count > 1 && sameOnEveryDrive {
@@ -77,6 +88,28 @@ enum RunSubtitle {
             return LF("%@ will be created on %@", String(describing: noun), String(describing: drives))
         }
         return LF("%@ will be created", String(describing: noun))
+    }
+
+    static let preparing = L("Checking the cards and drives…")
+
+    /// Run copies the cards that are there; the others are named before the click.
+    static func notConnected(_ names: [String], others: Int) -> String {
+        let list = names.prefix(3).joined(separator: listSeparator)
+            + (names.count > 3 ? LF(", and %@ more", String(names.count - 3)) : "")
+        return others == 0 ? LF("Not connected: %@", list) : LF("Not connected, will not be copied: %@", list)
+    }
+
+    /// `names`: roll names given to some of these cards; the others keep their folder's.
+    static func sameNames(_ cards: [String], names: [String: String]) -> String? {
+        let written = names.compactMapValues(OrganizationTemplate.rollNameAsWritten)
+        func name(_ path: String) -> String { written[path] ?? (path as NSString).lastPathComponent }
+        let clashes = Dictionary(grouping: cards.sorted(), by: { TakenNames.key(name($0)) }).values.filter { $0.count > 1 }
+        guard !clashes.isEmpty else { return nil }
+        let map = FanOutCopier.plannedRootNames(directorySources: cards, rollNames: names)
+        let lines = clashes.sorted { name($0[0]) < name($1[0]) }.map { same in
+            "• \(name(same[0])) → " + same.compactMap { map[$0] }.joined(separator: listSeparator)
+        }
+        return LF("Several sources share the same name. To keep each card separate — its own folder and checksum manifest — they'll be saved as:\n\n%@\n\nContinue, or cancel to rename them yourself.", lines.joined(separator: "\n"))
     }
 
     static let dayMissingSubtitle = L("Set the shoot day first")

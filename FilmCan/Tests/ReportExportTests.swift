@@ -256,7 +256,7 @@ final class ReportExportTests: XCTestCase {
         XCTAssertEqual(cards.first?["verdict"] as? String, "suspect")
         XCTAssertEqual(cards.first?["retriedReads"] as? Int, 2)
         XCTAssertEqual(cards.first?["files"] as? [String], ["A.mov"])
-        XCTAssertEqual((obj["notices"] as? [[String: Any]])?.first?["title"] as? String, "Worn card")
+        XCTAssertEqual((obj["notices"] as? [[String: Any]])?.first?["title"] as? String, "Check card")
     }
 
     /// A result with no destination detail (older history record): header only, valid JSON.

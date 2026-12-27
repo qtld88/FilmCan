@@ -14,12 +14,14 @@ struct QuickCopyResultText: Equatable {
 
     static func of(_ result: TransferResult, verification: VerifyMode, unreadableNote: String?) -> QuickCopyResultText {
         let alert = result.alertMessage.flatMap { $0.isEmpty ? nil : $0 }
-        // The main window's words: the warnings and the card's health.
+        // The card's own trouble is said once, above the drives, but no drive is green then.
+        let cardTrouble = !SourceHealthNotice.notices(for: result.sourceHealth).isEmpty
         let warning = TransferViewModel.DestinationPresentation.warningText(for: result)
         let lines = [alert.map { Line(text: $0, isAlert: true) }, warning.map { Line(text: $0, isAlert: false) }]
             .compactMap { $0 }
         guard result.success else {
-            return QuickCopyResultText(headline: result.errorMessage ?? L("Failed"), tone: .danger, lines: lines)
+            let stopped = result.destinationResults.first?.failureReason == .userCancel && alert == nil
+            return QuickCopyResultText(headline: result.errorMessage ?? L("Failed"), tone: stopped ? .warning : .danger, lines: lines)
         }
         let verified = verification != .off
         let headline: String
@@ -28,7 +30,7 @@ struct QuickCopyResultText: Equatable {
         } else {
             headline = verified ? L("Copied and verified") : L("Copied")
         }
-        let tone: Tone = alert != nil ? .danger : (warning != nil || unreadableNote != nil) ? .warning : .good
+        let tone: Tone = alert != nil ? .danger : (warning != nil || unreadableNote != nil || cardTrouble) ? .warning : .good
         return QuickCopyResultText(headline: headline, tone: tone, lines: lines)
     }
 

@@ -9,6 +9,7 @@ enum LeftOutItem {
 
     static func link(_ path: String) -> String { path + linkMark }
     static func isLink(_ item: String) -> Bool { item.hasSuffix(linkMark) }
+    static func path(_ item: String) -> String { isLink(item) ? String(item.dropLast(linkMark.count)) : item }
 
     private static func split(_ items: [String]) -> (unreadable: Int, links: Int) {
         let links = items.filter(isLink).count

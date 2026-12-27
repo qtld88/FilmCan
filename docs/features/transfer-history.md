@@ -23,7 +23,7 @@ Review past backups and verify data.
 
 ## Card health and alerts
 
-Each run also keeps how its card read. A card that needed retries, read slowly or gave different data shows as **Worn card** or **Failing card**, and a card pulled out mid-copy as **Card disconnected**, with the same sentence as the notifications. A red alert (for example when a card's own ASC MHL history disagrees with what FilmCan read) is saved with the run and shown in red. See [Transfer Errors](../reference/transfer-errors.md).
+Each run also keeps how its card read. A card that needed retries, read slowly or gave different data shows as **Check card** or **Failing card**, and a card pulled out mid-copy as **Card disconnected**, with the same sentence as the notifications. A red alert (for example when a card's own ASC MHL history disagrees with what FilmCan read) is saved with the run and shown in red. See [Transfer Errors](../reference/transfer-errors.md).
 
 ---
 
@@ -48,7 +48,7 @@ Remove this history entry.
 
 ## Filter & Search
 
-- Filter by status (success, failed)
+- Filter by status (success, failed). A run you stopped shows **STOPPED**, and is listed with the failed ones
 - Search by source, destination, or backup name
 
 ---
@@ -90,7 +90,7 @@ Examinez les backups passés et vérifiez les données.
 
 ## Santé de la carte et alertes
 
-Chaque run garde aussi la façon dont sa carte a été lue. Une carte qui a demandé des essais, lu lentement ou donné des données différentes s'affiche comme **Worn card** ou **Failing card**, et une carte retirée en pleine copie comme **Card disconnected**, avec la même phrase que les notifications. Une alerte rouge (par exemple quand l'historique ASC MHL propre à une carte diffère de ce que FilmCan a lu) est enregistrée avec le run et affichée en rouge. Voir [Transfer Errors](../reference/transfer-errors.md).
+Chaque run garde aussi la façon dont sa carte a été lue. Une carte qui a demandé des essais, lu lentement ou donné des données différentes s'affiche comme **Check card** ou **Failing card**, et une carte retirée en pleine copie comme **Card disconnected**, avec la même phrase que les notifications. Une alerte rouge (par exemple quand l'historique ASC MHL propre à une carte diffère de ce que FilmCan a lu) est enregistrée avec le run et affichée en rouge. Voir [Transfer Errors](../reference/transfer-errors.md).
 
 ---
 
@@ -115,7 +115,7 @@ Supprimez cette entrée d'historique.
 
 ## Filtrer et rechercher
 
-- Filtrer par statut (succès, échoué)
+- Filtrer par statut (succès, échoué). Une copie que vous avez arrêtée affiche **STOPPED** et figure avec les échecs
 - Rechercher par source, destination ou nom de backup
 
 ---
@@ -157,7 +157,7 @@ FilmCan garde les 200 dernières sauvegardes de chaque film. Changez ce nombre d
 
 ## Kartenzustand und Alerts
 
-Jeder Lauf speichert auch, wie seine Karte gelesen wurde. Eine Karte, die Wiederholungen brauchte, langsam las oder unterschiedliche Daten lieferte, erscheint als **Worn card** oder **Failing card**, eine mitten im Kopieren abgezogene Karte als **Card disconnected**, mit demselben Satz wie in den Benachrichtigungen. Ein roter Alert (zum Beispiel wenn die ASC-MHL-Historie einer Karte von dem abweicht, was FilmCan gelesen hat) wird mit dem Lauf gespeichert und rot angezeigt. Siehe [Transfer Errors](../reference/transfer-errors.md).
+Jeder Lauf speichert auch, wie seine Karte gelesen wurde. Eine Karte, die Wiederholungen brauchte, langsam las oder unterschiedliche Daten lieferte, erscheint als **Check card** oder **Failing card**, eine mitten im Kopieren abgezogene Karte als **Card disconnected**, mit demselben Satz wie in den Benachrichtigungen. Ein roter Alert (zum Beispiel wenn die ASC-MHL-Historie einer Karte von dem abweicht, was FilmCan gelesen hat) wird mit dem Lauf gespeichert und rot angezeigt. Siehe [Transfer Errors](../reference/transfer-errors.md).
 
 ---
 
@@ -182,7 +182,7 @@ Entfernen Sie diesen Verlaufseintrag.
 
 ## Filtern und suchen
 
-- Nach Status filtern (erfolg, fehlgeschlagen)
+- Nach Status filtern (erfolg, fehlgeschlagen). Ein von Ihnen gestoppter Durchlauf zeigt **STOPPED** und steht bei den fehlgeschlagenen
 - Nach Quelle, Ziel oder Backup-Name suchen
 
 ---
@@ -224,7 +224,7 @@ Revise backups anteriores y verifique datos.
 
 ## Estado de la tarjeta y alertas
 
-Cada ejecución guarda también cómo se leyó su tarjeta. Una tarjeta que necesitó reintentos, leyó despacio o dio datos distintos aparece como **Worn card** o **Failing card**, y una tarjeta extraída en plena copia como **Card disconnected**, con la misma frase que las notificaciones. Una alerta roja (por ejemplo cuando el historial ASC MHL propio de una tarjeta no coincide con lo que FilmCan leyó) se guarda con la ejecución y se muestra en rojo. Ver [Transfer Errors](../reference/transfer-errors.md).
+Cada ejecución guarda también cómo se leyó su tarjeta. Una tarjeta que necesitó reintentos, leyó despacio o dio datos distintos aparece como **Check card** o **Failing card**, y una tarjeta extraída en plena copia como **Card disconnected**, con la misma frase que las notificaciones. Una alerta roja (por ejemplo cuando el historial ASC MHL propio de una tarjeta no coincide con lo que FilmCan leyó) se guarda con la ejecución y se muestra en rojo. Ver [Transfer Errors](../reference/transfer-errors.md).
 
 ---
 
@@ -249,7 +249,7 @@ Elimine esta entrada del historial.
 
 ## Filtrar y buscar
 
-- Filtrar por estado (éxito, fallido)
+- Filtrar por estado (éxito, fallido). Una copia que usted detuvo muestra **STOPPED** y figura con las fallidas
 - Buscar por origen, destino o nombre de backup
 
 ---

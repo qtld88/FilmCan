@@ -168,6 +168,7 @@ extension BackupReportWriter {
         var warning: String?
         var alert: String?
         var recreated: Recreated?
+        var repairedAt: Date?
         var sources: [String]
         var destinations: [Destination]
         var sourceHealth: Health?
@@ -179,7 +180,7 @@ extension BackupReportWriter {
 
         private enum CodingKeys: String, CodingKey {
             case schemaVersion, generator, film, episode, day, unit, startedAt, endedAt, verifyMode
-            case success, verified, status, warning, alert, recreated, sources, destinations, sourceHealth
+            case success, verified, status, warning, alert, recreated, repairedAt, sources, destinations, sourceHealth
             case notices, leftOut, missingFiles, rolls, files
         }
 
@@ -200,6 +201,7 @@ extension BackupReportWriter {
             try c.encode(warning, forKey: .warning)
             try c.encode(alert, forKey: .alert)
             try c.encode(recreated, forKey: .recreated)
+            try c.encode(repairedAt, forKey: .repairedAt)
             try c.encode(sources, forKey: .sources)
             try c.encode(destinations, forKey: .destinations)
             try c.encode(sourceHealth, forKey: .sourceHealth)
@@ -235,6 +237,7 @@ extension BackupReportWriter {
                                        neverChecked: $0.neverChecked, lacking: $0.lacking,
                                        originalUnproven: $0.originalUnproven)
             },
+            repairedAt: report.repairedAt,
             sources: report.sources,
             destinations: [.init(path: report.destinationPath, volumeName: report.destinationVolumeName)],
             sourceHealth: health,
@@ -265,7 +268,8 @@ extension BackupReportWriter {
                                 write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }) {
         let urls = companionURLs(forPDF: URL(fileURLWithPath: pdfPath))
         let contents: [(URL, () throws -> Data)] = [
-            (urls[0], { Data(csvText(report).utf8) }),
+            // Excel reads accents only behind this mark.
+            (urls[0], { Data("\u{FEFF}".utf8) + Data(csvText(report).utf8) }),
             (urls[1], { try jsonData(report) }),
         ]
         for (url, make) in contents {

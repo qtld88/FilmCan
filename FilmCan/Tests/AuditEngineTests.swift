@@ -159,15 +159,14 @@ final class AuditEngineTests: XCTestCase {
         XCTAssertEqual(chain("d1/B001").count, 0)
     }
 
-    func test_MHL05_runThatThrows_stillClosesItsCompleteCard() async throws {
+    func test_MHL05_aDoubtfulClip_stillClosesTheOtherCard() async throws {
         try write("cards/A001/a1.mov"); try write("cards/B001/b1.mov")
         _ = try dir("d1")
         var cfg = config(["cards/A001", "cards/B001"], ["d1"], mode: .paranoid)
         cfg._testCorruptSourceRereadFileNames = ["b1.mov"]
-        do {
-            _ = try await FanOutCopier(config: cfg).run()
-            XCTFail("source corruption aborts the run")
-        } catch FanOutCopier.Error.sourceCorruption {}
+        let results = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(results.first?.success, false)
+        XCTAssertEqual(results.first?.filesTransferred, 1, "the good clip counts")
         XCTAssertEqual(chain("d1/A001").map(\.seq), [1])
         XCTAssertEqual(chain("d1/B001").count, 0)
     }
@@ -280,11 +279,9 @@ final class AuditEngineTests: XCTestCase {
 
         var thrown = config([card, "cards/B001"], ["d2"], mode: .paranoid)
         thrown._testCorruptSourceRereadFileNames = ["b1.mov"]
-        do {
-            _ = try await FanOutCopier(config: thrown).run()
-            XCTFail("source corruption aborts the run")
-        } catch FanOutCopier.Error.sourceCorruption {}
-        XCTAssertEqual(chain("d2/A001").count, 0)
+        let failed = try await FanOutCopier(config: thrown).run()
+        XCTAssertEqual(failed.first?.success, false)
+        XCTAssertEqual(chain("d2/A001").map(\.seq), [1, 2], "the complete card is closed with its own history")
         let again = try await FanOutCopier(config: config([card], ["d2"])).run()
         XCTAssertEqual(again.first?.historyErrors, [])
         XCTAssertEqual(again.first?.historyNotes, [])

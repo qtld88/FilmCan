@@ -16,8 +16,14 @@ extension BackupEditorView {
                 viewModel: viewModel,
                 transferViewModel: transferViewModel,
                 bytesToCopy: includedRequiredBytes,
+                heldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
                 refreshToken: driveRefreshCounter
             )
+        }
+        // Lists read before a run say nothing of what it wrote.
+        .onChange(of: transferViewModel.isTransferActive(for: viewModel.config.id)) { _ in
+            manifestHeldBytes = nil
+            refreshCatalogCredit()
         }
     }
 
@@ -28,11 +34,10 @@ extension BackupEditorView {
 
     private var subtitleSources: [FolderTreeBuilder.Source] {
         viewModel.includedSourcePaths.map { path in
-            var isDir: ObjCBool = false
-            FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
+            let isFolder = presence.kind(path) ?? .folder == .folder
             return FolderTreeBuilder.Source(
-                path: path, isDirectory: isDir.boolValue, kind: viewModel.mediaKind(for: path),
-                rollName: isDir.boolValue ? viewModel.rollNameOverride(for: path) : nil)
+                path: path, isDirectory: isFolder, kind: viewModel.mediaKind(for: path),
+                rollName: isFolder ? viewModel.assignedRollName(for: path) : nil)
         }
     }
 
@@ -45,21 +50,29 @@ extension BackupEditorView {
             $0.useFolderTemplate && !FolderTreeBuilder.isBlank($0.folderTemplate)
         } ?? false
         o.copyContents = viewModel.copyFolderContents
-        o.date = TodayClock.shared.today
+        o.date = viewModel.previewFolderDate
         o.metadata = previewShootMetadata
         o.mediaIndexPreset = preset
+        o.pathExists = { [presence] in presence.exists($0) }
         return o
     }
 
     /// The sentence under Run Now. A running copy re-renders this view on every
     /// progress tick, so it touches no disk then: the sentence only says a copy runs.
     func runSubtitle() -> String {
+        if isPreparingRun { return RunSubtitle.preparing }
         let destinations = viewModel.config.includedDestinationPaths
         if transferViewModel.isTransferActive(for: viewModel.config.id) {
             return RunSubtitle.text(sourceCount: 1, driveCount: destinations.count,
                                     newFoldersPerDrive: [], isRunning: true)
         }
-        let sources = subtitleSources
+        let listed = subtitleSources
+        let sources = listed.filter { presence.exists($0.path) }
+        let missing = listed.filter { source in !sources.contains { $0.path == source.path } }
+            .map { ($0.path as NSString).lastPathComponent }
+        if !missing.isEmpty, !destinations.isEmpty, !isShootDayMissing {
+            return RunSubtitle.notConnected(missing, others: sources.count)
+        }
         guard !sources.isEmpty, !destinations.isEmpty else {
             return RunSubtitle.text(sourceCount: sources.count, driveCount: destinations.count,
                                     newFoldersPerDrive: [], isRunning: false)
@@ -73,9 +86,12 @@ extension BackupEditorView {
             RunSubtitle.newFolderCount(
                 in: FolderTreeBuilder.lines(for: destination, sources: sources, options: options))
         }
-        return RunSubtitle.text(sourceCount: sources.count, driveCount: destinations.count,
-                                newFoldersPerDrive: perDrive, isRunning: false,
-                                forceRecopy: viewModel.config.forceRecopy)
+        let sentence = RunSubtitle.text(sourceCount: sources.count, driveCount: destinations.count,
+                                        newFoldersPerDrive: perDrive, isRunning: false,
+                                        forceRecopy: viewModel.config.forceRecopy,
+                                        duplicatePolicy: viewModel.config.duplicatePolicy)
+        guard ShootDayStepper.usesShootDay(options.preset), let notice = viewModel.shootDayNotice() else { return sentence }
+        return notice + " · " + sentence
     }
 
     /// Run would drop the day's folder level: the film uses `{day}` and none is set.
@@ -120,6 +136,8 @@ extension BackupEditorView {
                 isIncluded: { viewModel.isSourceIncluded($0) },
                 setIncluded: { viewModel.setSourcesIncluded($0, $1) },
                 isSelectionLocked: transferViewModel.isTransferActive(for: viewModel.config.id),
+                runningSources: run.currentSources,
+                healthNotices: run.sourceNotices(for: viewModel.config.id),
                 requiredDestinations: viewModel.includedDestinationPaths
             )
             .frame(maxWidth: .infinity)
@@ -149,11 +167,13 @@ extension BackupEditorView {
                 footerView: nil,
                 isTourHighlighted: appState.activeTourTargetId == "destinationPanel",
                 requiredBytes: includedRequiredBytes,
-                catalogHeldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
+                heldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
+                recopiesAll: viewModel.config.forceRecopy,
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
                 mediaKind: { viewModel.mediaKind(for: $0) },
-                rollName: { viewModel.rollNameOverride(for: $0) },
+                rollName: { viewModel.assignedRollName(for: $0) },
+                folderDate: viewModel.previewFolderDate,
                 shootMetadata: previewShootMetadata,
                 copyFolderContents: viewModel.copyFolderContents,
                 configId: viewModel.config.id,
@@ -224,6 +244,8 @@ extension BackupEditorView {
                 isIncluded: { viewModel.isSourceIncluded($0) },
                 setIncluded: { viewModel.setSourcesIncluded($0, $1) },
                 isSelectionLocked: transferViewModel.isTransferActive(for: viewModel.config.id),
+                runningSources: run.currentSources,
+                healthNotices: run.sourceNotices(for: viewModel.config.id),
                 requiredDestinations: viewModel.includedDestinationPaths
             )
             .frame(maxWidth: .infinity)
@@ -255,11 +277,13 @@ extension BackupEditorView {
                 footerView: nil,
                 isTourHighlighted: appState.activeTourTargetId == "destinationPanel",
                 requiredBytes: includedRequiredBytes,
-                catalogHeldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
+                heldBytes: viewModel.config.forceRecopy ? [:] : storedCopyCredit,
+                recopiesAll: viewModel.config.forceRecopy,
                 organizationPreset: previewOrganizationPreset,
                 sourcePaths: viewModel.includedSourcePaths,
                 mediaKind: { viewModel.mediaKind(for: $0) },
-                rollName: { viewModel.rollNameOverride(for: $0) },
+                rollName: { viewModel.assignedRollName(for: $0) },
+                folderDate: viewModel.previewFolderDate,
                 shootMetadata: previewShootMetadata,
                 copyFolderContents: viewModel.copyFolderContents,
                 configId: viewModel.config.id,
@@ -279,7 +303,8 @@ extension BackupEditorView {
 
     /// Per-card sizes cover every listed source; the totals only the checked ones.
     @discardableResult
-    func refreshPreview(bypassCache: Bool = false) -> Task<Void, Never> {
+    /// Returns the bytes to copy.
+    func refreshPreview(bypassCache: Bool = false) -> Task<Int64, Never> {
         let sources = viewModel.sourcePaths
         let included = viewModel.includedSourcePaths
         let preset = previewOrganizationPreset
@@ -290,6 +315,7 @@ extension BackupEditorView {
             if included.count != sources.count {
                 (bytes, files, folders, _, _) = PreviewCalculator.calculateTotalsAndSizes(for: included, preset: preset)
             }
+            let total = bytes
             await MainActor.run {
                 // Another refresh started meanwhile with other cards or filters.
                 guard viewModel.sourcePaths == sources, viewModel.includedSourcePaths == included,
@@ -303,12 +329,15 @@ extension BackupEditorView {
                 previewInfo.isLoading = false
                 refreshCatalogCredit()
             }
+            return total
         }
     }
 
-    /// What the drives already hold of this job by the Catalog or by their checksum lists.
+    /// What the drives already hold of this job.
     var storedCopyCredit: [String: Int64] {
-        DestinationSpaceCheck.mergingHeld(catalogHeldBytes, manifestHeldBytes)
+        DestinationSpaceCheck.credit(manifest: manifestHeldBytes,
+                                     partial: transferViewModel.partialHeldBytes(for: viewModel.config.id),
+                                     catalog: catalogHeldBytes)
     }
 
     /// Where the next run will place each source: the same preset, shoot tokens, day,
@@ -317,11 +346,7 @@ extension BackupEditorView {
         let sources = viewModel.includedSourcePaths
         var names: [String: String] = [:]
         for path in sources {
-            if let name = viewModel.rollNamePreview(for: path)
-                ?? viewModel.rollNameOverride(for: path)
-                ?? viewModel.netflixRollNameFixes[path] {
-                names[path] = name
-            }
+            if let name = viewModel.assignedRollName(for: path) { names[path] = name }
         }
         return DestinationSpaceCheck.RunPlacement(
             preset: previewOrganizationPreset,
@@ -340,41 +365,65 @@ extension BackupEditorView {
         let sources = viewModel.includedSourcePaths
         let destinations = viewModel.destinations
         let sizes = previewInfo.sourceSizes
-        let placement = runPlacement
-        let kinds = placement.mediaKinds
+        let movie = CardFacts.Movie(
+            config: viewModel.config, id: viewModel.config.id, name: viewModel.config.name,
+            assignments: RollNumberingStore.shared.state(for: viewModel.config.id).assignments)
+        let listed = viewModel.sourcePaths
         let rolls = MediaCatalogStore.shared.rolls
         // The 6 s drive tick calls this: no checksum-list reads on drives a run is
         // writing to. The bar shows live progress then; the credit is kept as it was.
         let readsManifests = !transferViewModel.isTransferring
             && !transferViewModel.isTransferActive(for: viewModel.config.id)
-        guard !sources.isEmpty, !destinations.isEmpty else {
-            catalogHeldBytes = [:]
-            manifestHeldBytes = [:]
-            return
+        func isCurrent() -> Bool {
+            viewModel.includedSourcePaths == sources && viewModel.destinations == destinations
         }
-        Task.detached(priority: .utility) {
-            var held: [String: Int64] = [:]
-            if !rolls.isEmpty {
-                let cards = sources.map { path in
-                    DestinationSpaceCheck.CardToCredit(
-                        path: path, bytes: sizes[path] ?? 0,
-                        clipKeys: CardFingerprint.keys(forSource: path),
-                        mediaKind: kinds[path] ?? .camera)
+        catalogCreditTask?.cancel()
+        catalogCreditTask = Task { @MainActor in
+            let (clips, facts) = await Task.detached(priority: .utility) {
+                var clips: [String: [String]] = [:]
+                if !rolls.isEmpty {
+                    for path in sources { clips[path] = CardFingerprint.keys(forSource: path) }
                 }
-                held = DestinationSpaceCheck.catalogHeld(
-                    cards: cards, destinations: destinations, rolls: rolls,
-                    volumeUUID: { DriveUtilities.volumeUUID(for: $0) },
-                    folderExists: { FileManager.default.fileExists(atPath: $0) })
-            }
-            let manifest = readsManifests ? DestinationSpaceCheck.manifestHeld(
-                sources: sources, destinations: destinations, placement: placement) : nil
-            await MainActor.run {
-                // A newer refresh started meanwhile with other inputs: drop this one.
-                guard viewModel.includedSourcePaths == sources,
-                      viewModel.destinations == destinations else { return }
-                catalogHeldBytes = held
-                if let manifest { manifestHeldBytes = manifest }
-            }
+                var facts = CardFacts.read(movie, sources: sources, clips: clips, rolls: rolls)
+                facts.kinds = FilmDriveDetector.runMediaKinds(film: movie.config, sources: listed)
+                return (clips, facts)
+            }.value
+            guard !Task.isCancelled, isCurrent() else { return }
+            if viewModel.cardFacts != facts { viewModel.cardFacts = facts }
+            // With the names and the day these cards get.
+            let asOfNow = runPlacement
+            let (held, continued, manifest) = await Task.detached(priority: .utility) {
+                () -> ([String: Int64], Date?, [String: Int64]?) in
+                var placement = asOfNow
+                var continued: Date?
+                if readsManifests, !rolls.isEmpty,
+                   case .continueAt(let date, _) = EarlierFolderContinuation.decide(
+                    sources: sources, destinations: destinations, rolls: rolls,
+                    placement: asOfNow, now: asOfNow.date, clipKeys: { clips[$0] ?? [] }) {
+                    placement.date = date
+                    continued = date
+                }
+                var held: [String: Int64] = [:]
+                if !rolls.isEmpty {
+                    let cards = sources.map { path in
+                        DestinationSpaceCheck.CardToCredit(
+                            path: path, bytes: sizes[path] ?? 0, clipKeys: clips[path] ?? [],
+                            mediaKind: placement.mediaKinds[path] ?? .camera)
+                    }
+                    held = DestinationSpaceCheck.catalogHeld(
+                        cards: cards, destinations: destinations, rolls: rolls,
+                        volumeUUID: { DriveUtilities.volumeUUID(for: $0) },
+                        folderExists: { FileManager.default.fileExists(atPath: $0) },
+                        plannedFolder: placement.rollFolder)
+                }
+                return (held, continued, readsManifests ? DestinationSpaceCheck.manifestHeld(
+                    sources: sources, destinations: destinations, placement: placement) : nil)
+            }.value
+            // A newer refresh started meanwhile with other inputs: drop this one.
+            guard !Task.isCancelled, isCurrent() else { return }
+            catalogHeldBytes = held
+            if readsManifests, viewModel.continuedFolderDate != continued { viewModel.continuedFolderDate = continued }
+            manifestHeldBytes = manifest
         }
     }
 
@@ -405,8 +454,7 @@ extension BackupEditorView {
                 // (excludes Trash, other files on the volume), not the whole-drive
                 // used space. Fall back to drive-used only if content hasn't been
                 // measured yet (e.g. preview still loading on a root volume).
-                let contentSize = previewInfo.sourceSizes[source] ?? 0
-                if contentSize > 0 {
+                if let contentSize = previewInfo.sourceSizes[source] {
                     sizes[summary.id] = (sizes[summary.id] ?? 0) + contentSize
                 } else if summary.isRoot,
                           (sizes[summary.id] ?? 0) == 0,
@@ -438,12 +486,14 @@ extension BackupEditorView {
             var order: [String] = []
             // Same credit as the Save To bar: a stopped run's verified part, or a card
             // the Catalog shows there. Force Recopy needs everything again.
-            let credit = viewModel.config.forceRecopy ? [:] : DestinationSpaceCheck.mergingHeld(
-                transferViewModel.partialHeldBytes(for: viewModel.config.id), storedCopyCredit)
+            let credit = viewModel.config.forceRecopy ? [:] : storedCopyCredit
+            var places: [String: Int64] = [:]
             for destination in viewModel.includedDestinationPaths {
                 let cached = DriveInfoCache.shared.info(for: destination)
                 let summary = cached.summary
-                held[summary.id] = max(held[summary.id] ?? 0, credit[destination] ?? 0)
+                let need = DestinationSpaceCheck.DriveNeed(requiredBytes: includedRequiredBytes, held: [credit[destination] ?? 0])
+                held[summary.id, default: 0] += need.held
+                places[summary.id, default: 0] += 1
                 if available[summary.id] == nil {
                     order.append(summary.id)
                     if transferViewModel.isTransferActive(for: viewModel.config.id),
@@ -464,14 +514,16 @@ extension BackupEditorView {
                     sizeBytes: 0,
                     totalBytes: totals[id],
                     availableBytes: available[id] ?? 0,
-                    heldBytes: held[id] ?? 0
+                    heldBytes: held[id] ?? 0,
+                    copies: places[id] ?? 1
                 )
             }
         }
     }
 
     private func fulfilledDestinationsForCurrentConfig() -> Set<String> {
-        var fulfilled = transferViewModel.destinationsHolding(previewInfo.totalBytes, for: viewModel.config.id)
+        var fulfilled = viewModel.config.forceRecopy ? []
+            : transferViewModel.destinationsHolding(previewInfo.totalBytes, for: viewModel.config.id)
         guard transferViewModel.isTransferActive(for: viewModel.config.id) else { return fulfilled }
         for result in run.results where result.success {
             fulfilled.insert(result.destination)

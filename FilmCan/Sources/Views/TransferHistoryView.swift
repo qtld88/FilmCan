@@ -14,7 +14,8 @@ struct TransferHistoryView: View {
     @State private var statusFilter: HistoryStatusFilter = .all
     @State private var deleteCandidate: TransferHistoryEntry? = nil
     @State private var sortOption: HistorySortOption = .mostRecent
-    @State private var historyCounts: [UUID: HistoryCounts] = [:]
+    /// The copies filed under no movie, instead of the selected movie's.
+    @State private var showsWithoutMovie = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,6 +32,16 @@ struct TransferHistoryView: View {
                     }
                     .toggleStyle(.checkbox)
                     .controlSize(.mini)
+                }
+
+                if showsWithoutMovie || hasEntriesWithoutMovie {
+                    Picker("", selection: $showsWithoutMovie) {
+                        Text("This movie").tag(false)
+                        Text("No movie").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .help("No movie: Quick Copies made without a movie, and backups of deleted movies")
                 }
 
                 HStack(spacing: 6) {
@@ -213,7 +224,7 @@ struct TransferHistoryView: View {
         let stickerHeight: CGFloat = 31
         let bottomPadding = stickerHeight + 20
         let reserve = entry.reserve
-        let outerStrokeColor = entry.success ? color(for: reserve) : FilmCanTheme.brandRed
+        let outerStrokeColor = entry.success ? color(for: reserve) : entry.undoneColor
         return ZStack {
             RoundedRectangle(cornerRadius: FCHistoryCard.Source.outerRadius)
                 .fill(FCHistoryCard.outer)
@@ -283,9 +294,9 @@ struct TransferHistoryView: View {
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .padding(.bottom, 0)
             } else {
-                Text("FAILED")
+                Text(entry.wasStopped ? "STOPPED" : "FAILED")
                     .font(FilmCanFont.title(18))
-                    .foregroundColor(FilmCanTheme.brandRed)
+                    .foregroundColor(entry.undoneColor)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .padding(.bottom, 10)
                     .help(entryErrorMessage(entry) ?? "")
@@ -293,9 +304,6 @@ struct TransferHistoryView: View {
         }
         .frame(width: 200, height: 200)
         .contextMenu { entryMenu(entry) }
-        .task(id: entry.id) {
-            await loadHistoryCounts(entry: entry)
-        }
     }
 
     /// The same menu in the list and on the cards.
@@ -360,7 +368,10 @@ struct TransferHistoryView: View {
         sortSourceItems(filteredSourceItems)
     }
 
+    private var hasEntriesWithoutMovie: Bool { !appState.storage.historyWithoutMovie.isEmpty }
+
     private var baseHistoryEntries: [TransferHistoryEntry] {
+        if showsWithoutMovie { return appState.storage.historyWithoutMovie }
         guard let selectedId = appState.selectedConfigId else { return [] }
         return appState.storage.transferHistory.filter { $0.configId == selectedId }
     }
@@ -379,6 +390,9 @@ struct TransferHistoryView: View {
         if appState.storage.transferHistory.isEmpty {
             return "No backups yet"
         }
+        if showsWithoutMovie {
+            return baseHistoryEntries.isEmpty ? "No copy without a movie." : "Nothing matches the search or filters."
+        }
         if appState.selectedConfigId == nil {
             return "Select a movie to see its history."
         }
@@ -388,27 +402,31 @@ struct TransferHistoryView: View {
     }
 
     private var canClearHistory: Bool {
-        return appState.selectedConfigId != nil && !baseHistoryEntries.isEmpty
+        return (showsWithoutMovie || appState.selectedConfigId != nil) && !baseHistoryEntries.isEmpty
     }
 
     private var clearHistoryLabel: String {
-        "Clear This Movie\u{2019}s History"
+        showsWithoutMovie ? "Clear History Without a Movie" : "Clear This Movie\u{2019}s History"
     }
 
     private var clearHistoryConfirmLabel: String {
-        "Clear This Movie\u{2019}s History"
+        showsWithoutMovie ? "Clear History Without a Movie" : "Clear This Movie\u{2019}s History"
     }
 
     private var clearHistoryHelp: String {
-        return "Remove history entries for the selected movie."
+        return showsWithoutMovie ? "Remove the history entries that belong to no movie."
+            : "Remove history entries for the selected movie."
     }
 
     private var clearHistoryWarning: String {
-        L("This will delete all history entries for the selected backup. The last run status will be cleared.")
+        if showsWithoutMovie { return L("This will delete the history of Quick Copies made without a movie and of deleted movies. No file is deleted.") }
+        return L("This will delete all history entries for the selected backup. The last run status will be cleared.")
     }
 
     private func performClearHistory() {
-        if let selectedId = appState.selectedConfigId {
+        if showsWithoutMovie {
+            appState.storage.clearHistoryWithoutMovie()
+        } else if let selectedId = appState.selectedConfigId {
             appState.storage.clearHistory(for: selectedId)
             transferViewModel.clearVerifiedDestinations(for: selectedId)
             transferViewModel.clearLastRun(for: selectedId)
@@ -424,7 +442,9 @@ struct TransferHistoryView: View {
         }
     }
 
-    private func symbol(success: Bool, reserve: TransferHistoryEntry.Reserve?) -> (name: String, label: String) {
+    private func symbol(success: Bool, stopped: Bool,
+                        reserve: TransferHistoryEntry.Reserve?) -> (name: String, label: String) {
+        if !success, stopped { return ("stop.circle.fill", L("Stopped")) }
         guard success else { return ("xmark.circle.fill", L("Failed")) }
         switch reserve {
         case .alert: return ("exclamationmark.octagon.fill", L("Backed up, with an alert"))
@@ -436,8 +456,8 @@ struct TransferHistoryView: View {
     private func historyListRow(_ entry: TransferHistoryEntry) -> some View {
         let isSuccess = entry.success
         let reserve = entry.reserve
-        let color = isSuccess ? color(for: reserve) : FilmCanTheme.brandRed
-        let icon = symbol(success: isSuccess, reserve: reserve)
+        let color = isSuccess ? color(for: reserve) : entry.undoneColor
+        let icon = symbol(success: isSuccess, stopped: entry.wasStopped, reserve: reserve)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Image(systemName: icon.name)
@@ -563,8 +583,8 @@ struct TransferHistoryView: View {
             return entries.sorted { $0.startedAt < $1.startedAt }
         case .alphabetical:
             return entries.sorted {
-                displayConfigName(for: $0)
-                    .localizedCaseInsensitiveCompare(displayConfigName(for: $1)) == .orderedAscending
+                sourceLabelText(for: $0.sources)
+                    .localizedCaseInsensitiveCompare(sourceLabelText(for: $1.sources)) == .orderedAscending
             }
         }
     }
@@ -616,12 +636,7 @@ struct TransferHistoryView: View {
     }
 
     private func historySummaryText(for result: TransferResultRecord) -> String {
-        let cached = historyCounts[result.id]
-        let summary = TransferResultSummary(
-            record: result,
-            counts: cached.map { (transferred: $0.transferred, skipped: $0.skipped) }
-        )
-        return summary.historySummaryLine
+        TransferResultSummary(record: result).historySummaryLine
     }
 
     private enum VerificationStatus {
@@ -638,10 +653,15 @@ struct TransferHistoryView: View {
         let isSuccess = status == .success
         // A confirmed "Check data" does not lift what the run held back.
         let reserve = result.reserve
-        let icon = symbol(success: isSuccess, reserve: reserve)
+        // A data check done since says more than the Stop.
+        let stopped = result.wasStopped && verificationStatusByDestination[key] == nil
+        let icon = isVerifying ? (name: "arrow.triangle.2.circlepath", label: L("Checking data"))
+            : symbol(success: isSuccess, stopped: stopped, reserve: reserve)
+        let color = isVerifying ? FilmCanTheme.textSecondary
+            : isSuccess ? color(for: reserve) : stopped ? FilmCanTheme.brandOrange : FilmCanTheme.brandRed
         return Image(systemName: icon.name)
             .font(.system(size: 11, weight: .semibold))
-            .foregroundColor(isSuccess ? color(for: reserve) : FilmCanTheme.brandRed)
+            .foregroundColor(color)
             .accessibilityLabel(icon.label)
             .help(reserve?.text ?? "")
             .rotationEffect(.degrees(isVerifying ? 360 : 0))
@@ -725,125 +745,6 @@ struct TransferHistoryView: View {
             .background(color)
             .clipShape(TopRoundedRectangle(radius: FCRadius.card))
             .frame(maxWidth: .infinity, alignment: .center)
-    }
-
-    private struct HistoryCounts {
-        let transferred: Int
-        let skipped: Int
-    }
-
-    private func loadHistoryCounts(entry: TransferHistoryEntry) async {
-        for result in entry.results {
-            if historyCounts[result.id] != nil { continue }
-            guard let logFile = result.logFilePath else { continue }
-            if let counts = await computeHistoryCounts(logFile: logFile, sources: entry.sources) {
-                await MainActor.run {
-                    historyCounts[result.id] = counts
-                }
-            }
-        }
-    }
-
-    private func computeHistoryCounts(logFile: String, sources: [String]) async -> HistoryCounts? {
-        await Task.detached(priority: .utility) {
-            guard let content = try? String(contentsOfFile: logFile, encoding: .utf8) else { return nil }
-            var visibleTransferred = 0
-            var sawItemize = false
-
-            for line in content.split(separator: "\n") {
-                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard let (code, path) = Self.extractItemizedPath(from: trimmed) else { continue }
-                sawItemize = true
-                guard Self.shouldRecordItemizedFile(code) else { continue }
-                let cleaned = Self.cleanItemizedPath(path)
-                guard !cleaned.isEmpty else { continue }
-                if Self.isHiddenPath(cleaned) { continue }
-                visibleTransferred += 1
-            }
-
-            guard sawItemize else { return nil }
-            let visibleTotal = Self.countVisibleFilesSync(sources: sources)
-            let skipped = max(0, visibleTotal - visibleTransferred)
-            return HistoryCounts(transferred: visibleTransferred, skipped: skipped)
-        }.value
-    }
-
-    private nonisolated static func extractItemizedPath(from line: String) -> (code: String, path: String)? {
-        let tokens = line.split(separator: " ", omittingEmptySubsequences: true)
-        var cursor = line.startIndex
-        for token in tokens {
-            guard let range = line.range(of: token, range: cursor..<line.endIndex) else { continue }
-            if isItemizeCode(String(token)) {
-                let code = String(token)
-                let pathStart = line.index(range.upperBound, offsetBy: 1, limitedBy: line.endIndex) ?? line.endIndex
-                let path = String(line[pathStart...]).trimmingCharacters(in: .whitespaces)
-                return (code, path)
-            }
-            cursor = range.upperBound
-        }
-        return nil
-    }
-
-    private nonisolated static func isItemizeCode(_ code: String) -> Bool {
-        let chars = Array(code)
-        guard chars.count >= 2 else { return false }
-        let prefixes: Set<Character> = [">", "<", "c", "h", ".", "*"]
-        let types: Set<Character> = ["f", "d", "L", "D", "S", "."]
-        return prefixes.contains(chars[0]) && types.contains(chars[1])
-    }
-
-    private nonisolated static func shouldRecordItemizedFile(_ code: String) -> Bool {
-        let chars = Array(code)
-        guard chars.count >= 2 else { return false }
-        guard chars[1] == "f" else { return false }
-        return chars[0] == ">" || chars[0] == "c"
-    }
-
-    private nonisolated static func cleanItemizedPath(_ raw: String) -> String {
-        var path = raw
-        if let arrowRange = path.range(of: " -> ") {
-            path = String(path[..<arrowRange.lowerBound])
-        }
-        if path.hasPrefix("./") {
-            path = String(path.dropFirst(2))
-        }
-        return path.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private nonisolated static func countVisibleFilesSync(sources: [String]) -> Int {
-        var total = 0
-        let fm = FileManager.default
-        for source in sources {
-            var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: source, isDirectory: &isDir) else { continue }
-            if !isDir.boolValue {
-                if !isHiddenPath(source) { total += 1 }
-                continue
-            }
-            let rootURL = URL(fileURLWithPath: source)
-            let enumerator = fm.enumerator(
-                at: rootURL,
-                includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsPackageDescendants]
-            )
-            while let fileURL = enumerator?.nextObject() as? URL {
-                if let values = try? fileURL.resourceValues(forKeys: [.isDirectoryKey]),
-                   values.isDirectory == true {
-                    continue
-                }
-                let path = fileURL.standardizedFileURL.path
-                if isHiddenPath(path) { continue }
-                if fileURL.lastPathComponent == ".DS_Store" { continue }
-                total += 1
-            }
-        }
-        return total
-    }
-
-    private nonisolated static func isHiddenPath(_ path: String) -> Bool {
-        if FilmCanPaths.isHidden(path) { return true }
-        let components = path.split(separator: "/")
-        return components.contains { $0.hasPrefix(".") }
     }
 
     private enum HistoryStatusFilter: String, CaseIterable, Identifiable {

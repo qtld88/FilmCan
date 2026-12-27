@@ -5,6 +5,8 @@ struct SiblingRepairOutcome {
     let perFile: [(fileName: String, success: Bool)]
     /// Every file landed, but a roll's checksum list could not be written, and why.
     var listProblem: String? = nil
+    /// Why nothing was tried.
+    var refusal: String? = nil
     var allOK: Bool { !perFile.isEmpty && perFile.allSatisfy { $0.success } }
     var fileCount: Int { perFile.count }
 }
@@ -30,11 +32,22 @@ enum RepairCoordinator {
     /// every roll repaired.
     static func repairFromSibling(
         failed: DestResult,
-        sibling: DestResult
+        sibling: DestResult,
+        control: RepairControl? = nil,
+        availableBytes: (String) -> Int64? = { DriveUtilities.liveAvailableBytes(for: $0) }
     ) async -> SiblingRepairOutcome {
         var manifests = sibling.mhlPaths
         if manifests.isEmpty, let single = sibling.mhlPath { manifests = [single] }
         guard !manifests.isEmpty else { return SiblingRepairOutcome(perFile: []) }
+
+        let missing = missingBytes(manifests: manifests, failed: failed, sibling: sibling)
+        control?.start(totalBytes: missing)
+        if let free = availableBytes(failed.destinationPath), free < missing {
+            return SiblingRepairOutcome(perFile: [], refusal: LF(
+                "Not enough space: this repair needs %@ and %@ has %@ free.",
+                FilmCanFormatters.bytes(missing, style: .file), failed.displayName,
+                FilmCanFormatters.bytes(free, style: .file)))
+        }
 
         // exFAT/USB destinations (often the very drive that failed) need F_FULLFSYNC.
         let requiresFullFsync = DriveSpeedClassifier.requiresFullFsync(
@@ -44,7 +57,7 @@ enum RepairCoordinator {
         var listProblem: String?
         for manifest in manifests {
             let roll = await repairRoll(manifestPath: manifest, failed: failed, sibling: sibling,
-                                        source: source, requiresFullFsync: requiresFullFsync)
+                                        source: source, requiresFullFsync: requiresFullFsync, control: control)
             perFile += roll.perFile
             listProblem = listProblem ?? roll.listProblem
         }
@@ -114,9 +127,43 @@ enum RepairCoordinator {
         url.deletingLastPathComponent().lastPathComponent == "hashlists"
     }
 
+    private static func rollFolders(manifestPath: String, failed: DestResult, sibling: DestResult) -> (sibling: String, failed: String) {
+        let siblingRoll = siblingRollFolder(manifestPath: manifestPath, sibling: sibling)
+        let relRoll = relativeRoll(siblingRoll, in: sibling.destinationPath)
+        let root = failed.destinationPath
+        return (siblingRoll, plannedFolder(on: failed, matching: siblingRoll, of: sibling)
+            ?? (relRoll.isEmpty ? root : (root as NSString).appendingPathComponent(relRoll)))
+    }
+
+    private static func flatRoots(of sibling: DestResult, in siblingRoll: String) -> [String] {
+        sibling.flatRollFiles.keys.filter { sibling.rollFolders[$0] == siblingRoll }
+    }
+
+    private static func entriesToRepair(_ entries: [ASCMHLReader.Entry], sibling: DestResult,
+                                        siblingRoll: String) -> [ASCMHLReader.Entry] {
+        let flat = flatRoots(of: sibling, in: siblingRoll)
+        guard !flat.isEmpty else { return entries }
+        let allowed = Set(flat.flatMap { sibling.flatRollFiles[$0] ?? [] })
+        return entries.filter { allowed.contains($0.relPath) }
+    }
+
+    /// Bytes this repair will write.
+    private static func missingBytes(manifests: [String], failed: DestResult, sibling: DestResult) -> Int64 {
+        var total: Int64 = 0
+        for manifest in manifests {
+            let (siblingRoll, failedRoll) = rollFolders(manifestPath: manifest, failed: failed, sibling: sibling)
+            for entry in entriesToRepair(rollEntries(manifestPath: manifest) ?? [], sibling: sibling, siblingRoll: siblingRoll)
+            where !FileManager.default.fileExists(atPath: (failedRoll as NSString).appendingPathComponent(entry.relPath)) {
+                total += entry.size
+                    ?? FanOutCopier.fileByteCount(atPath: (siblingRoll as NSString).appendingPathComponent(entry.relPath)) ?? 0
+            }
+        }
+        return total
+    }
+
     private static func repairRoll(
         manifestPath: String, failed: DestResult, sibling: DestResult,
-        source: SiblingDestSource, requiresFullFsync: Bool
+        source: SiblingDestSource, requiresFullFsync: Bool, control: RepairControl?
     ) async -> (perFile: [(fileName: String, success: Bool)], listProblem: String?) {
         let mhlURL = URL(fileURLWithPath: manifestPath)
         // The manifest lives at <rollFolder>/ascmhl/<name>.mhl and each entry's
@@ -125,10 +172,8 @@ enum RepairCoordinator {
         // path rather than joining relPath onto the bare dest root.
         let failedRoot = failed.destinationPath
         let isSimple = isSimpleList(mhlURL)
-        let siblingRoll = siblingRollFolder(manifestPath: manifestPath, sibling: sibling)
+        let (siblingRoll, failedRoll) = rollFolders(manifestPath: manifestPath, failed: failed, sibling: sibling)
         let relRoll = relativeRoll(siblingRoll, in: sibling.destinationPath)
-        let failedRoll = plannedFolder(on: failed, matching: siblingRoll, of: sibling)
-            ?? (relRoll.isEmpty ? failedRoot : (failedRoot as NSString).appendingPathComponent(relRoll))
         let failedRelRoll = relativeRoll(failedRoll, in: failedRoot)
 
         // A roll whose list cannot be read cannot be repaired: one failed line.
@@ -143,15 +188,18 @@ enum RepairCoordinator {
 
         // A flat roll ("Copy folder contents only") shares its folder and manifest with
         // every card dumped there: repair only the files this run's cards hold.
-        let flatRoots = sibling.flatRollFiles.keys.filter { sibling.rollFolders[$0] == siblingRoll }
+        let flatRoots = flatRoots(of: sibling, in: siblingRoll)
         let isFlatFolder = !flatRoots.isEmpty
-        let flatAllowed = Set(flatRoots.flatMap { sibling.flatRollFiles[$0] ?? [] })
-        let rollEntries = isFlatFolder ? entries.filter { flatAllowed.contains($0.relPath) } : entries
+        let rollEntries = entriesToRepair(entries, sibling: sibling, siblingRoll: siblingRoll)
 
         var perFile: [(fileName: String, success: Bool)] = []
         var copied: [MHLEntry] = []
         for entry in rollEntries {
             let label = relRoll.isEmpty ? entry.relPath : "\(relRoll)/\(entry.relPath)"
+            if control?.isStopped == true {
+                perFile.append((label, false))
+                continue
+            }
             // Only an xxh128 checksum with a size proves the bytes we copy.
             guard entry.algorithm == nil || entry.algorithm == "xxh128" else {
                 perFile.append((label, false))
@@ -179,7 +227,8 @@ enum RepairCoordinator {
                     from: siblingFilePath,
                     to: failedFilePath,
                     expectedHash: entry.hash,
-                    requiresFullFsync: requiresFullFsync
+                    requiresFullFsync: requiresFullFsync,
+                    control: control
                 )
                 perFile.append((label, true))
                 copied.append(MHLEntry(relPath: entry.relPath, size: entry.size ?? 0,
@@ -277,7 +326,8 @@ enum RepairCoordinator {
         hashListStyle: HashListStyle,
         rollNames: [String: String] = [:],
         shootMetadata: ShootMetadata = .empty,
-        runDate: Date? = nil
+        runDate: Date? = nil,
+        control: RepairControl? = nil
     ) async -> SourceRepairOutcome {
         // Sanity check: every source path must still exist on disk before we attempt re-copy.
         let fm = FileManager.default
@@ -293,6 +343,7 @@ enum RepairCoordinator {
             chunkSize: nil
         )
         let service = CustomCopierService()
+        control?.onStop { Task { @MainActor in service.cancel() } }
         do {
             let recovered = try await service.runCopyFanOut(
                 sources: sources,
@@ -313,7 +364,10 @@ enum RepairCoordinator {
                 // The run already asked about the links of this source. An unreadable item
                 // still stops the repair.
                 unreadableHandler: { $0.allSatisfy(LeftOutItem.isLink) },
-                progressHandler: nil
+                progressHandler: { rows in
+                    guard let row = rows.first else { return }
+                    control?.report(done: row.bytesCompleted, total: row.bytesTotal, file: row.currentFile)
+                }
             )
             return SourceRepairOutcome(recovered: recovered, sourceHealth: service.lastSourceHealth)
         } catch {

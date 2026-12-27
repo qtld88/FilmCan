@@ -6,13 +6,25 @@ struct RetryRepairSheet: View {
         case fromSibling
     }
 
+    /// Where the missing files are read from.
+    enum Origin: Hashable {
+        case source
+        case drive(String)
+
+        /// The card when it is there, else the fastest drive.
+        static func preferred(sourceAvailable: Bool, drives: [DestResult]) -> Origin? {
+            sourceAvailable ? .source : drives.first.map { .drive($0.destinationPath) }
+        }
+    }
+
     let failedDest: DestResult
-    let siblingDest: DestResult
+    /// Drives connected now that hold the whole backup, fastest first.
+    let siblings: [DestResult]
     let sourceAvailable: Bool
-    let onPick: (RepairChoice) -> Void
+    let onPick: (Origin) -> Void
     let onCancel: () -> Void
 
-    @State private var selection: RepairChoice = .fromSource
+    @State private var selection: Origin?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -37,35 +49,37 @@ struct RetryRepairSheet: View {
 
             Divider()
 
-            if sourceAvailable {
-                Text("Source still attached. Read from which?")
+            if sourceAvailable || !siblings.isEmpty {
+                Text("Copy the missing files from:")
                     .font(.callout)
                 Picker("", selection: $selection) {
-                    Text("Source (card stays attached, slower if card is far)")
-                        .tag(RepairChoice.fromSource)
-                    Text(LF("Sibling: %@ (faster, releases source)", String(describing: siblingDest.displayName)))
-                        .tag(RepairChoice.fromSibling)
+                    if sourceAvailable {
+                        Text("The card").tag(Origin?.some(.source))
+                    }
+                    ForEach(siblings, id: \.destinationPath) { drive in
+                        Text(DestinationSpaceCheck.driveName(for: drive.destinationPath, liveVolumeName: { _ in nil })
+                             + " (" + (drive.destinationPath as NSString).lastPathComponent + ")")
+                            .tag(Origin?.some(.drive(drive.destinationPath)))
+                    }
                 }
                 .pickerStyle(.radioGroup)
                 .labelsHidden()
             } else {
-                HStack(spacing: 8) {
-                    Image(systemName: "info.circle.fill").foregroundColor(.blue)
-                    Text(LF("Source unavailable. Repairing from sibling: %@.", String(describing: siblingDest.displayName)))
-                        .font(.callout)
-                }
-                .onAppear { selection = .fromSibling }
+                Label("Connect the card, or another drive that holds this backup, then try again.", systemImage: "info.circle.fill")
+                    .font(.callout)
             }
 
             HStack {
                 Button("Cancel") { onCancel() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Retry") { onPick(selection) }
+                Button("Retry") { if let selection { onPick(selection) } }
                     .keyboardShortcut(.defaultAction)
+                    .disabled(selection == nil)
             }
         }
         .padding(20)
         .frame(minWidth: 460, minHeight: 240)
+        .onAppear { selection = .preferred(sourceAvailable: sourceAvailable, drives: siblings) }
     }
 }

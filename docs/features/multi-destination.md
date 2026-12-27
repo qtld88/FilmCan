@@ -13,11 +13,14 @@ Set in **Movie settings → Copy & Verify → Copy mode**.
 
 ### Automatic *(default)*
 
-FilmCan picks per run: **parallel** when destinations are distinct SSDs, and
+FilmCan picks per run: **parallel** when destinations are distinct drives, and
 **sequential** when a destination is a network volume or two destinations live on
-the same physical volume (parallel writes to one drive thrash it). It does **not**
-gate on the OS "solid state" flag, which is unreliable for external USB /
-Thunderbolt SSDs.
+the same physical volume (parallel writes to one drive thrash it). In sequential
+mode, the drives after the first show **Waiting…**.
+
+FilmCan reads from the drive itself whether it is an SSD or a hard drive, and sets
+the pace of the copy with it. When a drive does not say, FilmCan asks once above
+the destinations: **SSD**, **Hard drive** or **I don’t know**.
 
 ### All destinations at once (parallel)
 
@@ -92,11 +95,14 @@ Défini dans **Movie settings → Copy & Verify → Copy mode**.
 
 ### Automatique *(par défaut)*
 
-FilmCan choisit par run : **parallèle** quand les destinations sont des SSD distincts, et
+FilmCan choisit par run : **parallèle** quand les destinations sont des disques distincts, et
 **séquentiel** quand une destination est un volume réseau ou que deux destinations se trouvent sur
-le même volume physique (les écritures parallèles sur un seul lecteur le surchargentt). Il ne
-prend **pas** en compte le flag "solid state" du système, qui est peu fiable pour les
-SSD externes USB ou Thunderbolt.
+le même volume physique (les écritures parallèles sur un seul lecteur le surchargent). En mode
+séquentiel, les disques suivants affichent **Waiting…**.
+
+FilmCan lit sur le disque lui-même s'il est un SSD ou un disque dur, et règle le rythme de la
+copie en conséquence. Quand un disque ne le dit pas, FilmCan pose la question une seule fois
+au-dessus des destinations : **SSD**, **Hard drive** ou **I don’t know**.
 
 ### Toutes les destinations à la fois (parallèle)
 
@@ -171,11 +177,14 @@ Eingestellt in **Movie settings → Copy & Verify → Copy mode**.
 
 ### Automatisch *(Standard)*
 
-FilmCan wählt pro Run: **parallel**, wenn die Ziele unterschiedliche SSDs sind, und
+FilmCan wählt pro Run: **parallel**, wenn die Ziele unterschiedliche Laufwerke sind, und
 **sequenziell**, wenn ein Ziel ein Netzwerk-Volume ist oder zwei Ziele auf demselben
-physischen Volume liegen (parallele Schreibvorgänge auf einem Laufwerk überlasten es). Es
-wird **nicht** vom "solid state"-Flag des Betriebssystems abhängig gemacht, was für externe
-USB-/Thunderbolt-SSDs unzuverlässig ist.
+physischen Volume liegen (parallele Schreibvorgänge auf einem Laufwerk überlasten es). Im
+sequenziellen Modus zeigen die folgenden Laufwerke **Waiting…**.
+
+FilmCan liest vom Laufwerk selbst, ob es eine SSD oder eine Festplatte ist, und richtet das
+Kopiertempo danach. Sagt ein Laufwerk es nicht, fragt FilmCan einmal über den Zielen:
+**SSD**, **Hard drive** oder **I don’t know**.
 
 ### Alle Ziele gleichzeitig (parallel)
 
@@ -250,11 +259,14 @@ Establecido en **Movie settings → Copy & Verify → Copy mode**.
 
 ### Automático *(predeterminado)*
 
-FilmCan elige por ejecución: **paralelo** cuando los destinos son SSD distintos, y
+FilmCan elige por ejecución: **paralelo** cuando los destinos son unidades distintas, y
 **secuencial** cuando un destino es un volumen de red o dos destinos residen en
-el mismo volumen físico (las escrituras paralelas en una unidad la saturan). **No**
-se basa en la bandera "solid state" del SO, que no es confiable para SSD
-externos USB/Thunderbolt.
+el mismo volumen físico (las escrituras paralelas en una unidad la saturan). En modo
+secuencial, las unidades siguientes muestran **Waiting…**.
+
+FilmCan lee en la propia unidad si es un SSD o un disco duro, y ajusta el ritmo de la copia.
+Cuando una unidad no lo dice, FilmCan pregunta una sola vez encima de los destinos:
+**SSD**, **Hard drive** o **I don’t know**.
 
 ### Todos los destinos a la vez (paralelo)
 

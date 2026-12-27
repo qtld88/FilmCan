@@ -83,7 +83,7 @@ The **title** and **message** use the same templates as ntfy. Use custom headers
 
 ## Card health in notifications
 
-When a card did not read cleanly, every notification says so, whatever your message template: a line such as `Failing card A001: ...` or `Worn card A001: ...` or `Card disconnected A001: ...`, followed by what to do. It names the card, never its path. The template field `{cardHealth}` holds this line.
+When a card did not read cleanly, every notification says so, whatever your message template: a line such as `Failing card A001: ...` or `Check card A001: ...` or `Card disconnected A001: ...`, followed by what to do. It names the card, never its path. The template field `{cardHealth}` holds this line.
 
 If a card's own ASC MHL history disagrees with what FilmCan read, the red alert text is always added to the ntfy and webhook message too.
 
@@ -213,7 +213,7 @@ Le **title** et le **message** utilisent les mêmes modèles que ntfy. Utilisez 
 
 ## Santé de la carte dans les notifications
 
-Quand une carte n'a pas été lue proprement, chaque notification le dit, quel que soit votre modèle de message : une ligne du type `Failing card A001: ...`, `Worn card A001: ...` ou `Card disconnected A001: ...`, suivie de ce qu'il faut faire. Elle nomme la carte, jamais son chemin. Le champ de modèle `{cardHealth}` contient cette ligne.
+Quand une carte n'a pas été lue proprement, chaque notification le dit, quel que soit votre modèle de message : une ligne du type `Failing card A001: ...`, `Check card A001: ...` ou `Card disconnected A001: ...`, suivie de ce qu'il faut faire. Elle nomme la carte, jamais son chemin. Le champ de modèle `{cardHealth}` contient cette ligne.
 
 Si l'historique ASC MHL propre à une carte diffère de ce que FilmCan a lu, le texte de l'alerte rouge est toujours ajouté aussi au message ntfy et webhook.
 
@@ -345,7 +345,7 @@ Der **title** und die **message** verwenden dieselben Vorlagen wie ntfy. Verwend
 
 ## Kartenzustand in Benachrichtigungen
 
-Wurde eine Karte nicht sauber gelesen, sagt das jede Benachrichtigung, unabhängig von Ihrer Nachrichtenvorlage: eine Zeile wie `Failing card A001: ...`, `Worn card A001: ...` oder `Card disconnected A001: ...`, gefolgt von dem, was zu tun ist. Sie nennt die Karte, nie ihren Pfad. Das Vorlagenfeld `{cardHealth}` enthält diese Zeile.
+Wurde eine Karte nicht sauber gelesen, sagt das jede Benachrichtigung, unabhängig von Ihrer Nachrichtenvorlage: eine Zeile wie `Failing card A001: ...`, `Check card A001: ...` oder `Card disconnected A001: ...`, gefolgt von dem, was zu tun ist. Sie nennt die Karte, nie ihren Pfad. Das Vorlagenfeld `{cardHealth}` enthält diese Zeile.
 
 Weicht die ASC-MHL-Historie einer Karte von dem ab, was FilmCan gelesen hat, wird der rote Alert-Text immer auch der ntfy- und Webhook-Nachricht hinzugefügt.
 
@@ -477,7 +477,7 @@ El **title** y el **message** utilizan las mismas plantillas que ntfy. Utilice e
 
 ## Estado de la tarjeta en las notificaciones
 
-Cuando una tarjeta no se leyó limpiamente, cada notificación lo dice, sea cual sea su plantilla de mensaje: una línea como `Failing card A001: ...`, `Worn card A001: ...` o `Card disconnected A001: ...`, seguida de lo que hay que hacer. Nombra la tarjeta, nunca su ruta. El campo de plantilla `{cardHealth}` contiene esta línea.
+Cuando una tarjeta no se leyó limpiamente, cada notificación lo dice, sea cual sea su plantilla de mensaje: una línea como `Failing card A001: ...`, `Check card A001: ...` o `Card disconnected A001: ...`, seguida de lo que hay que hacer. Nombra la tarjeta, nunca su ruta. El campo de plantilla `{cardHealth}` contiene esta línea.
 
 Si el historial ASC MHL propio de una tarjeta no coincide con lo que FilmCan leyó, el texto de la alerta roja se añade siempre también al mensaje de ntfy y webhook.
 

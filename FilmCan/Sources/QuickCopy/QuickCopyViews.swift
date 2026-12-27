@@ -497,6 +497,14 @@ struct QuickCopyProgressView: View {
     private var finished: Bool { session.resultsComplete }
     private var fullyFinished: Bool { session.phase == .finished }
 
+    static func endTitle(_ results: [TransferResult]) -> String {
+        let failed = results.filter { !$0.success }
+        if failed.isEmpty { return L("Finished") }
+        if failed.count < results.count { return L("Finished, not on every drive") }
+        let stopped = failed.allSatisfy { $0.destinationResults.first?.failureReason == .userCancel }
+        return stopped ? L("Stopped") : L("Failed")
+    }
+
     private func result(for destination: String) -> TransferResult? {
         worker.results.last { $0.destination == destination }
     }
@@ -525,7 +533,7 @@ struct QuickCopyProgressView: View {
 
     private func cardAccent(for destination: String) -> Color {
         if let info = worker.alreadyBackedUp {
-            return color(QuickCopyResultText.alreadyBackedUp(warnings: info.warnings).tone)
+            return color(QuickCopyResultText.alreadyBackedUp(warnings: info.reserves).tone)
         }
         if let result = result(for: destination) {
             return color(text(for: result).tone)
@@ -576,6 +584,7 @@ struct QuickCopyProgressView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     header
                     if !fullyFinished { DriveFlushBanner(activeDests: worker.progress.perDestProgress) }
+                    SourceNoticeList(notices: Array(worker.sourceNotices(for: nil).values))
                     ForEach(destinations, id: \.self) { destination in
                         destinationCard(destination)
                     }
@@ -615,6 +624,7 @@ struct QuickCopyProgressView: View {
         .sheet(isPresented: unreadablePromptBinding) {
             UnreadableFilesSheet(
                 paths: worker.pendingUnreadableFiles,
+                sources: worker.promptSources,
                 onContinue: { worker.resolveUnreadable(proceed: true) },
                 onCancel: { worker.resolveUnreadable(proceed: false) }
             )
@@ -655,7 +665,7 @@ struct QuickCopyProgressView: View {
                     Text("Finalizing…").font(FilmCanFont.title(18))
                 }
             } else {
-                Text(fullyFinished ? "Finished" : (allActiveDestsVerifying ? "Verifying…" : "Copying…"))
+                Text(fullyFinished ? Self.endTitle(worker.results) : (allActiveDestsVerifying ? L("Verifying…") : L("Copying…")))
                     .font(FilmCanFont.title(18))
             }
             Spacer()
@@ -677,7 +687,7 @@ struct QuickCopyProgressView: View {
                 .help("Open in Finder")
             }
             if let info = worker.alreadyBackedUp {
-                let text = QuickCopyResultText.alreadyBackedUp(warnings: info.warnings)
+                let text = QuickCopyResultText.alreadyBackedUp(warnings: info.reserves)
                 headline(text)
                 lines(text)
             } else if let result = result(for: destination) {
@@ -710,8 +720,9 @@ struct QuickCopyProgressView: View {
                 lines(text)
             }
         } else {
-            Label(text.headline, systemImage: "xmark.circle.fill")
-                .foregroundColor(FilmCanTheme.dangerText)
+            let stopped = text.tone == .warning
+            Label(text.headline, systemImage: stopped ? "stop.circle.fill" : "xmark.circle.fill")
+                .foregroundColor(stopped ? FilmCanTheme.brandOrange : FilmCanTheme.dangerText)
             lines(text)
         }
     }

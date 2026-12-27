@@ -10,6 +10,8 @@ struct FlowLinkView: View {
         /// Destination only: bytes of this job already verified on the drive (a stopped
         /// run, or the Catalog). Only the rest has to fit.
         var heldBytes: Int64 = 0
+        /// Destination only: places on this drive that each get the job.
+        var copies: Int64 = 1
     }
     
     let sources: [FlowNode]
@@ -144,6 +146,9 @@ struct FlowLinkView: View {
         })
     }
     
+    /// A drive that is not connected has no bar: nothing goes there.
+    static func drawsRibbon(to destination: FlowNode) -> Bool { (destination.totalBytes ?? 0) > 0 }
+
     private func destinationTotalThicknesses() -> [String: CGFloat] {
         return Dictionary(uniqueKeysWithValues: destinations.map { destination in
             let total = max(totalBytes, 1)
@@ -235,7 +240,7 @@ struct FlowLinkView: View {
         guard totalBytes > 0, !destinations.isEmpty else { return 0 }
         let fractions = destinations.map { node -> Double in
             if destinationStoredDrives.contains(node.id) { return 1 }
-            return min(1, Double(max(node.heldBytes, 0)) / Double(totalBytes))
+            return min(1, Double(max(node.heldBytes, 0)) / Double(totalBytes * max(node.copies, 1)))
         }
         return CGFloat(fractions.min() ?? 0)
     }
@@ -283,7 +288,7 @@ struct FlowLinkView: View {
         guard let total = node.totalBytes, total > 0 else { return nil }
         let available = node.availableBytes ?? 0
         let usedBytes = max(total - available, 0)
-        let requiredBytes = max(totalBytes, 0)
+        let requiredBytes = max(totalBytes, 0) * max(node.copies, 1)
         // Whole job stored there, or the part a stopped run / the Catalog proves.
         let isStored = destinationStoredDrives.contains(node.id)
         let heldBytes = min(isStored ? requiredBytes : min(max(node.heldBytes, 0), requiredBytes), usedBytes)
@@ -325,7 +330,7 @@ struct FlowLinkView: View {
             driveName: node.name
         )
         info.bytes = FlowColorKey.Bytes(used: usedOtherBytes, held: heldBytes,
-                                        toCopy: toCopyBytes, free: freeBytes)
+                                        toCopy: stillNeeded, free: freeBytes)
         return info
     }
 
@@ -577,7 +582,7 @@ struct FlowLinkView: View {
             let fallbackStart = sourceCenters[source.id] ?? layout.sourcePositions[safe: sIndex] ?? size.height / 2
             let startY = layout.sourceBars[source.id]?.backupCenterY ?? fallbackStart
 
-            for (dIndex, destination) in destinations.enumerated() {
+            for (dIndex, destination) in destinations.enumerated() where Self.drawsRibbon(to: destination) {
                 let destTotal = layout.destTotalThicknesses[destination.id] ?? maxThickness * 0.2
                 let fallbackDestThickness = clamp(destTotal * CGFloat(sourceRatio), minThickness, maxThickness)
                 // No maxThickness cap here: the ribbon end must line up with the

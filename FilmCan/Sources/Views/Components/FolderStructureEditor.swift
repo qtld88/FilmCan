@@ -60,6 +60,9 @@ struct FolderStructureEditor: View {
                     .focused($nameFocused)
                     .onSubmit { commitRename(row) }
                     .onExitCommand { renamingRowId = nil }
+                    // A click elsewhere keeps what was typed; Escape drops it.
+                    .onChange(of: nameFocused) { if !$0, renamingRowId == row.id { commitRename(row) } }
+                    .onDisappear { if renamingRowId == row.id { commitRename(row) } }
             } else {
                 Text(row.label)
                     .font(FCType.body)
@@ -126,8 +129,9 @@ struct FolderStructureEditor: View {
     // MARK: Actions
 
     private func edit(_ change: (inout FolderStructure) -> Void) {
-        renamingRowId = nil
         var copy = structure
+        if let row = structure.rows.first(where: { $0.id == renamingRowId }) { copy.rename(row, to: draftName) }
+        renamingRowId = nil
         change(&copy)
         if copy != structure { onChange(copy) }
     }
@@ -139,7 +143,7 @@ struct FolderStructureEditor: View {
     }
 
     private func commitRename(_ row: FolderStructure.Row) {
-        let name = draftName
-        edit { $0.rename(row, to: name) }
+        guard renamingRowId == row.id else { return }
+        edit { _ in }
     }
 }

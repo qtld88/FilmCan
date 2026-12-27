@@ -224,10 +224,17 @@ struct InlineFanOutProgress: View {
                     .foregroundColor(FilmCanTheme.textSecondary)
             }
         case .failed(let reason):
-            badge(icon: "exclamationmark.triangle.fill", text: reason == .userCancel ? "Stopped" : "Failed", color: FilmCanTheme.dangerText)
+            let shown = Self.failureBadge(reason)
+            badge(icon: shown.icon, text: shown.text, color: shown.color)
         case .active:
             EmptyView()
         }
+    }
+
+    static func failureBadge(_ reason: DestFailureReason) -> (icon: String, text: String, color: Color) {
+        reason == .userCancel
+            ? ("stop.circle.fill", "Stopped", FilmCanTheme.brandOrange)
+            : ("exclamationmark.triangle.fill", "Failed", FilmCanTheme.dangerText)
     }
 
     private func badge(icon: String, text: String, color: Color) -> some View {

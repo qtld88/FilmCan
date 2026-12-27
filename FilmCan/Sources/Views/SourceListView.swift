@@ -37,6 +37,10 @@ struct SourceListView: View {
     var isIncluded: (String) -> Bool = { _ in true }
     var setIncluded: (([String], Bool) -> Void)? = nil
     var isSelectionLocked: Bool = false
+    /// The cards of the copy under way; empty without one.
+    var runningSources: [String] = []
+    /// Source path → what the last run says of that card's reads.
+    var healthNotices: [String: SourceHealthNotice] = [:]
     /// The ticked destinations of the movie: what each card should be backed up on.
     var requiredDestinations: [String] = []
 
@@ -61,6 +65,9 @@ struct SourceListView: View {
                     driveBlocks
                 }
                 
+                // A card taken off the list since still has its trouble said.
+                SourceNoticeList(notices: healthNotices.filter { !sources.contains($0.key) }.map(\.value))
+
                 // Add button (always visible)
                 if !sources.isEmpty {
                     Button(action: addSource) {
@@ -182,9 +189,11 @@ struct SourceListView: View {
                             Button("Remove drive from this movie") {
                                 removeDriveGroup(summary.id)
                             }
+                            .disabled(isSelectionLocked)
                             Button("Remove and eject drive from this movie") {
                                 removeAndEjectDriveGroup(summary.id, paths: summary.paths)
                             }
+                            .disabled(isSelectionLocked)
                             Button("Eject drive") {
                                 ejectDriveGroup(paths: summary.paths)
                             }
@@ -254,6 +263,8 @@ struct SourceListView: View {
     private func mediaKindToggle(path: String, kind: SourceMediaKind,
                                  set: @escaping (String, SourceMediaKind) -> Void) -> some View {
         CameraSoundSwitch(kind: kind) { set(path, $0) }
+            .disabled(isSelectionLocked)
+            .opacity(isSelectionLocked ? 0.5 : 1)
     }
 
     @ViewBuilder
@@ -345,11 +356,21 @@ struct SourceListView: View {
                         .help(source.path)
                 }
 
+                if RunSubtitle.joinsNextCopy([source.path].filter(isIncluded), running: isSelectionLocked ? runningSources : []) {
+                    Text("Added during the copy: used from the next one")
+                        .font(FCType.metaStrong)
+                        .foregroundColor(FilmCanTheme.brandOrange)
+                }
+
                 CardSealBadge(sourcePath: source.path,
                               requiring: requiredDestinations,
                               isCopying: isSelectionLocked && isIncluded(source.path),
                               refreshToken: refreshToken,
                               forcedRefreshToken: forcedRefreshToken)
+
+                if let notice = healthNotices[source.path] {
+                    SourceNoticeList(notices: [notice], namesCard: false)
+                }
             }
 
             Spacer()
@@ -365,10 +386,13 @@ struct SourceListView: View {
         .contentShape(Rectangle())
         .contextMenu {
             if let setCardRole {
+                Group {
                 Button("Camera card") { setCardRole(source.path, .camera) }
                 Button("Sound card") { setCardRole(source.path, .sound) }
                 Button("Not a card") { setCardRole(source.path, .notACard) }
                 Button("Reset recognition") { setCardRole(source.path, nil) }
+                }
+                .disabled(isSelectionLocked)
                 Divider()
             }
             Button("Choose a Folder on This Drive…") {
@@ -379,9 +403,11 @@ struct SourceListView: View {
             Button("Remove source from this movie") {
                 removeSource(source.path)
             }
+            .disabled(isSelectionLocked)
             Button("Remove and eject source from this movie") {
                 removeAndEjectSource(source.path)
             }
+            .disabled(isSelectionLocked)
         }
         .overlay(
             dragPayload == "path:\(source.path)" ?
@@ -568,7 +594,9 @@ struct SourceListView: View {
     // card. If eject fails we keep the entry and surface why.
     private func removeAndEjectDriveGroup(_ driveGroupId: String, paths: [SourcePath]) {
         guard let firstPath = paths.first?.path else { return }
-        ejectVolume(for: firstPath) { removeDriveGroup(driveGroupId) }
+        // Read before the eject: an unmounted path no longer gives its drive's identifier.
+        let listed = Set(sources.filter { driveId(for: $0) == driveGroupId })
+        ejectVolume(for: firstPath) { sources.removeAll { listed.contains($0) } }
     }
 
     // Plain eject: keep the entry in the backup so it shows as offline once the
@@ -642,8 +670,8 @@ struct SourceListView: View {
             case .sealed:
                 Label("Backed up & verified", systemImage: "checkmark.seal.fill")
                     .foregroundColor(.green)
-                if model.onlyInMemory {
-                    Text("The card is locked, so FilmCan could not write its backup mark on it.")
+                if let why = model.notOnCard {
+                    Text(why.sentence)
                         .foregroundColor(FilmCanTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

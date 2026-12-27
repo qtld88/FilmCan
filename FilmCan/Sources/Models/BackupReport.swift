@@ -18,6 +18,17 @@ struct BackupReport: Equatable {
         /// Camera values from the Sony clip XML beside the clip on the drive. Nil without one.
         var camera: SonyClipXML.Metadata? = nil
 
+        init(relPath: String, absolutePath: String, size: Int64, checksum: String? = nil,
+             checksumAlgorithm: String? = nil, isVideo: Bool? = nil, isAudio: Bool? = nil,
+             note: String? = nil, status: Status? = nil, camera: SonyClipXML.Metadata? = nil) {
+            let ext = (relPath as NSString).pathExtension.lowercased()
+            (self.relPath, self.absolutePath, self.size) = (relPath, absolutePath, size)
+            (self.checksum, self.checksumAlgorithm) = (checksum, checksumAlgorithm)
+            self.isVideo = isVideo ?? BackupReport.videoExtensions.contains(ext)
+            self.isAudio = isAudio ?? BackupReport.audioExtensions.contains(ext)
+            (self.note, self.status, self.camera) = (note, status, camera)
+        }
+
         enum Status: Equatable {
             /// Copied by this run, checked against the source, in the checksum list.
             case verifiedThisRun
@@ -117,7 +128,7 @@ struct BackupReport: Equatable {
     var appVersion: String
     /// Set when the report was created after the backup, from what is on the drive.
     var recreated: Recreated? = nil
-    /// Cards that did not read cleanly during the run ("Failing card", "Worn card").
+    /// Cards that did not read cleanly during the run ("Failing card", "Check card").
     var sourceHealthNotices: [SourceHealthNotice] = []
     /// The run's verification mode. Nil for a report made after the fact.
     var verifyMode: VerifyMode? = nil
@@ -140,6 +151,8 @@ struct BackupReport: Equatable {
     var stopped = false
     /// Files the movie's filters left out of the run's cards.
     var filteredOut = 0
+    /// The failed backup was completed since, with Retry.
+    var repairedAt: Date? = nil
 
     /// What a report created after the fact must say about itself.
     struct Recreated: Equatable {
@@ -212,9 +225,16 @@ struct BackupReport: Equatable {
         }
     }
 
-    static let noteWrittenUnchecked = L("Written with Verification Off: never checked")
+    static let noteWrittenUnchecked = L("Never verified: written with Verification Off, or its check did not finish")
     /// Fast: the card failed its second read; the destination re-read matched.
     static let noteCardNotReread = L("The card could not be read a second time; the copy matches the checksum read during the copy")
+
+    /// Kept by a run that checks, but not checked: Stop Now, or a card that could not be read again.
+    static let noteCheckUnfinished = L("Its check did not finish")
+    /// The simple hidden list is not read here.
+    static let noteNotChecked = L("Not checked by this backup")
+    static let noteProvedLater = L("Copied by an earlier backup without a check; checked by this one")
+    static let noteDriveGone = L("The drive could not be read when this report was written")
 
     static let noteNameTaken = L("Not this card's clip: an earlier file with the same name")
 
@@ -227,15 +247,17 @@ struct BackupReport: Equatable {
     /// file gets its own status; a checksum is shown only when the checksum list proves it
     /// (xxh128, same size). `mediaKinds`: the kinds the run used, when they are known.
     static func build(result: TransferResult, config: BackupConfiguration, plan: RunPlan? = nil,
-                      mediaKinds: [String: SourceMediaKind]? = nil, appVersion: String) -> BackupReport {
+                      mediaKinds: [String: SourceMediaKind]? = nil, repairedAt: Date? = nil,
+                      appVersion: String) -> BackupReport {
         let dest = result.destinationResults.first
-        let rollFolders = (dest?.plannedRollFolders ?? [:])
-            .merging(dest?.rollFolders ?? [:]) { _, written in written }
+        let rollFolders = dest?.reportFolders ?? [:]
         let destPath = dest?.destinationPath ?? result.destination
         let checked = (dest?.verifyMode ?? .off) != .off
         let byRoot = dest?.transferredByRoot ?? [:]
         let notReread = Set(dest?.sourceNotRereadFiles ?? [])
         let proved = dest?.verifiedSourcePaths ?? []
+        let unfinished = Set(dest?.keptUnverifiedFiles ?? [])
+        let provedLater = Set(dest?.provedLaterFiles ?? [])
         let plannedByRoot = Dictionary(grouping: plan?.files ?? [], by: \.rootPath)
         let fm = FileManager.default
 
@@ -246,7 +268,10 @@ struct BackupReport: Equatable {
             .map { rootPath, folder in
                 let planned = plannedByRoot[rootPath] ?? []
                 let isLoose = planned.first?.isDirectoryRoot == false
-                let flatFiles = isLoose ? planned.map(\.relPath) : dest?.flatRollFiles[rootPath]
+                // Names as they are on this drive: a clip may have been kept under another one.
+                let held = dest?.plannedRollFiles[rootPath].flatMap { $0.count == planned.count ? $0 : nil }
+                    ?? planned.map(\.relPath)
+                let flatFiles = isLoose ? held : dest?.flatRollFiles[rootPath]
                 // A shared folder and a loose file's folder do not carry the card's name.
                 let name = ((flatFiles == nil ? folder : rootPath) as NSString).lastPathComponent
                 let copied = Set(byRoot.isEmpty ? dest?.transferredFileNames ?? [] : byRoot[rootPath] ?? [])
@@ -257,14 +282,20 @@ struct BackupReport: Equatable {
                 let takenNames = Set(conflicted.map { $0.lowercased() })
                 let nameTaken = L("(another file with this name is already there)")
 
+                // A drive pulled out: what this run knows is told instead of what the folder shows.
+                let isGone = !fm.fileExists(atPath: folder)
+                let heldName = Dictionary(zip(planned.map(\.sourcePath), held), uniquingKeysWith: { $1 })
                 func isThere(_ file: PlannedSourceFile) -> Bool {
-                    !conflicted.contains(file.relPath) && fm.fileExists(atPath: (folder as NSString).appendingPathComponent(file.relPath))
+                    if conflicted.contains(file.relPath) { return false }
+                    let name = heldName[file.sourcePath] ?? file.relPath
+                    if isGone { return proved.contains(file.sourcePath) || copied.contains(name) }
+                    return fm.fileExists(atPath: (folder as NSString).appendingPathComponent(name))
                 }
                 let done = planned.filter { checked ? proved.contains($0.sourcePath) : isThere($0) }.count
                 filesDone += done
                 if !result.success {
                     missing += planned.filter { !isThere($0) }.map {
-                        "\(name)/\($0.relPath)" + (conflicted.contains($0.relPath) ? " " + nameTaken : "")
+                        (isLoose ? name : "\(name)/\($0.relPath)") + (conflicted.contains($0.relPath) ? " " + nameTaken : "")
                     }
                 }
                 var outcome: String?, outcomeText: String?
@@ -282,12 +313,28 @@ struct BackupReport: Equatable {
                 var readBack: [String: Int64] = [:]
                 var allReadBack = false
                 if config.hashListStyle == .simpleHidden, checked {
-                    for file in planned where proved.contains(file.sourcePath) { readBack[file.relPath] = file.size }
+                    for (file, name) in zip(planned, held) where proved.contains(file.sourcePath) { readBack[name] = file.size }
                     allReadBack = !planned.isEmpty && readBack.count == planned.count
                 }
-                let rows = clips(inRollFolder: folder, only: flatFiles, copiedThisRun: copied,
-                                 checked: checked, notReread: notReread,
-                                 readBack: readBack, copiesReadBack: allReadBack)
+                let rows = (isGone
+                    ? zip(planned, held).filter { isThere($0.0) }.map { file, name in
+                        var clip = Clip(relPath: name, absolutePath: (folder as NSString).appendingPathComponent(name), size: file.size)
+                        clip.status = !copied.contains(name) ? .fromEarlierBackup
+                            : checked && proved.contains(file.sourcePath) ? .verifiedThisRun : .copiedNotVerified
+                        clip.note = noteDriveGone
+                        return clip
+                    }.sorted { $0.relPath < $1.relPath }
+                    : clips(inRollFolder: folder, only: flatFiles, expected: Set(held), copiedThisRun: copied,
+                            checked: checked, unfinished: unfinished, notReread: notReread,
+                            listIsRead: config.hashListStyle != .simpleHidden,
+                            readBack: readBack, copiesReadBack: allReadBack))
+                    .map { clip -> Clip in
+                        guard clip.status == .fromEarlierBackup, provedLater.contains(clip.relPath) else { return clip }
+                        var clip = clip
+                        clip.status = .verifiedThisRun
+                        clip.note = noteProvedLater
+                        return clip
+                    }
                     .map { clip -> Clip in
                         guard takenNames.contains(clip.relPath.lowercased()) else { return clip }
                         var clip = clip
@@ -341,7 +388,8 @@ struct BackupReport: Equatable {
             filesPlanned: plan?.files.count,
             failureReason: result.success ? nil : result.errorMessage,
             stopped: !result.success && dest?.failureReason == .userCancel,
-            filteredOut: filteredOut)
+            filteredOut: filteredOut,
+            repairedAt: repairedAt)
     }
 
     /// Left-out items named from their card ("A001/LOCKED").
@@ -395,9 +443,10 @@ struct BackupReport: Equatable {
     /// `readBack`: files the engine compared by hash in this run, with their size, for a
     /// roll whose list is not read here; `copiesReadBack` when that is every planned file
     /// (a copy may have been renamed).
-    private static func clips(inRollFolder folder: String, only: [String]? = nil,
-                              copiedThisRun: Set<String>, checked: Bool,
-                              notReread: Set<String> = [],
+    /// `expected`: the card's own files; a hidden one is listed only when it is there.
+    private static func clips(inRollFolder folder: String, only: [String]? = nil, expected: Set<String>,
+                              copiedThisRun: Set<String>, checked: Bool, unfinished: Set<String> = [],
+                              notReread: Set<String> = [], listIsRead: Bool = true,
                               readBack: [String: Int64] = [:], copiesReadBack: Bool = false) -> [Clip] {
         let root = URL(fileURLWithPath: folder)
         let fm = FileManager.default
@@ -416,8 +465,8 @@ struct BackupReport: Equatable {
             urls = AnySequence(only.sorted().map { root.appendingPathComponent($0) })
         } else {
             guard let walker = fm.enumerator(at: root,
-                                             includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-                                             options: [.skipsHiddenFiles]) else { return [] }
+                                             includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey, .isHiddenKey],
+                                             options: []) else { return [] }
             en = walker
             urls = AnySequence(walker.lazy.compactMap { $0 as? URL })
         }
@@ -430,19 +479,25 @@ struct BackupReport: Equatable {
                 if rel == "ascmhl" { en?.skipDescendants() }
                 continue
             }
+            let isOwn = expected.contains(rel) || listed[rel] != nil
+            if !isOwn, only == nil, (try? url.resourceValues(forKeys: [.isHiddenKey]).isHidden) == true
+                || rel.split(separator: "/").contains(where: { $0.hasPrefix(".") }) {
+                if rel.hasSuffix("/" + FilmCanPaths.hidden) || rel == FilmCanPaths.hidden { en?.skipDescendants() }
+                continue
+            }
             // A copy that failed verification, set aside: not a clip of this roll.
             if FanOutCopier.isSetAside(rel) { continue }
             let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             guard values?.isRegularFile == true else { continue }
-            let ext = url.pathExtension.lowercased()
             let size = Int64(values?.fileSize ?? 0)
-            var clip = Clip(relPath: rel, absolutePath: std, size: size,
-                            checksum: nil, checksumAlgorithm: nil,
-                            isVideo: videoExtensions.contains(ext),
-                            isAudio: audioExtensions.contains(ext))
+            var clip = Clip(relPath: rel, absolutePath: std, size: size)
             clip.camera = cameraMetadata(for: clip)
             var isReadBack = false
-            if unverified.contains(rel) {
+            if unverified.damaged.contains(rel) {
+                clip.note = ReportRecreation.noteMismatch
+            } else if unfinished.contains(rel) || (checked && copiedThisRun.contains(rel) && unverified.contains(rel)) {
+                clip.note = noteCheckUnfinished
+            } else if unverified.contains(rel) {
                 clip.note = noteWrittenUnchecked
             } else if let entry = listed[rel] {
                 if entry.size == size {
@@ -454,7 +509,8 @@ struct BackupReport: Equatable {
             } else if readBack[rel].map({ $0 == size }) ?? (copiesReadBack && copiedThisRun.contains(rel)) {
                 isReadBack = true
             } else {
-                clip.note = readBack[rel] == nil ? ReportRecreation.noteNotListed : ReportRecreation.noteSizeChanged
+                clip.note = readBack[rel] != nil ? ReportRecreation.noteSizeChanged
+                    : listIsRead ? ReportRecreation.noteNotListed : noteNotChecked
             }
             let proved = clip.checksum != nil || isReadBack
             if copiedThisRun.contains(rel) {

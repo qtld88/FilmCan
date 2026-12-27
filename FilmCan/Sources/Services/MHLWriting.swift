@@ -3,7 +3,7 @@ import Foundation
 /// One file's manifest entry, shared by the ASC MHL and the simple hidden writers.
 struct MHLEntry: Sendable {
     let relPath: String
-    let size: Int64
+    var size: Int64
     let hash: String
     let mtime: Int64?
     /// Hash element the value belongs to ("xxh128", "md5", …). FilmCan only hashes
@@ -18,6 +18,18 @@ struct MHLEntry: Sendable {
     var isCarried: Bool = false
 
     static let xxh128 = "xxh128"
+
+    /// XML 1.0 has no way to write these characters, escaped or not.
+    private static func isForbidden(_ c: Unicode.Scalar) -> Bool {
+        (c.value < 0x20 && c != "\t" && c != "\n" && c != "\r") || c.value == 0xFFFE || c.value == 0xFFFF
+    }
+
+    static func canBeListed(_ name: String) -> Bool { !name.unicodeScalars.contains(where: isForbidden) }
+
+    /// The name with a visible mark in place of each such character.
+    static func printable(_ name: String) -> String {
+        String(String.UnicodeScalarView(name.unicodeScalars.map { isForbidden($0) ? "\u{FFFD}" : $0 }))
+    }
 }
 
 /// When a growing hash list is due for a save: at the first entry, then at most once per

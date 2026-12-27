@@ -84,16 +84,16 @@ enum CameraCardDetector {
             let lower = e.name.lowercased()
             if lower.hasSuffix(".ari") { return true }
             if lower.hasSuffix(".mxf") {
-                return e.name.range(of: #"^[A-Z]\d{3}C\d{3}_"#, options: .regularExpression) != nil
+                return e.name.range(of: #"^[A-Z](\d{3}|_\d{4})C\d{3}_"#, options: .regularExpression) != nil
             }
             return false
         })
         if let clip = arriClip {
-            if rootName.range(of: #"^[A-Z]\d{3}[A-Z0-9_]*$"#, options: .regularExpression) != nil {
+            if rootName.range(of: #"^[A-Z](\d{3}|_\d{4})[A-Z0-9_]*$"#, options: .regularExpression) != nil {
                 return CardSignature(brand: .arri, reelName: rootName)
             }
-            if clip.name.range(of: #"^[A-Z]\d{3}"#, options: .regularExpression) != nil {
-                return CardSignature(brand: .arri, reelName: String(clip.name.prefix(4)))
+            if let reel = clip.name.range(of: #"^[A-Z](\d{3}|_\d{4})"#, options: .regularExpression) {
+                return CardSignature(brand: .arri, reelName: String(clip.name[reel]))
             }
             return CardSignature(brand: .arri, reelName: nil)
         }
@@ -174,9 +174,12 @@ enum CameraCardDetector {
 
         // 12. Sound
         let hasAudio = entries.contains { e in
-            guard !e.isDirectory, e.depth <= 2 else { return false }
+            guard !e.isDirectory else { return false }
             let ext = (e.name as NSString).pathExtension.lowercased()
-            return ext == "wav" || ext == "bwf"
+            guard ext == "wav" || ext == "bwf" else { return false }
+            // PROJECT/DATE/T01.WAV. An undated folder that deep is an edit project's, not a recorder's.
+            let folder = ((e.relPath as NSString).deletingLastPathComponent as NSString).lastPathComponent
+            return e.depth <= 2 || DayFolderResolver.dayKey(folder) != nil
         }
         if hasAudio {
             let hasVideo = entries.contains { e in

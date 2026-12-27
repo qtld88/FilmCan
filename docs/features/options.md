@@ -36,7 +36,7 @@ See [Source Selection](./source-selection.md) for patterns and auto-detect detai
 - **Add camera drives by name** and **Add sound drives by name**, each with its list of names.
 - **Copy only today's sound folder**, checkbox.
 - **Copy folder contents only**, copies the contents of a source folder without the top-level folder.
-- **Copy-only patterns (optional)**.
+- **Copy-only patterns (optional)**. No effect when Include patterns are set.
 - **Include patterns (optional)**.
 - **Exclude patterns (optional)**.
 
@@ -129,7 +129,7 @@ Voir [Source Selection](./source-selection.md) pour les modèles et les détails
 - **Add camera drives by name** et **Add sound drives by name**, chacun avec sa liste de noms.
 - **Copy only today's sound folder**, case à cocher.
 - **Copy folder contents only**, copie le contenu d'un dossier source sans le dossier de niveau supérieur.
-- **Copy-only patterns (optional)**.
+- **Copy-only patterns (optional)**. Sans effet quand des « Include patterns » sont définis.
 - **Include patterns (optional)**.
 - **Exclude patterns (optional)**.
 
@@ -222,7 +222,7 @@ Siehe [Source Selection](./source-selection.md) für Muster und Details zur Auto
 - **Add camera drives by name** und **Add sound drives by name**, jeweils mit Namensliste.
 - **Copy only today's sound folder**, Kontrollkästchen.
 - **Copy folder contents only**, kopiert den Inhalt eines Quellordners ohne den übergeordneten Ordner.
-- **Copy-only patterns (optional)**.
+- **Copy-only patterns (optional)**. Ohne Wirkung, wenn Include patterns gesetzt sind.
 - **Include patterns (optional)**.
 - **Exclude patterns (optional)**.
 
@@ -315,7 +315,7 @@ Ver [Source Selection](./source-selection.md) para patrones y detalles de detecc
 - **Add camera drives by name** y **Add sound drives by name**, cada una con su lista de nombres.
 - **Copy only today's sound folder**, casilla.
 - **Copy folder contents only**, copia el contenido de una carpeta de origen sin la carpeta de nivel superior.
-- **Copy-only patterns (optional)**.
+- **Copy-only patterns (optional)**. Sin efecto cuando hay Include patterns.
 - **Include patterns (optional)**.
 - **Exclude patterns (optional)**.
 

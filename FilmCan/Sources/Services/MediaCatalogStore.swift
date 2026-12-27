@@ -19,56 +19,46 @@ final class MediaCatalogStore: ObservableObject {
         load()
     }
 
+    /// Why the catalog is not the one saved last, or could not be saved.
+    @Published private(set) var notice: String?
+
     func load() {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: fileURL.path) else {
-            rolls = []
-            return
-        }
-        do {
-            let data = try Data(contentsOf: fileURL)
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            rolls = MediaCatalog.mergingSameCards(
-                Self.groupingLegacyQuickCopy(try decoder.decode([CatalogRoll].self, from: data)))
-        } catch {
-            let stamp = Int(Date().timeIntervalSince1970)
-            let quarantine = fileURL.deletingLastPathComponent()
-                .appendingPathComponent("catalog.json.corrupt-\(stamp)")
-            try? fm.moveItem(at: fileURL, to: quarantine)
-            DebugLog.warn("Catalog unreadable, quarantined to \(quarantine.lastPathComponent): \(error)")
-            rolls = []
-        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let read = SavedFile.read([CatalogRoll].self, at: fileURL, what: L("The catalog"), decoder: decoder)
+        notice = read.notice
+        rolls = MediaCatalog.mergingSameCards(Self.groupingLegacyQuickCopy(read.value ?? []))
     }
 
     /// Quick Copy used to file each run as its own project ("Quick Copy — <folder>");
     /// the typed project was not recorded, so those rolls fold into one "Quick Copy".
     nonisolated static func groupingLegacyQuickCopy(_ rolls: [CatalogRoll]) -> [CatalogRoll] {
         rolls.map { roll in
-            guard roll.projectName.hasPrefix("Quick Copy — ") else { return roll }
+            let legacy = roll.projectName.hasPrefix("Quick Copy — ")
+            guard legacy || roll.projectName == "Quick Copy" else { return roll }
             var grouped = roll
             grouped.projectName = "Quick Copy"
+            // Each window had an id of its own: the same card made one roll per copy.
+            grouped.configId = nil
             return grouped
         }
     }
 
     func save() {
-        let fm = FileManager.default
         do {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             encoder.outputFormatting = [.sortedKeys]
-            let data = try encoder.encode(rolls)
-            if fm.fileExists(atPath: fileURL.path) {
-                let bak = fileURL.appendingPathExtension("bak")
-                try? fm.removeItem(at: bak)
-                try? fm.copyItem(at: fileURL, to: bak)
-            }
-            try data.write(to: fileURL, options: .atomic)
+            try SavedFile.write(try encoder.encode(rolls), to: fileURL)
+            if saveFailed { notice = nil }
+            saveFailed = false
         } catch {
             DebugLog.warn("Catalog save failed: \(error)")
+            notice = SavedFile.notSavedNotice(L("The catalog"), error)
+            saveFailed = true
         }
     }
+    private var saveFailed = false
 
     func forget(rollId: UUID) {
         rolls.removeAll { $0.id == rollId }
@@ -99,12 +89,16 @@ final class MediaCatalogStore: ObservableObject {
     /// `mediaKinds` are the run's effective Camera/Sound tags (including the Sound
     /// auto-detect); without them the config's explicit tags are used.
     /// `repairedCards` (by source path, repairs only): when given, no source is read.
+    /// `withoutMovie`: a Quick Copy filed under no movie; the same card is then one roll.
     /// `unplanned`: destinations whose own pass never listed the cards; `plan` proves nothing there.
+    /// The device behind a path (a test gives its own).
+    var physicalDrive: PhysicalDrive.Lookup = PhysicalDrive.lookup
+
     func record(config: BackupConfiguration, sources: [String],
                 results: [TransferResult], runDate: Date,
                 plan: RunPlan? = nil, mediaKinds: [String: SourceMediaKind]? = nil,
                 repairedCards: [String: CardIdentity]? = nil,
-                unplanned: Set<String> = []) async {
+                unplanned: Set<String> = [], withoutMovie: Bool = false) async {
         // sourcePath -> (copies, first successful roll folder)
         var copiesBySource: [String: [CatalogCopy]] = [:]
         var firstFolderBySource: [String: String] = [:]
@@ -121,6 +115,11 @@ final class MediaCatalogStore: ObservableObject {
                 let info = Self.volumeInfo(for: rollFolder)
                 let proven = Self.isProven(dr, sourcePath: sourcePath, plan: ownPlan)
                 let settled = proven || (result.success && dr.success)
+                let drive = physicalDrive
+                let (device, onSource) = await Task.detached(priority: .utility) {
+                    let key = drive(rollFolder)
+                    return (key.flatMap { PhysicalDrive.isLasting($0) ? $0 : nil }, key != nil && key == drive(sourcePath))
+                }.value
                 let copy = CatalogCopy(
                     destVolumeUUID: info.uuid,
                     destVolumeName: info.name ?? dr.displayName,
@@ -130,7 +129,9 @@ final class MediaCatalogStore: ObservableObject {
                     flatRollFiles: dr.flatRollFiles[sourcePath],
                     finished: settled ? true : await Task.detached(priority: .utility) {
                         Self.isFinished(dr, sourcePath: sourcePath, rollFolder: rollFolder, plan: ownPlan)
-                    }.value
+                    }.value,
+                    destDeviceID: device,
+                    onSourceDrive: onSource ? true : nil
                 )
                 if copiesBySource[sourcePath] == nil { order.append(sourcePath) }
                 copiesBySource[sourcePath, default: []].append(copy)
@@ -166,7 +167,7 @@ final class MediaCatalogStore: ObservableObject {
                 sourceVolumeUUID = Self.volumeInfo(for: standardized).uuid
             }
             var roll = CatalogRoll(
-                configId: config.id,
+                configId: withoutMovie ? nil : config.id,
                 projectName: config.name,
                 shootDay: config.day.isEmpty ? fallbackDay : config.day,
                 // A flat roll's folder is shared (often the drive itself): name it after the card.
@@ -215,6 +216,71 @@ final class MediaCatalogStore: ObservableObject {
     /// from `CardFingerprint.keys(forSources:)`, read off the main thread.
     func earlierCopies(ofClipKeys clipKeys: [String], mediaKind: SourceMediaKind) -> [CatalogEarlierCopy] {
         MediaCatalog.earlierCopies(ofClipKeys: clipKeys, mediaKind: mediaKind, in: rolls)
+    }
+
+    /// Looks for the files of each roll on the drives connected now, and notes the copies that
+    /// are gone (or back). `ids`: these rolls only.
+    func checkCopies(of ids: Set<UUID>? = nil) async {
+        let asked = rolls.filter { ids?.contains($0.id) ?? true }
+        guard !asked.isEmpty else { return }
+        let erased = await Task.detached(priority: .utility) { Self.erasedCopies(asked, roots: Self.mountedRoots()) }.value
+        var updated = rolls
+        for r in updated.indices {
+            for c in updated[r].copies.indices {
+                // Only the copy that was read: a run may have written another one meanwhile.
+                guard let state = erased[CopyKey(updated[r].id, updated[r].copies[c])] else { continue }
+                updated[r].copies[c].erased = state ? true : nil
+            }
+        }
+        guard updated != rolls else { return }
+        rolls = updated
+        save()
+    }
+
+    struct CopyKey: Hashable {
+        let roll: UUID
+        let drive: String
+        let folder: String
+        let date: Date
+        init(_ roll: UUID, _ copy: CatalogCopy) {
+            self.roll = roll
+            drive = copy.driveKey
+            folder = copy.rollFolderPath
+            date = copy.date
+        }
+    }
+
+    /// Volume UUID → where it is mounted now.
+    nonisolated static func mountedRoots() -> [String: String] {
+        let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: [.volumeUUIDStringKey], options: []) ?? []
+        return Dictionary(urls.compactMap { url in
+            (try? url.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString).map { ($0, url.path) }
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// For each copy on a connected drive: whether files it held are gone. Nothing is said of a
+    /// drive that is away or cannot be listed.
+    nonisolated static func erasedCopies(_ rolls: [CatalogRoll], roots: [String: String]) -> [CopyKey: Bool] {
+        let fm = FileManager.default
+        var out: [CopyKey: Bool] = [:]
+        var readable: [String: Bool] = [:]
+        for roll in rolls {
+            for copy in roll.copies {
+                guard let uuid = copy.destVolumeUUID, let root = roots[uuid] else { continue }
+                if readable[root] == nil { readable[root] = (try? fm.contentsOfDirectory(atPath: root)) != nil }
+                guard readable[root] == true else { continue }
+                // The drive may be mounted under another name than on the day of the copy.
+                let was = CatalogCopy.volumeRoot(of: copy.rollFolderPath)
+                let folder = was == "/" || root == "/" ? copy.rollFolderPath
+                    : root + copy.rollFolderPath.dropFirst(was.count)
+                let away = Set(copy.missingFiles ?? [])
+                let gone = !fm.fileExists(atPath: folder) || roll.files.contains {
+                    !away.contains($0.relPath) && !fm.fileExists(atPath: (folder as NSString).appendingPathComponent($0.relPath))
+                }
+                out[CopyKey(roll.id, copy)] = gone
+            }
+        }
+        return out
     }
 
     /// Currently mounted volume UUIDs.

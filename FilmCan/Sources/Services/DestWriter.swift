@@ -275,6 +275,12 @@ actor DestWriter {
         return lstat(path, &st) == 0 && (st.st_mode & S_IFMT) != S_IFDIR
     }
 
+    /// A drive without a flush of its own is no error; one that could not keep the bytes is.
+    static func settle(_ result: Int32, _ code: Int32) throws {
+        guard result != 0, ![ENOTSUP, EOPNOTSUPP, EINVAL, ENOTTY].contains(code) else { return }
+        throw WriterError.finalizeFailed(errno: code)
+    }
+
     private func flushCloseAndRename(handle: FileHandle, tempURL: URL, to effectiveDestURL: URL,
                                      aside: URL?, mayLand: () -> Bool) throws {
         try IOPerfProbe.shared.measure(.flush, key: displayName) {
@@ -288,7 +294,7 @@ actor DestWriter {
                         destPath,
                         errno
                     )
-                    fsync(fd)
+                    try Self.settle(fsync(fd), errno)
                 }
             } else {
                 try handle.synchronize()

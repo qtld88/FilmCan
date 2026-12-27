@@ -7,6 +7,7 @@ extension TransferViewModel {
             case active
             case done
             case failed
+            /// Stopped by the user: orange, not the red of a failure.
             case paused
         }
 
@@ -30,10 +31,8 @@ extension TransferViewModel {
         }
 
         static func warningText(for result: TransferResult?) -> String? {
-            guard let result else { return nil }
-            let parts = [result.warningMessage, SourceHealthNotice.messageLine(for: result.sourceHealth)]
-                .compactMap { $0 }.filter { !$0.isEmpty }
-            return parts.isEmpty ? nil : parts.joined(separator: " ")
+            guard let w = result?.warningMessage, !w.isEmpty else { return nil }
+            return w
         }
     }
 
@@ -76,12 +75,13 @@ extension TransferViewModel {
     ) -> DestinationPresentation.Status {
         if let result {
             if result.wasPaused { return .paused }
-            return result.success ? .done : .failed
+            if result.success { return .done }
+            return result.destinationResults.first?.failureReason == .userCancel ? .paused : .failed
         }
-        if cancelledDestinations.contains(destination) { return .failed }
+        if cancelledDestinations.contains(destination) { return .paused }
         if let live = destinationLiveProgress[destination] {
             if live.isPaused { return .paused }
-            if live.isCancelled { return .failed }
+            if live.isCancelled { return .paused }
             if live.isRunning
                 || live.phase == .checksumming
                 || live.phase == .copying
@@ -90,7 +90,7 @@ extension TransferViewModel {
             }
         } else if destination == currentDestination {
             if progress.isPaused { return .paused }
-            if progress.isCancelled { return .failed }
+            if progress.isCancelled { return .paused }
             if progress.phase == .checksumming
                 || progress.phase == .copying
                 || progress.phase == .verifying

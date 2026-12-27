@@ -123,10 +123,10 @@ If every drive failed there is no **Retry**, even with the card connected: press
 FilmCan watches how the card behaves while it reads it.
 
 - A read that fails is tried again, up to 5 attempts in all, with short pauses between them. A retry reads the same place again, so the drives never receive the bytes of a failed attempt.
-- A read that takes more than 5 seconds counts as slow.
+- A read that takes more than 5 seconds counts as slow. The card is reported only after 3 slow reads in the same copy, or one of more than 30 seconds: a drive that wakes up says nothing.
 - If the card is pulled out, the retries stop and the card is marked **disconnected**.
 
-At the end each card gets a verdict: good, suspect or unreliable. It shows as **Failing card** (unreliable), **Worn card** (suspect) or **Card disconnected**, in History, on the destination card, in the PDF report and in notifications. A failing or disconnected card is never sealed. A worn card is still sealed, because every read worked in the end.
+At the end each card gets a verdict: good, suspect or unreliable. It shows as **Failing card** (unreliable), **Check card** (suspect) or **Card disconnected**, in History, on the source card (Copy From), in the PDF report and in notifications. A failing or disconnected card is never sealed. A card to check is still sealed, because every read worked in the end. Slow reads do not say which part is at fault: the card, its contacts or the card reader. Try another reader to find out.
 
 ### Fast also spot-checks the card
 
@@ -278,10 +278,10 @@ Si tous les disques ont échoué, il n'y a pas de **Retry**, même carte branch�
 FilmCan observe le comportement de la carte pendant la lecture.
 
 - Une lecture qui échoue est retentée, jusqu'à 5 essais au total, avec de courtes pauses entre eux. Un nouvel essai relit le même endroit, donc les disques ne reçoivent jamais les octets d'un essai raté.
-- Une lecture qui dure plus de 5 secondes est comptée comme lente.
+- Une lecture qui dure plus de 5 secondes est comptée comme lente. La carte n'est signalée qu'après 3 lectures lentes dans la même copie, ou une seule de plus de 30 secondes : le réveil d'un disque ne signale rien.
 - Si la carte est retirée, les essais s'arrêtent et la carte est marquée **disconnected**.
 
-À la fin, chaque carte reçoit un verdict : bonne, suspecte ou peu fiable. Il s'affiche comme **Failing card** (peu fiable), **Worn card** (suspecte) ou **Card disconnected**, dans l'historique, sur la carte de destination, dans le rapport PDF et dans les notifications. Une carte défaillante ou déconnectée n'est jamais scellée. Une carte usée est quand même scellée, car chaque lecture a fini par réussir.
+À la fin, chaque carte reçoit un verdict : bonne, suspecte ou peu fiable. Il s'affiche comme **Failing card** (peu fiable), **Check card** (suspecte) ou **Card disconnected**, dans l'historique, sur la carte source (Copy From), dans le rapport PDF et dans les notifications. Une carte défaillante ou déconnectée n'est jamais scellée. Une carte à vérifier est quand même scellée, car chaque lecture a fini par réussir. Des lectures lentes ne disent pas ce qui est en cause : la carte, ses contacts ou le lecteur. Essayez un autre lecteur pour le savoir.
 
 ### Fast contrôle aussi la carte par échantillons
 
@@ -434,10 +434,10 @@ Sind alle Laufwerke fehlgeschlagen, gibt es kein **Retry**, auch nicht mit anges
 FilmCan beobachtet, wie sich die Karte beim Lesen verhält.
 
 - Ein fehlgeschlagener Lesevorgang wird wiederholt, insgesamt bis zu 5 Versuche, mit kurzen Pausen dazwischen. Ein neuer Versuch liest dieselbe Stelle erneut, daher erhalten die Laufwerke nie die Bytes eines gescheiterten Versuchs.
-- Ein Lesevorgang, der länger als 5 Sekunden dauert, gilt als langsam.
+- Ein Lesevorgang, der länger als 5 Sekunden dauert, gilt als langsam. Die Karte wird erst nach 3 langsamen Lesevorgängen in derselben Kopie gemeldet, oder nach einem von mehr als 30 Sekunden: Ein aufwachendes Laufwerk meldet nichts.
 - Wird die Karte abgezogen, enden die Versuche und die Karte wird als **disconnected** markiert.
 
-Am Ende erhält jede Karte ein Urteil: gut, verdächtig oder unzuverlässig. Es erscheint als **Failing card** (unzuverlässig), **Worn card** (verdächtig) oder **Card disconnected**, im Verlauf, auf der Zielkarte, im PDF-Bericht und in Benachrichtigungen. Eine fehlerhafte oder getrennte Karte wird nie versiegelt. Eine abgenutzte Karte wird trotzdem versiegelt, weil am Ende jeder Lesevorgang gelang.
+Am Ende erhält jede Karte ein Urteil: gut, verdächtig oder unzuverlässig. Es erscheint als **Failing card** (unzuverlässig), **Check card** (verdächtig) oder **Card disconnected**, im Verlauf, auf der Quellkarte (Copy From), im PDF-Bericht und in Benachrichtigungen. Eine fehlerhafte oder getrennte Karte wird nie versiegelt. Eine zu prüfende Karte wird trotzdem versiegelt, weil am Ende jeder Lesevorgang gelang. Langsame Lesevorgänge sagen nicht, woran es liegt: an der Karte, ihren Kontakten oder dem Kartenleser. Probieren Sie einen anderen Leser aus.
 
 ### Fast prüft die Karte auch stichprobenartig
 
@@ -590,10 +590,10 @@ Si han fallado todos los discos no hay **Retry**, ni siquiera con la tarjeta con
 FilmCan observa cómo se comporta la tarjeta mientras la lee.
 
 - Una lectura que falla se reintenta, hasta 5 intentos en total, con pausas cortas entre ellos. Un reintento lee el mismo lugar de nuevo, así que las unidades nunca reciben los bytes de un intento fallido.
-- Una lectura que tarda más de 5 segundos cuenta como lenta.
+- Una lectura que tarda más de 5 segundos cuenta como lenta. La tarjeta solo se señala tras 3 lecturas lentas en la misma copia, o una de más de 30 segundos: una unidad que despierta no señala nada.
 - Si se extrae la tarjeta, los reintentos se detienen y la tarjeta se marca como **disconnected**.
 
-Al final cada tarjeta recibe un veredicto: buena, sospechosa o poco fiable. Aparece como **Failing card** (poco fiable), **Worn card** (sospechosa) o **Card disconnected**, en el historial, en la tarjeta de destino, en el informe PDF y en las notificaciones. Una tarjeta defectuosa o desconectada nunca se sella. Una tarjeta desgastada sí se sella, porque todas las lecturas acabaron funcionando.
+Al final cada tarjeta recibe un veredicto: buena, sospechosa o poco fiable. Aparece como **Failing card** (poco fiable), **Check card** (sospechosa) o **Card disconnected**, en el historial, en la tarjeta de origen (Copy From), en el informe PDF y en las notificaciones. Una tarjeta defectuosa o desconectada nunca se sella. Una tarjeta por revisar sí se sella, porque todas las lecturas acabaron funcionando. Las lecturas lentas no dicen qué falla: la tarjeta, sus contactos o el lector. Pruebe otro lector para saberlo.
 
 ### Fast también comprueba la tarjeta por muestras
 

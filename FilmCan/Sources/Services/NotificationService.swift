@@ -109,14 +109,10 @@ class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     }
     
     func notifyCompletion(result: TransferResult) {
-        let summary = TransferResultSummary(
-            result: result,
-            counts: (transferred: result.filesTransferred, skipped: result.filesSkipped)
-        )
         if result.success {
             notify(
                 title: L("Backup Complete"),
-                body: LF("%@: %@ transferred", result.configurationName, UIStrings.files(summary.filesTransferred))
+                body: LF("%@: %@ transferred", result.configurationName, UIStrings.files(result.filesTransferred))
             )
         } else {
             notify(

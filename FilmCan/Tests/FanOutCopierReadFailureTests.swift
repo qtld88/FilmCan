@@ -171,10 +171,8 @@ final class FanOutCopierReadFailureTests: XCTestCase {
         cfg.duplicatePolicy = .skip
         cfg._testCorruptSourceRereadFileNames = ["clip.mov"]
 
-        do {
-            _ = try await FanOutCopier(config: cfg).run()
-            XCTFail("source corruption still aborts the run")
-        } catch FanOutCopier.Error.sourceCorruption {}
+        let results = try await FanOutCopier(config: cfg).run()
+        XCTAssertEqual(results.first?.success, false)
 
         XCTAssertEqual(try? Data(contentsOf: target), content,
                        "an adopted pre-existing file was not written by this run: never delete it")
@@ -182,7 +180,7 @@ final class FanOutCopierReadFailureTests: XCTestCase {
 
     // MARK: - 4. Manifests are finalized on every exit of run()
 
-    func test_sourceCorruption_throws_butManifestFinalizedAsPartial() async throws {
+    func test_sourceCorruption_failsOneClip_andTheManifestIsPartial() async throws {
         let card = try makeDir("A001")
         try randomData(64 * 1024).write(to: card.appendingPathComponent("good.mov"))
         try randomData(64 * 1024).write(to: card.appendingPathComponent("bad.mov"))
@@ -191,12 +189,13 @@ final class FanOutCopierReadFailureTests: XCTestCase {
         var cfg = config(sources: [card.path], dests: [d])
         cfg._testCorruptSourceRereadFileNames = ["bad.mov"]
 
-        do {
-            _ = try await FanOutCopier(config: cfg).run()
-            XCTFail("source corruption still aborts the run")
-        } catch let FanOutCopier.Error.sourceCorruption(path) {
-            XCTAssertTrue(path.hasSuffix("bad.mov"))
-        }
+        let result = try await FanOutCopier(config: cfg).run()[0]
+        XCTAssertFalse(result.success)
+        XCTAssertEqual(result.filesTransferred, 1, "the good clip counts")
+        XCTAssertEqual(result.filesFailedAfterCopy, 1, "only the doubtful clip failed")
+        XCTAssertEqual(result.transferredFileNames, ["good.mov"])
+        XCTAssertEqual(result.mismatchedFiles, ["bad.mov"])
+        XCTAssertTrue(result.failureReason?.displayMessage.contains("bad.mov") == true)
 
         let ascDir = d.appendingPathComponent("A001/ascmhl")
         let latest = try XCTUnwrap(ASCMHLChain.latestManifestFileName(ascmhlDir: ascDir),

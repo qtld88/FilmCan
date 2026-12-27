@@ -17,7 +17,8 @@ enum NotificationDispatcher {
             let summary = await summaryFor(result, false)
             guard !summary.wasPaused else { continue }
 
-            if summary.allSuccess ? settings.notifyOnComplete : settings.notifyOnError {
+            if summary.needsAttention ? settings.notifyOnComplete || settings.notifyOnError
+                : summary.allSuccess ? settings.notifyOnComplete : settings.notifyOnError {
                 NotificationService.shared.notify(title: summary.title, body: summary.body)
             }
             if settings.sendsNtfy {
@@ -75,7 +76,7 @@ enum NotificationDispatcher {
         let title = message.title
         let body = message.body
 
-        if allSuccess && settings.notifyOnComplete {
+        if allSuccess && (settings.notifyOnComplete || message.needsAttention && settings.notifyOnError) {
             NotificationService.shared.notify(title: title, body: body)
         } else if !allSuccess && settings.notifyOnError {
             NotificationService.shared.notify(title: title, body: body)
@@ -112,7 +113,7 @@ enum NotificationDispatcher {
                     "cardHealth": message.cardHealth ?? "",
                     "destinations": results.map { r in
                         [
-                            "name": NotificationSummaryBuilder.placeName(r.destination),
+                            "name": NotificationSummaryBuilder.placeName(r.destination, among: results.map(\.destination)),
                             "path": WebhookService.maskedField(path: r.destination, includeFull: settings.webhookIncludeFullPaths),
                             "success": r.success,
                             "bytesTransferred": r.bytesTransferred,
@@ -137,6 +138,8 @@ enum NotificationDispatcher {
         /// saying so (nil when good).
         var verdict: String
         var cardHealth: String?
+        /// A success with something to look at on the card.
+        var needsAttention: Bool
     }
 
     /// Title and body of the v2 event. Card names only, never their paths.
@@ -148,10 +151,9 @@ enum NotificationDispatcher {
         let bytesText = FilmCanFormatters.bytes(totalBytes, style: .decimal)
         let destSummary = results.map { r in
             let mark = r.success ? "✓" : "✗"
-            let name = NotificationSummaryBuilder.placeName(r.destination)
+            let name = NotificationSummaryBuilder.placeName(r.destination, among: results.map(\.destination))
             return "\(name) \(mark)"
         }.joined(separator: listSeparator)
-        let status = anyFailed ? L("Done with failures") : L("Done")
         // Every result of one pass carries the same health; merge across passes.
         var health: [String: SourceHealth] = [:]
         for r in results {
@@ -166,9 +168,18 @@ enum NotificationDispatcher {
         var alerts: [String] = []
         for a in results.compactMap(\.alertMessage) where !a.isEmpty && !alerts.contains(a) { alerts.append(a) }
         if !alerts.isEmpty { body += "\n" + alerts.joined(separator: " ") }
+        var reserves: [String] = []
+        for line in results.flatMap({ NotificationSummaryBuilder.reserves(result: $0, ignoredUnreadable: 0) })
+            .map(NotificationSummaryBuilder.withoutFolders) where !reserves.contains(line) { reserves.append(line) }
+        if !reserves.isEmpty { body += "\n" + reserves.joined(separator: "\n") }
+        let needsAttention = !anyFailed && (cardHealth != nil || !alerts.isEmpty)
+        let status = anyFailed ? L("Done with failures")
+            : needsAttention || !reserves.isEmpty
+            ? NotificationSummaryBuilder.doneStatus(checkCard: needsAttention, warnings: true) : L("Done")
         return AggregatedMessage(title: LF("%@ → %@: %@", sourceName, config.name, status), body: body,
                                  destSummary: destSummary,
-                                 verdict: SourceHealthNotice.label(for: health), cardHealth: cardHealth)
+                                 verdict: SourceHealthNotice.label(for: health), cardHealth: cardHealth,
+                                 needsAttention: needsAttention)
     }
 
     private static func weight(_ h: SourceHealth) -> Int {
@@ -183,7 +194,7 @@ enum NotificationDispatcher {
 
     static func sendNtfy(title: String, message: String, _ settings: NotificationSettings,
                          fields: [String: String] = [:], secrets: NotificationSecrets = .shared) {
-        PendingMessages.begin()
+        PendingMessages.begin(.ntfy)
         DispatchQueue.global(qos: .utility).async {
             WebhookService.sendNtfy(
                 urlString: settings.ntfyURL,
@@ -191,14 +202,14 @@ enum NotificationDispatcher {
                 title: title, message: message, fields: fields
             ) {
                 DeliveryLog.record($0, on: .ntfy)
-                PendingMessages.end()
+                PendingMessages.end(.ntfy)
             }
         }
     }
 
     static func sendWebhook(_ payload: [String: Any], _ settings: NotificationSettings,
                             secrets: NotificationSecrets = .shared) {
-        PendingMessages.begin()
+        PendingMessages.begin(.webhook)
         DispatchQueue.global(qos: .utility).async {
             WebhookService.sendJSON(
                 urlString: settings.webhookURL,
@@ -206,7 +217,7 @@ enum NotificationDispatcher {
                 payload: payload
             ) {
                 DeliveryLog.record($0, on: .webhook)
-                PendingMessages.end()
+                PendingMessages.end(.webhook)
             }
         }
     }

@@ -64,17 +64,21 @@ enum BackupLogWriter {
     /// write it, recording the path / any warning back onto each result.
     /// `writeFanOutLogs` run off the main thread (log files can sit on a slow drive).
     /// Returns the results with their log paths and warnings filled in.
+    /// `startedAt`, `folderDate`: when the copy began and the date of its folders. A copy
+    /// that ends after midnight keeps its log and report with the day it belongs to.
     static func writeFanOutLogsOffMain(
         config: BackupConfiguration,
         sources: [String],
         results: [TransferResult],
         preset: OrganizationPreset?,
-        notCopied: [String] = []
+        notCopied: [String] = [],
+        startedAt: Date = Date(),
+        folderDate: Date? = nil
     ) async -> [TransferResult] {
         await Task.detached(priority: .utility) {
             var written = results
             BackupLogWriter.writeFanOutLogs(config: config, sources: sources, results: &written, preset: preset,
-                                            notCopied: notCopied)
+                                            notCopied: notCopied, startedAt: startedAt, folderDate: folderDate)
             return written
         }.value
     }
@@ -84,7 +88,9 @@ enum BackupLogWriter {
         sources: [String],
         results: inout [TransferResult],
         preset: OrganizationPreset?,
-        notCopied: [String] = []
+        notCopied: [String] = [],
+        startedAt: Date = Date(),
+        folderDate: Date? = nil
     ) {
         guard config.logEnabled else { return }
         let customDate = preset?.useCustomDate == true ? preset?.customDate : nil
@@ -97,7 +103,8 @@ enum BackupLogWriter {
             var resolution: (path: String?, warning: String?)
             if let preset, preset.name == OrganizationPreset.netflixIngestName,
                let nfPath = Self.netflixReportLogPath(destination: destination, config: config,
-                                                      preset: preset, sources: sources, customDate: customDate) {
+                                                      preset: preset, sources: sources, date: customDate ?? startedAt,
+                                                      folderDate: customDate ?? folderDate) {
                 resolution = (nfPath, nil)
             } else {
                 resolution = Self.resolvedLogFilePath(
@@ -108,7 +115,7 @@ enum BackupLogWriter {
                     configName: config.name,
                     destination: destination,
                     sources: sources,
-                    customDate: customDate
+                    customDate: customDate ?? startedAt
                 )
             }
             guard let logFile = resolution.path else {
@@ -146,9 +153,11 @@ enum BackupLogWriter {
     }
 
     /// `existing` without what a repair has settled since.
-    static func withoutWarning(_ answered: String?, in existing: String?) -> String? {
-        guard let answered, !answered.isEmpty, let existing else { return existing }
-        let left = existing.replacingOccurrences(of: answered, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+    static func withoutWarnings(_ answered: [String], in existing: String?) -> String? {
+        guard let existing else { return nil }
+        let left = answered.filter { !$0.isEmpty }.reduce(existing) {
+            $0.replacingOccurrences(of: $1 + " ", with: "").replacingOccurrences(of: $1, with: "")
+        }.trimmingCharacters(in: .whitespacesAndNewlines)
         return left.isEmpty ? nil : left
     }
 
@@ -156,14 +165,15 @@ enum BackupLogWriter {
     /// creating anything: the Netflix `Reports/` folder, the custom log folder, or the
     /// destination. The PDF report sits next to it even when the log is off.
     static func plannedLogPath(config: BackupConfiguration, destination: String,
-                               sources: [String], preset: OrganizationPreset?) -> String {
+                               sources: [String], preset: OrganizationPreset?,
+                               date: Date = Date(), folderDate: Date? = nil) -> String {
         let customDate = preset?.useCustomDate == true ? preset?.customDate : nil
+        let date = customDate ?? date
         if let preset, preset.name == OrganizationPreset.netflixIngestName,
            let nf = netflixReportLogPathCandidate(destination: destination, config: config, preset: preset,
-                                                  sources: sources, customDate: customDate) {
+                                                  sources: sources, date: date, folderDate: customDate ?? folderDate) {
             return nf
         }
-        let date = customDate ?? Date()
         let logName = LogFileNamer.makeFileName(
             template: config.logFileNameTemplate, configName: config.name,
             destination: destination, sources: sources, date: date)
@@ -181,14 +191,13 @@ enum BackupLogWriter {
     /// Creates nothing.
     static func netflixReportLogPathCandidate(destination: String, config: BackupConfiguration,
                                               preset: OrganizationPreset, sources: [String],
-                                              customDate: Date?, counter: Int = 1) -> String? {
-        let date = customDate ?? Date()
+                                              date: Date, folderDate: Date?, counter: Int = 1) -> String? {
         let meta = ShootMetadata(episode: config.episode, day: config.day,
                                  unit: config.unit, cameraFormat: config.cameraFormat,
                                  movie: config.name)
         let resolved = OrganizationTemplate.resolve(
             preset: preset, sourcePath: sources.first ?? "", destinationRoot: destination,
-            counter: 0, date: date, metadata: meta)
+            counter: 0, date: folderDate ?? date, metadata: meta)
         guard let shootDay = resolved.folderPath.split(separator: "/").first.map(String.init),
               !shootDay.isEmpty else { return nil }
         let reportsDir = (destination as NSString)
@@ -203,13 +212,13 @@ enum BackupLogWriter {
     /// Same place as `netflixReportLogPathCandidate`, created and checked writable.
     static func netflixReportLogPath(destination: String, config: BackupConfiguration,
                                      preset: OrganizationPreset, sources: [String],
-                                     customDate: Date?) -> String? {
+                                     date: Date, folderDate: Date?) -> String? {
         guard let path = netflixReportLogPathCandidate(
             destination: destination, config: config, preset: preset,
-            sources: sources, customDate: customDate) else { return nil }
+            sources: sources, date: date, folderDate: folderDate) else { return nil }
         let free = freeLogPath { counter in
             netflixReportLogPathCandidate(destination: destination, config: config, preset: preset,
-                                          sources: sources, customDate: customDate, counter: counter) ?? path
+                                          sources: sources, date: date, folderDate: folderDate, counter: counter) ?? path
         }
         return Self.ensureWritableLogPath(free) ? free : nil
     }
@@ -249,6 +258,8 @@ enum BackupLogWriter {
         lines.append("Backup: \(result.configurationName)")
         lines.append("Engine: FilmCan Engine")
         lines.append("Status: \(status)")
+        let dest = result.destinationResults.first
+        if let mode = dest?.verifyMode { lines.append("Verification: \(verificationName(mode))") }
         if let message = result.errorMessage, !message.isEmpty {
             lines.append("Error: \(message)")
         }
@@ -274,6 +285,11 @@ enum BackupLogWriter {
             lines.append(notCopied.sorted().map { "  \($0)" }.joined(separator: "\n"))
             lines.append("")
         }
+        if let proved = dest?.provedLaterFiles, !proved.isEmpty {
+            lines.append("Copied by an earlier backup without a check, checked by this one:")
+            lines.append(proved.map { "  \($0)" }.joined(separator: "\n"))
+            lines.append("")
+        }
         lines.append("Transferred items:")
         lines.append(transferredList)
         lines.append("")
@@ -290,6 +306,29 @@ enum BackupLogWriter {
             return nil
         } catch {
             return LF("Log file could not be written at %@. Backup completed without a log file.", String(describing: logFile))
+        }
+    }
+
+    /// The log is in English whatever the app's language.
+    private static func verificationName(_ mode: VerifyMode) -> String {
+        switch mode {
+        case .paranoid: return "Paranoid"
+        case .fast: return "Fast check"
+        case .off: return "Off, the copies were not checked"
+        }
+    }
+
+    /// Adds to the log of a failed copy that Retry completed it. Best effort: the drive may be gone.
+    static func noteRepair(logFile: String, files: Int, verifyMode: VerifyMode, at date: Date = Date()) {
+        guard let handle = FileHandle(forWritingAtPath: logFile) else { return }
+        defer { try? handle.close() }
+        let text = "\nCompleted with Retry: \(localTime(date))\nStatus: SUCCESS\n"
+            + "Verification: \(verificationName(verifyMode))\nFiles on this drive: \(files)\n"
+        do {
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(text.utf8))
+        } catch {
+            DebugLog.warn("Log not completed after the repair: \(error.localizedDescription)")
         }
     }
 

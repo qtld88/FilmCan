@@ -145,6 +145,7 @@ private struct NewWindowMenuItems: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        let _ = MainWindowTarget.openNew = { openWindow(id: MainWindowTarget.sceneId) }
         Divider()
         Button("New Window") {
             QuickCopyCoordinator.shared.userOpenedMainWindow()
@@ -269,7 +270,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             || progress.verificationPhase == .generatingHashList
             || progress.sourceHashingActive
 
-        guard isBusy else { return .terminateNow }
+        // The messages of the last copy leave first.
+        func quit() -> NSApplication.TerminateReply {
+            PendingMessages.leaveBeforeQuitting { sender.reply(toApplicationShouldTerminate: true) } ? .terminateLater : .terminateNow
+        }
+        guard isBusy else { return quit() }
 
         let alert = NSAlert()
         alert.messageText = L("Quit FilmCan?")
@@ -290,7 +295,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         if response == .alertSecondButtonReturn {
             transferViewModel.cancelAll()
             quickCopy.cancelAllRunning()
-            return .terminateNow
+            return quit()
         }
         return .terminateCancel
     }

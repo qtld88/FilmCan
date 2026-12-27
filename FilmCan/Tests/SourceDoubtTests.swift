@@ -213,9 +213,11 @@ final class SourceDoubtTests: XCTestCase {
 
     private func expectCorruption(_ cfg: FanOutCopier.Configuration) async {
         do {
-            _ = try await FanOutCopier(config: cfg).run()
-            XCTFail("source corruption must throw")
-        } catch FanOutCopier.Error.sourceCorruption {
+            let results = try await FanOutCopier(config: cfg).run()
+            XCTAssertTrue(results.allSatisfy { !$0.success && $0.filesTransferred == 0 })
+            guard case .clipFailed = results.first?.failureReason else {
+                return XCTFail("\(String(describing: results.first?.failureReason))")
+            }
         } catch {
             XCTFail("\(error)")
         }

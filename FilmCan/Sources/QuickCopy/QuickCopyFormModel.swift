@@ -64,6 +64,8 @@ struct QuickCopyFormModel {
     var project = ""
     var day = ""
     var today = Date()
+    /// Folder date of a copy left unfinished before midnight: this one goes on there.
+    var continuedDate: Date?
     var pathExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     /// Roll folder per generic-named card (Untitled -> Untitled_01), keyed by path:
     /// one window is one run, so no card identity is needed here.
@@ -100,6 +102,16 @@ struct QuickCopyFormModel {
         guard let index = items.firstIndex(where: { $0.path == path }) else { return }
         items[index].kind = kind
         handPickedKinds.insert(path)
+    }
+
+    /// Another card is there now: what was typed or picked for the first one is not its own.
+    mutating func forgetCard(at path: String) {
+        editedRollNames.remove(path)
+        rollNameOverrides[path] = nil
+        dismissedGenericCards.remove(path)
+        handPickedKinds.remove(path)
+        guard let index = items.firstIndex(where: { $0.path == path }) else { return }
+        items[index].kind = selectedFilm?.sourceMediaKinds[path] ?? MediaKindGuesser.guess(path: path)
     }
 
     // MARK: Generic card names (Untitled, DJI ...)
@@ -616,6 +628,7 @@ extension QuickCopyFormModel {
     func makeConfiguration() -> BackupConfiguration {
         var c = BackupConfiguration()
         c.name = recordName
+        c.isQuickCopy = true
         c.sourcePaths = items.map(\.path)
         c.destinationPaths = destinations
         c.sourceMediaKinds = Dictionary(items.map { ($0.path, $0.kind) }, uniquingKeysWith: { first, _ in first })
@@ -739,6 +752,7 @@ extension QuickCopyFormModel {
                                          capacities: [String: (total: Int64?, available: Int64?)],
                                          held: [String: Int64] = [:],
                                          volumeKey: (String) -> String = { $0 },
+                                         promised: (String) -> Int64 = { _ in 0 },
                                          holdsBackup: (String) -> Bool) -> [String] {
         let full = Dictionary(destinations.filter(holdsBackup).map { ($0, totalBytes) },
                               uniquingKeysWith: { first, _ in first })
@@ -749,7 +763,7 @@ extension QuickCopyFormModel {
                 return .init(volumeKey: volumeKey(path), available: capacity.available,
                              writableNow: capacity.available)
             },
-            held: DestinationSpaceCheck.mergingHeld(held, full)).map(\.destination)
+            held: DestinationSpaceCheck.mergingHeld(held, full), promised: promised).map(\.destination)
     }
 
     // MARK: Summary
@@ -807,7 +821,7 @@ extension QuickCopyFormModel {
         o.preset = runPreset()
         o.organizationActive = organizationActive
         o.copyContents = effectiveCopyFolderContents
-        o.date = today
+        o.date = continuedDate ?? today
         o.metadata = shootMetadata
         o.lacksMediaFolder = lacksMediaFolder
         o.hasTypedMediaFolder = { mediaFolder(for: $0) != nil }

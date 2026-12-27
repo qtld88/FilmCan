@@ -163,7 +163,10 @@ enum ReportRecreation {
             clips.append(clip)
         }
 
+        // A shared folder's list also names the clips of other cards.
+        let own = copy.flatRollFiles.map(Set.init)
         let missing = checksums.byRelPath.keys
+            .filter { own?.contains($0) ?? true }
             .filter { !onDisk.contains($0) && !existsOnDrive($0) }.sorted()
         // Clips the card got later that no run brought to this drive: in no list of it.
         // One whose name an older take still holds here is missing all the same.

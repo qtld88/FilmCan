@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 final class CardSealBadgeModel: ObservableObject {
     @Published private(set) var state: SealState = .none
-    @Published private(set) var onlyInMemory = false
+    @Published private(set) var notOnCard: CardSealService.UnwrittenReason?
     @Published private(set) var elsewhereText: String?
 
     /// A walk never takes more than 1/20 of the time, however many files the card holds.
@@ -85,7 +85,7 @@ final class CardSealBadgeModel: ObservableObject {
             guard asked == generation else { continue }
             elsewhereText = text
             state = result
-            onlyInMemory = CardSealService.sealIsOnlyInMemory(source: card)
+            notOnCard = CardSealService.whySealIsOnlyInMemory(source: card)
         } while readAgain && !self.isCopying
     }
 
@@ -93,7 +93,7 @@ final class CardSealBadgeModel: ObservableObject {
         generation += 1
         lastEnd = nil
         state = .none
-        onlyInMemory = false
+        notOnCard = nil
         elsewhereText = nil
     }
 }

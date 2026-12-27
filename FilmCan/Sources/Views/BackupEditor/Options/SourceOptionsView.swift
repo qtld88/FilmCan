@@ -68,12 +68,13 @@ struct SourceOptionsView: View {
                     }
                     PatternEditor(
                         title: "",
-                        placeholder: "A*\nA*/CLIPS\nPRIVATE",
+                        placeholder: "A*\nA*/CLIPS\nCAM_A",
                         patterns: Binding(
                             get: { viewModel.sourceAutoDetectPatterns },
                             set: { viewModel.sourceAutoDetectPatterns = $0 }
                         ),
-                        showsTitle: false
+                        showsTitle: false,
+                        draft: viewModel.ruleDraft("source")
                     )
                 }
                 .optionsIndented()
@@ -102,10 +103,10 @@ struct SourceOptionsView: View {
                         InfoPopoverButton(
                             content: InfoPopoverContent(
                                 title: "Sound drive and folder names to detect",
-                                description: "A drive name, folder name, or substring. Wildcards (*) supported; matching is case-insensitive.",
+                                description: "The full name of a drive, or a drive/folder path (Drive/Folder). Wildcards (*) are supported. Capital letters do not matter.",
                                 notes: [
-                                    "Sound recorders: `SOUND`, `MIXPRE*`, `ZOOM*`, `F8*`, `TASCAM*`.",
-                                    "A plain word like `SOUND` matches any volume/folder containing it.",
+                                    "Sound recorders: `SOUND*`, `MIXPRE*`, `ZOOM*`, `F8*`, `TASCAM*`.",
+                                    "A plain word matches that exact name only: `SOUND` does not match `SOUND_01`, `SOUND*` does.",
                                     "`{jour}` stands for the folder of the day: `688*/PROJECT/{jour}` or `688*/*/HAWAII/{jour}`. Recognized names: `26Y11M09`, `20261109`, `2026-11-09`, `261109`. No folder for today ⇒ the latest earlier day."
                                 ]
                             )
@@ -113,12 +114,13 @@ struct SourceOptionsView: View {
                     }
                     PatternEditor(
                         title: "",
-                        placeholder: "SOUND\nMIXPRE*\nZOOM*",
+                        placeholder: "SOUND*\nMIXPRE*\nZOOM*",
                         patterns: Binding(
                             get: { viewModel.soundAutoDetectPatterns },
                             set: { viewModel.soundAutoDetectPatterns = $0 }
                         ),
-                        showsTitle: false
+                        showsTitle: false,
+                        draft: viewModel.ruleDraft("sound")
                     )
                 }
                 .optionsIndented()
@@ -250,7 +252,8 @@ struct SourceOptionsView: View {
                             notes: [
                                 "ARRI example: `*.ari` or `*.mov` to keep only camera clips.",
                                 "Match a specific filename like `A001C001_240101_0010.MOV`.",
-                                "Combine with folders, from the top of the card: `CLIPS/*.ari`."
+                                "Combine with folders, from the top of the card: `CLIPS/*.ari`.",
+                                "Has no effect when Include patterns are set: those decide alone."
                             ]
                         )
                     )
@@ -279,7 +282,8 @@ struct SourceOptionsView: View {
                             notes: [
                                 "Start of the file name: `A*` includes `A001C001_240101_0010.MOV`.",
                                 "ARRI clip files: `*.ari` or `*.mov`.",
-                                "Specific filename: `A001C001_240101_0010.MOV`."
+                                "Specific filename: `A001C001_240101_0010.MOV`.",
+                                "When these are set, Copy-only patterns have no effect."
                             ]
                         )
                     )

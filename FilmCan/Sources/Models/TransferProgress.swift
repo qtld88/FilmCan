@@ -66,6 +66,8 @@ class TransferProgress: ObservableObject {
 
     // Per-destination progress tracking (fan-out copies)
     @Published var perDestProgress: [DestProgress] = []
+    /// The drives are copied one after the other.
+    var copiesInTurn = false
 
     // Error tracking
     @Published var currentError: String? = nil
@@ -85,7 +87,8 @@ class TransferProgress: ObservableObject {
     }
 
     /// Progress of the whole job for the movie tab, 0...1. A fan-out run reads its
-    /// destination rows (copy + verify, the slowest drive sets the pace, failed
+    /// destination rows (copy + verify, the slowest drive sets the pace, or their
+    /// average when they are copied one after the other; failed
     /// drives are left out); other runs fall back to `overallProgress`. The old tab
     /// value summed copied bytes over every drive against one drive's total, so a
     /// two-drive copy looked finished halfway, and it ignored the verify pass.
@@ -96,7 +99,8 @@ class TransferProgress: ObservableObject {
         guard !perDestProgress.isEmpty else { return overallProgress }
         let live = perDestProgress.filter { if case .failed = $0.status { return false } else { return true } }
         guard !live.isEmpty else { return 0 }
-        return live.map(\.workFraction).min() ?? 0
+        let done = live.map(\.workFraction)
+        return copiesInTurn ? done.reduce(0, +) / Double(done.count) : done.min() ?? 0
     }
 
     var formattedProgress: String {
@@ -224,6 +228,7 @@ class TransferProgress: ObservableObject {
         currentFile = ""
         completedFiles = []
         perDestProgress = []
+        copiesInTurn = false
         currentError = nil
         hasError = false
     }

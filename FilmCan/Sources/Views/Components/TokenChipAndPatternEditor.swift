@@ -9,6 +9,8 @@ struct TokenFields: View {
         let text: Binding<String>
         /// What the text gives for this movie now, or what is missing to know it.
         var preview: String?
+        /// Every name part this text can use, those without a chip included.
+        var known: Set<String> = OrganizationTemplate.folderTokens
     }
 
     let fields: [Field]
@@ -59,6 +61,12 @@ struct TokenFields: View {
                     RoundedRectangle(cornerRadius: 6)
                         .stroke(dropTarget == index ? Color.accentColor : Color.clear, lineWidth: 1)
                 )
+            if let unknown = OrganizationTemplate.unknownTokensMessage(in: field.text.wrappedValue, known: field.known) {
+                Label(unknown, systemImage: "exclamationmark.triangle")
+                    .font(FCType.meta)
+                    .foregroundColor(FilmCanTheme.brandYellow)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let preview = field.preview {
                 Text(preview)
                     .font(FCType.meta)
@@ -121,7 +129,10 @@ struct PatternEditor: View {
     let placeholder: String
     @Binding var patterns: [String]
     var showsTitle: Bool = true
+    /// Set for rules that act at once: what is typed waits here for Apply or Return.
+    var draft: Binding<String?>? = nil
     @State private var editorText: String = ""
+    @State private var lineBreaks = 0
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -138,9 +149,15 @@ struct PatternEditor: View {
                 .focused($isFocused)
                 .onChange(of: editorText) { newValue in
                     let newPatterns = splitPatterns(newValue)
-                    if newPatterns != patterns {
-                        patterns = newPatterns
+                    guard let draft else {
+                        if newPatterns != patterns { patterns = newPatterns }
+                        return
                     }
+                    let lines = newValue.filter(\.isNewline).count
+                    let typedReturn = isFocused && lines > lineBreaks
+                    lineBreaks = lines
+                    draft.wrappedValue = newPatterns == patterns ? nil : newValue
+                    if typedReturn { apply() }
                 }
 
                 if editorText.isEmpty {
@@ -156,20 +173,38 @@ struct PatternEditor: View {
                 RoundedRectangle(cornerRadius: 6)
                     .stroke(Color(nsColor: .separatorColor))
             )
-            Text("One pattern per line")
-                .font(.caption)
-                .foregroundColor(.secondary)
+            HStack(spacing: 8) {
+                Text("One pattern per line")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                if draft?.wrappedValue != nil {
+                    Spacer()
+                    Text("Not applied yet")
+                        .font(.caption)
+                        .foregroundColor(FilmCanTheme.brandYellow)
+                    Button("Apply", action: apply)
+                        .controlSize(.small)
+                        .help("Adds the drives that match. The Return key does the same.")
+                }
+            }
         }
         .onAppear {
-            editorText = patterns.joined(separator: "\n")
+            editorText = draft?.wrappedValue ?? patterns.joined(separator: "\n")
+            lineBreaks = editorText.filter(\.isNewline).count
         }
         .onChange(of: patterns) { newValue in
-            guard !isFocused else { return }
+            guard !isFocused, draft?.wrappedValue == nil else { return }
             let joined = newValue.joined(separator: "\n")
             if editorText != joined {
                 editorText = joined
             }
         }
+    }
+
+    private func apply() {
+        let typed = splitPatterns(editorText)
+        draft?.wrappedValue = nil
+        if typed != patterns { patterns = typed }
     }
 
     private func splitPatterns(_ text: String) -> [String] {

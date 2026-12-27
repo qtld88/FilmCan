@@ -13,7 +13,9 @@ private final class WebhookRedirectGuard: NSObject, URLSessionTaskDelegate {
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
         if WebhookService.shouldFollowRedirect(
-            originalHost: task.originalRequest?.url?.host, to: request.url?.absoluteString) {
+            originalHost: task.originalRequest?.url?.host, to: request.url?.absoluteString),
+           // After a 301, 302 or 303 the message would be asked for (GET), not delivered.
+           request.httpMethod == task.originalRequest?.httpMethod {
             completionHandler(request)
         } else {
             completionHandler(nil)   // stop here; never forward credentials cross-host
@@ -33,6 +35,8 @@ enum WebhookHTTP {
 /// Result of one ntfy publish attempt, in terms the user can act on.
 enum NtfyOutcome: Equatable {
     case sent(status: Int)
+    /// The whole message left, and nothing came back in time.
+    case unanswered
     case rejectedURL
     case transportFailure(String)
     /// `tokenWasSent` separates "no credentials offered" from "credentials refused",
@@ -48,6 +52,10 @@ enum NtfyOutcome: Equatable {
         switch self {
         case .sent(let status):
             return LF("Push delivered (HTTP %@).", String(describing: status))
+        case .unanswered:
+            return Self.unansweredText
+        case .httpFailure(300..<400, _):
+            return redirectText
         case .rejectedURL:
             return L("Topic URL rejected. It must start with https:// (http:// only for localhost).")
         case .transportFailure(let reason):
@@ -67,10 +75,19 @@ enum NtfyOutcome: Equatable {
         }
     }
 
+    private static let unansweredText = L("Sent, but the server did not answer in time.")
+
+    private var redirectText: String {
+        guard case .httpFailure(let status, _) = self else { return "" }
+        return LF("HTTP %@: this address sends to another one, so the message was not delivered. Enter the final address.", String(describing: status))
+    }
+
     /// The same results in the words of the webhook settings.
     var webhookMessage: String {
         switch self {
         case .sent(let status): return LF("Message delivered (HTTP %@).", String(describing: status))
+        case .unanswered: return Self.unansweredText
+        case .httpFailure(300..<400, _): return redirectText
         case .rejectedURL: return WebhookService.addressRule
         case .transportFailure(let reason): return LF("Could not reach the server: %@", String(describing: reason))
         case .httpFailure(let status, _) where status == 401 || status == 403:
@@ -121,17 +138,22 @@ struct WebhookService {
 
     static func parseHeaders(from text: String) -> [String: String] {
         var headers: [String: String] = [:]
-        for rawLine in text.split(separator: "\n") {
-            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.isEmpty { continue }
-            let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-            guard parts.count == 2 else { continue }
-            let name = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
-            if name.isEmpty { continue }
-            headers[name] = value
-        }
+        for case let (name, value)? in text.components(separatedBy: "\n").map(header) { headers[name] = value }
         return headers
+    }
+
+    private static func header(_ line: String) -> (name: String, value: String)? {
+        let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard parts.count == 2, !parts[0].isEmpty else { return nil }
+        return (parts[0], parts[1])
+    }
+
+    /// Lines (from 1) that hold text but no "Name: value": they are not sent.
+    static func ignoredHeaderLines(in text: String) -> [Int] {
+        text.components(separatedBy: "\n").enumerated().compactMap { index, line in
+            line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || header(line) != nil ? nil : index + 1
+        }
     }
 
     /// What a log line may say about a URL: scheme and host, never the path or query
@@ -168,7 +190,7 @@ struct WebhookService {
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = 15
+        request.timeoutInterval = answerTimeout
         request.setValue(ntfyHeaderValue(title), forHTTPHeaderField: "Title")
         let token = bearerToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let tokenWasSent = !token.isEmpty
@@ -178,7 +200,7 @@ struct WebhookService {
         let details = fields.map { "\($0.key): \($0.value)" }.joined(separator: "\n")
         let body = details.isEmpty ? message : "\(message)\n\n\(details)"
         request.httpBody = body.data(using: .utf8)
-        deliver(request, retries: retries) { completion?(outcome($0, tokenWasSent: tokenWasSent)) }
+        deliver(request, retries: retries, resendsUnanswered: true) { completion?(outcome($0, tokenWasSent: tokenWasSent)) }
     }
 
     /// Waits before the second and third try. A drive bay's Wi-Fi drops for a few seconds
@@ -188,11 +210,13 @@ struct WebhookService {
     enum Attempt: Equatable {
         case answered(status: Int)
         case failed(String)
+        case unanswered
 
         /// A refused token or a wrong address will be refused again.
         var isWorthRetrying: Bool {
             switch self {
             case .failed: return true
+            case .unanswered: return false
             case .answered(let status): return status == 429 || status >= 500
             }
         }
@@ -201,30 +225,43 @@ struct WebhookService {
     private static func outcome(_ attempt: Attempt, tokenWasSent: Bool) -> NtfyOutcome {
         switch attempt {
         case .failed(let reason): return .transportFailure(reason)
+        case .unanswered: return .unanswered
         case .answered(let status):
-            return status >= 400 ? .httpFailure(status: status, tokenWasSent: tokenWasSent) : .sent(status: status)
+            return (200..<300).contains(status) ? .sent(status: status) : .httpFailure(status: status, tokenWasSent: tokenWasSent)
         }
     }
 
-    private static func deliver(_ request: URLRequest, retries: Bool,
+    /// `resendsUnanswered`: false for a webhook, whose server may work on the message before it
+    /// answers and would do that work again. ntfy answers at once, and a push told twice does no harm.
+    private static func deliver(_ request: URLRequest, retries: Bool, resendsUnanswered: Bool,
                                 completion: @escaping (Attempt) -> Void) {
-        attempt(request, delays: retries ? retryDelays : [], completion: completion)
+        attempt(request, delays: retries ? retryDelays : [], resendsUnanswered: resendsUnanswered, completion: completion)
     }
 
-    private static func attempt(_ request: URLRequest, delays: [TimeInterval],
+    /// Seconds to wait for an answer. A test makes it short.
+    static var answerTimeout: TimeInterval = 15
+
+    private static func attempt(_ request: URLRequest, delays: [TimeInterval], resendsUnanswered: Bool,
                                 completion: @escaping (Attempt) -> Void) {
-        WebhookHTTP.session.dataTask(with: request) { _, response, error in
+        let bodySize = Int64(request.httpBody?.count ?? 0)
+        var task: URLSessionDataTask?
+        task = WebhookHTTP.session.dataTask(with: request) { _, response, error in
+            defer { task = nil }
             let result: Attempt
-            if let error { result = .failed(error.localizedDescription) }
+            if let error {
+                let left = (error as? URLError)?.code == .timedOut && (task?.countOfBytesSent ?? 0) >= bodySize
+                result = left && !resendsUnanswered ? .unanswered : .failed(error.localizedDescription)
+            }
             else { result = .answered(status: (response as? HTTPURLResponse)?.statusCode ?? 200) }
             if result.isWorthRetrying, let wait = delays.first {
                 DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + wait) {
-                    attempt(request, delays: Array(delays.dropFirst()), completion: completion)
+                    attempt(request, delays: Array(delays.dropFirst()), resendsUnanswered: resendsUnanswered, completion: completion)
                 }
                 return
             }
             completion(result)
-        }.resume()
+        }
+        task?.resume()
     }
 
     static func sendJSON(
@@ -239,7 +276,7 @@ struct WebhookService {
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = 15
+        request.timeoutInterval = answerTimeout
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         for (name, value) in headers {
             request.setValue(value, forHTTPHeaderField: name)
@@ -251,23 +288,56 @@ struct WebhookService {
         }
         request.httpBody = body
         let tokenWasSent = headers.keys.contains { $0.caseInsensitiveCompare("Authorization") == .orderedSame }
-        deliver(request, retries: retries) { completion?(outcome($0, tokenWasSent: tokenWasSent)) }
+        deliver(request, retries: retries, resendsUnanswered: false) { completion?(outcome($0, tokenWasSent: tokenWasSent)) }
     }
 }
 
 /// The last backup message that did not arrive, one per channel, shown under its switch
-/// in Settings. A message that arrives clears it.
+/// in Settings and in the main window. A message that arrives clears it.
 enum DeliveryLog {
-    enum Channel: String { case ntfy, webhook }
+    enum Channel: String, CaseIterable { case ntfy, webhook }
 
     static func key(_ channel: Channel) -> String { "lastDeliveryFailure.\(channel.rawValue)" }
+    /// Sent without an answer: said in Settings only, a slow server does it every time.
+    static func unansweredKey(_ channel: Channel) -> String { "lastDeliveryUnanswered.\(channel.rawValue)" }
 
     static func record(_ outcome: NtfyOutcome, on channel: Channel, now: Date = Date(),
                        defaults: UserDefaults = .standard) {
-        guard !outcome.isSuccess else { defaults.removeObject(forKey: key(channel)); return }
+        let when = DateFormatter.localizedString(from: now, dateStyle: .medium, timeStyle: .short)
+        defaults.removeObject(forKey: unansweredKey(channel))
+        if outcome == .unanswered {
+            defaults.set(LF("The last backup message was sent (%@), but the server did not answer in time.", when),
+                         forKey: unansweredKey(channel))
+        }
+        guard !outcome.isSuccess, outcome != .unanswered else { defaults.removeObject(forKey: key(channel)); return }
         let reason = channel == .webhook ? outcome.webhookMessage : outcome.userMessage
         DebugLog.warn("\(channel.rawValue) message not delivered: \(reason)")
-        let when = DateFormatter.localizedString(from: now, dateStyle: .medium, timeStyle: .short)
         defaults.set(LF("The last backup message did not arrive (%@). %@", when, reason), forKey: key(channel))
+    }
+
+    /// FilmCan quits while the message is still on its way.
+    static func recordLeftBehind(on channel: Channel, now: Date = Date(), defaults: UserDefaults = .standard) {
+        record(.transportFailure(L("FilmCan was closed before the message left.")), on: channel, now: now, defaults: defaults)
+    }
+
+    /// A channel that is on but has nowhere to send to.
+    static func missingAddress(ntfyEnabled: Bool, ntfyURL: String, webhookEnabled: Bool, webhookURL: String) -> [Channel: String] {
+        func isBlank(_ text: String) -> Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        var missing: [Channel: String] = [:]
+        if ntfyEnabled, isBlank(ntfyURL) { missing[.ntfy] = L("Phone notifications are on, but there is no address: nothing is sent.") }
+        if webhookEnabled, isBlank(webhookURL) { missing[.webhook] = L("The webhook is on, but there is no address: nothing is sent.") }
+        return missing
+    }
+
+    /// What the main window says.
+    static func problems(defaults: UserDefaults = .standard) -> [String] {
+        let ntfy = defaults.bool(forKey: "ntfyEnabled")
+        let webhook = defaults.bool(forKey: "webhookEnabled")
+        let missing = missingAddress(ntfyEnabled: ntfy, ntfyURL: PhonePush.target(defaults: defaults)?.url ?? "",
+                                     webhookEnabled: webhook, webhookURL: defaults.string(forKey: "webhookURL") ?? "")
+        return Channel.allCases.compactMap { channel in
+            guard channel == .ntfy ? ntfy : webhook else { return nil }
+            return missing[channel] ?? defaults.string(forKey: key(channel)).flatMap { $0.isEmpty ? nil : $0 }
+        }
     }
 }

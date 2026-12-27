@@ -40,9 +40,35 @@ final class NotificationSecrets {
 /// Messages handed over but not answered yet, so FilmCan can wait for them before it quits.
 enum PendingMessages {
     private static let group = DispatchGroup()
+    private static let lock = NSLock()
+    private static var waiting: [DeliveryLog.Channel: Int] = [:]
 
-    static func begin() { group.enter() }
-    static func end() { group.leave() }
+    static func begin(_ channel: DeliveryLog.Channel) {
+        lock.withLock { waiting[channel, default: 0] += 1 }
+        group.enter()
+    }
+
+    static func end(_ channel: DeliveryLog.Channel) {
+        lock.withLock { waiting[channel, default: 0] -= 1 }
+        group.leave()
+    }
+
+    /// The channels with a message still on its way.
+    static var channels: [DeliveryLog.Channel] {
+        lock.withLock { DeliveryLog.Channel.allCases.filter { (waiting[$0] ?? 0) > 0 } }
+    }
+
+    /// Before FilmCan quits: a few seconds for the messages, then those still here are noted as
+    /// not delivered. False when there is nothing to wait for.
+    static func leaveBeforeQuitting(timeout: TimeInterval = 5, defaults: UserDefaults = .standard,
+                                    _ done: @escaping () -> Void) -> Bool {
+        guard !channels.isEmpty else { return false }
+        whenSent(timeout: timeout) {
+            channels.forEach { DeliveryLog.recordLeftBehind(on: $0, defaults: defaults) }
+            done()
+        }
+        return true
+    }
 
     /// Calls back on the main queue once every message left, or after `timeout`.
     static func whenSent(timeout: TimeInterval, _ done: @escaping () -> Void) {

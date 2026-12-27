@@ -373,7 +373,6 @@
 "Fast re-runs — only new/changed files are copied" = "快速重跑 — 只拷贝新增或变更的文件";
 "A file deleted from a destination is re-copied (presence is checked)" = "若目标位置的文件被删除，会重新拷贝（会检查文件是否存在）";
 "On (force re-copy)" = "开启（强制重新拷贝）";
-"Re-copies every file — guarantees a fresh copy" = "重新拷贝所有文件 — 保证得到一份全新的拷贝";
 "Slower — ignores the hash list entirely" = "较慢 — 完全忽略哈希清单";
 "With a {date} folder template, resuming on a different day re-copies into that day's folder (earlier files aren't matched)." = "使用 {date} 文件夹模板时，若在另一天续传，会重新拷贝到当天的文件夹（不会匹配之前的文件）。";
 "What FilmCan does with a file or folder that already exists at the destination." = "FilmCan 如何处理目标位置已存在的文件或文件夹。";
@@ -475,9 +474,7 @@
 "Tags a source as Sound (routed to Sound_Media under the Netflix preset) when its drive or folder name matches one of these patterns." = "当来源的硬盘或文件夹名称匹配这些模式时，将其标记为录音（在 Netflix 预设下写入 Sound_Media）。";
 "No need to flip each sound card to Sound by hand" = "无需手动将每张录音卡切换为“录音”";
 "A broad pattern could mis-tag a camera card as sound" = "宽泛的模式可能误把摄影机存储卡标记为录音";
-"A drive name, folder name, or substring. Wildcards (*) supported; matching is case-insensitive." = "硬盘名称、文件夹名称或其片段。支持通配符（*）；匹配不区分大小写。";
-"Sound recorders: `SOUND`, `MIXPRE*`, `ZOOM*`, `F8*`, `TASCAM*`." = "录音机：`SOUND`、`MIXPRE*`、`ZOOM*`、`F8*`、`TASCAM*`。";
-"A plain word like `SOUND` matches any volume/folder containing it." = "像 `SOUND` 这样的普通词会匹配任何包含它的宗卷或文件夹。";
+"Sound recorders: `SOUND*`, `MIXPRE*`, `ZOOM*`, `F8*`, `TASCAM*`." = "录音机：`SOUND*`、`MIXPRE*`、`ZOOM*`、`F8*`、`TASCAM*`。";
 "`{jour}` stands for the folder of the day: `688*/PROJECT/{jour}` or `688*/*/HAWAII/{jour}`. Recognised names: `26Y11M09`, `20261109`, `2026-11-09`, `261109`. No folder for today ⇒ the latest earlier day." = "`{jour}` 表示当天的文件夹：`688*/PROJECT/{jour}` 或 `688*/*/HAWAII/{jour}`。可识别的名称：`26Y11M09`、`20261109`、`2026-11-09`、`261109`。若今天没有对应文件夹 ⇒ 使用最近一个更早的日期。";
 "Copy only today's folder from sound cards" = "仅从录音卡拷贝当天的文件夹";
 "Sound cards are often never wiped and keep each day in a dated folder. When a sound card or sound folder is detected, FilmCan looks up to 3 levels down for a dated folder (26Y11M09, 20261109, 2026-11-09, 261109) and adds the folder of the day instead of the whole card." = "录音卡通常不会清空，每天的内容都保存在带日期的文件夹中。检测到录音卡或录音文件夹后，FilmCan 会向下查找最多 3 层，寻找日期文件夹（26Y11M09、20261109、2026-11-09、261109），并添加当天的文件夹，而非整张卡。";
@@ -632,7 +629,6 @@
 "Drop drives, folders, or files here. Drag to reorder the copy order." = "将硬盘、文件夹或文件拖到这里。拖动可调整拷贝顺序。";
 "Add one or more destinations. Drag to reorder destinations and remove any you do not need." = "添加一个或多个目标位置。拖动可调整目标位置顺序，也可移除不需要的目标位置。";
 "Drive Space + Flow" = "硬盘空间与数据流";
-"Vertical bars show used (light grey), backup (green), and free (dark grey) space. The flow lines show how much data moves from each source drive to each destination." = "竖条显示已用（浅灰）、备份（绿色）和可用（深灰）空间。流动线显示从每个来源硬盘到每个目标位置的数据量。";
 "Movie settings" = "项目设置";
 "Click the gear, next to History and Catalog, to open the movie's settings beside the cards and drives: copy and verification, sources, folder layout and logs. Each group opens or closes on its title." = "点击紧邻“历史”和“素材目录”的齿轮，可在卡片和硬盘旁打开项目设置：拷贝与校验、来源、文件夹结构和日志。每个分组可通过标题展开或收起。";
 "The history panel keeps every run, lets you resume stopped transfers, re-verify data, open logs, or reuse settings." = "历史面板保留每次运行，可续传已停止的传输、重新校验数据、打开日志或再次使用设置。";
@@ -859,8 +855,6 @@
 "%@ folders" = "%@ 个文件夹";
 "%@ folders per drive will be created" = "每块硬盘将创建 %@ 个文件夹";
 "%@ from an earlier backup" = "%@ 个来自更早的备份";
-"%@ h" = "%@ 小时";
-"%@ h %@ min" = "%@ 小时 %@ 分钟";
 "%@ hash list(s) could not be read." = "%@ 个哈希清单无法读取。";
 "%@ item(s) could not be read and will be skipped:" = "%@ 个项目无法读取，将被跳过：";
 "%@ items" = "%@ 项";
@@ -898,7 +892,8 @@
 "A roll named “%@” already exists" = "已存在名为“%@”的卷";
 "Add a card or a folder to copy" = "请添加要拷贝的存储卡或文件夹";
 "Add a drive to save to" = "请添加要保存到的硬盘";
-"All drives are written at the same time, so the copy goes at the speed of the slowest (%@). Copying to %@ first gives you a first checked copy in about %@ instead of %@. The card is then read once per drive, so the whole copy takes longer." = "所有硬盘同时写入，因此拷贝速度取决于最慢的那块（%@）。先拷贝到 %@，约 %@ 就能得到第一份已校验的拷贝，而不是 %@。随后每块硬盘都会重新读取一次存储卡，因此整体拷贝时间会更长。";
+"All drives are written at the same time, so the copy goes at the speed of the slowest (%@). Copying to %@ first gives you a first checked copy sooner. The card is then read once per drive, so the whole copy takes longer." = "所有硬盘同时写入，因此拷贝速度取决于最慢的那块（%@）。先拷贝到 %@，可以更早得到第一份已校验的拷贝。随后每块硬盘都会重新读取一次存储卡，因此整体拷贝时间会更长。";
+"All drives are written at the same time, so the copy goes at the speed of the slowest (%@). Copying to %@ first gives you a first copy sooner. The card is then read once per drive, so the whole copy takes longer." = "所有硬盘同时写入，因此拷贝速度取决于最慢的那块（%@）。先拷贝到 %@，可以更早得到第一份拷贝。随后每块硬盘都会重新读取一次存储卡，因此整体拷贝时间会更长。";
 "AllSucceeded" = "全部成功";
 "AnyFailed" = "有失败";
 "Backed up %@" = "备份于 %@";
@@ -939,7 +934,8 @@
 "Digits: %@" = "位数：%@";
 "Done." = "完成。";
 "Drive not connected (%@)" = "硬盘未连接（%@）";
-"Drives are copied one at a time, in the Save To order. Copying to %@ first gives you a first checked copy %@." = "硬盘按“保存到”的顺序逐个拷贝。先拷贝到 %@，可%@得到第一份已校验的拷贝。";
+"Drives are copied one at a time, in the Save To order. Copying to %@ first gives you a first checked copy sooner." = "硬盘按“保存到”的顺序逐个拷贝。先拷贝到 %@，可以更早得到第一份已校验的拷贝。";
+"Drives are copied one at a time, in the Save To order. Copying to %@ first gives you a first copy sooner." = "硬盘按“保存到”的顺序逐个拷贝。先拷贝到 %@，可以更早得到第一份拷贝。";
 "Dry Run: %@" = "试运行：%@";
 "Existing roll came from “%@”%@" = "现有卷来自“%@”%@";
 "F_FULLFSYNC enabled — prevents metadata loss on unsafe eject" = "已启用 F_FULLFSYNC — 可防止不安全推出导致的数据丢失";
@@ -1002,7 +998,6 @@
 "Some destinations may not have enough usable space right now: %@.\n\nFinder may show more free space than is immediately usable (local snapshots/caches). The backup may fail or be incomplete on these drives." = "部分目标位置目前可能没有足够的可用空间：%@。\n\n访达显示的空闲空间可能多于当前实际可用的空间（本地快照/缓存）。备份在这些硬盘上可能失败或不完整。";
 "Sound start: %@" = "录音起始值：%@";
 "Source and destination are the same: %@" = "来源与目标位置相同：%@";
-"Source corruption detected during copy — RAM or source drive issue. Retry recommended. What was read first is kept beside the other clips, under a name ending in “.filmcan-doubtful”. (%@)" = "拷贝过程中检测到来源数据损坏 — 可能是内存或来源硬盘问题。建议重试。最先读到的内容保留在其他片段旁边，文件名以“.filmcan-doubtful”结尾。（%@）";
 "%@ changed on the source while it was copied. Copy it again once it is finished" = "%@ 在拷贝过程中于来源上发生了更改。请在它写入完成后重新拷贝";
 "%@ is no longer the same card: another one is mounted in its place" = "%@ 已不是原来那张卡：同一位置现在装载的是另一张";
 "Source does not exist: %@" = "来源不存在：%@";
@@ -1040,7 +1035,6 @@
 "Waiting for %@/%@" = "等待 %@/%@";
 "We can't confirm whether this is the same card (no identity was recorded, or the card has no stable ID). Resume if it's the same card; otherwise save it as “%@” to keep them separate." = "我们无法确认这是否为同一张卡（未记录身份，或该卡没有稳定 ID）。如果是同一张卡请续传；否则请另存为“%@”以保持独立。";
 "Write failed: %@" = "写入失败：%@";
-"about %@ sooner" = "提前约 %@";
 "already in place" = "已在目标位置";
 "and %@ more" = "以及另外 %@ 个";
 "and this run's manifest was not added to any chain." = "本次运行的清单未加入任何哈希链。";
@@ -1055,7 +1049,6 @@
 "hard drive" = "机械硬盘";
 "network drive" = "网络硬盘";
 "quit FilmCan and check ~/Library/Application Support/FilmCan before continuing." = "请退出 FilmCan 并检查 ~/Library/Application Support/FilmCan 后再继续。";
-"sooner" = "提前";
 "true" = "是";
 "{bytes} ({files} files) from {source} has been {backupAction} to {destination} in {duration}.\n{backupDetails}" = "{source}：{bytes}（{files} 个文件）{backupAction}到 {destination}，用时 {duration}。\n{backupDetails}";
 "{source}'s backup to {destinations} for {movie} : {backupStatus}" = "{source} 备份到 {destinations}（项目：{movie}）：{backupStatus}";
@@ -1078,7 +1071,6 @@
 
 "%@ is %@× slower than %@. Consider removing slow destinations for this transfer." = "%1$@ 比 %3$@ 慢 %2$@ 倍。考虑在本次传输中移除较慢的目标位置。";
 
-"%@ min" = "%@ 分钟";
 
 "%@ shows %@ free, but only %@ is usable right now.\n\nThe rest is held by local snapshots, caches, or files macOS hasn't released. Finder can \"copy\" same-disk files instantly by sharing data (a clone), but a backup must write real, independent bytes — so it needs real free space.\n\nThe backup may fail partway. To free space: empty the Trash, run Disk Utility → First Aid, or `tmutil thinlocalsnapshots / 0 4` — or back up to another drive." = "%1$@ 显示有 %2$@ 可用，但目前只有 %3$@ 可以实际写入。\n\n其余空间被本地快照、缓存或 macOS 尚未释放的文件占用。访达可以通过共享数据（克隆）在瞬间“拷贝”同一磁盘上的文件，但备份必须写入真正独立的字节 — 因此需要实际可用的空闲空间。\n\n备份可能会在中途失败。要释放空间：清倒废纸篓，运行“磁盘工具 → 急救”，或执行 `tmutil thinlocalsnapshots / 0 4` — 也可以备份到另一块硬盘。";
 
@@ -1138,7 +1130,6 @@
 
 "%lld rolls are on one drive only. Copy them to a second drive before formatting the card." = "%lld 个卷仅存在于一块硬盘上。请在格式化存储卡之前将其拷贝到第二块硬盘。";
 
-"1 min" = "1 分钟";
 
 "All %lld file are already present at %@. Nothing was copied." = "全部 %lld 个文件已存在于 %@。未拷贝任何内容。";
 
@@ -1186,7 +1177,6 @@
 
 "Verified %lld files — all match." = "已验证 %lld 个文件 — 全部一致。";
 
-"a minute" = "约 1 分钟";
 
 "cancelled" = "用户已取消";
 
@@ -1245,7 +1235,6 @@
 "%lld links were not copied." = "%lld 个链接未被拷贝。";
 "%lld item could not be read and %@: not copied." = "%lld 个无法读取的项目和 %@未被拷贝。";
 "%lld items could not be read and %@: not copied." = "%lld 个无法读取的项目和 %@未被拷贝。";
-"Every file is copied again" = "重新拷贝所有文件";
 "Into existing folders: files already there are skipped" = "拷贝到已有文件夹：已存在的文件会被跳过";
 "Set the shoot day first" = "请先设置拍摄日";
 "This movie's folders or file names use the shoot day, but no day is set. Set it with the arrows next to the movie name, or in Movie settings › Destinations › Naming." = "此项目的文件夹或文件名使用拍摄日，但尚未设置。请使用项目名称旁的箭头设置，或前往“项目设置 › 目标位置 › 命名”。";
@@ -1258,7 +1247,7 @@
 "Copy & Verify" = "拷贝与校验";
 "Logs & Reports" = "日志与报告";
 "Failing card" = "存储卡正在损坏";
-"Worn card" = "存储卡老化";
+"Check card" = "请检查存储卡";
 "Card disconnected" = "存储卡已断开连接";
 "%lld file gave different data when read twice" = "%lld 个文件两次读取的数据不同";
 "%lld files gave different data when read twice" = "%lld 个文件两次读取的数据不同";
@@ -1271,7 +1260,7 @@
 "%lld read took more than %@ seconds" = "%lld 次读取耗时超过 %@ 秒";
 "%lld reads took more than %@ seconds" = "%lld 次读取耗时超过 %@ 秒";
 "Do not format this card. Copy it again, with another card reader if you can." = "请勿格式化此存储卡。请重新拷贝，如有可能请换用另一个读卡器。";
-"Every read worked in the end. Stop using this card when you can." = "所有读取最终都已成功。请尽快停用此存储卡。";
+"Every read worked in the end. The card or the card reader may be the cause. Try another reader to find out." = "所有读取最终都已成功。原因可能在存储卡，也可能在读卡器。请换用另一个读卡器试试。";
 "The card was disconnected during the copy. Reconnect it and run the backup again." = "存储卡在拷贝过程中断开连接。请重新连接并再次运行备份。";
 " It was also disconnected during the copy." = "拷贝过程中存储卡还曾断开连接。";
 "Re-reads each destination from disk and verifies it against the checksum taken during the copy, then re-reads samples of the card. Faster than Paranoid, which re-reads the whole card, but an error outside the samples can go unseen." = "从磁盘重新读取每个目标位置，并与拷贝过程中取得的校验和进行比对，然后抽样重新读取存储卡。比重新读取整张存储卡的深度校验更快，但可能漏掉样本之外的错误。";
@@ -1466,6 +1455,9 @@
 "Delete…" = "删除…";
 "Last backup succeeded" = "上次备份成功";
 "Last backup did not finish" = "上次备份未完成";
+"Last backup was stopped" = "上次备份已停止";
+"Movie %@" = "项目 %@";
+"FilmCan is not allowed to write there. In the Finder, select the folder and choose File › Get Info, check Locked and Sharing & Permissions, then run again." = "FilmCan 无权写入该位置。请在访达中选择该文件夹，打开“文件”›“显示简介”，检查“已锁定”和“共享与权限”，然后重新运行。";
 "%@ was not found on %@, or the PDF could not be written to the reports folder." = "在 %2$@ 上未找到 %1$@，或无法将 PDF 写入报告文件夹。";
 "%@, not connected" = "%@，未连接";
 "%@ not connected" = "%@ 未连接";
@@ -1613,7 +1605,7 @@
 "Finds a file replaced on the card, and a copy damaged on a drive" = "可发现存储卡上被替换的文件，以及硬盘上损坏的拷贝";
 "Slower: reads every file already backed up, on the card and on each drive" = "较慢：读取存储卡和每块硬盘上所有已备份的文件";
 "Use it when you doubt the card or a drive." = "当您对存储卡或硬盘有疑虑时使用。";
-"Copies every file again, even those already there" = "重新拷贝所有文件，包括已存在的文件";
+"Copies every file again, even those already backed up. A file another app put there is kept." = "重新拷贝所有文件，包括已备份的文件。其他应用放入的文件会保留。";
 "On each destination, skips the files in its checksum list and still present" = "在每个目标位置，跳过校验和清单中已有且仍然存在的文件";
 "Slower — ignores the checksum list entirely" = "较慢 — 完全忽略校验和清单";
 "Folders and files" = "文件夹与文件";
@@ -1630,8 +1622,6 @@
 "Log location" = "日志位置";
 "Select log folder…" = "选择日志文件夹…";
 "Writes a log file for each backup with copy and verification details." = "为每次备份写入包含拷贝和校验详情的日志文件。";
-"The list of files comes from the checksum list, so it needs Fast check or Paranoid." = "文件列表来自校验和清单，因此需要快速校验或深度校验。";
-"With Verification off, the log records the status and counts only." = "校验关闭时，日志只记录状态和计数。";
 "How the log is named, inside its folder." = "日志在其文件夹内的命名方式。";
 "Example: `logs/transfer_{datetime}`." = "示例：`logs/transfer_{datetime}`。";
 "Netflix Ingest movies put logs in the Reports folder of the shoot day." = "Netflix 素材导入项目会将日志放在拍摄日的 Reports 文件夹中。";
@@ -1646,7 +1636,10 @@
 "Roll folders use these names instead of the card name. Rename files does not apply to roll folders." = "卷文件夹使用这些名称代替卡名称。“重命名文件”不应用于卷文件夹。";
 "Camera start" = "摄影机起始值";
 "Sound start" = "录音起始值";
-"On the first backup of each new day, the shoot day goes up by one (Day01 → Day02). The first backup of the movie uses the day as you typed it." = "每个新一天的第一次备份时，拍摄日会加一（Day01 → Day02）。项目的第一次备份使用您输入的拍摄日。";
+"The shoot day goes up by one (Day01 → Day02) after 12 hours without a copy, or after 8 hours when the date has changed since the day's first copy. A night shoot stays on its day past midnight. A card already copied keeps its day. The first backup of the movie uses the day as you typed it." = "连续 12 小时没有拷贝，或自当天首次拷贝以来日期已变且连续 8 小时没有拷贝时，拍摄日会加一（Day01 → Day02）。夜间拍摄过了午夜仍算同一个拍摄日。已拷贝过的卡保留原来的拍摄日。项目的第一次备份使用您输入的拍摄日。";
+"Already copied on %@" = "已在 %@ 拷贝过";
+"New shoot day: %@" = "新的拍摄日：%@";
+"Not a name part: %@. It would be written as plain text. Use the parts below." = "无法识别的名称元素：%@。它会按普通文字写入。请使用下方的元素。";
 "Project / episode, from Naming." = "项目 / 集，来自“命名”。";
 "Shoot day, from Naming." = "拍摄日，来自“命名”。";
 "Unit, from Naming." = "单元，来自“命名”。";
@@ -1673,7 +1666,6 @@
 "Click the plus button to add a new movie tab. Each tab is one movie, with its own settings." = "点按加号按钮添加新的项目标签页。每个标签页对应一个项目，拥有自己的设置。";
 "Drop drives, folders, or files here. Drag to reorder them." = "将硬盘、文件夹或文件拖到这里。拖动可调整顺序。";
 "Click the sliders icon, next to History and Catalog, to open the movie's settings beside the cards and drives: copy and verification, sources, folder layout and logs. Each group opens or closes on its title." = "点按“历史”和“素材目录”旁的滑块图标，可在存储卡和硬盘旁打开项目设置：拷贝与校验、来源、文件夹结构和日志。点按标题可展开或收起每个分组。";
-"The history panel keeps every run: check data again, open logs, or start a movie from the same settings. To resume a stopped backup, press Run Now again." = "历史面板保留每次运行：可再次校验数据、打开日志，或使用相同设置新建项目。要续传已停止的备份，请再次按“立即运行”。";
 "Verified progress" = "校验进度";
 "Tab bar and side pane" = "标签栏和侧边面板";
 "Cards" = "卡片";
@@ -1746,3 +1738,83 @@
 "Some copies in the demo drives are not from the demo. They were kept." = "演示硬盘中有些拷贝并非来自演示。它们已被保留。";
 "%lld file already on this drive was checked in Fast: only samples of it were read a second time on the card, and this Paranoid run did not compare it again. To compare all of it, turn on “Re-verify on resume” and run the backup again." = "此硬盘上已有的 %lld 个文件仅经过快速校验：“快速校验”只在存储卡上二次读取了抽样部分，本次“深度校验”没有重新比对。若要完整比对，请开启“续传时重新校验”并重新运行备份。";
 "%lld files already on this drive were checked in Fast: only samples of them were read a second time on the card, and this Paranoid run did not compare them again. To compare all of them, turn on “Re-verify on resume” and run the backup again." = "此硬盘上已有的 %lld 个文件仅经过快速校验：“快速校验”只在存储卡上二次读取了抽样部分，本次“深度校验”没有重新比对。若要完整比对，请开启“续传时重新校验”并重新运行备份。";
+"It looks at external drives and at the Mac's own card slot, in the first folder levels of each drive, and skips hidden files." = "它会检查外置硬盘和 Mac 自带的读卡槽，只查看每个硬盘的前几层文件夹，并跳过隐藏文件。";
+"The copy of %@ is on the same drive as the original: if that drive fails or is erased, both are lost. It is not marked as backed up. Copy it to another drive too." = "%@ 的拷贝与原件在同一硬盘上：该硬盘一旦损坏或被抹掉，两者都会丢失。它不会被标记为已备份。请再拷贝到另一个硬盘。";
+"%@ is not sealed: its files do not match an earlier record of them" = "%@ 未标记为已备份：其文件与先前的记录不一致";
+"No ASC MHL list was written for %@: every file was already there, recorded in FilmCan's own list. To get the ASC MHL list, turn on “Force re-copy” and run the backup again." = "未为 %@ 写入 ASC MHL 列表：所有文件都已存在，并记录在 FilmCan 自己的列表中。如需 ASC MHL 列表，请打开“强制重新拷贝”并再次运行备份。";
+"%@ has an invisible character in its name that a checksum list cannot hold. It was copied, but it is not in the list and the card is not marked as backed up. Rename it, then run the backup again." = "%@ 的名称中含有校验列表无法记录的不可见字符。文件已拷贝，但不在列表中，且该卡不会被标记为已备份。请重命名后再次运行备份。";
+"the list could not be read back after it was written" = "列表写入后无法读回";
+"Checking the cards and drives…" = "正在检查存储卡和硬盘…";
+"Not connected: %@" = "未连接：%@";
+"Not connected, will not be copied: %@" = "未连接，不会拷贝：%@";
+"Not connected when the backup started, so not copied: %@" = "备份开始时未连接，因此未拷贝：%@";
+"The sound recorder also holds yesterday's folder, with takes that no finished backup holds:\n\n%@\n\nAdd it to this backup?" = "录音机上还有昨天的文件夹，其中的录音没有任何已完成的备份：\n\n%@\n\n要把它加入本次备份吗？";
+"Yesterday's sound was not backed up" = "昨天的录音尚未备份";
+"Add and Copy" = "加入并拷贝";
+"Copy Without It" = "不加入，直接拷贝";
+"Not applied yet" = "尚未应用";
+"Adds the drives that match. The Return key does the same." = "加入匹配的硬盘。按回车键效果相同。";
+"Movie: %@" = "影片：%@";
+"The checksum list could not be written: %@" = "无法写入校验清单：%@";
+"%@ reads differently each time: a problem with the card, the reader or this Mac's memory. What was read first is kept beside the other clips, under a name ending in “.filmcan-doubtful”. Run again, with another reader if you can." = "%@ 每次读取的结果都不同：存储卡、读卡器或这台 Mac 的内存有问题。首次读取的内容保留在其他片段旁边，文件名以“.filmcan-doubtful”结尾。请重新运行，可能的话换一个读卡器。";
+"Every file is copied again, except files another app put there" = "所有文件都会重新拷贝，其他应用放入的文件除外";
+"%@ did not pass the check, not counted as copied: %@. Run again to copy them." = "%@未通过校验，不计为已拷贝：%@。请重新运行以拷贝它们。";
+"Another backup is still copying to %@ and needs %@ there.\n\nThis backup needs: %@\nUsable now: %@\nMissing once both are done: %@\n\nThe backups may fail or be incomplete." = "另一个备份仍在拷贝到 %@，还需要 %@。\n\n此备份需要：%@\n当前可用：%@\n两个备份完成时还缺：%@\n\n备份可能会失败或不完整。";
+"The backup stopped early: no report was written." = "备份提前停止：未生成报告。";
+"What kind of drive is ‘%@’?" = "“%@”是哪种硬盘？";
+"This drive does not say. The answer only sets the pace of the copy, and is asked once." = "这块硬盘没有提供此信息。您的回答只用于调整拷贝节奏，只询问一次。";
+"SSD" = "SSD";
+"Hard drive" = "机械硬盘";
+"I don’t know" = "我不知道";
+"The catalog" = "素材目录";
+"The roll numbers and shoot days" = "卷号和拍摄日";
+"Not enough space: this repair needs %@ and %@ has %@ free." = "空间不足：此次修复需要 %@，而 %@ 只剩 %@。";
+"%@ could not be read and will start again empty. The damaged file is kept as %@ in ~/Library/Application Support/FilmCan." = "%@无法读取，将从空白重新开始。损坏的文件以 %@ 的名称保留在 ~/Library/Application Support/FilmCan 中。";
+"%@ could not be read. FilmCan went back to the save before: the last change may be missing." = "%@无法读取。FilmCan 已恢复到上一次保存的版本：最后一次更改可能丢失。";
+"%@ could not be saved: %@" = "%@无法保存：%@";
+"%@, some files missing" = "%@，缺少部分文件";
+"Its settings, folder layout and drive rules are removed. This cannot be undone. Files already copied stay on the drives. Its history moves to History › No movie." = "其设置、文件夹结构和硬盘规则将被删除，且无法撤销。已拷贝的文件仍保留在硬盘上。其历史记录将移至“历史记录 › 无影片”。";
+"%@: files gone" = "%@：文件已不在";
+"Files of this roll were erased or moved on this drive. It no longer counts as a copy." = "此卷的文件已在这块硬盘上被删除或移动，不再算作一份拷贝。";
+"A FilmCan file needs your attention" = "一个 FilmCan 文件需要您注意";
+"Added during the copy: used from the next one" = "在拷贝过程中添加：下次拷贝时使用";
+"Stopping the repair…" = "正在停止修复…";
+"Repairing. Keep this drive connected." = "正在修复。请保持这块硬盘连接。";
+"Copy the missing files from:" = "从以下位置拷贝缺少的文件：";
+"The card" = "存储卡";
+"Connect the card, or another drive that holds this backup, then try again." = "请连接存储卡或另一块存有此备份的硬盘，然后重试。";
+"This movie" = "此影片";
+"No movie: Quick Copies made without a movie, and backups of deleted movies" = "无影片：未选择影片的快速拷贝，以及已删除影片的备份";
+"No copy without a movie." = "没有不属于任何影片的拷贝。";
+"Clear History Without a Movie" = "清除无影片的历史记录";
+"Remove the history entries that belong to no movie." = "删除不属于任何影片的历史记录。";
+"This will delete the history of Quick Copies made without a movie and of deleted movies. No file is deleted." = "这将删除未选择影片的快速拷贝以及已删除影片的历史记录。不会删除任何文件。";
+"%@ free" = "%@ 可用";
+
+"Done, check the card." = "已完成，请检查存储卡。";
+"Done, with warnings." = "已完成，但有警告。";
+"Sent, but the server did not answer in time." = "已发送，但服务器未及时响应。";
+"HTTP %@: this address sends to another one, so the message was not delivered. Enter the final address." = "HTTP %@：此地址会跳转到另一个地址，因此消息未送达。请输入最终地址。";
+"The last backup message was sent (%@), but the server did not answer in time." = "上一条备份消息已发送（%@），但服务器未及时响应。";
+"FilmCan was closed before the message left." = "消息发出之前 FilmCan 已关闭。";
+"Phone notifications are on, but there is no address: nothing is sent." = "手机通知已开启，但没有地址：不会发送任何消息。";
+"The webhook is on, but there is no address: nothing is sent." = "Webhook 已开启，但没有地址：不会发送任何消息。";
+"Line %@ is not sent: a header is written Name: value." = "第 %@ 行不会发送：标头的写法为 名称: 值。";
+"See FilmCan › Settings › Notifications." = "请查看 FilmCan › 设置 › 通知。";
+"Into existing folders: a different file of the same name is replaced" = "拷贝到已有文件夹：同名但内容不同的文件会被替换";
+"Into existing folders: a different file of the same name is kept, the new one gets a counter" = "拷贝到已有文件夹：同名但内容不同的文件会保留，新文件会加上编号";
+"Into existing folders: FilmCan asks about a different file of the same name" = "拷贝到已有文件夹：遇到同名但内容不同的文件时，FilmCan 会询问您";
+"Finished, not on every drive" = "已完成，但并非所有硬盘都成功";
+"Checking data" = "正在校验数据";
+"The card is full, so FilmCan could not write its backup mark on it." = "存储卡已满，因此 FilmCan 无法在其上写入备份标记。";
+"FilmCan could not write its backup mark on the card." = "FilmCan 无法在存储卡上写入备份标记。";
+"The log lists the files copied and those already there, whatever the verification." = "无论使用哪种校验方式，日志都会列出已拷贝的文件和原已存在的文件。";
+"It says how the copy was checked: Paranoid, Fast check or Off." = "日志会注明拷贝的校验方式：深度校验、快速校验或关闭。";
+"Vertical bars show used space, what will be copied and free space. Stripes mark what is already there; orange or red means space is short. The flow lines show how much goes from each card to each drive. In a narrow window this diagram is hidden." = "竖条显示已用空间、将要拷贝的内容和可用空间。条纹表示已存在的内容；橙色或红色表示空间不足。流动线显示从每张存储卡到每个硬盘的数据量。窗口较窄时不显示此图。";
+"The history panel keeps every run: check data again, open the report, or start a movie from the same settings. To resume a stopped backup, press Run Now again." = "历史面板保留每次运行：可再次校验数据、打开报告，或使用相同设置新建项目。要续传已停止的备份，请再次按“立即运行”。";
+"Re-copies every file FilmCan had backed up" = "重新拷贝 FilmCan 已备份的所有文件";
+"A file another app put there still follows “If a file already exists”" = "其他应用放入的文件仍遵循“如果文件已存在”的设置";
+"The full name of a drive, or a drive/folder path (Drive/Folder). Wildcards (*) are supported. Capital letters do not matter." = "硬盘的完整名称，或硬盘/文件夹路径（Drive/Folder）。支持通配符（*）。不区分大小写。";
+"A plain word matches that exact name only: `SOUND` does not match `SOUND_01`, `SOUND*` does." = "普通词仅匹配完全相同的名称：`SOUND` 不匹配 `SOUND_01`，`SOUND*` 则匹配。";
+"Has no effect when Include patterns are set: those decide alone." = "设置了“包含模式”时不起作用：仅由包含模式决定。";
+"When these are set, Copy-only patterns have no effect." = "设置后，“仅拷贝匹配模式”不起作用。";

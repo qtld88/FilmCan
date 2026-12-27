@@ -8,8 +8,11 @@ struct FanOutProgressBar: View {
     private var safeCopy: Double { min(max(copyFraction, 0), 1) }
     private var safeVerify: Double { min(max(verifyFraction, 0), safeCopy) }
 
-    private var copyColor: Color {
+    private var copyColor: Color { Self.fillColor(status) }
+
+    static func fillColor(_ status: DestStatus) -> Color {
         switch status {
+        case .failed(.userCancel): return FilmCanTheme.brandOrange
         case .active:    return FilmCanTheme.brandYellow
         case .complete:  return FilmCanTheme.brandGreen
         case .failed:    return FilmCanTheme.brandRed
@@ -21,8 +24,7 @@ struct FanOutProgressBar: View {
     private var verifyColor: Color {
         switch status {
         case .active:   return FilmCanTheme.brandGreen.opacity(0.85)
-        case .complete: return FilmCanTheme.brandGreen
-        case .failed:   return FilmCanTheme.brandRed
+        case .complete, .failed: return Self.fillColor(status)
         case .pending:  return .clear
         case .preparing: return .clear
         }
