@@ -14,6 +14,8 @@ enum DestStatus: Equatable {
 enum DestFailureReason: Equatable {
     case timeout
     case ioError(String)
+    /// macOS refused the file (folder or file permissions, locked file): the sentence.
+    case notAllowed(String)
     case full
     case verify
     case userCancel
@@ -32,7 +34,7 @@ enum DestFailureReason: Equatable {
     var displayMessage: String {
         switch self {
         case .timeout: return L("Destination stopped responding")
-        case .ioError(let msg): return LF("I/O error: %@", String(describing: msg))
+        case .ioError(let msg), .notAllowed(let msg): return LF("I/O error: %@", String(describing: msg))
         case .full: return L("Destination is full")
         case .verify: return L("Verification mismatch")
         case .userCancel: return L("Cancelled by user")
@@ -48,6 +50,7 @@ enum DestFailureReason: Equatable {
     var nextStep: String? {
         switch self {
         case .timeout, .ioError, .listNotWritten: return L("Check that the card and the drive are connected, then run again.")
+        case .notAllowed: return L("FilmCan is not allowed to write there. In the Finder, select the folder and choose File › Get Info, check Locked and Sharing & Permissions, then run again.")
         case .full: return L("Free some space or pick another drive, then run again.")
         case .verify: return L("Run again to copy the files that did not match.")
         case .driveDisconnected: return L("Reconnect the drive, then run again.")

@@ -719,8 +719,9 @@ struct QuickCopyProgressView: View {
                 lines(text)
             }
         } else {
-            Label(text.headline, systemImage: "xmark.circle.fill")
-                .foregroundColor(FilmCanTheme.dangerText)
+            let stopped = text.tone == .warning
+            Label(text.headline, systemImage: stopped ? "stop.circle.fill" : "xmark.circle.fill")
+                .foregroundColor(stopped ? FilmCanTheme.brandOrange : FilmCanTheme.dangerText)
             lines(text)
         }
     }

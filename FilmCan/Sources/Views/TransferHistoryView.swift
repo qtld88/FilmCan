@@ -224,7 +224,7 @@ struct TransferHistoryView: View {
         let stickerHeight: CGFloat = 31
         let bottomPadding = stickerHeight + 20
         let reserve = entry.reserve
-        let outerStrokeColor = entry.success ? color(for: reserve) : FilmCanTheme.brandRed
+        let outerStrokeColor = entry.success ? color(for: reserve) : entry.undoneColor
         return ZStack {
             RoundedRectangle(cornerRadius: FCHistoryCard.Source.outerRadius)
                 .fill(FCHistoryCard.outer)
@@ -296,7 +296,7 @@ struct TransferHistoryView: View {
             } else {
                 Text(entry.wasStopped ? "STOPPED" : "FAILED")
                     .font(FilmCanFont.title(18))
-                    .foregroundColor(entry.wasStopped ? FilmCanTheme.brandOrange : FilmCanTheme.brandRed)
+                    .foregroundColor(entry.undoneColor)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .padding(.bottom, 10)
                     .help(entryErrorMessage(entry) ?? "")
@@ -456,7 +456,7 @@ struct TransferHistoryView: View {
     private func historyListRow(_ entry: TransferHistoryEntry) -> some View {
         let isSuccess = entry.success
         let reserve = entry.reserve
-        let color = isSuccess ? color(for: reserve) : entry.wasStopped ? FilmCanTheme.brandOrange : FilmCanTheme.brandRed
+        let color = isSuccess ? color(for: reserve) : entry.undoneColor
         let icon = symbol(success: isSuccess, stopped: entry.wasStopped, reserve: reserve)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {

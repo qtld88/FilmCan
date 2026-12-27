@@ -59,6 +59,7 @@ One drive fails, the others go on:
 - `Source unavailable`: the card was pulled out.
 - `Destination stopped responding`: the drive answered nothing for 2 minutes (15 seconds after Stop), without an error: a network drive that lost the network, a stuck enclosure. The other drives go on without it. Reconnect it and run again.
 - `I/O error: <details>`: read or write error reported by macOS.
+- `I/O error: <file>: could not be created (Permission denied)`: FilmCan is not allowed to write there. In the Finder, select the folder, choose **File › Get Info**, check **Locked** and **Sharing & Permissions**, then run again.
 - `I/O error: <file> changed on the source while it was copied.`: something was still writing the file. Nothing is kept under its name; copy it again once it is finished.
 - `I/O error: <card> is no longer the same card: another one is mounted in its place`: put the first card back and run again.
 - `I/O error: xxhash unavailable`: the app is damaged: download it again.

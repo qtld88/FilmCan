@@ -3525,7 +3525,9 @@ actor FanOutCopier {
         let usable = DestWriter.posixCode(error).map(fileOnly.contains) == true && canWrite(to: destPath)
         DebugLog.error("FanOutCopier: \(sourceName) not written to \(destPath): \(error)")
         let text = error.localizedDescription
-        return (.ioError(usable ? "\(sourceName): \(text)" : text), usable)
+        let message = usable ? "\(sourceName): \(text)" : text
+        let refused = [EPERM, EACCES].contains(DestWriter.posixCode(error))
+        return (refused ? .notAllowed(message) : .ioError(message), usable)
     }
 
     /// Writes and deletes a small file at the destination.

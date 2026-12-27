@@ -4,10 +4,13 @@ struct DestResultRow: View {
     let result: DestResult
     var onRetry: (() -> Void)? = nil
 
+    private var stopped: Bool { !result.success && result.failureReason == .userCancel }
+    private var undoneColor: Color { stopped ? FilmCanTheme.brandOrange : .red }
+
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: result.success ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundColor(result.success ? .green : .red)
+            Image(systemName: result.success ? "checkmark.circle.fill" : stopped ? "stop.circle.fill" : "xmark.circle.fill")
+                .foregroundColor(result.success ? .green : undoneColor)
                 .font(.title3)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -34,7 +37,7 @@ struct DestResultRow: View {
                 if !result.success, let reason = result.failureReason {
                     Text(reason.displayMessage.loc)
                         .font(.caption)
-                        .foregroundColor(.red)
+                        .foregroundColor(undoneColor)
                 }
 
                 if let mhl = result.mhlPath {

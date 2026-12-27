@@ -1114,7 +1114,7 @@ struct DestinationListView: View {
         case .paused:
             return AnyView(Image(systemName: "stop.circle.fill")
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundColor(.orange))
+                .foregroundColor(FilmCanTheme.brandOrange))
         }
     }
 
@@ -1136,7 +1136,7 @@ struct DestinationListView: View {
         case .failed:
             return FilmCanTheme.brandRed
         case .paused:
-            return .orange
+            return FilmCanTheme.brandOrange
         case .pending:
             return FilmCanTheme.textTertiary
         case .active, .done:

@@ -147,4 +147,67 @@ final class ScreenTruthTests: XCTestCase {
         preset.includePatterns = ["A*"]
         XCTAssertEqual(names(), ["A001.mov", "A001.wav"], "Include decides alone")
     }
+
+    // MARK: Test of 2026-12-27
+
+    /// A stop is the user's choice: the same orange stop sign everywhere, never the red of a failure.
+    func test_aStop_isNeverShownAsAFailure() {
+        XCTAssertEqual(FanOutProgressBar.fillColor(.failed(.userCancel)), FilmCanTheme.brandOrange)
+        XCTAssertEqual(FanOutProgressBar.fillColor(.failed(.verify)), FilmCanTheme.brandRed)
+        let badge = InlineFanOutProgress.failureBadge(.userCancel)
+        XCTAssertEqual(badge.icon, "stop.circle.fill")
+        XCTAssertEqual(badge.color, FilmCanTheme.brandOrange)
+        XCTAssertEqual(InlineFanOutProgress.failureBadge(.verify).color, FilmCanTheme.dangerText)
+
+        let vm = TransferViewModel()
+        vm.results = [result("/a", success: false, .userCancel), result("/b", success: false, .verify)]
+        func shown(_ d: String) -> TransferViewModel.DestinationPresentation.Status {
+            vm.destinationPresentation(for: d, configId: nil, progress: TransferProgress()).status
+        }
+        XCTAssertEqual(shown("/a"), .paused)
+        XCTAssertEqual(shown("/b"), .failed)
+
+        func tone(_ r: TransferResult) -> QuickCopyResultText.Tone {
+            QuickCopyResultText.of(r, verification: .fast, unreadableNote: nil).tone
+        }
+        XCTAssertEqual(tone(vm.results[0]), .warning)
+        XCTAssertEqual(tone(vm.results[1]), .danger)
+    }
+
+    func test_theTabAndTheHistoryFrame_ofAStoppedBackup_areOrange() {
+        func entry(_ r: TransferResult) -> TransferHistoryEntry {
+            TransferHistoryEntry(configId: nil, configName: "", startedAt: Date(), endedAt: Date(),
+                                 success: r.success, sources: [], destinations: [r.destination],
+                                 results: [TransferResultRecord(from: r)],
+                                 options: TransferOptionsSnapshot(config: BackupConfiguration(), presetName: nil))
+        }
+        let stopped = entry(result("/a", success: false, .userCancel))
+        let failed = entry(result("/a", success: false, .verify))
+        XCTAssertEqual(MovieTabStatus.of(stopped).icon, "stop.circle.fill")
+        XCTAssertEqual(MovieTabStatus.of(stopped).color, FilmCanTheme.brandOrange)
+        XCTAssertEqual(MovieTabStatus.of(failed).color, FilmCanTheme.brandRed)
+        XCTAssertEqual(stopped.undoneColor, FilmCanTheme.brandOrange)
+        XCTAssertEqual(failed.undoneColor, FilmCanTheme.brandRed)
+    }
+
+    /// A drive that refuses the file is plugged in: checking the cables is no advice.
+    func test_aRefusedWrite_isNotBlamedOnTheCables() {
+        for error in [DestWriter.WriterError.createFailed(errno: EACCES), .finalizeFailed(errno: EPERM)] {
+            let reason = FanOutCopier.writeFailure(error, sourceName: "a.mov", destPath: tmp.path).reason
+            XCTAssertTrue(reason.nextStep?.hasPrefix("FilmCan is not allowed to write") == true, reason.nextStep ?? "nil")
+            XCTAssertTrue(reason.displayMessage.contains("a.mov"))
+        }
+        let io = FanOutCopier.writeFailure(DestWriter.WriterError.createFailed(errno: EIO),
+                                           sourceName: "a.mov", destPath: tmp.path).reason
+        XCTAssertEqual(io.nextStep, L("Check that the card and the drive are connected, then run again."))
+    }
+
+    func test_newTexts_haveTheirChinese() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "zh-Hans", ofType: "lproj"))
+        let zh = try XCTUnwrap(Bundle(path: path))
+        let advice = try XCTUnwrap(DestFailureReason.notAllowed("x").nextStep)
+        for key in ["Movie %@", "Last backup was stopped", advice] {
+            XCTAssertNotEqual(zh.localizedString(forKey: key, value: "-", table: nil), "-", key)
+        }
+    }
 }

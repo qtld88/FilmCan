@@ -1455,6 +1455,9 @@
 "Delete…" = "删除…";
 "Last backup succeeded" = "上次备份成功";
 "Last backup did not finish" = "上次备份未完成";
+"Last backup was stopped" = "上次备份已停止";
+"Movie %@" = "项目 %@";
+"FilmCan is not allowed to write there. In the Finder, select the folder and choose File › Get Info, check Locked and Sharing & Permissions, then run again." = "FilmCan 无权写入该位置。请在访达中选择该文件夹，打开“文件”›“显示简介”，检查“已锁定”和“共享与权限”，然后重新运行。";
 "%@ was not found on %@, or the PDF could not be written to the reports folder." = "在 %2$@ 上未找到 %1$@，或无法将 PDF 写入报告文件夹。";
 "%@, not connected" = "%@，未连接";
 "%@ not connected" = "%@ 未连接";

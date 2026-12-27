@@ -19,7 +19,8 @@ struct QuickCopyResultText: Equatable {
         let lines = [alert.map { Line(text: $0, isAlert: true) }, warning.map { Line(text: $0, isAlert: false) }]
             .compactMap { $0 }
         guard result.success else {
-            return QuickCopyResultText(headline: result.errorMessage ?? L("Failed"), tone: .danger, lines: lines)
+            let stopped = result.destinationResults.first?.failureReason == .userCancel && alert == nil
+            return QuickCopyResultText(headline: result.errorMessage ?? L("Failed"), tone: stopped ? .warning : .danger, lines: lines)
         }
         let verified = verification != .off
         let headline: String
