@@ -153,9 +153,11 @@ enum BackupLogWriter {
     }
 
     /// `existing` without what a repair has settled since.
-    static func withoutWarning(_ answered: String?, in existing: String?) -> String? {
-        guard let answered, !answered.isEmpty, let existing else { return existing }
-        let left = existing.replacingOccurrences(of: answered, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+    static func withoutWarnings(_ answered: [String], in existing: String?) -> String? {
+        guard let existing else { return nil }
+        let left = answered.filter { !$0.isEmpty }.reduce(existing) {
+            $0.replacingOccurrences(of: $1 + " ", with: "").replacingOccurrences(of: $1, with: "")
+        }.trimmingCharacters(in: .whitespacesAndNewlines)
         return left.isEmpty ? nil : left
     }
 

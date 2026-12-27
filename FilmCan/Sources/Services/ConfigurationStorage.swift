@@ -587,10 +587,10 @@ class ConfigurationStorage: ObservableObject {
 
     /// A failed destination completed with Retry: its line, and the entry when no other
     /// destination is left failed, become a success that says it was repaired.
-    /// `answeredWarning`: what the failed run said that the repair has settled.
+    /// `answeredWarnings`: what the failed run said that the repair has settled.
     func recordRepair(destination: String, startTime: Date, filesHeld: Int, hashListPaths: [String],
                       verified: Bool = false, sourceHealth: [String: SourceHealth] = [:],
-                      listWarning: String? = nil, answeredWarning: String? = nil, hashListSamples: [String: [String]] = [:],
+                      listWarning: String? = nil, answeredWarnings: [String] = [], hashListSamples: [String: [String]] = [:],
                       at date: Date = Date()) {
         for e in transferHistory.indices {
             guard let r = transferHistory[e].results.firstIndex(where: {
@@ -602,7 +602,7 @@ class ConfigurationStorage: ObservableObject {
             line.repairedAt = date
             line.wasVerified = verified
             if !sourceHealth.isEmpty { line.sourceHealth = sourceHealth }
-            line.warningMessage = BackupLogWriter.withoutWarning(answeredWarning, in: line.warningMessage)
+            line.warningMessage = BackupLogWriter.withoutWarnings(answeredWarnings, in: line.warningMessage)
             if let listWarning {
                 line.warningMessage = BackupLogWriter.mergeWarning(line.warningMessage, listWarning)
             }

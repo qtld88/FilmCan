@@ -68,6 +68,26 @@ final class RepairControlTests: XCTestCase {
         XCTAssertFalse(left(failed).contains { $0.hasSuffix(".bin") }, "\(left(failed))")
     }
 
+    /// Real drives 2026-12-27: a repaired drive still said "B005.MP4 did not pass the check. Run again".
+    func test_afterARepair_theDriveNoLongerAsksToRunAgain() async throws {
+        var (failed, sibling) = try await drives()
+        failed.failureReason = .ioError("gone")
+        failed.mismatchedFiles = ["a.bin"]
+        failed.keptUnverifiedFiles = ["b.bin"]
+        failed.historyNotes = ["A note that stays."]
+        let vm = TransferViewModel()
+        let run = TransferResult(configurationName: "m", destination: "", startTime: Date(), endTime: Date(), success: false,
+                                 destinationResults: [failed, sibling])
+        vm.results = vm.explodeFanOutResult(run, configName: "m")
+        XCTAssertTrue(vm.results[0].warningMessage?.contains("a.bin") == true)
+
+        let ok = await vm.repairFailedDest(failed: failed, sibling: sibling, choice: .fromSibling)
+
+        XCTAssertTrue(ok)
+        XCTAssertEqual(vm.results[0].warningMessage, "A note that stays.")
+        XCTAssertEqual(vm.results[0].destinationResults[0].mismatchedFiles, [])
+    }
+
     func test_onlyConnectedDrivesAreOffered_fastestFirst() {
         func drive(_ path: String, _ ok: Bool) -> DestResult {
             var d = DestResult(destinationPath: path, displayName: path); d.success = ok; return d

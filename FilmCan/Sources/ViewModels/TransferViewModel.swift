@@ -2347,7 +2347,8 @@ class TransferViewModel: ObservableObject {
         guard let repaired = await DriveWork.shared.hold(held, {
             await repair(failed: failed, sibling: sibling, choice: choice, control: control)
         }) else { return false }
-        let answered = Self.keptUnverifiedWarning(failed.keptUnverifiedFiles)
+        let answered = [Self.mismatchWarning(failed), Self.keptUnverifiedWarning(failed.keptUnverifiedFiles)]
+            .compactMap { $0 }
         patchDestResultToSuccess(repaired, answered: answered)
         await recordRepair(of: repaired, failed: failed, answered: answered)
         return true
@@ -2370,6 +2371,7 @@ class TransferViewModel: ObservableObject {
         repaired.filesFailedAfterCopy = 0
         repaired.conflictFiles = [:]
         repaired.keptUnverifiedFiles = []
+        repaired.mismatchedFiles = []
         switch choice {
         case .fromSibling:
             let outcome = await Task.detached(priority: .userInitiated) {
@@ -2506,7 +2508,7 @@ class TransferViewModel: ObservableObject {
 
     /// Without this the drive stayed "FAILED" in History and missing in the Catalog, and
     /// the card was never sealed, although nothing was left to copy.
-    private func recordRepair(of repaired: DestResult, failed: DestResult, answered: String?) async {
+    private func recordRepair(of repaired: DestResult, failed: DestResult, answered: [String]) async {
         guard let run = lastRun,
               let result = results.last(where: { $0.destination == repaired.destinationPath }) else { return }
         let lists = repaired.mhlPaths
@@ -2522,7 +2524,7 @@ class TransferViewModel: ObservableObject {
                           Self.notRereadWarning(repaired.sourceNotRereadFiles),
                           Self.leftOutWarning(run.cardPlan, sources: run.sources)]
                 .compactMap { $0 }.reduce(nil) { BackupLogWriter.mergeWarning($0, $1) },
-            answeredWarning: answered,
+            answeredWarnings: answered,
             hashListSamples: samples)
         recordRepairInPapers(of: repaired, failed: failed, run: run, result: result)
         // The card may be gone or replaced: the catalog gets what the run knew of it.
@@ -2591,7 +2593,7 @@ class TransferViewModel: ObservableObject {
     /// Find the most recent TransferResult whose `destinationResults` contains the failed
     /// dest, and replace that entry with the repaired one. UI re-renders via
     /// @Published `results`.
-    private func patchDestResultToSuccess(_ repaired: DestResult, answered: String?) {
+    private func patchDestResultToSuccess(_ repaired: DestResult, answered: [String]) {
         for resultIndex in results.indices.reversed() {
             if let destIdx = results[resultIndex].destinationResults
                 .firstIndex(where: { $0.destinationPath == repaired.destinationPath }) {
@@ -2602,7 +2604,7 @@ class TransferViewModel: ObservableObject {
                 if !stillFailing {
                     results[resultIndex].errorMessage = nil
                 }
-                results[resultIndex].warningMessage = BackupLogWriter.withoutWarning(
+                results[resultIndex].warningMessage = BackupLogWriter.withoutWarnings(
                     answered, in: results[resultIndex].warningMessage)
                 let leftOut = Self.leftOutWarning(lastRun?.cardPlan, sources: lastRun?.sources ?? [])
                 for warning in [Self.unsealedWarning(repaired),
